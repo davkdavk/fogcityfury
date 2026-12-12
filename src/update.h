@@ -51,7 +51,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); obj::stepAirFlowers(); portal::step();   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt);   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time

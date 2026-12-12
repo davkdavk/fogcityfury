@@ -2767,6 +2767,28 @@ def blood_and_the_grenade_launcher():
 
 
 @test
+def a_quake_2_level_through_a_shop_portal():
+    """3.9.9 (the user: "walk up to a shop and have a mini portal that takes you into a quake 2 single player level").
+    A Quake 2 map read at run time from your own Quake 2 (never shipped): here a tiny one made from nothing by
+    tools/make_q2_test.py, in a .pak as a real one is. Walked into through the first shop's door: you are at its start;
+    its step walked up, its block jumped onto; the portal behind you brings you back to the shop."""
+    import tempfile
+    q = tempfile.mkdtemp(); subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_q2_test.py"), q], check=True, capture_output=True)
+    Q = ("--q2", q, "--q2map", "test")
+    s = sim("--track", 4, "--state", 3, seconds=0.1)["shopDoors"]
+    d = sim("--track", 4, "--state", 3, "--press", "0.05:G", *Q, "--footat", s[3], s[5] - 2.0 * s[7], math.atan2(s[6], s[7]), "--holdat", "0.6:W:1.6", seconds=3.5)
+    check(d["q2"][0] == 1 and d["q2"][1] >= 20 and d["q2"][3] == 2 and d["q2"][4] == 1 and d["q2"][6] == 1 and d["mePos"][1] < -1990,
+          "into the shop's door: through its portal, into the level (loaded, faces, textures, in)", (d["q2"], d["mePos"]))
+    run = lambda secs, *a: sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2go", *a, seconds=secs)
+    d = run(1.6, "--holdat", "0.6:W:0.75")
+    check(abs(d["mePos"][1] - (-2000 + 12 / 32)) < 0.05, "its step: walked up", d["mePos"])
+    d = run(4, "--holdat", "0.6:W:1.4", "--holdat", "1.62:SPACE:0.15")
+    check(abs(d["mePos"][1] - (-2000 + 36 / 32)) < 0.05, "its block: jumped onto", d["mePos"])
+    d = run(3, "--holdat", "0.6:S:1.2")
+    check(d["q2"][5] == 1 and d["q2"][6] == 0 and d["mePos"][1] > -100, "the portal behind you: back out at the shop", (d["q2"], d["mePos"]))
+
+
+@test
 def rocks_are_solid_and_climbed():
     """3.9.8 (the user: "I want the player to traverse the world properly and jump up on rocks"). The rocks and the trees'
     trunks are solid on foot (the triangle collider, world.h ctFloor and ctPush): walking into a rock about a metre tall

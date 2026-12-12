@@ -561,6 +561,7 @@ static void hud(float Wd, float Hd) {
 #include "campaign.h"   // 3.6.10.40 the campaign: six districts to take back from the Wardens, then the finale
 #include "objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
 #include "portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
+#include "q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)
 #if !defined(FCF_GFX_XSDK) && defined(FCF_EVEDIT_APP)
@@ -900,6 +901,11 @@ int main(int argc, char** argv) {
         else if (a == "--oldbody") ualb::off = true;   // (3.9.0 the old body, its parts posed by code, to compare)
         else if (a == "--oldmove") footOldMove = true;
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)
+#ifndef FCF_GFX_XSDK
+        else if (a == "--q2" && i + 1 < argc) { q2::dir = argv[++i]; }   // (3.9.9 your Quake 2's baseq2 folder)
+        else if (a == "--q2map" && i + 1 < argc) { q2::mapName = argv[++i]; }   // (3.9.9 which of its maps: base1 if not said)
+        else if (a == "--q2go") { q2::goNow = true; }   // (3.9.9 tests: into the level as soon as you're on foot)
+#endif
         else if (a == "--footat" && i + 3 < argc) { footAtX = (float)atof(argv[i + 1]); footAtZ = (float)atof(argv[i + 2]); footAtYaw = (float)atof(argv[i + 3]); i += 3; }   // (3.9.4 out of the car you stand here, facing this way: tests)   // (3.9.0 the old run-up and arcing turns, to compare)
         else if (a == "--nofar") g_noFar = true; else if (a == "--capnow") capWant = true; else if (a == "--wxscript") g_wxAlways = true;   // (3.7.1 no far shadow map, to compare)
         else if (a == "--nowalls") g_noWalls = true;   // (3.6.10.21 HIGH with plain walls, to compare)

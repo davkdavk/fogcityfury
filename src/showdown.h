@@ -741,7 +741,8 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
       float kh = (footOldMove ? 16.0f : 30.0f) + 26 * aimK, kv = (footOldMove ? 10.0f : 16.0f) + 20 * aimK; pv.x += (pivot.x - pv.x) * (1 - expf(-kh * dt)); pv.z += (pivot.z - pv.z) * (1 - expf(-kh * dt)); pv.y += (pivot.y - pv.y) * (1 - expf(-kv * dt));   // (3.9.0 it keeps up with you)
       if (s->alive && !s->riding && !(showdownOn && shdPhase == SH_OVER)) pivot = pv; }   // (3.6.10.65 not on the jetski: at its speeds it lagged two metres and jumped back)
     dist = clampf(rayWorld(pivot, D * -1.0f, dist + 0.4f, false) - 0.4f, 0.7f, dist);
-    V3 want = pivot - D * dist; want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
+    if (q2Deep(pivot)) { float t = W.ctRay(pivot, D * -1.0f, dist + 0.3f); dist = std::max(0.3f, std::min(dist, t - 0.3f)); }   // (3.9.9 in a Quake 2 level: in from its walls)
+    V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
     if (!init || T - lastT > 0.25f || len(want - eyeS) > 8) { eyeS = want; init = true; } lastT = T;
     eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt)); eye = eyeS; tgt = pivot + D * 12.0f; up = V3(0, 1, 0); static float sprintK = 0; sprintK += ((me.sprinting ? 1.0f : 0.0f) - sprintK) * (1 - expf(-6 * dt)); fov = 60 + (footOldMove ? 5.0f : 9.0f) * sprintK + 6 * me.slideK - 6 * me.aim * (1 - footAdsK) - 24 * footAdsK + fovKick;   // (3.9.0 the sprint widens the view, eased in and out)
     if (float k = scopeK(); k > 0.0f) {   // (2.9.9.27 the camera glides from over the shoulder up into your eye, and the zoom follows it in)

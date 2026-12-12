@@ -295,7 +295,7 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
                 if (lit) drawJets(r.car, p);
             }
     drawShowdown(p, lit);
-    mini::drawBlooms(p, lit, T); craft::draw(p, lit); jet::draw(p, lit); marine::drawCourse(p, lit); portal::draw(p, lit);
+    mini::drawBlooms(p, lit, T); craft::draw(p, lit); jet::draw(p, lit); marine::drawCourse(p, lit); portal::draw(p, lit); q2drawPortals(p, lit);
     netRoamDraw(p, lit);
     for (int u = 0; u < mech::count(); u++)
         if (!lit || len(mech::unit[u].at - camPos) < 900) mech::draw(mech::unit[u], u, p, lit, mechT);
@@ -480,6 +480,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         sky.v3("uCamR", V3(V.m[0], V.m[4], V.m[8])); sky.v3("uCamU", V3(V.m[1], V.m[5], V.m[9])); sky.v3("uCamF", V3(-V.m[2], -V.m[6], -V.m[10])); sky.f2("uTan", 1 / P.m[0], 1 / P.m[5]);
         gfx::drawFull(); gfx::depthTest(true); gfx::depthWrite(true);
     }
+    if (mainPass) q2draw(VP, cam);   // 3.9.9 a Quake 2 level, if you are in it (q2level.h): drawn its own way
     if (DRAW_MASK & (DM_TERRAIN|DM_PROPS)) {
         traceDraw("terrain+props");
 #if defined(FCF_GFX_XSDK) || defined(FCF_CHUNKS)
@@ -740,7 +741,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         setCommon(pCar, VP, cam, hdr); pCar.v3("uSkyHor", V3(0.03f, 0.20f, 0.27f)); pCar.f1("uFogDen", 0.03f); drawFish(pCar); setCommon(pCar, VP, cam, hdr);
         gfx::blend(gfx::B_ALPHA);
     }
-    if ((DRAW_MASK & DM_EFFECTS) && mainPass && (!parts.empty() || jetdrop::fxOn() || portal::fxOn())) {
+    if ((DRAW_MASK & DM_EFFECTS) && mainPass && (!parts.empty() || jetdrop::fxOn() || portal::fxOn() || q2fxOn())) {
         traceDraw("particles");
         V3 R(V.m[0], V.m[4], V.m[8]), U(V.m[1], V.m[5], V.m[9]), F(-V.m[2], -V.m[6], -V.m[10]); static std::vector<float> pv; pv.clear();
         for (auto& p : parts) {
@@ -758,7 +759,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             float vs = p.stretch > 0 ? RAIN_V : 1.0f;
             for (int k = 0; k < 6; k++) { V3 q = p.p + pr * cu[k] + pu * (cv[k] + off); float d[11] = { q.x, q.y, q.z, cu[k], cv[k] * vs, p.col.x, p.col.y, p.col.z, a, p.seed, p.add }; pv.insert(pv.end(), d, d + 11); }
         }
-        jetdrop::fxQuads(pv, R, U, cam); portal::fxQuads(pv, R, U, cam);   // (3.6.10.45 free roam's portal: its vortex)   // (2.9: the snipers' lasers, the charge at a mini Warden's muzzle)
+        jetdrop::fxQuads(pv, R, U, cam); portal::fxQuads(pv, R, U, cam); q2fx(pv, R, U);   // (3.6.10.45 free roam's portal: its vortex)   // (2.9: the snipers' lasers, the charge at a mini Warden's muzzle)
         setCommon(pPart, VP, cam, hdr); gfx::blend(gfx::B_PREMUL); gfx::depthWrite(false);
         gfx::data(partBuf, pv.data(), pv.size() * 4, true);
         gfx::draw(partBuf, 0, (int)(pv.size() / 11)); gfx::depthWrite(true);

@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.8
+
+- **Rocks are solid, and you can climb them.** You can no longer walk through rocks on foot: you bump into them and slide
+  round them. Small ones you step up onto. A jump or a mantle gets you up onto bigger ones, where you can stand. It
+  follows the rock's real shape, not a box.
+- **Tree trunks are solid on foot.** Cars still pass through them as before, so the racing is unchanged.
+- **Under the hood: a triangle collider.** It works alongside the old boxes and ground, so anything shaped by triangles
+  can now be made solid. It's the first step towards walking around arbitrary levels.
+
 ## What's new in 3.9.7
 
 - **High ray tracing is clean.** Your body moving in front of the camera kept wiping the image's smoothing and rebuilding

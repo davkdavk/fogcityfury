@@ -301,6 +301,15 @@ struct World {
             if (curY >= y - 0.9f && y > best) best = y; });
         return best;
     }
+    // 3.9.9 how far along a ray (d unit) to the first triangle, maxT if none (the camera in a Quake 2 level's corridors)
+    float ctRay(V3 o, V3 d, float maxT) {
+        V3 e = o + d * maxT; float best = maxT;
+        ctNear(std::min(o.x, e.x), std::min(o.z, e.z), std::max(o.x, e.x), std::max(o.z, e.z), [&](const CTri& q) {
+            V3 e1 = q.b - q.a, e2 = q.c - q.a, h = ::cross(d, e2); float a = dot(e1, h); if (fabsf(a) < 1e-8f) return; float f = 1 / a; V3 s = o - q.a;
+            float u = f * dot(s, h); if (u < 0 || u > 1) return; V3 qq = ::cross(s, e1); float v = f * dot(d, qq); if (v < 0 || u + v > 1) return;
+            float t = f * dot(e2, qq); if (t > 0 && t < best) best = t; });
+        return best;
+    }
     static V3 ctClosest(const CTri& t, V3 p) {   // the point of a triangle nearest p (Ericson)
         V3 ab = t.b - t.a, ac = t.c - t.a, ap = p - t.a; float d1 = dot(ab, ap), d2 = dot(ac, ap); if (d1 <= 0 && d2 <= 0) return t.a;
         V3 bp = p - t.b; float d3 = dot(ab, bp), d4 = dot(ac, bp); if (d3 >= 0 && d4 <= d3) return t.b;
@@ -311,13 +320,13 @@ struct World {
         float den = 1 / (va + vb + vc); return t.a + ab * (vb * den) + ac * (vc * den);
     }
     // push someone standing at feet p out of the triangles' sides: spheres of radius r at the knee, the waist and the chest.
-    // What touches lower than a kerb is left to the ground; a face gentle enough to stand on, with its edge within a step,
-    // is too (it is walked up). Sideways only; vel loses what ran into it. true on contact
+    // What touches lower than a step (0.6 m: Quake 2's own, 18 units) is left to the ground, which takes you up it. Sideways
+    // only; vel loses what ran into it. true on contact
     bool ctPush(V3& p, float r, V3& vel, float tall = 1.0f) {
         bool hit = false; const float ys[3] = { 0.55f, 1.0f * tall, 1.45f * tall };
         for (int it = 0; it < 2; it++) {
             ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) {
-                for (float yo : ys) { V3 c = p + V3(0, yo, 0), k = ctClosest(q, c); if (k.y < p.y + 0.3f || (fabsf(q.n.y) >= 0.7f && k.y < p.y + 0.5f)) continue; V3 d = c - k; d.y = 0; float L = len(d);
+                for (float yo : ys) { V3 c = p + V3(0, yo, 0), k = ctClosest(q, c); if (k.y < p.y + 0.6f) continue; V3 d = c - k; d.y = 0; float L = len(d);
                     if ((c - k).x * (c - k).x + (c - k).y * (c - k).y + (c - k).z * (c - k).z >= r * r) continue;
                     V3 nh = L > 1e-4f ? d * (1 / L) : V3(q.n.x, 0, q.n.z); float ln = len(nh); if (ln < 1e-4f) continue; nh = nh * (1 / ln);
                     float pen = r - L; if (pen <= 0) continue; p.x += nh.x * pen; p.z += nh.z * pen;
