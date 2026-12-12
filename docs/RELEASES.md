@@ -2,6 +2,13 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.10
+
+- **Quake 2 levels work now.** Doors open as you walk up to them, and buttons open the doors they're linked to.
+  Locked doors stay shut and show their message. Lifts carry you up, and triggers fire.
+- **You can swim** in a level's water: crouch to dive and jump to come up. The water is see-through.
+- **The level's own lighting** now lights you and your weapon, as well as the walls.
+
 ## What's new in 3.9.9
 
 - **A portal into Quake 2.** Walk into the first shop and a small portal waits inside the door. Step through and you're

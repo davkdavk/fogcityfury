@@ -284,6 +284,16 @@ static bool goNow = false; static float goAt[3] = { NAN, 0, 0 };   // (--q2go, t
 static int avail = -1;
 static bool shopShown() { if (avail < 0) avail = findDir() ? 1 : 0; return avail == 1 && shopHas() && me.on && !inside && flatDist(shopPortal(), camPos) < 60; }
 static bool backShown() { return inside && loaded; }
+// 3.9.10 (the user: "i dont want to hunt for it"): a column of light over the portal shop's door, seen from anywhere on the track
+static V3 beaconAt() { const float* d = W.shopDoor; return V3(d[0] - d[3] * 1.2f, d[1], d[2] - d[4] * 1.2f); }
+static float beaconT = 0; static int beaconN = 0; static unsigned beaconSeed = 777u;
+static float beaconR() { beaconSeed = beaconSeed * 1664525u + 1013904223u; return (beaconSeed >> 8) * (1.0f / 16777216.0f); }   // (its own dice: the race's must not change)
+static void beacon(float dt) {
+    if (avail < 0) avail = findDir() ? 1 : 0;
+    if (avail != 1 || !shopHas() || inside || flatDist(beaconAt(), camPos) > 900) return;
+    for (beaconT += dt; beaconT > 1 / 90.0f; beaconT -= 1 / 90.0f) { beaconN++;
+        spawn(beaconAt() + V3(beaconR() - 0.5f, 3 + beaconR() * 160, beaconR() - 0.5f), V3(0, 5, 0), 1.2f, 3.0f, 0, V3(3.0f, 0.7f, 3.2f), 0.9f, 1, 0); }
+}
 static const float PR = 0.9f;   // (their opening's radius: the free roam portal's, a seventh)
 static void drawPortals(Prog& p, bool lit) {
     for (int k = 0; k < 2; k++) { if (!(k ? backShown() : shopShown())) continue; if (!portal::built) portal::build();
@@ -298,7 +308,7 @@ static void fx(std::vector<float>& pv, V3 R, V3 U) {
 }   // namespace q2
 static void q2step(float dt) { if (q2::goNow && me.on && !q2::inside) { q2::goNow = false; if (!q2::tried) q2::load(); if (q2::loaded) { me.pos = q2::start; me.yaw = footYaw = q2::startYaw;
         if (std::isfinite(q2::goAt[0])) { V3 p = q2::start + V3(q2::goAt[0], 0, q2::goAt[1]); p.y = W.ctFloor(p.x, p.z, q2::start.y + 1.0f); me.pos = p; me.yaw = footYaw = q2::goAt[2]; }
-        me.vel = V3(); q2::inside = true; q2::entered++; q2::cool = 1; } } q2::step(dt); }
+        me.vel = V3(); q2::inside = true; q2::entered++; q2::cool = 1; } } q2::step(dt); q2::beacon(dt); }
 static void q2draw(const M4& VP, V3 cam) { q2::draw(VP, cam); }
 static bool q2light(V3& c) { if (!q2::inside || !q2::loaded) return false; c = q2::lightNow; return true; }   // (3.9.10 in the level: its light, for you)
 static void q2drawPortals(Prog& p, bool lit) { q2::drawPortals(p, lit); }

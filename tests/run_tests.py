@@ -2786,6 +2786,10 @@ def a_quake_2_level_through_a_shop_portal():
     check(abs(d["mePos"][1] - (-2000 + 36 / 32)) < 0.05, "its block: jumped onto", d["mePos"])
     d = run(3, "--holdat", "0.6:S:1.2")
     check(d["q2"][5] == 1 and d["q2"][6] == 0 and d["mePos"][1] > -100, "the portal behind you: back out at the shop", (d["q2"], d["mePos"]))
+    # 3.9.10 (the user: "i dont want to hunt for it"): a column of light over the portal shop, from the start of the race; none
+    # when there is no Quake 2 (no portal that goes nowhere)
+    d = sim("--track", 0, "--state", 3, *Q, seconds=2); n = sim("--track", 0, "--state", 3, seconds=2)
+    check(d["q2parts"][5] > 50 and n["q2parts"][5] == 0, "a beacon over the portal shop, only with a Quake 2", (d["q2parts"], n["q2parts"]))
     # 3.9.10 its moving parts and its water: a door rises as you come to it; a button opens the door it names; a locked
     # door stays shut; a lift carries you up; in its water you swim, rising with jump held
     at = lambda secs, x, z, yaw, *a: sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2at", x, z, yaw, *a, seconds=secs)

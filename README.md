@@ -92,12 +92,10 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.10
+## What's new in 3.9.11
 
-- **Quake 2 levels work now.** Doors open as you walk up to them, and buttons open the doors they're linked to.
-  Locked doors stay shut and show their message. Lifts carry you up, and triggers fire.
-- **You can swim** in a level's water: crouch to dive and jump to come up. The water is see-through.
-- **The level's own lighting** now lights you and your weapon, as well as the walls.
+- **No more hunting for the Quake 2 portal.** A tall pink column of light now rises over the shop that has the portal.
+  You can see it from anywhere on the track, and it's only there when the game finds your Quake 2.
 
 ## For developers and AI models
 
