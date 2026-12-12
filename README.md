@@ -92,10 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.11
+## What's new in 3.9.12
 
-- **No more hunting for the Quake 2 portal.** A tall pink column of light now rises over the shop that has the portal.
-  You can see it from anywhere on the track, and it's only there when the game finds your Quake 2.
+- **Everything that looks solid is solid on foot.** You can no longer walk through houses' pitched roofs, front steps
+  and bay windows, lamp posts, sea walls or wreckage. You can climb onto them and stand on them like the rocks.
+  Leaves and plants can still be walked through.
+- **Quake 2 levels are easier to load.** A `.bsp` dropped next to the game loads with no flags. Steam libraries on
+  other drives are found too.
 
 ## For developers and AI models
 

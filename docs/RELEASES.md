@@ -2,6 +2,11 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.11
+
+- **No more hunting for the Quake 2 portal.** A tall pink column of light now rises over the shop that has the portal.
+  You can see it from anywhere on the track, and it's only there when the game finds your Quake 2.
+
 ## What's new in 3.9.10
 
 - **Quake 2 levels work now.** Doors open as you walk up to them, and buttons open the doors they're linked to.

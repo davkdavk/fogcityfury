@@ -907,6 +907,7 @@ int main(int argc, char** argv) {
         else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)
         else if (a == "--q2go") { q2::goNow = true; }   // (3.9.9 tests: into the level as soon as you're on foot)
 #endif
+        else if (a == "--colprobe") { W.keepProps = true; colProbeOn = true; }   // (3.9.12 what a body walks through)
         else if (a == "--footat" && i + 3 < argc) { footAtX = (float)atof(argv[i + 1]); footAtZ = (float)atof(argv[i + 2]); footAtYaw = (float)atof(argv[i + 3]); i += 3; }   // (3.9.4 out of the car you stand here, facing this way: tests)   // (3.9.0 the old run-up and arcing turns, to compare)
         else if (a == "--nofar") g_noFar = true; else if (a == "--capnow") capWant = true; else if (a == "--wxscript") g_wxAlways = true;   // (3.7.1 no far shadow map, to compare)
         else if (a == "--nowalls") g_noWalls = true;   // (3.6.10.21 HIGH with plain walls, to compare)

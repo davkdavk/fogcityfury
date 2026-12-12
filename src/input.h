@@ -889,6 +889,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"q2\":[%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f],", (int)q2::loaded, q2::faces, q2::tris, q2::texs, q2::entered, q2::left, (int)q2::inside, q2::start.x, q2::start.y, q2::start.z);
     fprintf(o, "\"q2parts\":[%d,%d,%d,%d,%d,%d],", (int)q2::movers.size(), q2::opened, q2::pressed, (int)q2::waters.size(), (int)me.swim, q2::beaconN);   // (3.9.10 its moving parts, doors opened, buttons pressed, water volumes; you swimming)   // (3.9.9 the Quake 2 level: loaded, faces, triangles, textures, times in, times out, inside now, its start)
 #endif
+    if (colProbeOn) { colProbe(); fprintf(o, "\"colProbe\":[%d,%d,%d,%d],", colProbeRes[0], colProbeRes[1], colProbeRes[2], colProbeRes[3]); }   // (3.9.12)
     fprintf(o, "\"colTris\":[%d,%.2f,%.2f,%.2f,%.2f],", (int)W.ctris.size(), W.ctRock[0], W.ctRock[1], W.ctRock[2], W.ctRock[3]);   // (3.9.8 the triangle collider: its triangles; a lone rock to jump onto: x z, its top, the ground)
     fprintf(o, "\"rtLights\":%d,", rtLightsN);   // 3.7 the lights traced this frame
     fprintf(o, "\"rtFeat\":%d,", rt::features());

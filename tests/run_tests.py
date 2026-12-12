@@ -2823,6 +2823,18 @@ def rocks_are_solid_and_climbed():
 
 
 @test
+def everything_solid_looking_is_solid():
+    """3.9.12 (the user: collision everywhere). Every solid thing the world draws is solid on foot: the houses' pitched roofs,
+    their steps and bays, lamp posts, sea walls, wreckage (the triangle collider takes the props' triangles; leaves and
+    plants are walked through). --colprobe casts tens of thousands of level rays at knee and chest height round you on
+    three tracks; none may pass through something drawn and solid-looking. A push in the fullest cell of the collider
+    stays quick."""
+    for t in (0, 3, 4):
+        d = sim("--track", t, "--state", 3, "--colprobe", seconds=0.3); c = d["colProbe"]   # (rays, met something drawn, walked through, the fullest cell)
+        check(c[0] > 30000 and c[1] > 2000 and c[2] == 0 and d["colTris"][0] > 200000, "track %d: nothing solid-looking walked through" % t, (c, d["colTris"][0]))
+
+
+@test
 def render_high_ray_tracing_keeps_its_history():
     """3.9.7 (the user: "high RT is still noisy ... cant be noisy"). Your body is posed and sent to the ray tracer every
     frame; each new mesh used to throw away the denoiser's history (a frame of raw noise), and building it fresh each

@@ -269,7 +269,7 @@ struct World {
     // 3.9.8 the triangle collider (the user: "I want the player to traverse the world properly and jump up on rocks"): solid
     // things that aren't boxes, as their own triangles (the rocks; more as they come), in a grid of 8 m cells made when
     // first asked. On foot they are floor to stand, land and mantle on (ctFloor) and walls to be pushed from (ctPush)
-    struct CTri { V3 a, b, c, n; };
+    struct CTri { V3 a, b, c, n; float y0 = -1e9f, y1 = 1e9f; };   // (y0..y1 its height: 3.9.12 a quick no, with half a million of them)
     std::vector<CTri> ctris; std::unordered_map<int, std::vector<int>> ctGrid; size_t ctBuilt = (size_t)-1; mutable std::vector<unsigned> ctStamp; mutable unsigned ctNow = 0;
     // 3.9.10 moving solids (a Quake 2 level's doors, buttons and lifts): each its own triangles where it was built, carried
     // by off, inside lo..hi there
@@ -281,7 +281,7 @@ struct World {
         V3 p[4] = { V3(cx - hx, 0, cz - hz), V3(cx + hx, 0, cz - hz), V3(cx + hx, 0, cz + hz), V3(cx - hx, 0, cz + hz) };
         for (int k = 0; k < 4; k++) { V3 a = p[k], b = p[(k + 1) & 3]; addColTri(V3(a.x, y0, a.z), V3(b.x, y0, b.z), V3(b.x, y1, b.z)); addColTri(V3(a.x, y0, a.z), V3(b.x, y1, b.z), V3(a.x, y1, a.z)); }
         addColTri(V3(p[0].x, y1, p[0].z), V3(p[2].x, y1, p[2].z), V3(p[1].x, y1, p[1].z)); addColTri(V3(p[0].x, y1, p[0].z), V3(p[3].x, y1, p[3].z), V3(p[2].x, y1, p[2].z)); }
-    void addColTri(V3 a, V3 b, V3 c) { V3 n = ::cross(b - a, c - a); float l = len(n); if (l < 1e-6f) return; ctris.push_back({ a, b, c, n * (1 / l) }); }
+    void addColTri(V3 a, V3 b, V3 c) { V3 n = ::cross(b - a, c - a); float l = len(n); if (l < 1e-6f) return; ctris.push_back({ a, b, c, n * (1 / l), std::min(a.y, std::min(b.y, c.y)), std::max(a.y, std::max(b.y, c.y)) }); }
     void ctBuild() {
         ctGrid.clear(); ctBuilt = ctris.size(); ctStamp.assign(ctris.size(), 0);
         for (int t = 0; t < (int)ctris.size(); t++) { const CTri& q = ctris[t];
@@ -298,7 +298,7 @@ struct World {
     // ground() takes a box's top, one no more than 0.9 m above them. -1e9: none
     float ctFloor(float x, float z, float curY) {
         float best = -1e9f;
-        ctNear(x, z, x, z, [&](const CTri& q) { if (fabsf(q.n.y) < 0.7f) return;
+        ctNear(x, z, x, z, [&](const CTri& q) { if (fabsf(q.n.y) < 0.7f || q.y0 > curY + 0.9f || q.y1 < best) return;
             float d = (q.b.x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (q.b.z - q.a.z); if (fabsf(d) < 1e-9f) return;
             float u = ((x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (z - q.a.z)) / d, v = ((q.b.x - q.a.x) * (z - q.a.z) - (x - q.a.x) * (q.b.z - q.a.z)) / d;
             if (u < 0 || v < 0 || u + v > 1) return; float y = q.a.y + (q.b.y - q.a.y) * u + (q.c.y - q.a.y) * v;
@@ -345,7 +345,7 @@ struct World {
                     V3 nh = L > 1e-4f ? d * (1 / L) : V3(q.n.x, 0, q.n.z); float ln = len(nh); if (ln < 1e-4f) continue; nh = nh * (1 / ln);
                     float pen = r - L; if (pen <= 0) continue; p.x += nh.x * pen; p.z += nh.z * pen;
                     float vn = vel.x * nh.x + vel.z * nh.z; if (vn < 0) { vel.x -= nh.x * vn; vel.z -= nh.z * vn; } hit = true; } };
-            ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) { one(q, V3()); });
+            ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) { if (q.y1 < p.y + 0.6f || q.y0 > p.y + 1.45f * tall + r) return; one(q, V3()); });
             for (const CDyn& D : ctDyn) { V3 l = p - D.off; if (l.x < D.lo.x - r || l.x > D.hi.x + r || l.z < D.lo.z - r || l.z > D.hi.z + r || l.y + 2 < D.lo.y || l.y > D.hi.y) continue;
                 for (const CTri& q : D.tris) one(q, D.off); } }
         return hit;
@@ -2640,11 +2640,13 @@ struct World {
     uint64_t buildT0 = 0; float buildMs = 0; unsigned buildSum = 0, propSum = 0;   // (3.1 how long the last build took; a checksum of its ground: tests)
     // 3.6.4 how long each part of the last build took, for the load log (combat.h logLoad)
     struct LoadMark { const char* name; uint64_t t; }; std::vector<LoadMark> loadMarks;
-    void lmark(const char* name) { loadMarks.push_back({ name, prof::now() }); }
+    void lmark(const char* name) { loadMarks.push_back({ name, prof::now() }); phaseAt.push_back({ name, (unsigned)mb.idx.size() }); }
+    // 3.9.12 the collision probe (--colprobe): the props' triangles kept after the build, with where each phase of it began
+    int colProps = 0; struct PhaseAt { const char* name; unsigned idx; }; std::vector<PhaseAt> phaseAt; bool keepProps = false; MB keptProps;
     void build(int id_) {
         if (!deferGPU) { if (worldBuildGuard) worldBuildGuard(); preview = false; stopFlag = nullptr; }   // (on the main thread: always the full map)   // (two builds never at once: the static caches and the job pool are shared)
         pendingUp.clear(); pendingAt = 0; pendingH = false; pendingHRow = 0;   // (3.6.6 a stopped build's uploads were kept and done with the next one's: wasted time at every handover after a flick)
-        loadMarks.clear(); lmark("start");
+        loadMarks.clear(); phaseAt.clear(); lmark("start");
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
@@ -2989,6 +2991,20 @@ struct World {
         facTris = (int)(facMb.idx.size() / 3); upMesh(facade, facMb); facMb = MB();   // (3.8.0)
         shopTris = (int)(shopMb.idx.size() / 3); upMesh(shopIn, shopMb); upMesh(shopGlass, glassMb); shopMb = MB(); glassMb = MB();   // (3.7.3)
         }
+        // 3.9.12 (the user: collision everywhere) every solid thing built into the props is solid on foot: the houses' pitched
+        // roofs, their steps and bays, lamp posts, sea walls, wreckage. Not the trees (their trunks are in already, their
+        // leaves are walked under) nor anything leafy (plants, hedges: green), nor the road's own paint
+        { unsigned from = 0, to = 0; bool on = false; size_t n0 = ctris.size();
+          for (size_t k = 0; k < phaseAt.size(); k++) { const char* nm = phaseAt[k].name; if (!strcmp(nm, "terrain mesh")) break;
+              unsigned a0 = phaseAt[k].idx, a1 = k + 1 < phaseAt.size() && strcmp(phaseAt[k + 1].name, "terrain mesh") ? phaseAt[k + 1].idx : (unsigned)mb.idx.size();
+              on = !strcmp(nm, "buildings") || !strcmp(nm, "lamps") || !strcmp(nm, "shore") || !strcmp(nm, "scatter") || !strcmp(nm, "ribbon"); if (!on) continue; from = a0; to = std::min(a1, (unsigned)mb.idx.size());
+              for (unsigned t = from; t + 2 < to + 0u + 2 && t + 2 < mb.idx.size(); t += 3) { const Vtx &A = mb.v[mb.idx[t]], &B = mb.v[mb.idx[t + 1]], &C = mb.v[mb.idx[t + 2]];
+                  if (A.g > A.r * 1.25f && A.g > A.b * 1.25f) continue;   // (leafy)
+                  V3 pa(A.px, A.py, A.pz), pb(B.px, B.py, B.pz), pc(C.px, C.py, C.pz); V3 nn = ::cross(pb - pa, pc - pa); float ar = len(nn);
+                  if (ar < 1e-5f) continue; if (nn.y / ar > 0.97f && pa.y < this->H(pa.x, pa.z) + 0.15f) continue;   // (flat on the ground: paint, paving)
+                  addColTri(pa, pb, pc); } }
+          colProps = (int)(ctris.size() - n0); }
+        if (keepProps) keptProps = mb;
         mb = MB(); smallMb = MB();
         if (stopNow()) return;
         lmark("terrain mesh");

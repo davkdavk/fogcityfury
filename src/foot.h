@@ -121,6 +121,54 @@ static float carTopAt(V3 p, float curY) {
 }
 static float footGround(V3 p, float curY) { if (q2Deep(p)) return W.ctFloor(p.x, p.z, curY); return std::max(std::max(W.ground(p.x, p.z, curY), carTopAt(p, curY)), W.ctFloor(p.x, p.z, curY)); }   // (3.9.8 and the triangle collider's floors: rocks)
 static float fGround(const Fighter& f, V3 p, float curY) { return f.mini ? W.ground(p.x, p.z, curY) : footGround(p, curY); }   // (a mini Warden with its jetpack keeps off the cars, as before)
+// 3.9.12 the collision probe (--colprobe): short level rays at knee and chest height from points round you; where one meets
+// a drawn triangle of the props but nothing solid stops a body before it, that's something walked through. Grouped by
+// the phase of the build that made the triangle; a few of each with where they are and their colour
+static bool colProbeOn = false; static int colProbeRes[4] = {};   // (rays, met something drawn, walked through something solid-looking, the fullest cell)
+static void colProbe() {
+    const MB& m = W.keptProps; if (m.idx.empty()) { fprintf(stderr, "colprobe: no props kept\n"); return; }
+    const float CS = 4; std::unordered_map<long long, std::vector<unsigned>> g;
+    auto key = [&](int i, int j) { return (long long)i * 100000 + j; };
+    for (unsigned t = 0; t + 2 < m.idx.size(); t += 3) { const Vtx &a = m.v[m.idx[t]], &b = m.v[m.idx[t + 1]], &c = m.v[m.idx[t + 2]];
+        float x0 = std::min({ a.px, b.px, c.px }), x1 = std::max({ a.px, b.px, c.px }), z0 = std::min({ a.pz, b.pz, c.pz }), z1 = std::max({ a.pz, b.pz, c.pz });
+        if (x1 - x0 > 60 || z1 - z0 > 60) continue;
+        for (int i = (int)floorf(x0 / CS); i <= (int)floorf(x1 / CS); i++) for (int j = (int)floorf(z0 / CS); j <= (int)floorf(z1 / CS); j++) g[key(i, j)].push_back(t); }
+    auto phase = [&](unsigned t) { const char* n = "?"; for (const auto& p : W.phaseAt) { if (!strcmp(p.name, "terrain mesh")) break; if (p.idx <= t) n = p.name; } return n; };
+    std::unordered_map<std::string, int> hits, rays, kinds; std::unordered_map<std::string, V3> kindAt; std::unordered_map<std::string, std::vector<std::string>> ex; Rng r; r.s = 4242; int total = 0;
+    V3 c0 = avatarPos();
+    for (int k = 0; k < 60000; k++) {
+        float a = r.f() * 6.2832f, d = sqrtf(r.f()) * 300; float x = c0.x + cosf(a) * d, z = c0.z + sinf(a) * d;
+        float gy = footGround(V3(x, 0, z), 1e9f); if (gy < -50 || solidAt(V3(x, gy + 0.5f, z), false)) continue;
+        if (W.H(x, z) < 0.3f && gy <= W.H(x, z) + 0.01f) continue;   // (the sea)
+        float ya = r.f() * 6.2832f; V3 dir(cosf(ya), 0, sinf(ya));
+        for (float hh : { 0.45f, 1.2f }) { V3 o(x, gy + hh, z); const float L = 2.5f; total++;
+            float best = L; unsigned bt = 0; bool any = false;
+            for (int i = (int)floorf(std::min(o.x, o.x + dir.x * L) / CS); i <= (int)floorf(std::max(o.x, o.x + dir.x * L) / CS); i++)
+                for (int j = (int)floorf(std::min(o.z, o.z + dir.z * L) / CS); j <= (int)floorf(std::max(o.z, o.z + dir.z * L) / CS); j++) {
+                    auto it = g.find(key(i, j)); if (it == g.end()) continue;
+                    for (unsigned t : it->second) { const Vtx &A = m.v[m.idx[t]], &B = m.v[m.idx[t + 1]], &C = m.v[m.idx[t + 2]];
+                        V3 p0(A.px, A.py, A.pz), e1 = V3(B.px, B.py, B.pz) - p0, e2 = V3(C.px, C.py, C.pz) - p0, pv = cross(dir, e2); float det = dot(e1, pv);
+                        if (fabsf(det) < 1e-7f) continue; float inv = 1 / det; V3 tv = o - p0; float u = dot(tv, pv) * inv; if (u < 0 || u > 1) continue;
+                        V3 qv = cross(tv, e1); float v = dot(dir, qv) * inv; if (v < 0 || u + v > 1) continue; float tt = dot(e2, qv) * inv;
+                        if (tt > 0.02f && tt < best) { best = tt; bt = t; any = true; } } }
+            if (!any) continue;
+            bool stopped = rayWorld(o, dir, best + 0.3f, true) < best + 0.3f || W.ctRay(o, dir, best + 0.3f) < best + 0.3f;
+            V3 hp = o + dir * best; if (!stopped) { float fy = footGround(hp + dir * 0.05f, o.y); if (fy > o.y - 0.05f) stopped = true; }   // (a step you'd walk up)
+            std::string ph = phase(bt); rays[ph]++; colProbeRes[1]++;
+            if (!stopped) { const Vtx& A0 = m.v[m.idx[bt]]; char kb[96]; snprintf(kb, sizeof kb, "%s %s col %.2f %.2f %.2f", ph.c_str(), gy > W.H(x, z) + 2.5f ? "roof" : "street", A0.r, A0.g, A0.b); kinds[kb]++; kindAt[kb] = hp;
+              hits[ph]++; if (ph != "trees" && !(A0.g > A0.r * 1.25f && A0.g > A0.b * 1.25f)) colProbeRes[2]++; if (ex[ph].size() < 8) { const Vtx& A = m.v[m.idx[bt]]; char b[200];
+                snprintf(b, sizeof b, "[%.1f,%.2f,%.1f, %.2f,%.2f,%.2f, %.0f, %.2f]", hp.x, hp.y, hp.z, A.r, A.g, A.b, A.mat, hh); ex[ph].push_back(b); } } }
+    }
+    fprintf(stderr, "colprobe: %d rays\n", total);
+    { if (W.ctBuilt != W.ctris.size()) W.ctBuild(); size_t mx = 0, sum = 0; for (auto& kv : W.ctGrid) { mx = std::max(mx, kv.second.size()); sum += kv.second.size(); }
+      colProbeRes[0] = total; colProbeRes[3] = (int)mx; int fk = 0; for (auto& kv : W.ctGrid) if (kv.second.size() == mx) fk = kv.first;
+      { float cx = (fk / 8192 + 0.5f) * World::CT_CELL - HALF, cz = (fk % 8192 + 0.5f) * World::CT_CELL - HALF; uint64_t t0 = prof::now(); int n = 2000;
+        for (int i = 0; i < n; i++) { V3 p(cx + (i % 7) * 0.3f, W.ctFloor(cx, cz, 1e9f), cz); V3 v; W.ctPush(p, 0.4f, v); (void)W.ctFloor(p.x, p.z, p.y + 0.5f); }
+        fprintf(stderr, "colprobe: a push and a floor in the fullest cell: %.1f us\n", (prof::now() - t0) * 1e6 / (double)prof::freq() / n); } fprintf(stderr, "colprobe: %zu triangles, %zu cells, %zu in the fullest, %.0f a cell\n", W.ctris.size(), W.ctGrid.size(), mx, W.ctGrid.empty() ? 0.0 : (double)sum / W.ctGrid.size()); }
+    { std::vector<std::pair<int, std::string>> v; for (auto& kv : kinds) v.push_back({ kv.second, kv.first }); std::sort(v.rbegin(), v.rend());
+      for (size_t i = 0; i < v.size() && i < 40; i++) { V3 q = kindAt[v[i].second]; fprintf(stderr, "  %5d  %-48s at %.1f %.2f %.1f\n", v[i].first, v[i].second.c_str(), q.x, q.y, q.z); } }
+    for (auto& kv : rays) { fprintf(stderr, "  %-12s met %5d, walked through %5d", kv.first.c_str(), kv.second, hits[kv.first]); for (auto& e : ex[kv.first]) fprintf(stderr, "\n      %s", e.c_str()); fprintf(stderr, "\n"); }
+}
 static float headY(const Fighter& t) { return t.mini ? 1.62f : 1.74f - 0.46f * t.crouchK - 0.30f * t.slideK; }   // the head's centre above the feet (the headshot)
 static float bodyK(const Fighter& t) { return t.mini ? 1.0f : 1 - 0.30f * t.crouchK - 0.18f * t.slideK; }        // how tall the body is (the body shots' heights scale by it)
 static float footEyeY(const Fighter& t) { return 1.55f - 0.45f * t.crouchK - 0.28f * t.slideK - 0.10f * t.landK; } // the camera's pivot above the feet
