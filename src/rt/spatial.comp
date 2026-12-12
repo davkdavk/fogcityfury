@@ -1,0 +1,58 @@
+// spatial.comp - 3.9.14 the denoiser's second half (the user: "high RT is still noisy", on an RTX 3060 and an RX 7800 XT
+// alike). denoise.comp only carries each pixel over the frames, which leaves a fine grain on every soft shadow and worst
+// on big walls close up. This pass averages each pixel with its neighbours on the same surface: a 5 x 5 B3-spline kernel,
+// spread wider where a pixel has little history (just revealed: a wall you came round), stopped at edges by the plane
+// (another surface behind or in front), the normal (a turned face) and the value itself (a shadow's own edge). It reads
+// the history denoise.comp just wrote (bindings 5 and 9) and writes what the scene shaders sample (4 and 8). The history
+// itself is left unfiltered, so nothing smears over the frames.
+#version 460
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 1, rgba32f) uniform readonly image2D gPos;      // this frame's positions
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D oVis;     // shared with GL: what the scene shaders sample
+layout(set = 0, binding = 5, rgba16f) uniform readonly image2D iCur;      // this frame's temporal result (denoise.comp's oHist)
+layout(set = 0, binding = 8, rgba16f) uniform writeonly image2D oLit;     // shared with GL
+layout(set = 0, binding = 9, rgba16f) uniform readonly image2D iCurL;     // this frame's temporal light (denoise.comp's oHistL)
+layout(set = 0, binding = 10, rgba16f) uniform readonly image2D gNrm;     // xyz normal
+
+layout(push_constant) uniform Push {
+    mat4 unused;
+    vec4 cam;       // xyz camera position
+    vec4 prm;       // x: strength (0 off), y: the widest step (pixels), zw unused
+} pc;
+
+const float K[3] = float[3](0.375, 0.25, 0.0625);
+
+void main() {
+    ivec2 pix = ivec2(gl_GlobalInvocationID.xy), size = imageSize(oVis);
+    if (pix.x >= size.x || pix.y >= size.y) return;
+    vec4 P = imageLoad(gPos, pix);
+    if (P.w < 0.5 || pc.prm.x <= 0.0) return;   // (the sky: denoise.comp wrote it already)
+    vec4 c = imageLoad(iCur, pix), cl = imageLoad(iCurL, pix);
+    vec3 N = normalize(imageLoad(gNrm, pix).xyz);
+    float dist = length(P.xyz - pc.cam.xyz), n = max(c.b, 1.0);
+    // how far apart the taps are: wide while a pixel has little history, one pixel apart once it has a lot
+    float step = clamp(pc.prm.y * 2.0 / (n + 1.0), 1.0, pc.prm.y);
+    float planeTol = 0.03 + 0.006 * dist;   // (metres off the centre's plane before a tap is another surface)
+    float sig = 0.12 + 1.6 / (n + 1.0);     // (how different a value may be: wide while young, a shadow's edge once settled)
+    float cLum = dot(cl.rgb, vec3(0.3, 0.55, 0.15));
+    vec2 sv = vec2(0.0); vec4 sl = vec4(0.0); float sw = 0.0, swl = 0.0;
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        ivec2 q = pix + ivec2(round(vec2(x, y) * step));
+        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+        vec4 qp = imageLoad(gPos, q); if (qp.w < 0.5) continue;
+        float wp = exp(-abs(dot(N, qp.xyz - P.xyz)) / planeTol);
+        float wn = pow(max(0.0, dot(N, normalize(imageLoad(gNrm, q).xyz))), 16.0);
+        float wk = K[abs(x)] * K[abs(y)] * wp * wn; if (wk < 1e-5) continue;
+        vec4 qv = imageLoad(iCur, q), ql = imageLoad(iCurL, q);
+        vec2 dv = abs(qv.rg - c.rg); float wv = wk * exp(-(dv.x + dv.y) / sig);
+        sv += qv.rg * wv; sw += wv;
+        float dl = abs(dot(ql.rgb, vec3(0.3, 0.55, 0.15)) - cLum) / (cLum + 0.05); float wl = wk * exp(-dl / (sig * 2.0));
+        sl += ql * wl; swl += wl;
+    }
+    vec2 v = sw > 1e-6 ? sv / sw : c.rg; vec4 l = swl > 1e-6 ? sl / swl : cl;
+    v = mix(c.rg, v, pc.prm.x); l = mix(cl, l, pc.prm.x);
+    imageStore(oVis, pix, vec4(v, c.b, 1.0));
+    imageStore(oLit, pix, l);
+}

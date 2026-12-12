@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.13
+
+- **Physics objects.** Wheelie bins, wooden crates, oil drums and roadworks cones now stand around town. Drive into
+  them and they fly, tumble and roll. Walk into them on foot and you shove them along, sometimes knocking them over.
+  Explosions throw them, and shots knock them.
+
 ## What's new in 3.9.12
 
 - **Everything that looks solid is solid on foot.** You can no longer walk through houses' pitched roofs, front steps

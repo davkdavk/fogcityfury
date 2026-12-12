@@ -14,11 +14,12 @@ fogcityfury: src/game.cpp $(wildcard src/*.h) $(wildcard src/rt/*.comp)
 	$(CXX) $(CXXFLAGS) $(RT_FLAGS) $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
 
 # the ray tracer's compute shaders to SPIR-V, into src/rt_spirv.h (checked in; needs glslangValidator)
-rt-shaders: src/rt/trace.comp src/rt/denoise.comp src/rt/embed.py
+rt-shaders: src/rt/trace.comp src/rt/denoise.comp src/rt/spatial.comp src/rt/embed.py
 	glslangValidator -V --target-env vulkan1.2 -o /tmp/fcf_trace.spv src/rt/trace.comp
 	glslangValidator -V --target-env vulkan1.2 -o /tmp/fcf_denoise.spv src/rt/denoise.comp
-	python3 -I src/rt/embed.py src/rt_spirv.h SPV_TRACE=/tmp/fcf_trace.spv SPV_DENOISE=/tmp/fcf_denoise.spv
-	rm -f /tmp/fcf_trace.spv /tmp/fcf_denoise.spv
+	glslangValidator -V --target-env vulkan1.2 -o /tmp/fcf_spatial.spv src/rt/spatial.comp
+	python3 -I src/rt/embed.py src/rt_spirv.h SPV_TRACE=/tmp/fcf_trace.spv SPV_DENOISE=/tmp/fcf_denoise.spv SPV_SPATIAL=/tmp/fcf_spatial.spv
+	rm -f /tmp/fcf_trace.spv /tmp/fcf_denoise.spv /tmp/fcf_spatial.spv
 
 # the game in a web page (3.0): WebAssembly + WebGL2, built with Emscripten (emsdk). Puts web/fcf.js and web/fcf.wasm
 # beside web/index.html; copy those three to the site. See docs/WEB.md

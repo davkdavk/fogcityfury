@@ -25,7 +25,7 @@ render()
   shadow-map pass ── rt::beginInstances() … endInstances()     every draw here is also a TLAS instance
   env cubemap (unchanged, shadow map)
   rt::beginGbuffer(rw, rh)   GL draws world position (RGBA32F) + normal (RGBA16F) at trace size, into Vulkan memory
-  rt::trace(VP, eye, sun)    GL → Vulkan hand-over; new BLAS; TLAS rebuild; trace.comp; denoise.comp; Vulkan → GL
+  rt::trace(VP, eye, sun)    GL → Vulkan hand-over; new BLAS; TLAS rebuild; trace.comp; denoise.comp; spatial.comp; Vulkan → GL
   main pass                  shadow() reads unit 8 (visibility) with a position-aware 2×2 upsample (unit 4, the positions)
 ```
 
@@ -153,3 +153,13 @@ Report fields: `rtLights` (the lights traced this frame), `rtFeat` (1 lights, 2 
   them; their glass (`W.shopGlass`) is not, so the sun comes in. Their lights are neon-kind lights (`World::neon`).
 - Developers: `FCF_RT_DEBUG=1` lists the instances traced (every 30th frame), `FCF_RT_SKIP=<key>` leaves one out.
 
+
+
+## The spatial pass (3.9.14)
+
+`denoise.comp` carries each pixel over the frames; on its own it left a fine grain on soft shadows and the occlusion,
+worst on walls close up. `spatial.comp` runs after it: a 5 × 5 B3-spline kernel over this frame's temporal result, its
+taps up to 4 pixels apart while the pixel's history is short (one pixel apart once it has a lot), weighted down by the
+distance from the centre's plane, the angle between normals and the difference in value. It writes `vis` and `lit`
+(what the scene samples) and leaves the history as it was. `FCF_RT_SPATIAL=0` turns it off; a number between 0 and 1
+blends it.

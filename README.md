@@ -92,11 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.13
+## What's new in 3.9.14
 
-- **Physics objects.** Wheelie bins, wooden crates, oil drums and roadworks cones now stand around town. Drive into
-  them and they fly, tumble and roll. Walk into them on foot and you shove them along, sometimes knocking them over.
-  Explosions throw them, and shots knock them.
+- **Much less ray tracing noise.** The denoiser now smooths across the picture as well as over time. It averages each
+  pixel with its neighbours on the same surface and stops at edges, so walls, shadows and your body lose the speckle
+  without going blurry. It helps most on buildings close up and on anything that has just come into view.
 
 ## For developers and AI models
 
