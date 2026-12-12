@@ -486,7 +486,7 @@ static void stepShells(float dt) {
 
 // ---- one step of one fighter ----
 static const float FOOT_CROUCH = 2.6f, JUMP_V = 7.2f, G_UP = 19, G_DOWN = 25;   // 2.8: crouched speed; a jump's take-off speed, gravity going up and coming down (3.9.0 higher and floatier, the user's Narrow One: about 1.35 m, 0.7 s)
-static bool footOldMove = false, footTestAim = false; static float footAtX = NAN, footAtZ = NAN, footAtYaw = 0;   // (3.9.4 --footat X Z YAW: out of the car you stand there, for tests)   // (footTestAim: 3.9.3 --aimhold)   // (3.9.0 --oldmove: the 3.6.10.64 run-up, stop and arcing turns, to compare)
+static bool footOldMove = false, footTestAim = false; static float footAtX = NAN, footAtZ = NAN, footAtYaw = 0, footAtY = NAN;   // (3.9.4 --footat X Z YAW: out of the car you stand there, for tests)   // (footTestAim: 3.9.3 --aimhold)   // (3.9.0 --oldmove: the 3.6.10.64 run-up, stop and arcing turns, to compare)
 // ---- 3.6.10.64 the feel on foot (the user: the player feels super clanky around the world now everything else is good) ----
 // Before, you were at full run in a seventh of a second and stopped dead in a sixth, turned round on the spot whatever the
 // speed, swung the body round at one fixed rate, popped up every kerb in a frame (and the camera with you) and ran one gait
@@ -555,7 +555,8 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // 3.9.4 a ladder (world.h skyways): walk into one at its foot, or off the roof's edge at its top, and you are on it.
     // Pushing at the wall climbs, pulling away goes down; at the top you haul yourself over onto the roof, at the foot you
     // step off; a jump pushes you off it. Yours only (the bots keep to the ground)
-    if (&f == &me && !f.bot && std::isfinite(footAtX)) { f.pos = V3(footAtX, W.ground(footAtX, footAtZ, 1e9f), footAtZ); f.yaw = footAtYaw; footYaw = footAtYaw; f.vel = V3(); footAtX = NAN; }
+    if (&f == &me && !f.bot && std::isfinite(footAtX)) { f.pos = V3(footAtX, std::isfinite(footAtY) ? footGround(V3(footAtX, 0, footAtZ), footAtY + 0.5f) : W.ground(footAtX, footAtZ, 1e9f), footAtZ);   // (4.0 --footy Y: on the floor near that height, not the roof)
+     f.yaw = footAtYaw; footYaw = footAtYaw; f.vel = V3(); footAtX = NAN; }
     f.ladderCD = std::max(0.0f, f.ladderCD - dt);
     if (f.ladder < 0 && !mantling && !f.mini && !f.bot && &f == &me && ml > 0.3f && f.ladderCD <= 0 && f.rollT <= 0) {
         bool top = false; int li = W.ladderNear(f.pos, mv * (1 / ml), top);

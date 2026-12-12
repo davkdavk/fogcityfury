@@ -2854,6 +2854,21 @@ def physics_objects_get_knocked_about():
 
 
 @test
+def interiors_are_fitted_into_the_shops():
+    """4.0 (the user: high quality building interiors, glTF, our own look). The interiors built into the game (src/interior_data.h,
+    from assets/interiors/*.glb made by tools/interiors) are read at start-up (gltf.h, interior.h): the sample grocer's
+    textures go into the façades' array after the walls', its fittings are triangles. The town's builder fits it into
+    every shop big enough: its shell's textures over the room, its fittings in place of the made ones, solid on foot."""
+    d = sim("--track", 0, "--state", 3, seconds=0.2); i = d["interiors"]   # (read, failed, layers, triangles, shops fitted)
+    check(i[0] >= 1 and i[1] == 0 and i[2] >= 8 and i[3] > 1000, "the sample interior read: its textures and fittings", i)
+    check(i[4] >= 3 and d["shopRooms"] >= i[4], "fitted into the shops it fits", (i, d["shopRooms"]))
+    x, y, z, ix, iz = d["interiorAt"]
+    w = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", x + ix * 0.3, z + iz * 0.3, math.atan2(ix, iz), "--footy", y, "--holdat", "0.6:W:4", seconds=5)
+    wx, wy, wz = w["mePos"]
+    check(abs(wy - y) < 0.6 and math.hypot(wx - x, wz - z) < 8, "walked into it: stopped by its fittings, still inside, on its floor", (w["mePos"], d["interiorAt"]))
+
+
+@test
 def render_high_ray_tracing_keeps_its_history():
     """3.9.7 (the user: "high RT is still noisy ... cant be noisy"). Your body is posed and sent to the ray tracer every
     frame; each new mesh used to throw away the denoiser's history (a frame of raw noise), and building it fresh each

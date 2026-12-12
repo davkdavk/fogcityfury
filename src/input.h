@@ -892,6 +892,7 @@ static void printJSON(FILE* o) {
     { const phys::Body* b0 = phys::bodies.empty() ? nullptr : &phys::bodies[0]; fprintf(o, "\"phys\":[%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f],", (int)phys::bodies.size(), phys::awakeN, phys::moved(), phys::toppled(), phys::carHits, phys::kicks, phys::blasts, phys::shots,
         b0 ? b0->p.x : 0.0f, b0 ? b0->p.y : 0.0f, b0 ? b0->p.z : 0.0f, b0 ? flatDist(b0->p, b0->home) : 0.0f); }   // (3.9.13 physics objects: how many, awake, moved, toppled, car hits, shoves, blasts, shots; the first's place and how far it went)
     if (colProbeOn) { colProbe(); fprintf(o, "\"colProbe\":[%d,%d,%d,%d],", colProbeRes[0], colProbeRes[1], colProbeRes[2], colProbeRes[3]); }   // (3.9.12)
+    fprintf(o, "\"interiors\":[%d,%d,%d,%d,%d],", interior::loaded, interior::failed, interior::layers, interior::tris, g_interiorShops); fprintf(o, "\"interiorAt\":[%.2f,%.2f,%.2f,%.2f,%.2f],", g_interiorAt[0], g_interiorAt[1], g_interiorAt[2], g_interiorAt[3], g_interiorAt[4]);   // (4.0 interiors: read, failed, texture layers, triangles; shops fitted with one)
     fprintf(o, "\"colTris\":[%d,%.2f,%.2f,%.2f,%.2f],", (int)W.ctris.size(), W.ctRock[0], W.ctRock[1], W.ctRock[2], W.ctRock[3]);   // (3.9.8 the triangle collider: its triangles; a lone rock to jump onto: x z, its top, the ground)
     fprintf(o, "\"rtLights\":%d,", rtLightsN);   // 3.7 the lights traced this frame
     fprintf(o, "\"rtFeat\":%d,", rt::features());

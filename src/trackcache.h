@@ -17,7 +17,7 @@
 #include <functional>
 
 namespace tcache {
-static const uint32_t FORMAT = 8;   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
+static const uint32_t FORMAT = 9;   // (4.0 9: interiors in the shops)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
 static const char* const BUILD_ID = __DATE__ " " __TIME__;   // (game.cpp is the one translation unit: this is the build)
 
 // ---- writing and reading the World's members ----

@@ -591,7 +591,7 @@ void main(){ vec3 d = normalize(uCamF + uCamR*vNdc.x*uTan.x + uCamU*vNdc.y*uTan.
 // terrain, road, buildings and props. vMat: 0 terrain 1 road 2 building wall 3 flat 4 checker 5 hazard stripes
 static const char* FS_WORLD = R"(
 in vec3 vP, vN, vC; in vec2 vUV; in float vMat;
-uniform sampler2DArray uFacade; uniform float uFacadeOn, uWallTex;   // (3.8.3 uWallTex: the walls' textures are in it, layers 12 on: a PC)   // 3.6.10.57 the façades' layers (facades.h): 1 where they're made (not the 360)
+uniform sampler2DArray uFacade; uniform float uFacadeOn, uWallTex, uIntBase;   // (3.8.3 uWallTex: the walls' textures are in it, layers 12 on: a PC)   // 3.6.10.57 the façades' layers (facades.h): 1 where they're made (not the 360)
 uniform vec4 uKeySt;         // the backstreet to the key warehouse: x0, z0, x1, z1 (all zero if there is none)
 uniform vec4 uKeyLot;        // the warehouse's plot (min x, min z, max x, max z): one paved yard, no streets through it
 #ifdef FCF_HIGH
@@ -1008,13 +1008,19 @@ void main(){
     alb = mix(alb, alb*t0.rgb*1.15, see); n = normalize(n - (Tw*(hx - t0.a)*sign(su + 1e-6) + vec3(0.0, 1.0, 0.0)*(hy - t0.a))*(iron ? 1.6 : 1.0)*see);
     if(iron){ spec = max(spec, 0.35*see); gloss = mix(gloss, 60.0, see); }
   }
+  // 4.0 an interior's textured surfaces (interior.h, from the .glb's materials): 9.505 + layer / 100, the layer after the
+  // walls' in the façades' array; its colour times the tint, its alpha how much it shines
+  if(m==10 && uFacadeOn > 0.5 && uWallTex > 0.5){
+    vec4 t0 = texture(uFacade, vec3(vUV, uIntBase + floor((vMat - 9.5)*100.0)));
+    alb = vC*t0.rgb; spec = 0.05 + 0.6*t0.a; gloss = mix(12.0, 90.0, t0.a);
+  }
   vec3 H = normalize(V+uSunDir);
   // 3.7.3 inside a shop (world.h shopFront: material 3.1 shut, 3.15 open): the sky's light comes in only through the
   // windows. Traced, the sky light already knows that; without it, a share of it. An open shop's own lights: some by day,
   // and at night, where the ray tracer does not trace them, all of them
   vec3 amb = ambient(n)*aoHigh(vP), fill = vec3(0.0);
-  if(vMat > 3.05 && vMat < 3.2){ if(!)" FCF_GLSL_RT_TRACED R"() amb *= 0.38;
-    if(vMat > 3.125) fill = vec3(1.0, 0.9, 0.76)*(0.22 + ()" FCF_GLSL_RT_LITOK R"( ? 0.0 : 0.6*uNight)); }
+  if((vMat > 3.05 && vMat < 3.2) || m==10){ if(!)" FCF_GLSL_RT_TRACED R"() amb *= 0.38;   // (4.0 an interior's surfaces too: lit as an open shop's)
+    if(vMat > 3.125) fill = vec3(1.0, 0.9, 0.76)*((m==10 ? 0.34 : 0.22) + ()" FCF_GLSL_RT_LITOK R"( ? 0.0 : 0.6*uNight)); }
   vec3 col = alb*(amb + fill + uSunCol*ndl*sh + headlights(vP, n)) + refl + uSunCol*spec*sh*pow(max(dot(n,H),0.0), gloss)*(gloss>100.0?2.0:0.35) + emis;
   finish(applyFog(col, vP), alpha);
 }

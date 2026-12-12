@@ -472,6 +472,8 @@ static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float 
 #include "minis.h"
 #include "crafted.h"   // 3.6.10.25 ramps and jumps built in free roam with flowers
 #include "modelload.h"   // 3.6.10.27 licensed models read from a models folder on your machine (the jetski)
+#include "gltf.h"   // 4.0 glTF binaries (.glb): the interiors' format
+#include "interior.h"   // 4.0 the interiors built into the game, fitted into the town's buildings
 #include "jetski.h"   // 3.6.10.25 a jetski on Bayside Breaker's lake in free roam
 #include "marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
 #include "ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
@@ -684,7 +686,7 @@ static void buildCarMeshes() {
 #include <unistd.h>
 // 3.0 the browser: this Emscripten keeps only a main() with no arguments, so that one starts the game
 static int fcfMain(int argc, char** argv);
-int main() {
+int main() { interior::init();
     // saves, settings, your tracks and events live in the page's own storage (IndexedDB), in the game's home folder:
     // read back before anything starts, written out every few seconds and when the tab is hidden (see the loop)
     EM_ASM({ try { FS.mkdir('/home/web_user'); } catch (e) {} FS.mount(IDBFS, {}, '/home/web_user'); Module.fcfSynced = 0;
@@ -699,7 +701,7 @@ int main() {
 }
 static int fcfMain(int argc, char** argv) {
 #else
-int main(int argc, char** argv) {
+int main(int argc, char** argv) { interior::init();
 #endif
 #ifdef FCF_GFX_XSDK
     // 3.6.10.41 the 360 takes no command line: fcf-args.txt beside the XEX, if it is there, gives one (whitespace
@@ -909,6 +911,7 @@ int main(int argc, char** argv) {
         else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)
         else if (a == "--q2go") { q2::goNow = true; }   // (3.9.9 tests: into the level as soon as you're on foot)
 #endif
+        else if (a == "--footy" && i + 1 < argc) { footAtY = (float)atof(argv[++i]); }   // (4.0 tests: --footat on the floor near this height)
         else if (a == "--physat" && i + 3 < argc) { phys::testAt[0] = (float)atof(argv[i + 1]); phys::testAt[1] = (float)atof(argv[i + 2]); phys::testAt[2] = (float)atoi(argv[i + 3]); i += 3; }   // (3.9.13 tests: a physics object there first: X Z KIND)
         else if (a == "--colprobe") { W.keepProps = true; colProbeOn = true; }   // (3.9.12 what a body walks through)
         else if (a == "--footat" && i + 3 < argc) { footAtX = (float)atof(argv[i + 1]); footAtZ = (float)atof(argv[i + 2]); footAtYaw = (float)atof(argv[i + 3]); i += 3; }   // (3.9.4 out of the car you stand here, facing this way: tests)   // (3.9.0 the old run-up and arcing turns, to compare)

@@ -130,7 +130,7 @@ static void damp(Img& m, Rng& r) {
 //   (a panel, 3.4 m by 3.3 m), steel cladding (1 m square), weatherboard (1 m by 0.9 m). Each brick, block and board its
 //   own: its colour, chips off its corners, the grain of its face. A PC only (the 360's layers are packed in one texture)
 enum { BRICK, STONE, CONCRETE, STEEL, BOARD, ADOBE, IRON, NWALL };   // (3.8.4 adobe: earth render, 2 m square; iron: corrugated sheets, 1 m square: the styled buildings' walls, material 3.3 and 3.35)
-static const int WALL0 = N;
+static const int WALL0 = N; static const int INT0 = N + 7;   // (4.0 the interiors' layers: after the walls' seven)
 static float vlat(int x, int y, int px, int py, uint32_t seed) { x = ((x % px) + px) % px; y = ((y % py) + py) % py; uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + seed * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xffffff) / 16777216.0f; }
 static float tnoise(float x, float y, int px, int py, uint32_t seed) {   // value noise that tiles every px by py
     int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
@@ -215,7 +215,7 @@ static void build() {
 #ifdef FCF_GFX_XSDK
     const int NL = N;
 #else
-    const int NL = N + NWALL;   // (3.8.3 the walls' textures after the façades')
+    const int NL = N + NWALL + (int)g_interiorLayers.size();   // (3.8.3 the walls' textures after the façades')   // (4.0 then the interiors', interior.h)
 #endif
     std::vector<uint8_t> all((size_t)S * S * 4 * NL, 0); Rng r; r.s = 0x5f3759dfu;
     for (int L = 0; L < N; L++) { Img m;
@@ -231,6 +231,7 @@ static void build() {
     }
 #else
     buildWalls(all);
+    for (size_t k = 0; k < g_interiorLayers.size(); k++) memcpy(&all[(size_t)S * S * 4 * (INT0 + k)], g_interiorLayers[k].data(), (size_t)S * S * 4);
     gfx::Sampler s; s.mips = true; s.repeat = true; gfx::tex2DArray(tex, S, S, NL, all.data(), s);
 #endif
 }

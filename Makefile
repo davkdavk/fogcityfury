@@ -14,6 +14,11 @@ fogcityfury: src/game.cpp $(wildcard src/*.h) $(wildcard src/rt/*.comp)
 	$(CXX) $(CXXFLAGS) $(RT_FLAGS) $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
 
 # the ray tracer's compute shaders to SPIR-V, into src/rt_spirv.h (checked in; needs glslangValidator)
+# 4.0 the interiors (docs/INTERIORS.md): the sample .glb made from nothing, then every .glb in assets/interiors into src/interior_data.h
+interiors: tools/interiors/make_shop.py tools/interiors/embed.py
+	python3 -I tools/interiors/make_shop.py assets/interiors/shop_grocer.glb
+	python3 -I tools/interiors/embed.py src/interior_data.h assets/interiors/*.glb
+
 rt-shaders: src/rt/trace.comp src/rt/denoise.comp src/rt/spatial.comp src/rt/embed.py
 	glslangValidator -V --target-env vulkan1.2 -o /tmp/fcf_trace.spv src/rt/trace.comp
 	glslangValidator -V --target-env vulkan1.2 -o /tmp/fcf_denoise.spv src/rt/denoise.comp
