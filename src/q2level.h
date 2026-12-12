@@ -1,3 +1,4 @@
+#include <dirent.h>
 // q2level.h - 3.9.9 (the user: "it would be fun to walk up to a shop and have a mini portal that takes you into a quake 2
 // single player level"). A Quake 2 map, read at run time from the player's own Quake 2 (its baseq2 folder: the .pak files,
 // or loose files), never shipped with the game: id's maps and textures are theirs. Drawn its own way (its textures
@@ -9,7 +10,7 @@
 namespace q2 {
 static const float S = 1.0f / 32;            // Quake units to metres (a player, 56 units, is 1.75 m)
 static const V3 AT(0, -2000, 0);              // where the level is placed: far under the town
-static std::string dir, mapName = "base1";   // baseq2's folder (--q2 DIR, or FCF_Q2), the map (--q2map NAME)
+static bool mapGiven = false; static std::string dir, mapName = "base1";   // baseq2's folder (--q2 DIR, or FCF_Q2), the map (--q2map NAME)
 static bool tried = false, loaded = false, inside = false; static std::string why = "NOT LOOKED FOR YET";
 static int faces = 0, tris = 0, texs = 0, entered = 0, left = 0;   // (tests)
 static V3 start; static float startYaw = 0;  // the level's player start, in the world
@@ -56,14 +57,44 @@ static bool readFile(const std::string& name, std::vector<uint8_t>& out) {
     return false;
 }
 // where baseq2 is: --q2 / FCF_Q2, else the usual places of a Steam or a hand-made install
+// 3.9.12 (the user: "I just wanted to put that bsp in the root dir"): a .bsp in the game's folder, or where it's run from, is
+// the level, with or without a Quake 2 for its textures (grey without); --q2map may also be a .bsp file's path
+static std::vector<std::string> gameDirs() { std::vector<std::string> d = { "." }; if (char* b = SDL_GetBasePath()) { d.push_back(b); SDL_free(b); } return d; }
+static std::string droppedBsp() {
+    static int done = 0; static std::string found; if (done) return found; done = 1;
+    for (const auto& g : gameDirs()) { DIR* dd = opendir(g.c_str()); if (!dd) continue;
+        while (dirent* e = readdir(dd)) { std::string n = e->d_name; if (n.size() > 4) { std::string x = n.substr(n.size() - 4); for (auto& c : x) c = (char)tolower((unsigned char)c);
+            if (x == ".bsp") { found = g + (g.back() == '/' || g.back() == '\\' ? "" : "/") + n; break; } } }
+        closedir(dd); if (!found.empty()) break; }
+    if (!found.empty()) fprintf(stderr, "quake 2: the level %s\n", found.c_str());
+    return found;
+}
+static bool mapIsFile() { std::string x = mapName.size() > 4 ? mapName.substr(mapName.size() - 4) : ""; for (auto& c : x) c = (char)tolower((unsigned char)c); return x == ".bsp"; }
+static bool hasPak(const std::string& d) { for (const char* n : { "/pak0.pak", "/PAK0.PAK", "/Pak0.pak" }) { FILE* f = fopen((d + n).c_str(), "rb"); if (f) { fclose(f); return true; } } return false; }
 static bool findDir() {
+    static bool fixed = false;
+    if (!dir.empty() && !fixed) {   // 3.9.12 (the user's --q2 wasn't found): its quotes and a trailing slash taken off; the Quake 2 folder or baseq2 itself
+        fixed = true; while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\' || dir.back() == '"' || dir.back() == '\'')) dir.pop_back();
+        while (!dir.empty() && (dir[0] == '"' || dir[0] == '\'')) dir.erase(0, 1);
+        if (!hasPak(dir) && hasPak(dir + "/baseq2")) dir += "/baseq2";
+        fprintf(stderr, "quake 2: %s %s\n", dir.c_str(), hasPak(dir) ? "(pak0.pak found)" : "(no pak0.pak there: a loose maps folder?)"); }
     if (!dir.empty()) return true;
     if (const char* e = getenv("FCF_Q2")) { dir = e; return true; }
+    bool own = mapIsFile() || !droppedBsp().empty();   // (a level of its own: found or not, a Quake 2 is only for its textures)
     const char* home = getenv("HOME"); std::string h = home ? home : "";
     const std::string tries[] = { h + "/.steam/steam/steamapps/common/Quake 2/baseq2", h + "/.local/share/Steam/steamapps/common/Quake 2/baseq2",
                                   h + "/.quake2/baseq2", h + "/quake2/baseq2", "C:/Program Files (x86)/Steam/steamapps/common/Quake 2/baseq2", "baseq2" };
     for (const auto& t : tries) { FILE* f = fopen((t + "/pak0.pak").c_str(), "rb"); if (f) { fclose(f); dir = t; return true; } }
-    return false;
+    // 3.9.12 (the user's is in a second Steam library, on another drive): every library Steam lists in its libraryfolders.vdf
+    const std::string vdfs[] = { h + "/.steam/steam/steamapps/libraryfolders.vdf", h + "/.local/share/Steam/steamapps/libraryfolders.vdf",
+                                 h + "/.steam/root/steamapps/libraryfolders.vdf", h + "/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf",
+                                 "C:/Program Files (x86)/Steam/steamapps/libraryfolders.vdf", "C:/Program Files/Steam/steamapps/libraryfolders.vdf" };
+    for (const auto& v : vdfs) {
+        FILE* f = fopen(v.c_str(), "rb"); if (!f) continue; std::string t; char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, f)) > 0) t.append(buf, n); fclose(f);
+        for (size_t i = 0; (i = t.find("\"path\"", i)) != std::string::npos; ) { i += 6; size_t a2 = t.find('"', i); if (a2 == std::string::npos) break; size_t b2 = t.find('"', a2 + 1); if (b2 == std::string::npos) break;
+            std::string lib; for (size_t k = a2 + 1; k < b2; k++) { if (t[k] == '\\' && k + 1 < b2 && t[k + 1] == '\\') k++; lib += t[k]; }   // (Windows' paths come with their backslashes doubled)
+            std::string q = lib + "/steamapps/common/Quake 2/baseq2"; FILE* g = fopen((q + "/pak0.pak").c_str(), "rb"); if (g) { fclose(g); dir = q; return true; } i = b2 + 1; } }
+    return own;
 }
 
 // ---- the map (IBSP 38): its lumps
@@ -86,7 +117,12 @@ static bool load() {
     tried = true; movers.clear(); waters.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
-    if (!readFile("maps/" + mapName + ".bsp", b)) { why = "NO MAPS/" + mapName + ".BSP IN " + dir; return false; }
+    std::string mn = mapName; for (const char* x : { ".bsp", ".BSP" }) if (mn.size() > 4 && mn.substr(mn.size() - 4) == x) mn = mn.substr(0, mn.size() - 4);
+    bool got = mapIsFile() ? readAll(mapName, b) : false;
+    if (!got && !mapGiven && !droppedBsp().empty()) got = readAll(droppedBsp(), b);
+    if (!got) got = readFile("maps/" + mn + ".bsp", b) || readFile(mn + ".bsp", b);
+    for (const auto& g : gameDirs()) if (!got) got = readAll(g + "/" + mn + ".bsp", b) || readAll(g + "/maps/" + mn + ".bsp", b);
+    if (!got) { why = "NO " + mn + ".BSP FOUND: PUT IT BESIDE THE GAME"; fprintf(stderr, "quake 2: no %s.bsp in %s/maps, %s or the game's folder\n", mn.c_str(), dir.c_str(), dir.c_str()); return false; }
     if (b.size() < 160 || memcmp(b.data(), "IBSP", 4) != 0 || le32(b.data() + 4) != 38) { why = memcmp(b.data(), "QBSP", 4) == 0 ? "THE REMASTER'S MAPS ARE NOT READ YET" : "NOT A QUAKE 2 MAP"; return false; }
     Lump L[19]; for (int i = 0; i < 19; i++) { L[i].off = le32(b.data() + 8 + i * 8); L[i].len = le32(b.data() + 12 + i * 8); if ((size_t)L[i].off + L[i].len > b.size()) { why = "A BROKEN MAP"; return false; } }
     const uint8_t* B = b.data();
