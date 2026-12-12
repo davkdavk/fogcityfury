@@ -2767,6 +2767,22 @@ def blood_and_the_grenade_launcher():
 
 
 @test
+def rocks_are_solid_and_climbed():
+    """3.9.8 (the user: "I want the player to traverse the world properly and jump up on rocks"). The rocks and the trees'
+    trunks are solid on foot (the triangle collider, world.h ctFloor and ctPush): walking into a rock about a metre tall
+    stops you at its side; a jump at it climbs onto it and you stand on top."""
+    d = sim("--track", 0, "--state", 3, seconds=0.1); c = d["colTris"]
+    check(c[0] > 5000 and c[3] - c[4] > 0.85, "the collider has the rocks and trunks, and a lone rock about a metre tall to climb", c)
+    x, z, top, g = c[1], c[2], c[3], c[4]   # (colTris: triangles, the rock's x z, its top, the ground round it)
+    walk = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", x - 4, z, 1.5708, "--holdat", "0.6:W:2.4", seconds=3.5)
+    wx, wy, wz = walk["mePos"]
+    check(wx < x and math.hypot(wx - x, wz - z) > 0.6 and wy < g + 0.3, "walked into it: stopped at its side, still on the ground", (walk["mePos"], x, z, g))
+    up = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", x - 4, z, 1.5708, "--holdat", "0.6:W:0.9", "--holdat", "1.05:SPACE:0.15", seconds=3.5)
+    ux, uy, uz = up["mePos"]
+    check(uy > top - 0.45 and math.hypot(ux - x, uz - z) < 0.9, "a jump at it: up onto it, standing on top", (up["mePos"], x, z, top))
+
+
+@test
 def render_high_ray_tracing_keeps_its_history():
     """3.9.7 (the user: "high RT is still noisy ... cant be noisy"). Your body is posed and sent to the ray tracer every
     frame; each new mesh used to throw away the denoiser's history (a frame of raw noise), and building it fresh each

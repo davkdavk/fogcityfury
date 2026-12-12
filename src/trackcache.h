@@ -17,7 +17,7 @@
 #include <functional>
 
 namespace tcache {
-static const uint32_t FORMAT = 7;   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)   // (3.8.5 5: the shops' doors)   // (3.8.2 4: the PC's own props counted) (3.8.0 3: the façades and their squares)   // (3.7.3 2: the shops' meshes, the neon lights)
+static const uint32_t FORMAT = 8;   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
 static const char* const BUILD_ID = __DATE__ " " __TIME__;   // (game.cpp is the one translation unit: this is the build)
 
 // ---- writing and reading the World's members ----
@@ -75,7 +75,7 @@ static void world(Ar& a, World& w) {
     for (auto& g : w.grid) a.vec(g);
     a.pod(w.rng); a.pod(w.fr); a.pod(w.space); a.pod(w.hasSlime); a.pod(w.spaceFall); a.pod(w.hasPlanet); a.pod(w.hasUfo); a.pod(w.ufoAt);
     a.pod(w.cacti); a.vec(w.townBlk); a.vec(w.jumpObs); a.vec(w.keyLot); a.vec(w.patch); a.vec(w.landD); a.pod(w.slimeTris);
-    a.pod(w.kinds); a.pod(w.propTris); a.pod(w.buildSum); a.pod(w.propSum); a.vec(w.neon); a.pod(w.shopTris); a.pod(w.shopRooms); a.pod(w.shopSpot); a.vec(w.facCells); a.pod(w.facTris); a.pod(w.propPc); a.pod(w.shopDoors); a.pod(w.shopDoor); a.vec(w.ladders); a.pod(w.skyWalks); a.pod(w.skyWalk0);   // (3.7.3 the neon lights (3.7) were not kept: a track read from the cache lit none)
+    a.pod(w.kinds); a.pod(w.propTris); a.pod(w.buildSum); a.pod(w.propSum); a.vec(w.neon); a.pod(w.shopTris); a.pod(w.shopRooms); a.pod(w.shopSpot); a.vec(w.facCells); a.pod(w.facTris); a.pod(w.propPc); a.pod(w.shopDoors); a.pod(w.shopDoor); a.vec(w.ladders); a.vec(w.ctris); a.pod(w.ctRock); a.pod(w.skyWalks); a.pod(w.skyWalk0);   // (3.7.3 the neon lights (3.7) were not kept: a track read from the cache lit none)
 #ifdef FCF_XENOS_CULL
     a.pod(w.worldCells); a.pod(w.terrainLod0);
 #endif

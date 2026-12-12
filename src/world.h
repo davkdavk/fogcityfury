@@ -266,6 +266,64 @@ struct World {
         if (onBranch) *onBranch = bj; if (whichBranch) *whichBranch = bk; return brs[bk].S((float)bj);
     }
     struct Disc { float x, z, r, y0, top; }; std::vector<Disc> discs;   // round solids the game sets each frame (World::collide; foot.h solidAt)
+    // 3.9.8 the triangle collider (the user: "I want the player to traverse the world properly and jump up on rocks"): solid
+    // things that aren't boxes, as their own triangles (the rocks; more as they come), in a grid of 8 m cells made when
+    // first asked. On foot they are floor to stand, land and mantle on (ctFloor) and walls to be pushed from (ctPush)
+    struct CTri { V3 a, b, c, n; };
+    std::vector<CTri> ctris; std::unordered_map<int, std::vector<int>> ctGrid; size_t ctBuilt = (size_t)-1; mutable std::vector<unsigned> ctStamp; mutable unsigned ctNow = 0;
+    static constexpr float CT_CELL = 8.0f; float ctRock[4] = {};   // (tests: a rock to jump onto, alone: its middle x z, its top, the ground round it)
+    static int ctKey(int i, int j) { return i * 8192 + j; }
+    void addColBox(float cx, float cz, float hx, float hz, float y0, float y1) {   // (an upright box's sides and top)
+        V3 p[4] = { V3(cx - hx, 0, cz - hz), V3(cx + hx, 0, cz - hz), V3(cx + hx, 0, cz + hz), V3(cx - hx, 0, cz + hz) };
+        for (int k = 0; k < 4; k++) { V3 a = p[k], b = p[(k + 1) & 3]; addColTri(V3(a.x, y0, a.z), V3(b.x, y0, b.z), V3(b.x, y1, b.z)); addColTri(V3(a.x, y0, a.z), V3(b.x, y1, b.z), V3(a.x, y1, a.z)); }
+        addColTri(V3(p[0].x, y1, p[0].z), V3(p[2].x, y1, p[2].z), V3(p[1].x, y1, p[1].z)); addColTri(V3(p[0].x, y1, p[0].z), V3(p[3].x, y1, p[3].z), V3(p[2].x, y1, p[2].z)); }
+    void addColTri(V3 a, V3 b, V3 c) { V3 n = ::cross(b - a, c - a); float l = len(n); if (l < 1e-6f) return; ctris.push_back({ a, b, c, n * (1 / l) }); }
+    void ctBuild() {
+        ctGrid.clear(); ctBuilt = ctris.size(); ctStamp.assign(ctris.size(), 0);
+        for (int t = 0; t < (int)ctris.size(); t++) { const CTri& q = ctris[t];
+            float x0 = std::min(q.a.x, std::min(q.b.x, q.c.x)), x1 = std::max(q.a.x, std::max(q.b.x, q.c.x)), z0 = std::min(q.a.z, std::min(q.b.z, q.c.z)), z1 = std::max(q.a.z, std::max(q.b.z, q.c.z));
+            for (int i = (int)floorf((x0 + HALF) / CT_CELL); i <= (int)floorf((x1 + HALF) / CT_CELL); i++) for (int j = (int)floorf((z0 + HALF) / CT_CELL); j <= (int)floorf((z1 + HALF) / CT_CELL); j++) ctGrid[ctKey(i, j)].push_back(t); }
+    }
+    template <class Fn> void ctNear(float x0, float z0, float x1, float z1, Fn fn) {   // each triangle whose cells meet the box, once
+        if (ctris.empty()) return; if (ctBuilt != ctris.size()) ctBuild(); ctNow++;
+        for (int i = (int)floorf((x0 + HALF) / CT_CELL); i <= (int)floorf((x1 + HALF) / CT_CELL); i++) for (int j = (int)floorf((z0 + HALF) / CT_CELL); j <= (int)floorf((z1 + HALF) / CT_CELL); j++) {
+            auto it = ctGrid.find(ctKey(i, j)); if (it == ctGrid.end()) continue;
+            for (int t : it->second) { if (ctStamp[t] == ctNow) continue; ctStamp[t] = ctNow; fn(ctris[t]); } }
+    }
+    // the highest floor (a face you can stand on: less steep than about 45 degrees) under x z for someone at curY: as
+    // ground() takes a box's top, one no more than 0.9 m above them. -1e9: none
+    float ctFloor(float x, float z, float curY) {
+        float best = -1e9f;
+        ctNear(x, z, x, z, [&](const CTri& q) { if (fabsf(q.n.y) < 0.7f) return;
+            float d = (q.b.x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (q.b.z - q.a.z); if (fabsf(d) < 1e-9f) return;
+            float u = ((x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (z - q.a.z)) / d, v = ((q.b.x - q.a.x) * (z - q.a.z) - (x - q.a.x) * (q.b.z - q.a.z)) / d;
+            if (u < 0 || v < 0 || u + v > 1) return; float y = q.a.y + (q.b.y - q.a.y) * u + (q.c.y - q.a.y) * v;
+            if (curY >= y - 0.9f && y > best) best = y; });
+        return best;
+    }
+    static V3 ctClosest(const CTri& t, V3 p) {   // the point of a triangle nearest p (Ericson)
+        V3 ab = t.b - t.a, ac = t.c - t.a, ap = p - t.a; float d1 = dot(ab, ap), d2 = dot(ac, ap); if (d1 <= 0 && d2 <= 0) return t.a;
+        V3 bp = p - t.b; float d3 = dot(ab, bp), d4 = dot(ac, bp); if (d3 >= 0 && d4 <= d3) return t.b;
+        float vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) return t.a + ab * (d1 / (d1 - d3));
+        V3 cp = p - t.c; float d5 = dot(ab, cp), d6 = dot(ac, cp); if (d6 >= 0 && d5 <= d6) return t.c;
+        float vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) return t.a + ac * (d2 / (d2 - d6));
+        float va = d3 * d6 - d5 * d4; if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) return t.b + (t.c - t.b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+        float den = 1 / (va + vb + vc); return t.a + ab * (vb * den) + ac * (vc * den);
+    }
+    // push someone standing at feet p out of the triangles' sides: spheres of radius r at the knee, the waist and the chest.
+    // What touches lower than a kerb is left to the ground; a face gentle enough to stand on, with its edge within a step,
+    // is too (it is walked up). Sideways only; vel loses what ran into it. true on contact
+    bool ctPush(V3& p, float r, V3& vel, float tall = 1.0f) {
+        bool hit = false; const float ys[3] = { 0.55f, 1.0f * tall, 1.45f * tall };
+        for (int it = 0; it < 2; it++) {
+            ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) {
+                for (float yo : ys) { V3 c = p + V3(0, yo, 0), k = ctClosest(q, c); if (k.y < p.y + 0.3f || (fabsf(q.n.y) >= 0.7f && k.y < p.y + 0.5f)) continue; V3 d = c - k; d.y = 0; float L = len(d);
+                    if ((c - k).x * (c - k).x + (c - k).y * (c - k).y + (c - k).z * (c - k).z >= r * r) continue;
+                    V3 nh = L > 1e-4f ? d * (1 / L) : V3(q.n.x, 0, q.n.z); float ln = len(nh); if (ln < 1e-4f) continue; nh = nh * (1 / ln);
+                    float pen = r - L; if (pen <= 0) continue; p.x += nh.x * pen; p.z += nh.z * pen;
+                    float vn = vel.x * nh.x + vel.z * nh.z; if (vn < 0) { vel.x -= nh.x * vn; vel.z -= nh.z * vn; } hit = true; } }); }
+        return hit;
+    }
     struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; };   // (3.6.10.71 ang: turned with its building, MB::box's sense)   // a town building, for bringing it down (collapse.h): its lot, ground, roof, colour
     std::vector<Lot> lots;
     std::vector<Ladder> ladders; int skyWalks = 0; float skyWalk0[3] = {};   // (3.9.4 ladders up buildings, boardwalks between their roofs)
@@ -2000,7 +2058,7 @@ struct World {
             x = t.x + t.tz * off; z = t.z - t.tx * off; };
         const V3 stone = dry ? V3(0.62f, 0.38f, 0.24f) : ice ? V3(0.50f, 0.55f, 0.62f) : V3(0.50f, 0.49f, 0.47f);
         // rocks: clusters of one to four, now and then a big outcrop you can hit
-        int nRock = (int)(1400 * few);
+        int nRock = (int)(1400 * few); std::vector<V3> rockAt;   // (3.9.8 each cluster's first rock's middle and size, for tests)
         for (int k = 0; k < nRock; k++) {
             float x, z; spot(x, z, 12, 70, 0.25f); bool big = pr.f() < 0.12f; int n = 1 + (int)(pr.f() * 3.99f); float base = big ? pr.r(2.4f, 4.2f) : pr.r(0.5f, 1.4f);
             Rng rr = pr; pr.f(); pr.f(); pr.f();   // (each cluster's own numbers; three steps on)
@@ -2009,9 +2067,15 @@ struct World {
             tag(x, z); scattered[0]++;
             for (int j = 0; j < n; j++) { float s = j == 0 ? base : base * rr.r(0.35f, 0.7f), a = rr.r(0, 6.283f), d = j == 0 ? 0 : base * rr.r(0.8f, 1.6f);
                 float px = x + cosf(a) * d, pz = z + sinf(a) * d, g = ground(px, pz, h0 + 10);
-                rockInto(dst, V3(px, g + s * 0.18f, pz), V3(s, s * rr.r(0.55f, 0.85f), s * rr.r(0.8f, 1.2f)), rr, stone, ice); }
+                if (j == 0) rockAt.push_back(V3(px, s, pz)); size_t i0 = dst.idx.size(); rockInto(dst, V3(px, g + s * 0.18f, pz), V3(s, s * rr.r(0.55f, 0.85f), s * rr.r(0.8f, 1.2f)), rr, stone, ice);
+                for (size_t q = i0; q + 2 < dst.idx.size(); q += 3) { const Vtx &a = dst.v[dst.idx[q]], &b = dst.v[dst.idx[q + 1]], &c = dst.v[dst.idx[q + 2]]; addColTri(V3(a.px, a.py, a.pz), V3(b.px, b.py, b.pz), V3(c.px, c.py, c.pz)); } }   // (3.9.8 solid: stood on, climbed, bumped into)
             if (big) addBox(x, z, base * 0.6f, base * 0.6f, 0, h0 - 1, h0 + base * 0.45f);
         }
+        for (float& q : ctRock) q = 0;   // 3.9.8 (tests) a lone rock between 0.9 and 1.25 m tall, on level ground, nothing else within 6 m
+        for (const V3& r : rockAt) { float g = H(r.x, r.z), top = ctFloor(r.x, r.z, 1e9f); if (top - g < 0.9f || top - g > 1.25f) continue;
+            if (fabsf(H(r.x + 3, r.z) - g) > 0.3f || fabsf(H(r.x - 3, r.z) - g) > 0.3f || fabsf(H(r.x, r.z + 3) - g) > 0.3f || fabsf(H(r.x, r.z - 3) - g) > 0.3f) continue;
+            bool alone = true; for (const V3& o : rockAt) if (&o != &r && (o.x - r.x) * (o.x - r.x) + (o.z - r.z) * (o.z - r.z) < 36) alone = false;
+            if (!alone || !clear(r.x, r.z, 4)) continue; ctRock[0] = r.x; ctRock[1] = r.z; ctRock[2] = top; ctRock[3] = g; break; }
         // plants: bushes on the grass, dry shrubs in the desert and on the ice, reeds at the water's edge
         int nPlant = (int)(1800 * few);
         for (int k = 0; k < nPlant; k++) {
@@ -2558,7 +2622,7 @@ struct World {
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
-        boxes.clear(); lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
+        boxes.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
 #ifdef FCF_XENOS_CULL
         for (auto& c : worldCells) c = WorldCell();
 #endif
@@ -2869,6 +2933,7 @@ struct World {
           MB& dst = mb;
 #endif
           for (MB& m : tm) { dst.append(m); MB().v.swap(m.v); } }
+        if (!desert()) for (const auto& t : trees) { float y = H(t.x, t.z); addColBox(t.x, t.z, 0.22f * t.s, 0.22f * t.s, y - 0.5f, y + 2.2f * t.s); }   // 3.9.8 the trunks: solid on foot (cars still pass through: the racing's as it was)
         lmark("scatter"); if (!space && !flat && !noScatter) scatter();   // 3.6.10.49 rocks, plants and wreckage
         lmark("grass");
  #ifdef FCF_XENOS_CULL

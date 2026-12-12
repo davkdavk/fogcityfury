@@ -2,6 +2,16 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.7
+
+- **High ray tracing is clean.** Your body moving in front of the camera kept wiping the image's smoothing and rebuilding
+  part of the scene every frame. It's now updated in place, so high settles like it did before the new body arrived.
+- **Ray tracing on Windows.** The Windows build has ray tracing now, like Linux. Without a Vulkan driver it falls back
+  to the shadow map.
+- **The jetski rider sits properly.** Down on the seat, leaning forward, feet in the footwells, knees bent and hands
+  closed round the handlebar grips. With a gun out, the right hand holds it and the left keeps the bars. It used to
+  float above the seat with the hands short of the bars.
+
 ## What's new in 3.9.6
 
 - **The grenade launcher is now a rocket launcher.** It fires a rocket straight and fast with a smoke trail, at whoever

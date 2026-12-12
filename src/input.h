@@ -885,6 +885,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"rtAvail\":%d,", (int)rt::available());
     fprintf(o, "\"rtMs\":%.3f,", rt::gpuMs());
     fprintf(o, "\"rtFrames\":%d,\"rtResets\":%d,", rtFrames, rt::resets());   // (3.9.7 rtResets: frames whose denoised history was thrown away)
+    fprintf(o, "\"colTris\":[%d,%.2f,%.2f,%.2f,%.2f],", (int)W.ctris.size(), W.ctRock[0], W.ctRock[1], W.ctRock[2], W.ctRock[3]);   // (3.9.8 the triangle collider: its triangles; a lone rock to jump onto: x z, its top, the ground)
     fprintf(o, "\"rtLights\":%d,", rtLightsN);   // 3.7 the lights traced this frame
     fprintf(o, "\"rtFeat\":%d,", rt::features());
     fprintf(o, "\"rtFog\":%d,", (int)rtFogOn);   // 3.7.2 the fog took its light from the trace

@@ -92,15 +92,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.7
+## What's new in 3.9.8
 
-- **High ray tracing is clean.** Your body moving in front of the camera kept wiping the image's smoothing and rebuilding
-  part of the scene every frame. It's now updated in place, so high settles like it did before the new body arrived.
-- **Ray tracing on Windows.** The Windows build has ray tracing now, like Linux. Without a Vulkan driver it falls back
-  to the shadow map.
-- **The jetski rider sits properly.** Down on the seat, leaning forward, feet in the footwells, knees bent and hands
-  closed round the handlebar grips. With a gun out, the right hand holds it and the left keeps the bars. It used to
-  float above the seat with the hands short of the bars.
+- **Rocks are solid, and you can climb them.** You can no longer walk through rocks on foot: you bump into them and slide
+  round them. Small ones you step up onto. A jump or a mantle gets you up onto bigger ones, where you can stand. It
+  follows the rock's real shape, not a box.
+- **Tree trunks are solid on foot.** Cars still pass through them as before, so the racing is unchanged.
+- **Under the hood: a triangle collider.** It works alongside the old boxes and ground, so anything shaped by triangles
+  can now be made solid. It's the first step towards walking around arbitrary levels.
 
 ## For developers and AI models
 

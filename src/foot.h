@@ -116,7 +116,7 @@ static float carTopAt(V3 p, float curY) {
         if (fabsf(lx) > 0.95f || fabsf(lz) > 2.3f) return; float top = c.pos.y + carTopLocal(lx, lz); if (curY >= top - 0.9f && top > g) g = top; });
     return g;
 }
-static float footGround(V3 p, float curY) { return std::max(W.ground(p.x, p.z, curY), carTopAt(p, curY)); }
+static float footGround(V3 p, float curY) { return std::max(std::max(W.ground(p.x, p.z, curY), carTopAt(p, curY)), W.ctFloor(p.x, p.z, curY)); }   // (3.9.8 and the triangle collider's floors: rocks)
 static float fGround(const Fighter& f, V3 p, float curY) { return f.mini ? W.ground(p.x, p.z, curY) : footGround(p, curY); }   // (a mini Warden with its jetpack keeps off the cars, as before)
 static float headY(const Fighter& t) { return t.mini ? 1.62f : 1.74f - 0.46f * t.crouchK - 0.30f * t.slideK; }   // the head's centre above the feet (the headshot)
 static float bodyK(const Fighter& t) { return t.mini ? 1.0f : 1 - 0.30f * t.crouchK - 0.18f * t.slideK; }        // how tall the body is (the body shots' heights scale by it)
@@ -589,7 +589,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (f.mantleT >= 1) { f.mantleT = -1; f.pos = b; f.vel = L > 0.05f ? d * (2.5f / L) : V3(); f.landK = 0.4f; f.air = false; }
     } else {
         // move: walls, cars, deep water and steps too high all stop you
-        V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
+        V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
         if ((!vyJet && W.HW(np.x, np.z) < -1.0f) || g > f.pos.y + 0.8f) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
