@@ -2835,6 +2835,21 @@ def everything_solid_looking_is_solid():
 
 
 @test
+def physics_objects_get_knocked_about():
+    """3.9.13 (the user: physics objects). Bins, crates, cones and oil drums stand about the town (physobj.h: rigid boxes with
+    mass and turn, on the ground and the collider's floors, asleep once settled). Driven into, each kind is thrown well
+    clear and the car only slows a little; walked into on foot, it is shoved along and a cone, a bin or a drum goes over;
+    left alone, nothing moves."""
+    d = sim("--track", 0, "--state", 3, seconds=3); p = d["phys"]   # (how many, awake, moved, toppled, car hits, shoves, blasts, shots, the first's x y z, how far it went)
+    check(p[0] > 100 and p[1] == 0 and p[2] == 0 and p[3] == 0, "placed round the town, standing still", p)
+    for k in range(4):
+        d = sim("--track", 0, "--state", 3, "--physat", -494.6, -196.3, k, "--holdat", "0.2:W:2.2", seconds=9); p = d["phys"]
+        check(p[4] >= 1 and p[11] > 10 and p[1] == 0, "kind %d: driven into, thrown clear, and settled again" % k, p)
+        d = sim("--track", 0, "--state", 3, "--physat", -482.0, -190.3, k, "--press", "0.05:G", "--footat", -486, -190.3, 1.5708, "--holdat", "0.6:W:2.5", seconds=4); p = d["phys"]
+        check(p[5] >= 1 and p[11] > 1.5 and p[4] == 0, "kind %d: walked into, shoved along" % k, p)
+
+
+@test
 def render_high_ray_tracing_keeps_its_history():
     """3.9.7 (the user: "high RT is still noisy ... cant be noisy"). Your body is posed and sent to the ray tracer every
     frame; each new mesh used to throw away the denoiser's history (a frame of raw noise), and building it fresh each

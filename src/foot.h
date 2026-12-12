@@ -403,6 +403,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     bool eyePup = false; { float t2; int k2; if (eyes::hitLine(o, d, bt, t2, k2, eyePup)) { bt = t2; tg = 300 + k2; } }
     if (&f == &me) { float t2; if (cactus::hitLine(o, d, bt, t2)) { bt = t2; tg = 400; } }   // (3.6.10.52 the Giant Cactus: yours hit it)   // (3.6.10 Eyeball Nate: the eye, its pupil)
     if (roamCarTarget && f.mini && !me.on && !player.dead) { V3 q = player.pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt > 0 && tt < bt + 2.6f && len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = 7; } }   // a mini Warden shooting at your car (+2.6: the round that stopped on its body is the hit)
+    { float t2; if (tg < 0 && physHitLine(o, d, bt, t2, g.dmg)) bt = t2; }   // (3.9.13 a bin, a crate, a cone or a drum: knocked by it)
     V3 end = o + d * bt;
     if (o.y > 0 && end.y < 0.05f && d.y < -0.001f) { V3 w = o + d * (o.y / -d.y); ripple::add(w.x, w.z, 0.5f); }   // into the water: a ring where it went in
     spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);   // tracer

@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.12
+
+- **Everything that looks solid is solid on foot.** You can no longer walk through houses' pitched roofs, front steps
+  and bay windows, lamp posts, sea walls or wreckage. You can climb onto them and stand on them like the rocks.
+  Leaves and plants can still be walked through.
+- **Quake 2 levels are easier to load.** A `.bsp` dropped next to the game loads with no flags. Steam libraries on
+  other drives are found too.
+
 ## What's new in 3.9.11
 
 - **No more hunting for the Quake 2 portal.** A tall pink column of light now rises over the shop that has the portal.

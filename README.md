@@ -92,13 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.12
+## What's new in 3.9.13
 
-- **Everything that looks solid is solid on foot.** You can no longer walk through houses' pitched roofs, front steps
-  and bay windows, lamp posts, sea walls or wreckage. You can climb onto them and stand on them like the rocks.
-  Leaves and plants can still be walked through.
-- **Quake 2 levels are easier to load.** A `.bsp` dropped next to the game loads with no flags. Steam libraries on
-  other drives are found too.
+- **Physics objects.** Wheelie bins, wooden crates, oil drums and roadworks cones now stand around town. Drive into
+  them and they fly, tumble and roll. Walk into them on foot and you shove them along, sometimes knocking them over.
+  Explosions throw them, and shots knock them.
 
 ## For developers and AI models
 
