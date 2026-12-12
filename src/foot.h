@@ -7,6 +7,7 @@
 static const float FOOT_RUN = 5.2f, FOOT_SPRINT = 7.8f, FOOT_AIM = 3.4f, FOOT_ROLL = 9.5f, FOOT_R = 0.38f;   // speeds in m/s; body radius
 static bool q2Have = false;   // 3.9.9 a Quake 2 level is loaded (q2level.h): it lies far under the town, where the town's ground, water and buildings aren't
 static bool q2Deep(V3 p) { return q2Have && p.y < -1600; }
+static bool (*q2WaterFn)(V3) = nullptr;   // (3.9.10 the level's water at a point, q2level.h)
 static const float BOT_SPREAD = 2.3f, BOT_REACT = 0.45f;                    // how much worse than the gun a bot shoots; seconds before it fires at a new target
 static const char* DRIVER[NAI] = { "VEGA", "MOSS", "KATO", "REYES", "DUKE", "NOVAK", "IBARRA", "QUINN", "OKORO" };
 static bool footAuto = false, faceAi = false;                                // tests: --footai (a bot plays for you), --faceai (get out facing the nearest racer)
@@ -551,7 +552,9 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (f.stamina <= 0.02f) f.winded = true; else if (f.stamina > 0.3f) f.winded = false;
     f.sprinting = in.sprint && !aiming && !rolling && !f.crouch && !mantling && ml > 0.5f && !f.winded;
     f.stamina = clampf(f.stamina + (f.sprinting ? -dt / (&f == &me ? footLungs : 4.5f) : dt / 5.0f), 0, 1);
+    f.swim = !f.mini && q2Deep(f.pos) && q2WaterFn && q2WaterFn(f.pos + V3(0, 1.2f, 0));   // 3.9.10 in a Quake 2 level's water to the chest: swimming
     float top = rolling ? FOOT_ROLL : aiming ? FOOT_AIM : f.sprinting ? FOOT_SPRINT : FOOT_RUN; bool wading = W.HW(f.pos.x, f.pos.z) < -0.05f && f.pos.y < 0.1f; if (wading) top *= clampf(0.85f - 0.9f * (seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z)) - f.pos.y), 0.3f, 0.85f);   // (3.6.10.23 by its depth: ankle deep hardly slows you, waist deep is a slog; 32 cm as it was)
+    if (f.swim) top *= 0.55f;
     if (f.crouch && !f.air && !sliding) top = std::min(top, aiming ? FOOT_CROUCH * 0.8f : FOOT_CROUCH);
     bool vyJet = false; V3 want = rolling ? yawDir(f.rollYaw) * top : mv * top, hv(f.vel.x, 0, f.vel.z), dv = want - hv; float dl = len(dv), acc = (rolling ? 70.0f : ml > 0.05f ? 38.0f : 30.0f) * dt;
     if (f.air && !rolling) acc = (ml > 0.05f ? (footOldMove ? 10.0f : 26.0f) : 2.0f) * dt;   // (in the air: control, and the run carries on. 3.9.0 a good deal of it: steer a jump where you want it)
@@ -574,11 +577,11 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     }
     // a jump, or (a ledge or a car in front, low enough) a mantle up onto it. In the air, pushing at a ledge in reach climbs it too
     if (!mantling && !rolling && !f.mini) {
-        V3 dir = ml > 0.2f ? mv * (1 / ml) : yawDir(f.yaw), to; bool want2 = f.jumpBuf > 0 && (!f.air || f.coyote > 0);
+        V3 dir = ml > 0.2f ? mv * (1 / ml) : yawDir(f.yaw), to; bool want2 = f.jumpBuf > 0 && (!f.air || f.coyote > 0 || f.swim);
         if ((want2 && ledgeAhead(f, dir, 0.75f, 1.85f, to)) || (f.air && ml > 0.3f && f.vel.y < 4 && ledgeAhead(f, dir, 0.3f, 1.35f, to))) {
             f.mantleT = 0; f.mantleA = f.pos; f.mantleB = to; float rise = to.y - f.pos.y; f.mantleLen = 0.22f + 0.1f * std::max(rise, 0.0f); f.jumpBuf = 0; f.slideT = 0; f.air = false; f.vel = V3();
             mantling = true; sliding = false; fmv.mantles++; fmv.mantleRise = std::max(fmv.mantleRise, rise); sfx(f.pos, 340, 0.12f, 0.25f, 1, 200);
-        } else if (want2) {
+        } else if (want2 && !f.swim) {
             f.vel.y = JUMP_V; f.air = true; f.coyote = 0; f.jumpBuf = 0; f.slideT = 0; sliding = false; f.airT = 0; fmv.jumps++; fmv.jumpFrom = f.pos.y; fmv.peak = 0; sfx(f.pos, 420, 0.08f, 0.2f, 1, 300);
         }
     }
@@ -598,9 +601,10 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)
         if (!wasAir && !vyJet && vy <= 0 && y > g + 0.02f && y - g < 0.35f) { if (y - g > slopeOK) f.stepOff += y - g; y = g; }   // (running down a slope or off a kerb: stay on your feet)
-        if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }
+        if (f.swim) { float want = in.jump ? 2.4f : in.crouch ? -1.8f : 0.6f; vy += (want - vy) * (1 - expf(-5 * dt)); y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); } }   // (3.9.10 swimming: floating up to the surface, faster with jump held; crouch dives)
+        else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }
         else { if (!wasAir && g - y > slopeOK) f.stepOff -= g - y; y = g; vy = 0; }
-        f.pos = V3(np.x, y, np.z); f.vel = V3(hv.x, vy, hv.z); f.air = y > g + 0.02f;
+        f.pos = V3(np.x, y, np.z); f.vel = V3(hv.x, vy, hv.z); f.air = !f.swim && y > g + 0.02f;
         sp = sqrtf(hv.x * hv.x + hv.z * hv.z);
     }
     if (f.air) { f.airT += dt; f.coyote = std::max(0.0f, f.coyote - dt); if (&f == &me && fmv.jumps) { fmv.peak = std::max(fmv.peak, f.pos.y - fmv.jumpFrom); fmv.airT = f.airT; } }

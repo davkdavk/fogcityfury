@@ -69,7 +69,7 @@ struct Fighter {
     // 2.8 moving: in the air (and for how long), crouched (crouchK eases 0..1 for the body and the hitbox), a slide (slideT left, along
     // slideDir at slideV), a mantle (mantleT 0..1 from mantleA up onto mantleB), the dip on landing; the buttons' last state and a jump
     // pressed a moment early (jumpBuf) or just after stepping off an edge (coyote) still counts
-    int ladder = -1; float ladderCD = 0, climbPh = 0, climbV = 0;   // (3.9.4 on a ladder: which; a moment before another; how far climbed, and how fast)
+    int ladder = -1; float ladderCD = 0, climbPh = 0, climbV = 0; bool swim = false;   // (swim: 3.9.10 in a Quake 2 level's deep water)   // (3.9.4 on a ladder: which; a moment before another; how far climbed, and how fast)
     bool air = false, crouch = false, prevJump = false, prevCrouch = false; float airT = 0, crouchK = 0, slideT = 0, slideV = 0, slideK = 0, mantleT = -1, mantleLen = 0.3f, landK = 0, jumpBuf = 0, coyote = 0, aimPitch = 0;
     V3 slideDir, mantleA, mantleB;
     // bot brain

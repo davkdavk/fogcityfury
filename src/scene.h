@@ -56,6 +56,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
     V3 grey(lum * 0.85f, lum * 0.88f, lum * 0.95f), sunC = d.sunCol * w.sun + V3(1.0f, 1.0f, 1.1f) * bolt * 3.5f;
     V3 skyT = d.skyTop * (1 - w.grey) + grey * (w.grey * 0.85f), skyH = d.skyHor * (1 - w.grey) + grey * w.grey;
     p.v3("uSunDir", d.sun); p.v3("uSunCol", sunC * (1 - 0.35f * w.grey)); p.v3("uSkyTop", skyT + V3(0.25f, 0.25f, 0.32f) * bolt); p.v3("uSkyHor", skyH + V3(0.25f, 0.25f, 0.32f) * bolt);
+    { V3 lc; if (q2light(lc)) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); } }   // (3.9.10 in a Quake 2 level: lit by its light where you stand, not the town's sun and sky)
     p.f1("uWet", w.wet); p.f1("uRain", w.rain); p.f1("uOvercast", w.grey); p.f1("uFogNoise", weather == W_FOG ? 1.0f : w.rain > 0 ? 0.4f : 0.0f); p.f1("uBoltI", bolt); p.v3("uBoltDir", boltDir);
     p.i1("uDetail", 6); if (p.has("uCarTex")) p.i1("uCarTex", 9);
     if (p.has("uBase")) { p.i1("uBase", 11); p.i1("uNrm", 12); p.i1("uMR", 13); }   // (3.4 a HIGH-detail model's textures)

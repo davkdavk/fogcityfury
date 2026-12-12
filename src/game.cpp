@@ -904,6 +904,7 @@ int main(int argc, char** argv) {
 #ifndef FCF_GFX_XSDK
         else if (a == "--q2" && i + 1 < argc) { q2::dir = argv[++i]; }   // (3.9.9 your Quake 2's baseq2 folder)
         else if (a == "--q2map" && i + 1 < argc) { q2::mapName = argv[++i]; }   // (3.9.9 which of its maps: base1 if not said)
+        else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)
         else if (a == "--q2go") { q2::goNow = true; }   // (3.9.9 tests: into the level as soon as you're on foot)
 #endif
         else if (a == "--footat" && i + 3 < argc) { footAtX = (float)atof(argv[i + 1]); footAtZ = (float)atof(argv[i + 2]); footAtYaw = (float)atof(argv[i + 3]); i += 3; }   // (3.9.4 out of the car you stand here, facing this way: tests)   // (3.9.0 the old run-up and arcing turns, to compare)

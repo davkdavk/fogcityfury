@@ -60,11 +60,11 @@ static struct Stats { int drawn = 0, posed = 0, bad = 0; float handErr = 0; int 
 // skiRef: the point the rider's hips are carried at (jetski.h SEAT_Y, SEAT_Z)
 static V3 skiRef(0, 0.90f, -0.45f), skiBum(0, 0.76f, -0.16f), skiGrip(0.33f, 0.92f, 0.48f), skiFoot(0.34f, 0.30f, 0.20f);
 static int JOG8[8], CROUCH8[8], C_DEATH2, C_CLIDLE, C_CLUP, C_CLDOWN;   // (3.9.3 the Pro pack's eight ways round: forward, then turning left, by 45 degrees)
-static int C_IDLE, C_WALK, C_JOG, C_SPRINT, C_CIDLE, C_CWALK, C_JSTART, C_JLOOP, C_JLAND, C_ROLL, C_PIDLE, C_HIT, C_DEATH, C_SIT, C_DANCE, C_SWIM; static bool named = false;
+static int C_IDLE, C_WALK, C_JOG, C_SPRINT, C_CIDLE, C_CWALK, C_JSTART, C_JLOOP, C_JLAND, C_ROLL, C_PIDLE, C_HIT, C_DEATH, C_SIT, C_DANCE, C_SWIM, C_SWIMIDLE = -1; static bool named = false;
 static void name() { if (named) return; named = true;
     C_IDLE = clipIdx("Idle_Loop"); C_WALK = clipIdx("Walk_Loop"); C_JOG = clipIdx("Jog_Fwd_Loop"); C_SPRINT = clipIdx("Sprint_Loop"); C_CIDLE = clipIdx("Crouch_Idle_Loop"); C_CWALK = clipIdx("Crouch_Fwd_Loop");
     C_JSTART = clipIdx("Jump_Start"); C_JLOOP = clipIdx("Jump_Loop"); C_JLAND = clipIdx("Jump_Land"); C_ROLL = clipIdx("Roll"); C_PIDLE = clipIdx("Pistol_Idle_Loop"); C_HIT = clipIdx("Hit_Chest");
-    C_DEATH = clipIdx("Death01"); C_SIT = clipIdx("Driving_Loop"); C_DANCE = clipIdx("Dance_Loop"); C_SWIM = clipIdx("Swim_Fwd_Loop"); C_DEATH2 = clipIdx("Death02"); C_CLIDLE = clipIdx("Climb_Idle_Loop"); C_CLUP = clipIdx("Climb_Up_Loop"); C_CLDOWN = clipIdx("Climb_Down_Loop");
+    C_DEATH = clipIdx("Death01"); C_SIT = clipIdx("Driving_Loop"); C_DANCE = clipIdx("Dance_Loop"); C_SWIM = clipIdx("Swim_Fwd_Loop"); C_SWIMIDLE = clipIdx("Swim_Idle_Loop"); C_DEATH2 = clipIdx("Death02"); C_CLIDLE = clipIdx("Climb_Idle_Loop"); C_CLUP = clipIdx("Climb_Up_Loop"); C_CLDOWN = clipIdx("Climb_Down_Loop");
     const char* J[8] = { "Jog_Fwd_Loop", "Jog_Fwd_L_Loop", "Jog_Left_Loop", "Jog_Bwd_L_Loop", "Jog_Bwd_Loop", "Jog_Bwd_R_Loop", "Jog_Right_Loop", "Jog_Fwd_R_Loop" };
     const char* K[8] = { "Crouch_Fwd_Loop", "Crouch_Fwd_L_Loop", "Crouch_Left_Loop", "Crouch_Bwd_L_Loop", "Crouch_Bwd_Loop", "Crouch_Bwd_R_Loop", "Crouch_Right_Loop", "Crouch_Fwd_R_Loop" };
     for (int i = 0; i < 8; i++) { JOG8[i] = clipIdx(J[i]); CROUCH8[i] = clipIdx(K[i]); } }
@@ -81,6 +81,7 @@ static void poseFighter(const Fighter& f, const Pose& P, PoseL& o) {
     int top = C_IDLE;
     if (!f.alive) { int dc = (f.id & 1) ? C_DEATH2 : C_DEATH; sample(dc, f.deadT, o); top = dc; }   // (3.9.3 two ways to fall)
     else if (f.riding) { sample(C_SIT, T, o); top = C_SIT; }
+    else if (f.swim && C_SWIM >= 0) { int c = sp > 0.6f || C_SWIMIDLE < 0 ? C_SWIM : C_SWIMIDLE; sample(c, T, o); top = c; }   // (3.9.10 in deep water)
     else if (f.ladder >= 0) {   // 3.9.4 on a ladder: up, down or holding on, the hands and feet in step with how far it has climbed (a loop a 1.2 m)
         top = f.climbV > 0.05f ? C_CLUP : f.climbV < -0.05f ? C_CLDOWN : C_CLIDLE; float ph = f.climbPh / 1.2f; sample(top, top == C_CLIDLE ? T : (top == C_CLDOWN ? -ph : ph) * clipLen(top), o); }
     else if (f.rollT > 0) { sample(C_ROLL, (1 - f.rollT / ROLL_LEN) * clipLen(C_ROLL), o); top = C_ROLL; }
@@ -152,7 +153,7 @@ static const int SLOTS = 24; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static fl
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
     if (off || g_noGL || slot < 0 || slot >= SLOTS) return false;
     build(); PoseL L; poseFighter(f, P, L); M4 G[NJ]; globals(L, G);
-    M4 base = mul(translate(f.pos + V3(0, P.sink, 0)), mul(rotY(f.yaw), rotZ(P.bank)));
+    M4 base = mul(translate(f.pos + V3(0, P.sink + (f.swim ? 0.75f : 0.0f), 0)), mul(rotY(f.yaw), rotZ(P.bank)));   // (3.9.10 swimming: the swim clip lies along the root, so up to the chest's depth)
     if (f.riding) base = mul(base, mul(translate(V3(0, P.hipY, 0)), mul(mul(rotX(-f.ridePitch), rotZ(f.rideRoll)), translate(V3(0, -P.hipY, 0)))));
     for (int j = 0; j < NJ; j++) G[j] = mul(base, G[j]);
     if (f.riding) {   // 3.9.7 (the user: the rider's "hands dont go on the handlebars", the gun out in front of them): the seated clip's

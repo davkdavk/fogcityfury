@@ -2786,6 +2786,20 @@ def a_quake_2_level_through_a_shop_portal():
     check(abs(d["mePos"][1] - (-2000 + 36 / 32)) < 0.05, "its block: jumped onto", d["mePos"])
     d = run(3, "--holdat", "0.6:S:1.2")
     check(d["q2"][5] == 1 and d["q2"][6] == 0 and d["mePos"][1] > -100, "the portal behind you: back out at the shop", (d["q2"], d["mePos"]))
+    # 3.9.10 its moving parts and its water: a door rises as you come to it; a button opens the door it names; a locked
+    # door stays shut; a lift carries you up; in its water you swim, rising with jump held
+    at = lambda secs, x, z, yaw, *a: sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2at", x, z, yaw, *a, seconds=secs)
+    d = at(3, -3, 0, -1.5708, "--holdat", "0.6:W:2.2")
+    check(d["q2parts"][0] == 5 and d["q2parts"][1] >= 1 and d["mePos"][0] < -7, "a door: up as you come to it, and through", (d["q2parts"], d["mePos"]))
+    d = at(4, 0, -9, 3.14159, "--holdat", "0.6:W:2")
+    check(d["q2parts"][2] >= 1 and d["q2parts"][1] >= 1, "a button: walked into, it opens the door it names", d["q2parts"])
+    d = at(4, 11.5, 0, 1.5708, "--holdat", "0.6:W:2")
+    check(d["q2parts"][1] == 0 and d["mePos"][0] < 13.1, "a locked door: shut, and you stop at it", (d["q2parts"], d["mePos"]))
+    d = at(5, -8.4, 8.4, 0)
+    check(abs(d["mePos"][1] - (-2000 + 96 / 32)) < 0.1, "a lift: stood on, it carries you up", d["mePos"])
+    d = at(2, 10, 12, 0); dn = at(2.2, 10, 12, 0, "--holdat", "0.6:C:1.5"); up = at(3.4, 10, 12, 0, "--holdat", "0.6:C:1.5", "--holdat", "2.2:SPACE:1.2")
+    check(d["q2parts"][3] == 1 and d["q2parts"][4] == 1 and dn["mePos"][1] < d["mePos"][1] - 0.25 and up["mePos"][1] > dn["mePos"][1] + 0.25,
+          "its water: swimming, down with crouch, back up with jump", (d["q2parts"], d["mePos"], dn["mePos"], up["mePos"]))
 
 
 @test

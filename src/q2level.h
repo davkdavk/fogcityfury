@@ -13,7 +13,18 @@ static std::string dir, mapName = "base1";   // baseq2's folder (--q2 DIR, or FC
 static bool tried = false, loaded = false, inside = false; static std::string why = "NOT LOOKED FOR YET";
 static int faces = 0, tris = 0, texs = 0, entered = 0, left = 0;   // (tests)
 static V3 start; static float startYaw = 0;  // the level's player start, in the world
-static Mesh mesh; static gfx::Tex texArr = 0, lmTex = 0; static Prog prog; static bool progMade = false;
+static unsigned loadGen = ~0u;                // (the town it was put under: built again, the level's solids go with it, so it is read again)
+// 3.9.10 its moving parts: doors, buttons, lifts (plats) and triggers, each its own mesh and its own solids (World::ctDyn)
+struct Mover { int kind = 0; V3 move; float speed = 2, wait = 3, pos = 0, timer = 0, msgCool = 0; int state = 0, dyn = -1, sounds = 0;
+               std::string targetname, target, message; V3 lo, hi; Mesh mesh; bool drawn = false; };   // (kind 0 a door, 1 a button, 2 a lift, 3 a trigger; state 0 shut, 1 opening, 2 open, 3 shutting)
+static std::vector<Mover> movers; static int opened = 0, pressed = 0;   // (tests)
+// its water: the map's own water, slime and lava, each a convex volume (its planes, in Quake's units)
+struct Brush { std::vector<float> pl; };   // (nx ny nz d, per plane: inside where every n.p <= d)
+static std::vector<Brush> waters;
+// 3.9.10 its light at your feet: the floors' triangles with their light's place in the atlas, and the atlas kept, to light you by
+struct LTri { V3 a, b, c; float u[3], v[3]; };
+static std::vector<LTri> lfloor; static std::vector<uint8_t> lmCPU; static V3 lightNow(1, 1, 1);
+static Mesh mesh, glassMesh; static gfx::Tex texArr = 0, lmTex = 0; static Prog prog; static bool progMade = false;   // (glassMesh: 3.9.10 its water and see-through faces, drawn over the rest)
 
 // ---- the files: a .pak (an index of names, offsets and sizes) or loose under baseq2
 struct Pak { std::string path; struct E { std::string n; uint32_t off, len; }; std::vector<E> es; };
@@ -59,8 +70,20 @@ static bool findDir() {
 struct Lump { uint32_t off, len; };
 static V3 toWorld(const float* q) { return AT + V3(q[0] * S, q[2] * S, -q[1] * S); }   // (Quake: z up, y left of x)
 struct Tex { std::string name; int w = 64, h = 64, layer = 0; };
+using Ent = std::unordered_map<std::string, std::string>;
+static std::vector<Ent> parseEnts(const std::string& t) {
+    std::vector<Ent> out; size_t i = 0;
+    while ((i = t.find('{', i)) != std::string::npos) { size_t z = t.find('}', i); if (z == std::string::npos) break; Ent e; size_t k = i;
+        while (true) { size_t a = t.find('"', k); if (a == std::string::npos || a > z) break; size_t b2 = t.find('"', a + 1); size_t c = t.find('"', b2 + 1); size_t d = t.find('"', c + 1); if (d == std::string::npos || d > z) break;
+            e[t.substr(a + 1, b2 - a - 1)] = t.substr(c + 1, d - c - 1); k = d + 1; }
+        out.push_back(e); i = z + 1; }
+    return out;
+}
+static float num(const Ent& e, const char* k, float def) { auto it = e.find(k); return it == e.end() ? def : (float)atof(it->second.c_str()); }
+static std::string str(const Ent& e, const char* k) { auto it = e.find(k); return it == e.end() ? std::string() : it->second; }
+static bool waterAt(V3 w);
 static bool load() {
-    tried = true;
+    tried = true; movers.clear(); waters.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
     if (!readFile("maps/" + mapName + ".bsp", b)) { why = "NO MAPS/" + mapName + ".BSP IN " + dir; return false; }
@@ -95,8 +118,30 @@ static bool load() {
     // its models: 0 the world; the rest doors, lifts and the like (drawn where they stand, not solid: nothing opens them yet)
     std::vector<std::pair<uint32_t, uint32_t>> models; for (uint32_t k = 0; k + 1 <= L[13].len / 48; k++) models.push_back({ le32(B + L[13].off + k * 48 + 40), le32(B + L[13].off + k * 48 + 44) });
     if (models.empty()) models.push_back({ 0, nF });
+    std::vector<Ent> ents = parseEnts(std::string((const char*)B + L[0].off, L[0].len));
+    std::vector<int> modelEnt(models.size(), -1); for (int e = 0; e < (int)ents.size(); e++) { std::string mdl = str(ents[e], "model"); if (mdl.size() > 1 && mdl[0] == '*') { int k = atoi(mdl.c_str() + 1); if (k > 0 && k < (int)models.size()) modelEnt[k] = e; } }
+    std::vector<MB> mm(models.size()); std::vector<int> moverOf(models.size(), -1);
+    for (int k = 1; k < (int)models.size(); k++) { if (modelEnt[k] < 0) continue; const Ent& e = ents[modelEnt[k]]; std::string c = str(e, "classname");
+        int kind = c == "func_door" ? 0 : c == "func_button" ? 1 : c == "func_plat" ? 2 : c.rfind("trigger_", 0) == 0 ? 3 : -1; if (kind < 0) continue;
+        Mover mv; mv.kind = kind; mv.targetname = str(e, "targetname"); mv.target = str(e, "target"); mv.message = str(e, "message"); mv.sounds = (int)num(e, "sounds", 0);
+        mv.speed = num(e, "speed", kind == 1 ? 40 : kind == 2 ? 200 : 100) * S; mv.wait = num(e, "wait", kind == 1 ? 1 : 3);
+        const uint8_t* M = B + L[13].off + (size_t)k * 48; float mn[3] = { F(L[13].off + k * 48), F(L[13].off + k * 48 + 4), F(L[13].off + k * 48 + 8) }, mx[3] = { F(L[13].off + k * 48 + 12), F(L[13].off + k * 48 + 16), F(L[13].off + k * 48 + 20) }; (void)M;
+        V3 a = toWorld(mn), b2 = toWorld(mx); mv.lo = V3(std::min(a.x, b2.x), std::min(a.y, b2.y), std::min(a.z, b2.z)); mv.hi = V3(std::max(a.x, b2.x), std::max(a.y, b2.y), std::max(a.z, b2.z));
+        float ang = num(e, "angle", 0), lip = num(e, "lip", kind == 1 ? 4 : 8); float qd[3] = { 0, 0, 0 };   // (Quake 2's way: -1 up, -2 down, else across at that angle; the size along it, less lip)
+        if (ang == -1) qd[2] = 1; else if (ang == -2) qd[2] = -1; else { qd[0] = cosf(ang * 3.14159265f / 180); qd[1] = sinf(ang * 3.14159265f / 180); }
+        float size = fabsf(qd[0]) * (mx[0] - mn[0]) + fabsf(qd[1]) * (mx[1] - mn[1]) + fabsf(qd[2]) * (mx[2] - mn[2]);
+        if (kind == 2) { float h = num(e, "height", (mx[2] - mn[2]) - lip); qd[0] = qd[1] = 0; qd[2] = -1; size = h + lip; mv.pos = 1; mv.state = 2; }   // (a lift starts down: up when stood on)
+        V3 dw(qd[0], qd[2], -qd[1]); mv.move = dw * ((size - lip) * S);
+        if (kind == 3) mv.move = V3();
+        moverOf[k] = (int)movers.size(); movers.push_back(std::move(mv)); }
+    // the water's volumes: the map's brushes whose contents are water, slime or lava
+    { const uint32_t nB = L[14].len / 12, nBS = L[15].len / 4, nP = L[1].len / 20;
+      for (uint32_t i = 0; i < nB; i++) { uint32_t fs = le32(B + L[14].off + i * 12), ns = le32(B + L[14].off + i * 12 + 4), ct = le32(B + L[14].off + i * 12 + 8);
+          if (!(ct & (8 | 16 | 32)) || ns > 64) continue; Brush br;
+          for (uint32_t k = 0; k < ns && fs + k < nBS; k++) { uint32_t pi = U16(L[15].off + (fs + k) * 4); if (pi >= nP) continue; size_t po = L[1].off + (size_t)pi * 20; br.pl.insert(br.pl.end(), { F(po), F(po + 4), F(po + 8), F(po + 12) }); }
+          if (!br.pl.empty()) waters.push_back(br); } }
     const int LW = 1024; std::vector<uint8_t> lm((size_t)LW * LW * 4, 255); int sx = 2, sy = 0, shelf = 0;   // (texel 0,0: white, for faces without light)
-    MB m; faces = 0;
+    MB m, wm; faces = 0;
     for (size_t mi = 0; mi < models.size(); mi++) for (uint32_t fi = models[mi].first; fi < models[mi].first + models[mi].second && fi < nF; fi++) {
         size_t o = L[6].off + (size_t)fi * 20; uint32_t firstE = le32(B + o + 4), numE = U16(o + 8), ti = U16(o + 10); int32_t lofs; memcpy(&lofs, B + o + 16, 4); uint8_t style0 = B[o + 12];
         if (ti >= (uint32_t)nTi || numE < 3) continue; uint32_t fl = tif[ti];
@@ -115,15 +160,23 @@ static bool load() {
         if (lit) { if (sx + ext[0] + 1 > LW) { sx = 0; sy += shelf + 1; shelf = 0; } if (sy + ext[1] + 1 > LW) lit = false; else { ax = sx; ay = sy; sx += ext[0] + 1; shelf = std::max(shelf, ext[1]); } }
         if (lit) for (int y = 0; y < ext[1]; y++) for (int x = 0; x < ext[0]; x++) { const uint8_t* s = B + L[7].off + lofs + ((size_t)y * ext[0] + x) * 3; uint8_t* d = lm.data() + ((size_t)(ay + y) * LW + ax + x) * 4; d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255; }
         const Tex& t = tx[tiTex[ti]]; V3 nrm = norm(cross(q[1] - q[0], q[2] - q[0])); float bright = (fl & 0x4) ? 2.0f : (fl & 0x1) ? 1.6f : 1.0f;   // (sky, and light-giving faces: lit, not by the atlas)
-        unsigned i0 = (unsigned)m.v.size();
+        MB& dstM = moverOf[mi] >= 0 ? mm[mi] : (fl & (0x8 | 0x10 | 0x20)) ? wm : m;
+        if (moverOf[mi] >= 0 && movers[moverOf[mi]].kind == 3) continue;   // (a trigger is never seen)
+        unsigned i0 = (unsigned)dstM.v.size();
         for (size_t k = 0; k < q.size(); k++) {
             float lu = lit ? (ax + st[k * 2] / 16 - bmin[0] + 0.5f) / LW : 0.5f / LW, lv = lit ? (ay + st[k * 2 + 1] / 16 - bmin[1] + 0.5f) / LW : 0.5f / LW;
-            m.add(q[k], nrm, V3(lu, lv, (float)t.layer), st[k * 2] / t.w, st[k * 2 + 1] / t.h, bright); }
-        for (size_t k = 1; k + 1 < q.size(); k++) { m.idx.push_back(i0); m.idx.push_back(i0 + (unsigned)k); m.idx.push_back(i0 + (unsigned)k + 1); }
-        if (mi == 0 && !(fl & (0x8 | 0x10 | 0x20))) for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]);   // (solid: not water, nor see-through)
+            dstM.add(q[k], nrm, V3(lu, lv, (float)t.layer), st[k * 2] / t.w, st[k * 2 + 1] / t.h, (fl & 0x20) ? -0.66f : (fl & 0x10) ? -0.33f : (fl & 0x8) ? -0.5f : bright); }   // (see-through: how much, as a negative)
+        for (size_t k = 1; k + 1 < q.size(); k++) { dstM.idx.push_back(i0); dstM.idx.push_back(i0 + (unsigned)k); dstM.idx.push_back(i0 + (unsigned)k + 1); }
+        if (mi == 0 && lit && nrm.y > 0.7f) for (size_t k = 1; k + 1 < q.size(); k++) { LTri lt; lt.a = q[0]; lt.b = q[k]; lt.c = q[k + 1]; size_t ix[3] = { 0, k, k + 1 };   // (a floor: what lights who stands on it)
+            for (int c = 0; c < 3; c++) { lt.u[c] = (ax + st[ix[c] * 2] / 16 - bmin[0] + 0.5f) / LW; lt.v[c] = (ay + st[ix[c] * 2 + 1] / 16 - bmin[1] + 0.5f) / LW; } lfloor.push_back(lt); }
+        const bool solidM = mi == 0 || (modelEnt[mi] >= 0 && str(ents[modelEnt[mi]], "classname") == "func_wall");
+        if (!(fl & (0x8 | 0x10 | 0x20))) {   // (solid: not water, nor see-through)
+            if (moverOf[mi] >= 0) { Mover& mv = movers[moverOf[mi]]; if (mv.dyn < 0) { mv.dyn = (int)W.ctDyn.size(); W.ctDyn.push_back({ {}, V3(), mv.lo - V3(0.1f, 0.1f, 0.1f), mv.hi + V3(0.1f, 0.1f, 0.1f) }); }
+                for (size_t k = 1; k + 1 < q.size(); k++) { V3 n = cross(q[k] - q[0], q[k + 1] - q[0]); float l = len(n); if (l > 1e-6f) W.ctDyn[mv.dyn].tris.push_back({ q[0], q[k], q[k + 1], n * (1 / l) }); } }
+            else if (solidM) for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
         faces++;
     }
-    tris = (int)m.idx.size() / 3;
+    tris = (int)(m.idx.size() + wm.idx.size()) / 3; for (auto& x : mm) tris += (int)x.idx.size() / 3;
     if (!tris) { why = "THE MAP HAS NO FACES"; return false; }
     // its start: the first info_player_start (its origin and angle) in the entities' text
     { std::string ent((const char*)B + L[0].off, L[0].len); size_t p = ent.find("info_player_start"); start = AT; startYaw = 0;
@@ -132,39 +185,88 @@ static bool load() {
           q = e.find("\"angle\""); if (q != std::string::npos) sscanf(e.c_str() + e.find('"', q + 7) + 1, "%f", &ang);
           start = toWorld(o) + V3(0, -24 * S, 0); float a2 = ang * 3.14159265f / 180; V3 d(cosf(a2), 0, -sinf(a2)); startYaw = atan2f(d.x, d.z); } }   // (the origin is the player's middle, 24 units over his feet)
     if (!g_noGL) {
-        mesh.upload(m, "quake 2 level");
+        mesh.upload(m, "quake 2 level"); if (!wm.idx.empty()) glassMesh.upload(wm, "quake 2 water");
+        for (int k = 1; k < (int)models.size(); k++) if (moverOf[k] >= 0 && !mm[k].idx.empty()) { movers[moverOf[k]].mesh.upload(mm[k], "quake 2 mover"); movers[moverOf[k]].drawn = true; }
         gfx::Sampler sa; sa.linear = true; sa.mips = true; sa.repeat = true; gfx::tex2DArray(texArr, TW, TW, std::max(1, (int)tx.size()), rgba.data(), sa);
         gfx::Sampler sl; sl.linear = true; gfx::tex2D(lmTex, gfx::RGBA8, LW, LW, lm.data(), sl);
     }
-    loaded = true; q2Have = true; why = "LOADED " + mapName; return true;
+    lmCPU = lm; loaded = true; q2Have = true; q2WaterFn = waterAt; why = "LOADED " + mapName; return true;
 }
 
 // ---- drawn: its texture, times its light (Quake 2 lights at twice: its 128 is full)
 static const char* VS = R"(#version 330 core
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC; layout(location=3) in vec2 aUV; layout(location=4) in float aM;
-uniform mat4 uVP; out vec2 vUV, vLM; out float vL, vB; out vec3 vP;
-void main(){ vUV = aUV; vLM = aC.xy; vL = aC.z; vB = aM; vP = aP; gl_Position = uVP*vec4(aP, 1.0); }
+uniform mat4 uVP; uniform vec3 uOff; out vec2 vUV, vLM; out float vL, vB; out vec3 vP;
+void main(){ vUV = aUV; vLM = aC.xy; vL = aC.z; vB = aM; vP = aP + uOff; gl_Position = uVP*vec4(aP + uOff, 1.0); }
 )";
 static const char* FS = R"(#version 330 core
 precision highp float; precision highp sampler2DArray;
 uniform sampler2DArray uTex; uniform sampler2D uLm; uniform vec3 uCam; in vec2 vUV, vLM; in float vL, vB; in vec3 vP; out vec4 o;
-void main(){ vec3 t = texture(uTex, vec3(vUV, vL)).rgb, l = texture(uLm, vLM).rgb*2.0; if(vB > 1.05) l = vec3(vB*0.6);
-  float d = length(vP - uCam); vec3 c = t*l; c = mix(c, vec3(0.02), clamp((d - 60.0)/140.0, 0.0, 1.0)); o = vec4(c, 1.0); }
+void main(){ vec3 t = texture(uTex, vec3(vUV, vL)).rgb, l = texture(uLm, vLM).rgb*2.0; if(vB > 1.05) l = vec3(vB*0.6); if(vB < 0.0) l = vec3(1.0);
+  float d = length(vP - uCam); vec3 c = t*l; c = mix(c, vec3(0.02), clamp((d - 60.0)/140.0, 0.0, 1.0)); o = vec4(c, vB < 0.0 ? -vB : 1.0); }
 )";
 static void draw(const M4& VP, V3 cam) {
     if (!loaded || g_noGL || cam.y > AT.y + 500) return;
     if (!progMade) { prog = makeProg("q2", VS, "", FS); progMade = true; }
     prog.use(); prog.m4("uVP", VP); prog.v3("uCam", cam); gfx::bind(10, texArr); prog.i1("uTex", 10); gfx::bind(14, lmTex); prog.i1("uLm", 14);
-    mesh.draw();
+    prog.v3("uOff", V3()); mesh.draw();
+    for (auto& mv : movers) if (mv.drawn) { prog.v3("uOff", mv.move * mv.pos); mv.mesh.draw(); }
+    if (glassMesh.n) { prog.v3("uOff", V3()); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); glassMesh.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.9.10 water and glass: see-through, over the rest)
 }
 // ---- the portals: one in the first shop (inside its door), one behind you at the level's start
 static V3 shopPortal() { const float* d = W.shopDoor; return V3(d[0] + d[3] * 2.2f, d[1] + 1.25f, d[2] + d[4] * 2.2f); }
 static float shopYaw() { return atan2f(W.shopDoor[3], W.shopDoor[4]); }
 static V3 backPortal() { return start + V3(-sinf(startYaw), 0, -cosf(startYaw)) * 2.0f + V3(0, 1.25f, 0); }
 static bool shopHas() { return W.shopDoors > 0 && (W.shopDoor[3] != 0 || W.shopDoor[4] != 0); }
+// the light where you stand: the floor under you, its light there (as the faces show it: twice), eased
+static void stepLight(float dt) {
+    V3 p = me.pos; float best = -1e9f; V3 col(1, 1, 1); bool got = false; const int LW = 1024;
+    for (const LTri& t : lfloor) {
+        float d = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (fabsf(d) < 1e-9f) continue;
+        float u = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.z - t.a.z)) / d, v = ((t.b.x - t.a.x) * (p.z - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / d;
+        if (u < 0 || v < 0 || u + v > 1) continue; float y = t.a.y + (t.b.y - t.a.y) * u + (t.c.y - t.a.y) * v; if (y > p.y + 0.5f || y < best) continue;
+        float lu = t.u[0] + (t.u[1] - t.u[0]) * u + (t.u[2] - t.u[0]) * v, lv = t.v[0] + (t.v[1] - t.v[0]) * u + (t.v[2] - t.v[0]) * v;
+        int x = std::clamp((int)(lu * LW), 0, LW - 1), z = std::clamp((int)(lv * LW), 0, LW - 1); const uint8_t* c = &lmCPU[((size_t)z * LW + x) * 4];
+        col = V3(c[0], c[1], c[2]) * (2.0f / 255); best = y; got = true; }
+    if (got) lightNow = lightNow + (col - lightNow) * (1 - expf(-6 * dt));
+}
+static bool waterAt(V3 w) {   // (3.9.10 inside one of its water volumes)
+    if (!loaded) return false; V3 r = (w - AT) * (1 / S); float q[3] = { r.x, -r.z, r.y };
+    for (const Brush& br : waters) { bool in = true; for (size_t k = 0; k + 3 < br.pl.size() && in; k += 4) if (br.pl[k] * q[0] + br.pl[k + 1] * q[1] + br.pl[k + 2] * q[2] > br.pl[k + 3]) in = false; if (in) return true; }
+    return false;
+}
 static float cool = 0;
+// ---- 3.9.10 its moving parts, as Quake 2 runs them
+static void openMover(Mover& m) {
+    if (m.kind == 2) return; if (m.state == 0 || m.state == 3) { m.state = 1; if (m.kind == 0) opened++; tone(m.kind == 1 ? 520 : 140, m.kind == 1 ? 0.08f : 0.35f, 0.35f, m.kind == 1 ? 2 : 1, m.kind == 1 ? 0 : -40); }
+}
+static void fire(const std::string& t) { if (t.empty()) return; for (auto& m : movers) if (m.targetname == t && m.kind != 3) openMover(m); }
+static bool playerIn(V3 lo, V3 hi, float pad) { V3 f = me.pos; return f.x > lo.x - pad && f.x < hi.x + pad && f.z > lo.z - pad && f.z < hi.z + pad && f.y + 1.8f > lo.y - pad && f.y < hi.y + pad; }
+static void stepMovers(float dt) {
+    for (auto& m : movers) {
+        V3 off = m.move * m.pos, lo = m.lo + off, hi = m.hi + off; m.msgCool = std::max(0.0f, m.msgCool - dt);
+        bool onTop = me.pos.x > lo.x && me.pos.x < hi.x && me.pos.z > lo.z && me.pos.z < hi.z && fabsf(me.pos.y - hi.y) < 0.35f;
+        if (m.kind == 0) {   // a door: opens as you come to it (one with a name only when it is told to; touched, it says why not)
+            if (m.targetname.empty() && playerIn(lo, hi, 1.5f)) openMover(m);
+            else if (!m.targetname.empty() && m.state == 0 && !m.message.empty() && m.msgCool <= 0 && playerIn(lo, hi, 0.45f)) { say(m.message.c_str(), SAY_INFO, 2.0f); m.msgCool = 3; }
+        } else if (m.kind == 1) { if (m.state == 0 && playerIn(lo, hi, 0.45f)) { openMover(m); pressed++; fire(m.target); } }   // a button: pressed by walking into it
+        else if (m.kind == 2) {   // a lift: down to start; stood on, it rises; left at the top a while, it goes down
+            if (m.state == 2 && onTop) { m.state = 3; tone(110, 0.4f, 0.3f, 1, 30); }
+            if (m.state == 0) { if (onTop) m.timer = 3; else if ((m.timer -= dt) <= 0) m.state = 1; }
+        } else {   // a trigger: walked into, what it points at goes
+            if (playerIn(lo, hi, 0) && m.timer <= 0) { fire(m.target); if (!m.message.empty()) say(m.message.c_str(), SAY_INFO, 2.0f); m.timer = 1.5f; } else m.timer = std::max(0.0f, m.timer - dt);
+            continue; }
+        float L = std::max(len(m.move), 1e-3f), dp = m.speed * dt / L;
+        if (m.state == 1) { m.pos += dp; if (m.pos >= 1) { m.pos = 1; m.state = 2; m.timer = m.wait; } }
+        else if (m.state == 3) { m.pos -= dp; if (m.pos <= 0) { m.pos = 0; m.state = 0; m.timer = 3; } }
+        else if (m.state == 2 && m.kind != 2 && m.wait >= 0) { if ((m.timer -= dt) <= 0 && !(m.kind == 0 && m.targetname.empty() && playerIn(lo, hi, 1.5f))) m.state = 3; }
+        if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].off = m.move * m.pos;
+    }
+}
 static void step(float dt) {
     cool = std::max(0.0f, cool - dt);
+    if (loaded && W.gen != loadGen) { loaded = false; bool was = inside; load(); if (!loaded) inside = false; (void)was; }   // (the town built again: its solids with it)
+    if (loaded && inside) { stepMovers(dt); stepLight(dt); }
     if (!me.on || !me.alive || me.riding || cool > 0) { inside = inside && me.on; return; }
     if (!inside) {
         if (!shopHas() || flatDist(me.pos, shopPortal()) > 0.9f || fabsf(me.pos.y + 1.25f - shopPortal().y) > 1.5f) return;
@@ -177,7 +279,7 @@ static void step(float dt) {
     }
 }
 static bool in(V3 p) { return loaded && p.y < AT.y + 400; }   // (somewhere in the level: the town's ground, water and buildings aren't there)
-static bool goNow = false;   // (--q2go, tests: straight in once you're on foot)
+static bool goNow = false; static float goAt[3] = { NAN, 0, 0 };   // (--q2go, tests: straight in once you're on foot; --q2at X Z YAW: there, metres from its start, standing on its floor)
 // the portals seen: only once a Quake 2 is found (no portal that goes nowhere); the shop's from 60 m, the level's in it
 static int avail = -1;
 static bool shopShown() { if (avail < 0) avail = findDir() ? 1 : 0; return avail == 1 && shopHas() && me.on && !inside && flatDist(shopPortal(), camPos) < 60; }
@@ -194,14 +296,18 @@ static void fx(std::vector<float>& pv, V3 R, V3 U) {
     if (backShown() && len(backPortal() - camPos) > 2.5f) portal::fxRing(pv, R, U, backPortal(), startYaw, PR, true, 0.045f);   // (not when the camera is right at it: it looked through it, all pink)
 }
 }   // namespace q2
-static void q2step(float dt) { if (q2::goNow && me.on && !q2::inside) { q2::goNow = false; if (!q2::tried) q2::load(); if (q2::loaded) { me.pos = q2::start; me.yaw = footYaw = q2::startYaw; me.vel = V3(); q2::inside = true; q2::entered++; q2::cool = 1; } } q2::step(dt); }
+static void q2step(float dt) { if (q2::goNow && me.on && !q2::inside) { q2::goNow = false; if (!q2::tried) q2::load(); if (q2::loaded) { me.pos = q2::start; me.yaw = footYaw = q2::startYaw;
+        if (std::isfinite(q2::goAt[0])) { V3 p = q2::start + V3(q2::goAt[0], 0, q2::goAt[1]); p.y = W.ctFloor(p.x, p.z, q2::start.y + 1.0f); me.pos = p; me.yaw = footYaw = q2::goAt[2]; }
+        me.vel = V3(); q2::inside = true; q2::entered++; q2::cool = 1; } } q2::step(dt); }
 static void q2draw(const M4& VP, V3 cam) { q2::draw(VP, cam); }
+static bool q2light(V3& c) { if (!q2::inside || !q2::loaded) return false; c = q2::lightNow; return true; }   // (3.9.10 in the level: its light, for you)
 static void q2drawPortals(Prog& p, bool lit) { q2::drawPortals(p, lit); }
 static bool q2fxOn() { return q2::shopShown() || q2::backShown(); }
 static void q2fx(std::vector<float>& pv, V3 R, V3 U) { q2::fx(pv, R, U); }
 #else
 static void q2step(float) {}
 static void q2draw(const M4&, V3) {}
+static bool q2light(V3&) { return false; }
 static void q2drawPortals(Prog&, bool) {}
 static bool q2fxOn() { return false; }
 static void q2fx(std::vector<float>&, V3, V3) {}

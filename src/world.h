@@ -271,6 +271,10 @@ struct World {
     // first asked. On foot they are floor to stand, land and mantle on (ctFloor) and walls to be pushed from (ctPush)
     struct CTri { V3 a, b, c, n; };
     std::vector<CTri> ctris; std::unordered_map<int, std::vector<int>> ctGrid; size_t ctBuilt = (size_t)-1; mutable std::vector<unsigned> ctStamp; mutable unsigned ctNow = 0;
+    // 3.9.10 moving solids (a Quake 2 level's doors, buttons and lifts): each its own triangles where it was built, carried
+    // by off, inside lo..hi there
+    struct CDyn { std::vector<CTri> tris; V3 off, lo, hi; };
+    std::vector<CDyn> ctDyn;
     static constexpr float CT_CELL = 8.0f; float ctRock[4] = {};   // (tests: a rock to jump onto, alone: its middle x z, its top, the ground round it)
     static int ctKey(int i, int j) { return i * 8192 + j; }
     void addColBox(float cx, float cz, float hx, float hz, float y0, float y1) {   // (an upright box's sides and top)
@@ -299,6 +303,12 @@ struct World {
             float u = ((x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (z - q.a.z)) / d, v = ((q.b.x - q.a.x) * (z - q.a.z) - (x - q.a.x) * (q.b.z - q.a.z)) / d;
             if (u < 0 || v < 0 || u + v > 1) return; float y = q.a.y + (q.b.y - q.a.y) * u + (q.c.y - q.a.y) * v;
             if (curY >= y - 0.9f && y > best) best = y; });
+        for (const CDyn& D : ctDyn) { float lx = x - D.off.x, lz = z - D.off.z; if (lx < D.lo.x || lx > D.hi.x || lz < D.lo.z || lz > D.hi.z) continue;
+            for (const CTri& q : D.tris) { if (fabsf(q.n.y) < 0.7f) continue;
+                float d = (q.b.x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (q.b.z - q.a.z); if (fabsf(d) < 1e-9f) continue;
+                float u = ((lx - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (lz - q.a.z)) / d, v = ((q.b.x - q.a.x) * (lz - q.a.z) - (lx - q.a.x) * (q.b.z - q.a.z)) / d;
+                if (u < 0 || v < 0 || u + v > 1) continue; float y = q.a.y + (q.b.y - q.a.y) * u + (q.c.y - q.a.y) * v + D.off.y;
+                if (curY >= y - 0.9f && y > best) best = y; } }
         return best;
     }
     // 3.9.9 how far along a ray (d unit) to the first triangle, maxT if none (the camera in a Quake 2 level's corridors)
@@ -308,6 +318,10 @@ struct World {
             V3 e1 = q.b - q.a, e2 = q.c - q.a, h = ::cross(d, e2); float a = dot(e1, h); if (fabsf(a) < 1e-8f) return; float f = 1 / a; V3 s = o - q.a;
             float u = f * dot(s, h); if (u < 0 || u > 1) return; V3 qq = ::cross(s, e1); float v = f * dot(d, qq); if (v < 0 || u + v > 1) return;
             float t = f * dot(e2, qq); if (t > 0 && t < best) best = t; });
+        for (const CDyn& D : ctDyn) for (const CTri& q0 : D.tris) { CTri q = q0; q.a = q.a + D.off; q.b = q.b + D.off; q.c = q.c + D.off;
+            V3 e1 = q.b - q.a, e2 = q.c - q.a, h = ::cross(d, e2); float a = dot(e1, h); if (fabsf(a) < 1e-8f) continue; float f = 1 / a; V3 s = o - q.a;
+            float u = f * dot(s, h); if (u < 0 || u > 1) continue; V3 qq = ::cross(s, e1); float v = f * dot(d, qq); if (v < 0 || u + v > 1) continue;
+            float t = f * dot(e2, qq); if (t > 0 && t < best) best = t; }
         return best;
     }
     static V3 ctClosest(const CTri& t, V3 p) {   // the point of a triangle nearest p (Ericson)
@@ -325,12 +339,15 @@ struct World {
     bool ctPush(V3& p, float r, V3& vel, float tall = 1.0f) {
         bool hit = false; const float ys[3] = { 0.55f, 1.0f * tall, 1.45f * tall };
         for (int it = 0; it < 2; it++) {
-            ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) {
-                for (float yo : ys) { V3 c = p + V3(0, yo, 0), k = ctClosest(q, c); if (k.y < p.y + 0.6f) continue; V3 d = c - k; d.y = 0; float L = len(d);
+            auto one = [&](const CTri& q, V3 sh) {
+                for (float yo : ys) { V3 c = p + V3(0, yo, 0) - sh, k = ctClosest(q, c); c = c + sh; k = k + sh; if (k.y < p.y + 0.6f) continue; V3 d = c - k; d.y = 0; float L = len(d);
                     if ((c - k).x * (c - k).x + (c - k).y * (c - k).y + (c - k).z * (c - k).z >= r * r) continue;
                     V3 nh = L > 1e-4f ? d * (1 / L) : V3(q.n.x, 0, q.n.z); float ln = len(nh); if (ln < 1e-4f) continue; nh = nh * (1 / ln);
                     float pen = r - L; if (pen <= 0) continue; p.x += nh.x * pen; p.z += nh.z * pen;
-                    float vn = vel.x * nh.x + vel.z * nh.z; if (vn < 0) { vel.x -= nh.x * vn; vel.z -= nh.z * vn; } hit = true; } }); }
+                    float vn = vel.x * nh.x + vel.z * nh.z; if (vn < 0) { vel.x -= nh.x * vn; vel.z -= nh.z * vn; } hit = true; } };
+            ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) { one(q, V3()); });
+            for (const CDyn& D : ctDyn) { V3 l = p - D.off; if (l.x < D.lo.x - r || l.x > D.hi.x + r || l.z < D.lo.z - r || l.z > D.hi.z + r || l.y + 2 < D.lo.y || l.y > D.hi.y) continue;
+                for (const CTri& q : D.tris) one(q, D.off); } }
         return hit;
     }
     struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; };   // (3.6.10.71 ang: turned with its building, MB::box's sense)   // a town building, for bringing it down (collapse.h): its lot, ground, roof, colour
@@ -2631,7 +2648,7 @@ struct World {
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
-        boxes.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
+        boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
 #ifdef FCF_XENOS_CULL
         for (auto& c : worldCells) c = WorldCell();
 #endif

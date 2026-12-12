@@ -2,6 +2,17 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.9
+
+- **A portal into Quake 2.** Walk into the first shop and a small portal waits inside the door. Step through and you're
+  in a Quake 2 level: its textures and its own baked lighting, solid underfoot, with stairs to walk up and blocks to
+  jump on. Another portal behind you at the start brings you back to the shop. Doors are drawn but not working yet, so
+  you can walk through them.
+- **It uses your own Quake 2.** The game doesn't include any Quake 2 maps or textures. It reads them from your copy's
+  `baseq2` folder, found by itself in the usual Steam places or set with `--q2 FOLDER`. Pick a map with `--q2map NAME`;
+  the default is `base1`. A single `.bsp` dropped into `baseq2/maps` works too. If no Quake 2 is found, there's no
+  portal. Maps from the original game are read; the 2023 remaster's aren't yet.
+
 ## What's new in 3.9.8
 
 - **Rocks are solid, and you can climb them.** You can no longer walk through rocks on foot: you bump into them and slide

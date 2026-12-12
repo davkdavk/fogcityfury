@@ -92,16 +92,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.9
+## What's new in 3.9.10
 
-- **A portal into Quake 2.** Walk into the first shop and a small portal waits inside the door. Step through and you're
-  in a Quake 2 level: its textures and its own baked lighting, solid underfoot, with stairs to walk up and blocks to
-  jump on. Another portal behind you at the start brings you back to the shop. Doors are drawn but not working yet, so
-  you can walk through them.
-- **It uses your own Quake 2.** The game doesn't include any Quake 2 maps or textures. It reads them from your copy's
-  `baseq2` folder, found by itself in the usual Steam places or set with `--q2 FOLDER`. Pick a map with `--q2map NAME`;
-  the default is `base1`. A single `.bsp` dropped into `baseq2/maps` works too. If no Quake 2 is found, there's no
-  portal. Maps from the original game are read; the 2023 remaster's aren't yet.
+- **Quake 2 levels work now.** Doors open as you walk up to them, and buttons open the doors they're linked to.
+  Locked doors stay shut and show their message. Lifts carry you up, and triggers fire.
+- **You can swim** in a level's water: crouch to dive and jump to come up. The water is see-through.
+- **The level's own lighting** now lights you and your weapon, as well as the walls.
 
 ## For developers and AI models
 

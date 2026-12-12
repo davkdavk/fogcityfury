@@ -24,6 +24,7 @@ def wal(name, a, b):
 
 def bsp():
     verts, edges, surf, faces, texinfo, light = [], [(0, 0)], [], [], [], bytearray()
+    cur = [0]; byModel = {}   # (the model the faces go to: 0 the world, 1.. the moving parts)
     def ti(s, t, name):
         texinfo.append(struct.pack("<8f", *s, 0.0, *t, 0.0) + struct.pack("<ii", 0, 0) + name.encode().ljust(32, b"\0") + struct.pack("<i", -1)); return len(texinfo) - 1
     tf = ti((1, 0, 0), (0, 1, 0), "fcf/floor"); tx = ti((0, 1, 0), (0, 0, -1), "fcf/wall"); ty = ti((1, 0, 0), (0, 0, -1), "fcf/wall")
@@ -37,11 +38,12 @@ def bsp():
         ofs = len(light)
         for y in range(et):
             for x in range(es): v = 70 + int(50 * ((x + y) % 5) / 4); light.extend((v, v, min(255, v + 10)))
-        faces.append(struct.pack("<HHiHH4Bi", 0, 0, first, len(pts), t, 0, 255, 255, 255, ofs))
-    def box(x0, y0, z0, x1, y1, z1, top=True):   # its sides and top
+        byModel.setdefault(cur[0], []).append(struct.pack("<HHiHH4Bi", 0, 0, first, len(pts), t, 0, 255, 255, 255, ofs))
+    def box(x0, y0, z0, x1, y1, z1, top=True, bottom=False):   # its sides and top
         face([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], ty); face([(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)], ty)
         face([(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], tx); face([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], tx)
         if top: face([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], tf)
+        if bottom: face([(x0, y0, z0), (x0, y1, z0), (x1, y1, z0), (x1, y0, z0)], tf)
     R = 512   # the room: 32 m across, 8 m high
     face([(-R, -R, 0), (R, -R, 0), (R, R, 0), (-R, R, 0)], tf)
     face([(-R, -R, 256), (-R, R, 256), (R, R, 256), (R, -R, 256)], tf)
@@ -50,11 +52,36 @@ def bsp():
     box(96, -64, 0, 160, 64, 12)       # a step: 0.375 m, walked up
     box(256, -64, 0, 320, 64, 36)      # a block: 1.125 m, jumped onto
     box(256, 160, 0, 336, 240, 56)     # a crate: 1.75 m, mantled onto
-    ents = b'{\n"classname" "worldspawn"\n}\n{\n"classname" "info_player_start"\n"origin" "0 0 24"\n"angle" "0"\n}\n\0'
+    # 3.9.10 the moving parts, each its own model: a door that rises as you come to it (west, 6 m off: walk at it), a button
+    # that opens a named door (north), a lift (south-west) and a locked door with a message (east, beyond the crate)
+    mods = []
+    def model(cls, extra, bounds, build):
+        cur[0] = len(mods) + 1; build(); mods.append((cls, extra, bounds)); cur[0] = 0
+    model("func_door", '"angle" "-1"\n"speed" "200"\n', (-200, -64, 0, -192, 64, 128), lambda: box(-200, -64, 0, -192, 64, 128, bottom=True))
+    model("func_button", '"target" "d2"\n"angle" "90"\n', (-20, 400, 40, 20, 416, 72), lambda: box(-20, 400, 40, 20, 416, 72, bottom=True))
+    model("func_door", '"targetname" "d2"\n"angle" "-1"\n"speed" "300"\n', (150, 300, 0, 278, 308, 128), lambda: box(150, 300, 0, 278, 308, 128, bottom=True))
+    model("func_plat", '"height" "88"\n', (-300, -300, 0, -236, -236, 96), lambda: box(-300, -300, 0, -236, -236, 96, bottom=True))
+    model("func_door", '"targetname" "nope"\n"message" "Castle Door Locked"\n"angle" "-1"\n', (420, -64, 0, 428, 64, 128), lambda: box(420, -64, 0, 428, 64, 128, bottom=True))
+    ents = '{\n"classname" "worldspawn"\n}\n{\n"classname" "info_player_start"\n"origin" "0 0 24"\n"angle" "0"\n}\n'
+    for i, (cls, extra, b) in enumerate(mods): ents += '{\n"classname" "%s"\n"model" "*%d"\n%s}\n' % (cls, i + 1, extra)
+    ents = ents.encode() + b"\0"
+    faces = []; mlump = b""
+    allm = [(-R, -R, 0, R, R, 256)] + [m[2] for m in mods]
+    for k, bnd in enumerate(allm):
+        f0 = len(faces); faces += byModel.get(k, []); mlump += struct.pack("<9f3i", *bnd, 0, 0, 0, 0, f0, len(faces) - f0)
+    # the water: a pool's volume (2 m deep) in the south-east, as a brush with water's contents (no faces needed to be wet)
+    planes, bsides = b"", b""
+    def brush(x0, y0, z0, x1, y1, z1):
+        nonlocal planes, bsides; first = len(bsides) // 4
+        for n, d in (((1, 0, 0), x1), ((-1, 0, 0), -x0), ((0, 1, 0), y1), ((0, -1, 0), -y0), ((0, 0, 1), z1), ((0, 0, -1), -z0)):
+            bsides += struct.pack("<Hh", len(planes) // 20, 0); planes += struct.pack("<4fi", *n, d, 0)
+        return struct.pack("<3i", first, 6, 32)
+    brushes = brush(200, -480, 0, 480, -300, 64)
     lumps = [b""] * 19
+    lumps[1] = planes; lumps[14] = brushes; lumps[15] = bsides
     lumps[0] = ents; lumps[2] = b"".join(struct.pack("<3f", *v) for v in verts); lumps[5] = b"".join(texinfo); lumps[6] = b"".join(faces)
     lumps[7] = bytes(light); lumps[11] = b"".join(struct.pack("<HH", *e) for e in edges); lumps[12] = b"".join(struct.pack("<i", s) for s in surf)
-    lumps[13] = struct.pack("<9f3i", -R, -R, 0, R, R, 256, 0, 0, 0, 0, 0, len(faces))
+    lumps[13] = mlump
     out = bytearray(b"IBSP" + struct.pack("<i", 38) + b"\0" * (19 * 8)); dirs = []
     for L in lumps:
         while len(out) % 4: out += b"\0"
