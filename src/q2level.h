@@ -192,10 +192,11 @@ static bool load() {
         // its light: Quake 2 lights a face every 16 texels of its texture's s and t, from mins rounded down
         float mn[2] = { 1e9f, 1e9f }, mx[2] = { -1e9f, -1e9f }; for (size_t k = 0; k < q.size(); k++) for (int a = 0; a < 2; a++) { mn[a] = std::min(mn[a], st[k * 2 + a]); mx[a] = std::max(mx[a], st[k * 2 + a]); }
         int bmin[2], ext[2]; for (int a = 0; a < 2; a++) { bmin[a] = (int)floorf(mn[a] / 16); ext[a] = (int)ceilf(mx[a] / 16) - bmin[a] + 1; }
-        int ax = 0, ay = 0; bool lit = lofs >= 0 && style0 != 255 && !(fl & (0x4 | 0x8)) && ext[0] > 0 && ext[1] > 0 && ext[0] <= 64 && ext[1] <= 64 && (size_t)L[7].off + lofs + (size_t)ext[0] * ext[1] * 3 <= b.size();
+        int ax = 0, ay = 0; bool lit = lofs >= 0 && style0 != 255 && !(fl & (0x4 | 0x8)) && ext[0] > 0 && ext[1] > 0 && ext[0] <= 64 && ext[1] <= 64 && (size_t)lofs + (size_t)ext[0] * ext[1] * 3 <= L[7].len;   // (3.9.15 inside the light lump itself: a map never lit has none, and every face then points at the file's start, its entities read as light: the user's rainbow)
         if (lit) { if (sx + ext[0] + 1 > LW) { sx = 0; sy += shelf + 1; shelf = 0; } if (sy + ext[1] + 1 > LW) lit = false; else { ax = sx; ay = sy; sx += ext[0] + 1; shelf = std::max(shelf, ext[1]); } }
         if (lit) for (int y = 0; y < ext[1]; y++) for (int x = 0; x < ext[0]; x++) { const uint8_t* s = B + L[7].off + lofs + ((size_t)y * ext[0] + x) * 3; uint8_t* d = lm.data() + ((size_t)(ay + y) * LW + ax + x) * 4; d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255; }
-        const Tex& t = tx[tiTex[ti]]; V3 nrm = norm(cross(q[1] - q[0], q[2] - q[0])); float bright = (fl & 0x4) ? 2.0f : (fl & 0x1) ? 1.6f : 1.0f;   // (sky, and light-giving faces: lit, not by the atlas)
+        const Tex& t = tx[tiTex[ti]]; V3 nrm = norm(cross(q[1] - q[0], q[2] - q[0])); float bright = (fl & 0x4) ? 2.0f : (fl & 0x1) ? 1.6f : 1.0f;
+        if (!lit && bright == 1.0f) bright = 0.72f + 0.2f * nrm.y + 0.04f * fabsf(nrm.x);   // 3.9.15 no light baked for it (a map never lit): evenly lit, as Quake 2 shows one, shaded a little by its facing so the shapes read   // (sky, and light-giving faces: lit, not by the atlas)
         MB& dstM = moverOf[mi] >= 0 ? mm[mi] : (fl & (0x8 | 0x10 | 0x20)) ? wm : m;
         if (moverOf[mi] >= 0 && movers[moverOf[mi]].kind == 3) continue;   // (a trigger is never seen)
         unsigned i0 = (unsigned)dstM.v.size();
@@ -238,7 +239,7 @@ void main(){ vUV = aUV; vLM = aC.xy; vL = aC.z; vB = aM; vP = aP + uOff; gl_Posi
 static const char* FS = R"(#version 330 core
 precision highp float; precision highp sampler2DArray;
 uniform sampler2DArray uTex; uniform sampler2D uLm; uniform vec3 uCam; in vec2 vUV, vLM; in float vL, vB; in vec3 vP; out vec4 o;
-void main(){ vec3 t = texture(uTex, vec3(vUV, vL)).rgb, l = texture(uLm, vLM).rgb*2.0; if(vB > 1.05) l = vec3(vB*0.6); if(vB < 0.0) l = vec3(1.0);
+void main(){ vec3 t = texture(uTex, vec3(vUV, vL)).rgb, l = texture(uLm, vLM).rgb*2.0; if(vB > 1.05) l = vec3(vB*0.6); if(vB > 0.0 && vB < 0.99) l = vec3(vB); if(vB < 0.0) l = vec3(1.0);
   float d = length(vP - uCam); vec3 c = t*l; c = mix(c, vec3(0.02), clamp((d - 60.0)/140.0, 0.0, 1.0)); o = vec4(c, vB < 0.0 ? -vB : 1.0); }
 )";
 static void draw(const M4& VP, V3 cam) {

@@ -92,11 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 3.9.14
+## What's new in 3.9.15
 
-- **Much less ray tracing noise.** The denoiser now smooths across the picture as well as over time. It averages each
-  pixel with its neighbours on the same surface and stops at edges, so walls, shadows and your body lose the speckle
-  without going blurry. It helps most on buildings close up and on anything that has just come into view.
+- **Quake 2 levels no longer show rainbow noise.** Maps that were never run through Quake 2's lighting step have no
+  baked light. The game used to read random data as light for them. Now those maps show evenly lit, as Quake 2 itself
+  shows them, with gentle shading so the shapes still read. Lit maps keep their real lighting.
 
 ## For developers and AI models
 

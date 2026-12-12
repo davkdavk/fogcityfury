@@ -2801,6 +2801,10 @@ def a_quake_2_level_through_a_shop_portal():
     check(d["q2parts"][1] == 0 and d["mePos"][0] < 13.1, "a locked door: shut, and you stop at it", (d["q2parts"], d["mePos"]))
     d = at(5, -8.4, 8.4, 0)
     check(abs(d["mePos"][1] - (-2000 + 96 / 32)) < 0.1, "a lift: stood on, it carries you up", d["mePos"])
+    # 3.9.15 (the user: "completely wrong textures": rainbow noise) a map never lit has no light lump; each face's light offset,
+    # 0, then pointed at the file's start and its entity text was drawn as light. Now only light inside the lump is read
+    src = open(os.path.join(ROOT, "src", "q2level.h")).read()
+    check("<= L[7].len" in src and "vB > 0.0 && vB < 0.99" in src, "a map never lit: no light read from outside the light lump, evenly lit instead", "q2level.h")
     d = at(2, 10, 12, 0); dn = at(2.2, 10, 12, 0, "--holdat", "0.6:C:1.5"); up = at(3.4, 10, 12, 0, "--holdat", "0.6:C:1.5", "--holdat", "2.2:SPACE:1.2")
     check(d["q2parts"][3] == 1 and d["q2parts"][4] == 1 and dn["mePos"][1] < d["mePos"][1] - 0.25 and up["mePos"][1] > dn["mePos"][1] + 0.25,
           "its water: swimming, down with crouch, back up with jump", (d["q2parts"], d["mePos"], dn["mePos"], up["mePos"]))

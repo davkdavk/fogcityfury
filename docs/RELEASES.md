@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 3.9.14
+
+- **Much less ray tracing noise.** The denoiser now smooths across the picture as well as over time. It averages each
+  pixel with its neighbours on the same surface and stops at edges, so walls, shadows and your body lose the speckle
+  without going blurry. It helps most on buildings close up and on anything that has just come into view.
+
 ## What's new in 3.9.13
 
 - **Physics objects.** Wheelie bins, wooden crates, oil drums and roadworks cones now stand around town. Drive into
