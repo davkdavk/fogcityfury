@@ -3460,7 +3460,7 @@ def marine_mayhem_is_a_jetski_race():
     # 3.6.10.44 roaming its track: off the ski at the shore, walk to your car, drive it; out, and back to the ski (left
     # floating where it was). In a race, only the ski
     road = ("--trackfile", mm, "--state", 3, "--mode", 1, "--pos", 56, -250, 1.57, "--press", "6:G", "--footto", 7, 70, -254)
-    d = sim(*road, "--press", "8:G", "--hold", "UP", seconds=12)
+    d = sim(*road, "--press", "8:G", "--hold", "8.2:UP", seconds=12)   # (UP from the start walked you away from the car before G)
     check(d["mmInCar"] == 1 and d["onFoot"] == 0 and abs(d["carX"] - d["mmSkiAt"][0]) + abs(d["carZ"] - d["mmSkiAt"][1]) > 15 and d["mmRiders"] == 0,
           "roaming: in your car, driving it away; the ski left behind, no one on it", (d["mmInCar"], d["carX"], d["carZ"], d["mmSkiAt"], d["mmRiders"]))
     d = sim(*road, "--press", "8:G", "--press", "10:G", "--footto", 11, 58, -250, "--press", "12:G", seconds=13)
@@ -4826,7 +4826,7 @@ def free_roams_objectives_open_the_portal():
     mm = os.path.join(ROOT, "tracks", "marine-mayhem.fcft")
     d = sim("--trackfile", mm, "--state", 3, "--mode", 1, "--hold", "UP", seconds=14)
     check(d["objHave"][0] >= 75 and d["jskiPos"][1] > -1.5, "the jetski's speed, from the water (it started on the beach, stuck)", (d["objHave"], d["jskiPos"]))
-    d = sim("--trackfile", mm, "--state", 3, "--mode", 1, "--pos", 56, -250, 1.57, "--press", "6:G", "--footto", 7, 70, -254, "--press", "8:G", "--hold", "UP", seconds=20)
+    d = sim("--trackfile", mm, "--state", 3, "--mode", 1, "--pos", 56, -250, 1.57, "--press", "6:G", "--footto", 7, 70, -254, "--press", "8:G", "--hold", "8.2:UP", seconds=20)
     check(d["objHave"][2] > 20, "driving your car counts (m)", d["objHave"])
 
 
