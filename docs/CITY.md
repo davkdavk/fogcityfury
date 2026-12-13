@@ -15,7 +15,14 @@ nowhere, and nothing you did lasted. Now one loop runs through them, in offline 
    90 m of a line's run-up: a **rival** calls you out. Their car runs your own kept drive of it, sets a score (your
    best x their skill, +3% for each time you have beaten them, up to 1.08), and you have 45 s to beat it on that line.
    Win: name and heat, and they remember. Lose: the line is theirs (red on the map) until you beat their score.
-5. **A scar is a ramp, and a ramp is a new line.**
+5. **The hunt.** Beat a rival on a line and, a few seconds on, they come for you; with a name over 250 and heat over
+   1.5, so does whoever you have beaten most. Their car drives itself anywhere a car can go (steering for you, round
+   walls, never into the sea, backing out when stuck) and rams you. Lose them by distance (170 m), by staying out of
+   their sight for 12 s, or by taking a line they can't follow (a second and more in the air). A rocket wrecks them:
+   they come back faster. After 100 s they back off.
+6. **The sky.** Heat held over 1.2 turns the weather on you: rain, then a storm, which is worth half as much again
+   on every line. Cooled for a while, it clears.
+7. **A scar is a ramp, and a ramp is a new line.**
 
 Five rivals (`RIVALS[]`): VEX, MARROW, THE DUCHESS, KILOWATT, SAINT NOBODY, each a car, a paint, a skill, and a tally
 against you.
@@ -25,12 +32,13 @@ recorded, so every game still agrees. Compiles for the 360 (no PC-only code).
 
 Report `"city"`: on; lines, scars; name, heat; found, bettered, felled; scars standing, ramps; call-outs, the
 challenge's stage (0 none, 1 called, 2 running, 3 your turn), won, lost; Warden calls; last score; rival's car out.
-`"cityRamp"`: the last scar's ramp. Tests: `--citytest N` (1 a jump made, 2 a building felled, 4 a rival called).
+`"cityRamp"`: the last scar's ramp. `"cityHunt"`: on; hunts, rams, escapes, wrecked, run down; distance; sky turns; weather.
+Tests: `--citytest N`, added together (1 a jump made, 2 a building felled, 4 a rival called, 8 a hunt begun, 16 heat set high).
 
 ## Not done yet (the 5.0 plan from here)
 
-- Rivals only replay your drive; they don't yet drive lines themselves, chase you, or use scars in a pursuit.
-- The weather only multiplies scores; it doesn't yet open or close routes, and the director doesn't turn it.
+- On a line, rivals replay your drive; they don't yet drive lines of their own. In a hunt they don't take ramps on purpose.
+- The weather multiplies scores and the director turns it; it doesn't yet open or close routes.
 - Near misses, drifts and on-foot or jetski stunts don't count yet.
 - The driving feel (Directive 05) and the rendering work (08, 09) are untouched.
 - The 360 build compiles the module but hasn't been run in Xenia with it.

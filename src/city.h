@@ -28,6 +28,7 @@ struct Rival { const char* name; int car, paint; float skill; };
 static const Rival RIVALS[5] = { { "VEX", 1, 5, 0.86f }, { "MARROW", 2, 3, 0.90f }, { "THE DUCHESS", 0, 4, 0.94f }, { "KILOWATT", 3, 2, 0.98f }, { "SAINT NOBODY", 1, 7, 1.02f } };
 static std::vector<Line> lines; static std::vector<Scar> scars; static float name_ = 0; static int beaten[5] = {}, lostTo[5] = {};
 static float heat = 0; static std::string key; static bool active = false;
+static float huntAfter = 0, huntCool = 0; static int huntWho = 0; static bool hunting = false;
 // (tests and the report)
 static int found = 0, improved = 0, felled = 0, scarsUp = 0, rampsAdded = 0, wardenCalls = 0, callOuts = 0, wins = 0, losses = 0, loads = 0, saves = 0; static float lastScore = 0;
 
@@ -109,7 +110,7 @@ static bool rivalAt(const Line& l, float t) {   // their car t seconds along the
     V3 pa(a[0], a[1], a[2]), pb(b[0], b[1], b[2]); rival.pos = pa + (pb - pa) * f; rival.yaw = a[3] + wrapPi(b[3] - a[3]) * f; rival.vel = (pb - pa) * 15.0f; rival.vf = len(rival.vel);
     float hs = hypotf(rival.vel.x, rival.vel.z); rival.pitch = hs > 1 ? clampf(atan2f(rival.vel.y, hs), -0.6f, 0.6f) * 0.7f : 0; rival.wheelRot += rival.vf * (1.0f / 60) / 0.33f; rival.grounded = fabsf(rival.vel.y) < 2; return true;
 }
-static void drawRival(Prog& p, bool lit) { if (active && rivalShown) drawCar(rival, p, lit); }
+static void drawRival(Prog& p, bool lit);
 static float targetFor(const Line& l, int r) { return l.best * std::min(1.08f, RIVALS[r].skill + 0.03f * beaten[r]); }
 static void callOut(int li) {
     const Line& l = lines[li]; unsigned h = (unsigned)(li * 7 + (int)name_); chRival = l.owner >= 0 ? l.owner : (int)(h % 5); chLine = li; ch = C_CALL; chT = 0; chBest = 0; callOuts++;
@@ -120,7 +121,46 @@ static void endChallenge(bool won) {
     Line& l = lines[chLine]; char b[112];
     if (won) { wins++; beaten[chRival]++; l.owner = -1; name_ += 100; heat += 0.5f; snprintf(b, sizeof b, "%s WON'T FORGET THAT.  %s IS YOURS", RIVALS[chRival].name, l.name.c_str()); say(b, SAY_GOOD, 3.5f); tone(660, 0.1f, 0.4f, 2); tone(990, 0.25f, 0.4f, 2, 0, 0.1f); }
     else { losses++; lostTo[chRival]++; l.owner = chRival; l.best = std::max(l.best, chTarget); snprintf(b, sizeof b, "%s HOLDS %s NOW", RIVALS[chRival].name, l.name.c_str()); say(b, SAY_WARN, 3.5f); tone(220, 0.4f, 0.4f, 1, -60); }
-    ch = C_NONE; chCool = 75; save();
+    ch = C_NONE; chCool = 75; save(); if (won && !hunting) { huntCool = 0; huntAfter = 6; huntWho = chRival; }   // (beaten on a line, they come for you)
+}
+
+// ---- the hunt: a rival's car after yours, off the track, anywhere a car can go. Beat a rival on a line and they come for
+// you; so does whoever holds most against you when your heat runs high. They ram. Lose them: get far away, get out of
+// their sight for a while, or take a line they can't follow (a jump of a second and more in the air). Or a rocket.
+static Car hunter; static int huntRival = 0, hunts = 0, escapes = 0, rams = 0, wrecked = 0, runDown = 0; static float huntT = 0, unseenT = 0, ramCool = 0, stuckT = 0, backT = 0, hunterVy = 0; static bool forceHunt = false;
+static void huntEnd(const char* fmt, V3 col, float nm) { char b[112]; snprintf(b, sizeof b, fmt, RIVALS[huntRival].name); say(b, col, 3.0f); hunting = false; huntCool = 90; name_ = std::max(0.0f, name_ + nm); save(); }
+static void huntStart(int r) {
+    V3 fw(sinf(player.yaw), 0, cosf(player.yaw)); V3 at = player.pos; bool ok = false;
+    for (int k = 0; k < 8 && !ok; k++) { float a = player.yaw + 3.14159f + (k % 2 ? 1 : -1) * 0.4f * ((k + 1) / 2); V3 q = player.pos + V3(sinf(a), 0, cosf(a)) * 60.0f; q.y = W.ground(q.x, q.z, player.pos.y + 3);
+        if (W.HW(q.x, q.z) > -0.5f && fabsf(q.y - player.pos.y) < 8 && !solidAt(q + V3(0, 0.8f, 0), false)) { at = q; ok = true; } }
+    if (!ok) return; hunting = true; huntRival = r; hunts++; huntT = unseenT = stuckT = backT = hunterVy = 0; ramCool = 1;
+    hunter = Car(); hunter.type = RIVALS[r].car % NCARS; hunter.paint = RIVALS[r].paint % NPAINT; hunter.pos = at; hunter.yaw = atan2f(player.pos.x - at.x, player.pos.z - at.z); hunter.vf = 14; (void)fw;
+    char b[112]; snprintf(b, sizeof b, "%s IS COMING FOR YOU", RIVALS[r].name); say(b, SAY_WARN, 3.0f); tone(98, 0.5f, 0.5f, 1); tone(92, 0.7f, 0.5f, 1, 0, 0.3f);
+}
+static void huntStep(float dt, bool driving) {
+    Car& h = hunter; huntT += dt; ramCool = std::max(0.0f, ramCool - dt);
+    V3 tgt = driving ? player.pos : me.on ? me.pos : player.pos; V3 to = tgt - h.pos; to.y = 0; float dist = len(to), want = atan2f(to.x, to.z), err = wrapPi(want - h.yaw);
+    const float top = std::min(64.0f, 50.0f + 3.0f * beaten[huntRival]); float goal = clampf(fabsf(player.vf) + (dist > 14 ? 9.0f : 2.0f), 12.0f, top) * (fabsf(err) > 0.9f ? 0.45f : 1.0f);
+    if (backT > 0) { backT -= dt; goal = -6; err = -err; }
+    h.vf += clampf(goal - h.vf, -22 * dt, 13 * dt); h.yaw = wrapPi(h.yaw + clampf(err, -1.0f, 1.0f) * (1.9f * clampf(fabsf(h.vf) / 10, 0.25f, 1.0f)) * dt * (h.vf < 0 ? -1.0f : 1.0f)); h.steer = clampf(err, -0.5f, 0.5f);
+    V3 fw(sinf(h.yaw), 0, cosf(h.yaw)), v = fw * h.vf, np = h.pos + v * dt; float imp = 0; bool hit = W.collide(np, v, 1.25f, imp);
+    float g = W.ground(np.x, np.z, h.pos.y + 1.0f);
+    if (g > h.pos.y + 1.1f || W.HW(np.x, np.z) < -0.8f) { np.x = h.pos.x; np.z = h.pos.z; g = W.ground(np.x, np.z, h.pos.y + 1.0f); hit = true; h.vf *= 0.3f; }   // (a wall, or the sea: not that way)
+    if (hit) { h.vf *= 0.9f; float va = atan2f(v.x, v.z); if (len(v) > 1) h.yaw = wrapPi(h.yaw + clampf(wrapPi(va - h.yaw), -2.5f * dt, 2.5f * dt)); }
+    if (fabsf(h.vf) < 2.5f && backT <= 0) { if ((stuckT += dt) > 1.6f) { stuckT = 0; backT = 1.3f; } } else stuckT = 0;
+    if (h.pos.y > g + 0.05f) { hunterVy -= 22 * dt; np.y = std::max(g, h.pos.y + hunterVy * dt); h.grounded = np.y <= g + 0.05f; } else { np.y = g; hunterVy = 0; h.grounded = true; }
+    h.pitch += (clampf((np.y - h.pos.y) / std::max(0.2f, fabsf(h.vf) * dt), -0.5f, 0.5f) * 0.8f - h.pitch) * std::min(1.0f, 8 * dt);
+    h.vel = (np - h.pos) * (1 / std::max(dt, 1e-4f)); h.pos = np; h.wheelRot += h.vf * dt / 0.33f;
+    if (h.grounded && fabsf(h.vf) > 10 && parts.size() < 4000 && fmodf(huntT, 0.08f) < dt) spawn(h.pos - fw * 1.6f + V3(0, 0.2f, 0), V3(0, 0.8f, 0), 0.7f, 0.5f, 1.6f, V3(0.6f, 0.58f, 0.55f), 0.3f);
+    // ramming
+    if (driving && dist < 3.4f && fabsf(h.pos.y - player.pos.y) < 1.6f && ramCool <= 0) { ramCool = 1.3f; rams++; hurtCar(player, 9 + fabsf(h.vf - player.vf) * 0.4f, player.pos + V3(0, 0.7f, 0)); player.vel = player.vel + fw * 4.5f; shake = std::max(shake, 0.45f); tone(90, 0.2f, 0.7f, 1, 150); h.vf *= 0.6f; }
+    // a rocket of yours near them: wrecked
+    for (auto& r : rockets) if (r.owner == -1 && len(r.p - (h.pos + V3(0, 0.7f, 0))) < 3.6f) { r.life = 0; blast(h.pos + V3(0, 0.8f, 0), h.vel * 0.3f, nearK(h.pos)); wrecked++; beaten[huntRival]++; huntEnd("%s IS WRECKED.  THEY'LL BE BACK, AND FASTER", SAY_GOOD, 120); return; }
+    // lost them?
+    bool sees = dist < 40 || canSee(h.pos + V3(0, 1.2f, 0), tgt + V3(0, 1.2f, 0), false); unseenT = sees ? 0 : unseenT + dt;
+    if (player.dead) { if (ramCool > 0) { runDown++; lostTo[huntRival]++; huntEnd("RUN DOWN BY %s", SAY_WARN, -30); } else huntEnd("%s WATCHES YOU GO", SAY_INFO, 0); }   // (theirs only if they had just hit you)
+    else if (dist > 170 || unseenT > 12) { escapes++; huntEnd("YOU LOST %s", SAY_GOOD, 80); }
+    else if (huntT > 100) huntEnd("%s BACKS OFF.  FOR NOW", SAY_INFO, 40);
 }
 
 // ---- a jump of yours, landed
@@ -136,6 +176,7 @@ static void landed(V3 from, V3 to, float air, float t0, bool wet) {
         if (sc > l.best + 0.5f && l.owner < 0) { l.best = sc; l.dist = dist; l.air = air; l.wx = weather; l.car = player.type; l.path = pathSince(t0 - 4.0f); improved++; name_ += 15;
             snprintf(b, sizeof b, "%s  BETTERED:  %.0f%s", l.name.c_str(), sc, weather == W_STORM ? "  (STORM X1.5)" : weather == W_RAIN ? "  (RAIN X1.25)" : ""); say(b, SAY_GOOD, 2.5f); }
         else { snprintf(b, sizeof b, "%s   %.0f  /  %.0f", l.name.c_str(), sc, ch == C_ANSWER && li == chLine ? chTarget : l.best); say(b, SAY_INFO, 2.0f); } }
+    if (hunting && air >= 1.2f && flatDist(hunter.pos, to) > 18) { escapes++; heat += 0.2f; char e[112]; snprintf(e, sizeof e, "%%s COULDN'T FOLLOW YOU OVER %s", lines[li].name.c_str()); huntEnd(e, SAY_GOOD, 100); }   // (a line is a way out)
     if (ch == C_ANSWER && li == chLine && chBest > chTarget) endChallenge(true); else save();
 }
 // ---- a rocket of yours on a wall: twice on one building and it comes down, for good
@@ -149,10 +190,11 @@ static void rocketAt(V3 p) {
 }
 
 // ---- the session: a free roam, offline, begins or ends
+static bool skyTurned = false; static float skyCool = 0, coolFor = 0; static int skyWas = 0, skyTurns = 0;
 static float lastRaceT = 1e9f; static unsigned gen = ~0u; static bool wasOn = false;
 static bool wanted() { return state == RACE && exploreMode && !netRace && !nc.on && !showdownOn; }
 static void enter() {
-    active = wanted(); hits.clear(); ch = C_NONE; rivalShown = false; chCool = 20; heat = 0; ringN = 0;
+    active = wanted(); hits.clear(); ch = C_NONE; rivalShown = false; chCool = 20; heat = 0; ringN = 0; hunting = false; huntAfter = 0; huntCool = 40; skyTurned = false; skyCool = 30;
     if (!active) { stripRamps(); return; }
     std::string k = director::keyFor(W.id); if (k != key) { key = k; load(); }
     raiseScars();
@@ -178,6 +220,15 @@ static void step(float dt) {
         int best = -1; float bd = 90; for (int i = 0; i < (int)lines.size(); i++) { const Line& l = lines[i]; if (l.path.size() < 8 * 4) continue; float d = flatDist(V3(l.path[0], 0, l.path[2]), player.pos); if (d < bd && d > 12) { bd = d; best = i; } }
         if (best >= 0) { callOut(best); forceCall = false; }
     }
+    // the hunt: after a line won from them; or, your heat high, whoever holds most against you
+    huntCool = std::max(0.0f, huntCool - dt);
+    if (huntAfter > 0 && (huntAfter -= dt) <= 0 && driving && !hunting) huntStart(huntWho);
+    if (!hunting && driving && ch == C_NONE && ((heat >= 1.5f && huntCool <= 0 && name_ >= 250) || forceHunt)) { int r = 0; for (int i = 1; i < 5; i++) if (beaten[i] - lostTo[i] > beaten[r] - lostTo[r]) r = i; huntStart(r); forceHunt = false; if (hunting) heat -= 0.5f; else huntCool = 10; }
+    if (hunting) huntStep(dt, driving);
+    // the sky: heat held high turns the weather on you (and a storm is worth half as much again); cooled, it clears
+    skyCool = std::max(0.0f, skyCool - dt);
+    if (!W.space && !skyTurned && heat >= 1.2f && skyCool <= 0 && weather != W_STORM) { skyWas = weather; skyTurned = true; skyTurns++; coolFor = 0; turnWeather(weather == W_CLEAR || weather == W_FOG ? W_RAIN : W_STORM, 10); say("THE SKY TURNS ON YOU", SAY_INFO, 2.5f); }
+    else if (skyTurned) { if (heat >= 1.4f && weather == W_RAIN && wxMixK >= 1) turnWeather(W_STORM, 10); coolFor = heat < 0.3f ? coolFor + dt : 0; if (coolFor > 25) { skyTurned = false; skyCool = 60; turnWeather(skyWas, 15); } }
     if (ch == C_CALL) { chT += dt; rivalShown = rivalAt(lines[chLine], 0); if (chT > 3.0f) { ch = C_RUN; chT = 0; } }
     else if (ch == C_RUN) { chT += dt; rivalShown = rivalAt(lines[chLine], chT);
         if (rival.grounded && rival.vf > 8 && parts.size() < 4000 && fmodf(chT, 0.1f) < dt) spawn(rival.pos + V3(0, 0.2f, 0), V3(0, 0.6f, 0), 0.6f, 0.5f, 1.5f, V3(0.6f, 0.58f, 0.55f), 0.3f);
@@ -188,21 +239,25 @@ static void step(float dt) {
         for (const Line& l : lines) { if (flatDist(l.from, c) > 160 || parts.size() > 4200) continue; V3 col = l.owner >= 0 ? V3(5, 0.8f, 0.5f) : V3(5, 3.6f, 0.9f);
             spawn(l.from + V3(grng.r(-0.3f, 0.3f), 0.5f, grng.r(-0.3f, 0.3f)), V3(0, 5.5f, 0), 1.6f, 0.22f, 0, col, 0.9f, 1, 0); } }
 }
+static void drawRival(Prog& p, bool lit) { if (!active) return; if (rivalShown) drawCar(rival, p, lit); if (hunting) drawCar(hunter, p, lit); }
 // ---- the map and the HUD
-static void mapDots(float cx, float cy, float sc) { if (!active) return; for (const Line& l : lines) ui.rect(cx + l.from.x * sc - 2, cy + l.from.z * sc - 2, 5, 5, l.owner >= 0 ? V3(1, 0.3f, 0.2f) : V3(1, 0.85f, 0.25f)); if (rivalShown) ui.rect(cx + rival.pos.x * sc - 3, cy + rival.pos.z * sc - 3, 7, 7, V3(1, 0.2f, 0.2f)); }
+static void mapDots(float cx, float cy, float sc) { if (!active) return; for (const Line& l : lines) ui.rect(cx + l.from.x * sc - 2, cy + l.from.z * sc - 2, 5, 5, l.owner >= 0 ? V3(1, 0.3f, 0.2f) : V3(1, 0.85f, 0.25f)); if (rivalShown) ui.rect(cx + rival.pos.x * sc - 3, cy + rival.pos.z * sc - 3, 7, 7, V3(1, 0.2f, 0.2f)); if (hunting) ui.rect(cx + hunter.pos.x * sc - 4, cy + hunter.pos.z * sc - 4, 9, 9, V3(1, 0.1f, 0.1f)); }
 static void hud(float Wd) {
     if (!active) return; char b[112];
     float x = Wd / 2 - 110, y = 22; ui.rect(x, y, 220, 10, V3(0.05f, 0.06f, 0.09f), 0.6f); float k = clampf(heat, 0, 1.5f) / 1.5f; ui.rect(x, y, 220 * k, 10, heat >= 1 ? V3(1, 0.3f, 0.15f) : V3(1, 0.75f, 0.2f), 0.9f); ui.rect(x + 220 / 1.5f, y - 2, 2, 14, V3(1, 1, 1), 0.7f);
     snprintf(b, sizeof b, "HEAT      NAME %.0f      LINES %d", name_, (int)lines.size()); ui.text(Wd / 2, y + 16, 1.8f, V3(0.8f, 0.82f, 0.86f), b, 1);
     if (ch == C_CALL || ch == C_RUN) { snprintf(b, sizeof b, "%s  ON  %s", RIVALS[chRival].name, lines[chLine].name.c_str()); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.35f, 0.25f), b, 1); }
-    else if (ch == C_ANSWER) { snprintf(b, sizeof b, "BEAT %s:  %.0f  ON  %s     %.0f S", RIVALS[chRival].name, chTarget, lines[chLine].name.c_str(), chT); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.85f, 0.3f), b, 1); }
+    if (hunting) { snprintf(b, sizeof b, "%s IS ON YOU   %.0f M", RIVALS[huntRival].name, flatDist(hunter.pos, player.pos)); ui.text(Wd / 2, 126, 2.6f, V3(1, 0.25f, 0.2f), b, 1); }
+    if (ch == C_ANSWER) { snprintf(b, sizeof b, "BEAT %s:  %.0f  ON  %s     %.0f S", RIVALS[chRival].name, chTarget, lines[chLine].name.c_str(), chT); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.85f, 0.3f), b, 1); }
 }
-// ---- tests (--citytest N): 1 a jump made from here (as if landed 40 m on), 2 two rockets on the nearest building, 3 a rival called now
+// ---- tests (--citytest N, added together): 1 a jump made from here, 2 two rockets on the nearest building, 4 a rival called now, 8 a hunt begun, 16 heat set high
 static int testDo = 0; static bool testDone = false;
 static void test() {
     if (!testDo || testDone || !active || raceT < 1.0f) return; testDone = true;
     if (testDo & 1) { V3 f = player.pos, d(sinf(player.yaw), 0, cosf(player.yaw)); for (int i = 0; i < 90; i++) { ring[i] = { f - d * (float)(90 - i) * 0.8f + V3(0, i > 60 ? 3.0f * sinf((i - 60) * 0.105f) : 0, 0), player.yaw, clockT - (90 - i) / 15.0f }; } ringN = 90; ringAt = 90; landed(f - d * 24.0f, f + d * 16.0f, 1.6f, clockT - 2.0f, false); }
     if (testDo & 2) { int li = -1; float bd = 1e9f; for (int i = 0; i < (int)W.lots.size(); i++) { float d = hypotf(W.lots[i].x - player.pos.x, W.lots[i].z - player.pos.z); if (d < bd && !fall::fallen(i)) { bd = d; li = i; } } if (li >= 0) { V3 p(W.lots[li].x, 0, W.lots[li].z); rocketAt(p); rocketAt(p); } }
     if (testDo & 4) forceCall = true;
+    if (testDo & 8) forceHunt = true;
+    if (testDo & 16) { heat = 1.3f; skyCool = 0; wardenCool = 200; }
 }
 }  // namespace city

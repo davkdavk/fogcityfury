@@ -2965,6 +2965,10 @@ def the_city_remembers():
     check(c[13] == 1, "not answered in time: the rival takes it", c)
     c = run("--track", 0, "--state", 3, seconds=3)["city"]
     check(c[0] == 0 and c[9] == 0, "a race: the city's memory is not in it", c)
+    h = run(*R, "--citytest", 8, seconds=20)["cityHunt"]   # (a hunt on; hunts, rams, escapes, wrecked, run down; how far off; the sky turned, the weather)
+    check(h[1] == 1 and h[2] >= 1 and 0 <= h[6] < 15, "a hunt: the rival's car finds you where you sit and rams you", h)
+    h = run(*R, "--citytest", 16, seconds=14)["cityHunt"]
+    check(h[7] == 1 and h[8] == 1, "heat held high: the sky turns to rain", h)
 
 
 @test
