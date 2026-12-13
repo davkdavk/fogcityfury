@@ -92,20 +92,31 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 4.6
+## What's new in 5.0
 
-- **Quake 2 is off for now.** The game no longer looks for a Quake 2, so there's no portal in the shop and no column
-  of light over it. To turn it back on, start the game with `--q2 <your baseq2 folder>`, or set `FCF_Q2_FIND=1` to have
-  it look in your Steam libraries as before.
-- **When it's on: Quake 2's monsters, items and barrels.** Everything the map places is read from your own Quake 2
-  with its own models and skins, animated: soldiers, infantry, gunners, berserkers, gladiators, tanks, flyers and the
-  rest. They wake when they see or hear you, hunt you round the map, and fight each their own way (blaster bolts,
-  shotguns, machine guns, rails, rockets, fists). They flinch when hit and fall when killed. Health, armour, weapons,
-  ammo, keys and quad damage are picked up by walking over them; Quake 2's weapons become ours. Barrels explode when
-  shot. The level's walls stop bullets and hide you. Killed there, you come back at the level's start.
-- **Tests brought up to date** for 4.5.1's resolutions and 4.5.3's camera lens row.
+**The City Remembers.** The last version of this engine, and a game with a beginning and an end.
 
-See docs/QUAKE2.md. Nothing of Quake 2's is shipped: it is all read from your own copy.
+- **A start.** The first time you press ENTER on the title, three pages tell you what happened to Fog City and what
+  you're going to do about it. The title says where you are: a new game, how many districts you've taken, or that the
+  city is free.
+- **An ending.** Win the finale on the Space Ring and the game ends: FOG CITY IS FREE, what the city remembers of you
+  (events won, Wardens brought down, lines with your name, buildings left in rubble, rivals beaten), then THE END.
+  The map stays open afterwards for replays and free roam.
+- **A new game.** Once you've made progress, the district map has a NEW GAME row. Press ENTER twice and every district
+  goes back to the Wardens and the city forgets you.
+- **The city remembers.** In free roam, and in each district's roam event, what you do lasts:
+  - Every jump that lands somewhere new becomes a **line**, with a name, a beacon and a score. Rain and storms are
+    worth more.
+  - A building hit by two of your rockets comes down and stays down. Next time you come back, its rubble is a ramp.
+  - Jumps, near misses, drifts and downed Wardens raise your **heat** and your **name**. With enough heat the Wardens
+    drop in, the sky turns to rain and then a storm, and a rival comes after you.
+  - Five rivals (VEX, MARROW, THE DUCHESS, KILOWATT and SAINT NOBODY) call you out on your own lines. They drive
+    your line, set a score and give you 45 seconds to beat it. Lose and the line is theirs until you take it back.
+    Beat them and they hunt you and ram you. You can lose them, outrun them, or wreck them with a rocket.
+  - The district map shows what the city remembers of each district.
+- **Fixes.** Two old tests fixed (Marine Mayhem's car, free roam's car objective), so the suite is clean.
+
+See docs/CITY.md. Races and online play are as they were.
 
 ## For developers and AI models
 

@@ -1,6 +1,6 @@
 # 5.0 The City Remembers (`src/city.h`)
 
-Branch `v5`. The idea: the game's systems (jumps, collapsing buildings, the Wardens, rival cars, the weather) met
+Released in 5.0. The idea: the game's systems (jumps, collapsing buildings, the Wardens, rival cars, the weather) met
 nowhere, and nothing you did lasted. Now one loop runs through them, in offline free roam:
 
 1. **You do something.** A jump; a building brought down.
@@ -42,3 +42,14 @@ Tests: `--citytest N`, added together (1 a jump made, 2 a building felled, 4 a r
 - Near misses, drifts and on-foot or jetski stunts don't count yet.
 - The driving feel (Directive 05) and the rendering work (08, 09) are untouched.
 - The 360 build compiles the module but hasn't been run in Xenia with it.
+
+## The campaign: a start and a finish (5.0)
+
+`campaign.h` ties it together. The first ENTER on the title (`camp::open(true)`) shows three story pages (`story`,
+`page`); ENTER turns them, ESC skips, and `seen` is kept in the campaign file. Winning the finale sets `endDue` and
+`ended`; the next time the map opens it shows the ending: FOG CITY IS FREE, then what the city remembers (every district's
+city file added up by `city::tally`, and every Warden downed in campaign events, kept as `wardens`), then THE END.
+With any progress the map has a NEW GAME row: ENTER once asks, twice clears every district and `city::wipe`s each
+district's memory, and the story starts again. The map shows each district's lines, scars and rivals beaten. Report:
+`campStory` [story, page, seen, ended, wardens]. Near misses (within 2.9 m of another car at 14 m/s apart) and
+drifts (slip held 1.5 s over 15 m/s) feed heat and name: `cityStyle` [near misses, drifts].

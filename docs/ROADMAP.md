@@ -84,7 +84,8 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 4.5.1 | More resolutions | 4:3, 5:4, 16:10, ultrawide | done |
 | 4.5.2 | Cars grounded on wet roads | no sky reflected under a car | done |
 | 4.5.3 | A camera lens option | the town looks its size next to the car | done |
-| 4.6 | Quake 2's monsters, items and barrels; Quake 2 off for now | from your own Quake 2, by the shop portal, only with --q2 or FCF_Q2_FIND=1 | done. Next: the two old failing tests (Marine Mayhem's shore, free roam's objectives); bigger buildings; walkable upper floors |
+| 4.6 | Quake 2's monsters, items and barrels; Quake 2 off for now | from your own Quake 2, by the shop portal, only with --q2 or FCF_Q2_FIND=1 | done |
+| 5.0 | The City Remembers; a game with a start and a finish | lines, scars, heat, rivals, the sky; the story, the ending, a new game | done. Next: nothing more on this engine. FCF 2 is a new one (no 360): a chunked world that can be rebuilt, fracture physics, one Vulkan renderer, rivals that drive the live world |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
