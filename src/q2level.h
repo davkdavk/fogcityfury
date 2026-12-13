@@ -80,6 +80,7 @@ static bool findDir() {
         fprintf(stderr, "quake 2: %s %s\n", dir.c_str(), hasPak(dir) ? "(pak0.pak found)" : "(no pak0.pak there: a loose maps folder?)"); }
     if (!dir.empty()) return true;
     if (const char* e = getenv("FCF_Q2")) { dir = e; return true; }
+    if (!getenv("FCF_Q2_FIND")) { why = "QUAKE 2 IS OFF"; return false; }   // 4.6.2 (the user: "turn off q2 for now"): not looked for, nor a .bsp beside the game; only --q2 DIR, FCF_Q2=DIR, or FCF_Q2_FIND=1 to look as before
     bool own = mapIsFile() || !droppedBsp().empty();   // (a level of its own: found or not, a Quake 2 is only for its textures)
     const char* home = getenv("HOME"); std::string h = home ? home : "";
     const std::string tries[] = { h + "/.steam/steam/steamapps/common/Quake 2/baseq2", h + "/.local/share/Steam/steamapps/common/Quake 2/baseq2",

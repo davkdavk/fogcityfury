@@ -92,12 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 4.6.1
+## What's new in 4.6.2
 
-- **No Quake 2 entry on the title screen.** You reach your Quake 2 map through the shop portal in free roam, as before;
-  its monsters, items and barrels are all there.
-- **Killed in the Quake 2 level, you come back at its start.** (4.6 did this only from the title's entry; through the
-  portal you'd have stayed down.)
+- **Quake 2 is off for now.** The game no longer looks for a Quake 2, so there's no portal in the shop and no column
+  of light over it. To turn it back on, start the game with `--q2 <your baseq2 folder>`, or set `FCF_Q2_FIND=1` to have
+  it look in your Steam libraries as before.
 
 ## For developers and AI models
 

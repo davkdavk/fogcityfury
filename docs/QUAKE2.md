@@ -5,6 +5,11 @@ read at run time from your `baseq2` folder (its `.pak` files, or loose files), f
 given with `--q2 DIR` (or `FCF_Q2`). A `.bsp` put beside the game is used too. Only the original's maps (IBSP 38) are
 read; the 2023 remaster's (QBSP) are not yet.
 
+## Off by default (4.6.2)
+
+The user turned it off for now: the game doesn't look for a Quake 2. Give `--q2 DIR` (or `FCF_Q2=DIR`), or set
+`FCF_Q2_FIND=1` to search the Steam libraries and the game's folder as before.
+
 ## Getting there
 
 - **Through a shop (3.9.9).** In free roam, the first shop with a door has a portal inside it (a column of light over it

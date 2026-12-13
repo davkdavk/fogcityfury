@@ -2,6 +2,13 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 4.6.1
+
+- **No Quake 2 entry on the title screen.** You reach your Quake 2 map through the shop portal in free roam, as before;
+  its monsters, items and barrels are all there.
+- **Killed in the Quake 2 level, you come back at its start.** (4.6 did this only from the title's entry; through the
+  portal you'd have stayed down.)
+
 ## What's new in 4.6
 
 - **Quake 2 single player.** With your own Quake 2 found, the title screen offers **Q: QUAKE 2**: you start on foot
