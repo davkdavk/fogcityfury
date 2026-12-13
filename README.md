@@ -92,11 +92,20 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 4.6.2
+## What's new in 4.6
 
 - **Quake 2 is off for now.** The game no longer looks for a Quake 2, so there's no portal in the shop and no column
   of light over it. To turn it back on, start the game with `--q2 <your baseq2 folder>`, or set `FCF_Q2_FIND=1` to have
   it look in your Steam libraries as before.
+- **When it's on: Quake 2's monsters, items and barrels.** Everything the map places is read from your own Quake 2
+  with its own models and skins, animated: soldiers, infantry, gunners, berserkers, gladiators, tanks, flyers and the
+  rest. They wake when they see or hear you, hunt you round the map, and fight each their own way (blaster bolts,
+  shotguns, machine guns, rails, rockets, fists). They flinch when hit and fall when killed. Health, armour, weapons,
+  ammo, keys and quad damage are picked up by walking over them; Quake 2's weapons become ours. Barrels explode when
+  shot. The level's walls stop bullets and hide you. Killed there, you come back at the level's start.
+- **Tests brought up to date** for 4.5.1's resolutions and 4.5.3's camera lens row.
+
+See docs/QUAKE2.md. Nothing of Quake 2's is shipped: it is all read from your own copy.
 
 ## For developers and AI models
 
