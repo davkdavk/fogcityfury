@@ -84,7 +84,9 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
 #endif
         }
-        if (k == SDLK_o) { blip(); nc.error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } break;
+        if (k == SDLK_o) { blip(); nc.error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); }
+        if (k == SDLK_q && q2TitleShown()) { ok(); q2Single(); }   // (4.6 Quake 2, single player: straight into your map, on foot)
+        break;
     case CARSEL:
         if (k == SDLK_LEFT || k == SDLK_RIGHT) { int d = k == SDLK_LEFT ? NCARS - 1 : 1; do selCar = (selCar + d) % NCARS; while (!carOpen(selCar)); blip(); }   // (only the cars you have)
         if (k == SDLK_UP) { selPaint = (selPaint + np - 1) % np; blip(); } if (k == SDLK_DOWN) { selPaint = (selPaint + 1) % np; blip(); }
@@ -906,6 +908,8 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"rtFrames\":%d,\"rtResets\":%d,", rtFrames, rt::resets());   // (3.9.7 rtResets: frames whose denoised history was thrown away)
 #ifndef FCF_GFX_XSDK
     fprintf(o, "\"q2\":[%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f],", (int)q2::loaded, q2::faces, q2::tris, q2::texs, q2::entered, q2::left, (int)q2::inside, q2::start.x, q2::start.y, q2::start.z);
+    { int awake = 0, aliveN = 0; for (const auto& t : q2mon::th) if (t.kind == q2mon::K_MON && t.st != q2mon::S_DEAD) { aliveN++; if (t.st != q2mon::S_IDLE) awake++; }
+      fprintf(o, "\"q2mon\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],", q2mon::monsters, aliveN, awake, q2mon::kills, q2mon::items, q2mon::taken, q2mon::barrels, q2mon::shotsAt, q2mon::hitsOn, q2mon::modelsRead, q2mon::skinsRead, q2mon::drawnTris, (int)q2mon::sp); }   // (4.6 monsters, alive, after you, killed; items, taken; barrels; shots at you, hits; models and skins read; triangles drawn; single player)
     fprintf(o, "\"q2parts\":[%d,%d,%d,%d,%d,%d],", (int)q2::movers.size(), q2::opened, q2::pressed, (int)q2::waters.size(), (int)me.swim, q2::beaconN);   // (3.9.10 its moving parts, doors opened, buttons pressed, water volumes; you swimming)   // (3.9.9 the Quake 2 level: loaded, faces, triangles, textures, times in, times out, inside now, its start)
 #endif
     { const phys::Body* b0 = phys::bodies.empty() ? nullptr : &phys::bodies[0]; fprintf(o, "\"phys\":[%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f],", (int)phys::bodies.size(), phys::awakeN, phys::moved(), phys::toppled(), phys::carHits, phys::kicks, phys::blasts, phys::shots,

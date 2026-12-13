@@ -92,11 +92,19 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 4.5.3
+## What's new in 4.6
 
-- **A camera lens option** (Options, video page, CAMERA LENS). The chase camera's lens is now NORMAL by default, a
-  little narrower than before, and the camera sits a little further back, so the car stays about the same size on the
-  screen while the town round it looks bigger. WIDE is the old look; NARROW goes further.
+- **Quake 2 single player.** With your own Quake 2 found, the title screen offers **Q: QUAKE 2**: you start on foot
+  in your map, and die there and you're back at its start.
+- **Quake 2's monsters, items and barrels.** Everything the map places is read from your Quake 2 with its own models
+  and skins, animated: soldiers, infantry, gunners, berserkers, gladiators, tanks, flyers and the rest. They wake when
+  they see or hear you, hunt you round the map, and fight each their own way (blaster bolts, shotguns, machine guns,
+  rails, rockets, fists). They flinch when hit and fall when killed. Health, armour, weapons, ammo, keys and quad
+  damage are picked up by walking over them; Quake 2's weapons become ours. Barrels explode when shot.
+- **The level's walls stop bullets** and hide you from the monsters.
+- **Tests brought up to date** for 4.5.1's resolutions and 4.5.3's camera lens row.
+
+See docs/QUAKE2.md. Nothing of Quake 2's is shipped: it is all read from your own copy.
 
 ## For developers and AI models
 

@@ -1731,7 +1731,7 @@ def options_video_settings_change_and_are_remembered():
     check(d["state"] == 8 and d["optPage"] == 0, "F1 on the title screen opens the options at the controls page", (d["state"], d["optPage"]))
     # TAB to video; resolution two steps up; AA one step down; AF one step up; vsync off; leave
     d = run(*_presses("F1", "TAB", "DOWN", "RIGHT", "RIGHT", "DOWN", "LEFT", "DOWN", "RIGHT", "DOWN", "RIGHT", "ESCAPE"))
-    want = (2, 16, 0, 1600, 900, 0)
+    want = (2, 16, 0, 1280, 960, 0)   # (4.5.1 two sizes up the longer list: 1280x800, 1280x960)
     check(d["state"] == 0, "Esc returns to the title screen", d["state"])
     check((d["aa"], d["af"], d["full"], d["resW"], d["resH"], d["vsync"]) == want, "the changes took effect", (d["aa"], d["af"], d["full"], d["resW"], d["resH"], d["vsync"]))
     d = run()
@@ -1739,19 +1739,19 @@ def options_video_settings_change_and_are_remembered():
     d = run(*_presses("F1", "TAB", "RIGHT", "ESCAPE"))
     check(d["full"] == 1, "display toggles to full screen", d["full"])
     check(d["bright"] == 85, "brightness starts at 85%", d["bright"])
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "ESCAPE"))   # (3.6.10.73 one UP more: RAY TRACED LIGHTING is the last row now)   # (3.4: DETAIL; 3.6.10.56 MOTION BLUR and DEPTH OF FIELD after it, the last rows)
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "ESCAPE"))   # (4.5.3 one more: CAMERA LENS is the last row)   # (3.6.10.73 one UP more: RAY TRACED LIGHTING is the last row now)   # (3.4: DETAIL; 3.6.10.56 MOTION BLUR and DEPTH OF FIELD after it, the last rows)
     check(d["bright"] == 75, "brightness: two steps down is 75%", d["bright"])
     d = run()
     check(d["bright"] == 75, "and it is remembered", d["bright"])
     check(d["fx"] == [100, 100, 100], "water rings, splash mist and grass start at 100%", d["fx"])
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "UP", "RIGHT", "UP", "LEFT", "LEFT", "LEFT", "LEFT", "ESCAPE"))
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "UP", "RIGHT", "UP", "LEFT", "LEFT", "LEFT", "LEFT", "ESCAPE"))
     check(d["fx"] == [0, 125, 50], "grass two steps down, mist one up, rings off", d["fx"])
     d = run()
     check(d["fx"] == [0, 125, 50], "and they are remembered", d["fx"])
     d = run("--state", 3, "--mode", 1, *_presses("ESCAPE", "F1", "ESCAPE"))
     check(d["state"] == 4, "from the pause menu, options return to the pause menu", d["state"])
     check(d["detail"] == 1 and d["gunTexVerts"] > 3000, "3.4 DETAIL starts at HIGH on a desktop: the AK, sniper and grenade wear their textures", (d["detail"], d["gunTexVerts"]))
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "RIGHT", "ESCAPE"))
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "RIGHT", "ESCAPE"))   # (4.5.3 one UP more: CAMERA LENS)
     check(d["detail"] == 0 and d["gunTexVerts"] == 0, "DETAIL to LEAN: the plain models (what the 360, phones and the web always use)", (d["detail"], d["gunTexVerts"]))
     d = run()
     check(d["detail"] == 0, "and it is remembered", d["detail"])
@@ -2948,6 +2948,25 @@ def sound_takes_on_the_place_you_are_in():
 
 
 @test
+def quake2_monsters_items_and_single_player():
+    """4.6 (the user: "load all the q2 objects and enemies in a single player mode"). q2mon.h reads a Quake 2 map's
+    monsters, items and barrels with their .md2 models and .pcx skins (tools/make_q2_test.py makes a map and box models in
+    those formats: the soldier is skipped there by its skill flag, as on medium). The monsters wake and fight you; yours
+    kill them; items are picked up by walking over them; the title's Q starts you in the level, on foot."""
+    q = tempfile.mkdtemp(); subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_q2_test.py"), q], check=True, capture_output=True)
+    Q = ("--q2", q, "--q2map", "fight")
+    d = sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2go", seconds=12); m = d["q2mon"]   # (monsters, alive, after you, killed, items, taken, barrels, shots at you, hits, models, skins, tris, single player)
+    check(m[0] == 2 and m[4] == 2 and m[6] == 1 and m[9] == 5, "two monsters (one left out on medium), two items, a barrel, five models read", m)
+    check(m[2] >= 1 and m[7] >= 2 and m[8] >= 1, "they see you, fire at you and hit you", m)
+    d = sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2at", -6, -3, -2.07, "--gun", 4, "--holdat", "1:F:8", seconds=10)
+    check(d["q2mon"][3] >= 1, "your shotgun kills the soldier", d["q2mon"])
+    d = sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2at", 2, -5, 0, seconds=2)
+    check(d["q2mon"][5] == 1, "walked over, the shotgun is picked up", d["q2mon"])
+    d = sim("--state", 0, *Q, "--press", "1:Q", seconds=5)
+    check(d["state"] == 3 and d["onFoot"] == 1 and d["q2"][6] == 1 and d["q2mon"][12] == 1, "the title's Q: in the level, on foot, single player", (d["state"], d["onFoot"], d["q2"], d["q2mon"]))
+
+
+@test
 def enemies_find_their_way_up_and_down_ladders():
     """4.4 (enemy AI navigation). nav.h builds a Recast/Detour mesh from the town's real geometry (the ground, the
     buildings, the collider's triangles), with every ladder a two-way link onto its roof. A bot sent from the street to a
@@ -3543,7 +3562,7 @@ def motion_blur_and_depth_of_field_are_settings_that_keep():
     d = sim("--track", 0, "--state", 3, "--mb", 2, 0, seconds=0.2)
     check(d["camfx"] == [2, 0], "--mb sets them", d["camfx"])
     run = _home()
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "RIGHT", "UP", "LEFT", "ESCAPE"))   # (the last two rows: MOTION BLUR up to HIGH; DEPTH OF FIELD can't change without OpenGL 4, as in these headless runs)
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "RIGHT", "UP", "LEFT", "ESCAPE"))   # (4.5.3 one UP more: CAMERA LENS)   # (the last two rows: MOTION BLUR up to HIGH; DEPTH OF FIELD can't change without OpenGL 4, as in these headless runs)
     check(d["camfx"] == [2, 1], "MOTION BLUR to HIGH on the video page; DEPTH OF FIELD stays (no OpenGL 4 here)", d["camfx"])
     d = run()
     check(d["camfx"] == [2, 1], "and remembered", d["camfx"])

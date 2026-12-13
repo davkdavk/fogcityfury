@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 4.5.3
+
+- **A camera lens option** (Options, video page, CAMERA LENS). The chase camera's lens is now NORMAL by default, a
+  little narrower than before, and the camera sits a little further back, so the car stays about the same size on the
+  screen while the town round it looks bigger. WIDE is the old look; NARROW goes further.
+
 ## What's new in 4.5.2
 
 - **Cars sit on wet roads.** In the rain the road mirrored the bright sky right under each car, so it looked like it

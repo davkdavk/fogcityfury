@@ -113,6 +113,7 @@ static std::vector<Ent> parseEnts(const std::string& t) {
 static float num(const Ent& e, const char* k, float def) { auto it = e.find(k); return it == e.end() ? def : (float)atof(it->second.c_str()); }
 static std::string str(const Ent& e, const char* k) { auto it = e.find(k); return it == e.end() ? std::string() : it->second; }
 static bool waterAt(V3 w);
+static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
 static bool load() {
     tried = true; movers.clear(); waters.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
@@ -155,6 +156,7 @@ static bool load() {
     std::vector<std::pair<uint32_t, uint32_t>> models; for (uint32_t k = 0; k + 1 <= L[13].len / 48; k++) models.push_back({ le32(B + L[13].off + k * 48 + 40), le32(B + L[13].off + k * 48 + 44) });
     if (models.empty()) models.push_back({ 0, nF });
     std::vector<Ent> ents = parseEnts(std::string((const char*)B + L[0].off, L[0].len));
+    mapEnts = ents; memcpy(mapPal, pal, 768); mapGen++;   // (4.6 kept for q2mon.h: its monsters, items and barrels, and the palette)
     std::vector<int> modelEnt(models.size(), -1); for (int e = 0; e < (int)ents.size(); e++) { std::string mdl = str(ents[e], "model"); if (mdl.size() > 1 && mdl[0] == '*') { int k = atoi(mdl.c_str() + 1); if (k > 0 && k < (int)models.size()) modelEnt[k] = e; } }
     std::vector<MB> mm(models.size()); std::vector<int> moverOf(models.size(), -1);
     for (int k = 1; k < (int)models.size(); k++) { if (modelEnt[k] < 0) continue; const Ent& e = ents[modelEnt[k]]; std::string c = str(e, "classname");
@@ -346,8 +348,8 @@ static void fx(std::vector<float>& pv, V3 R, V3 U) {
 }   // namespace q2
 static void q2step(float dt) { if (q2::goNow && me.on && !q2::inside) { q2::goNow = false; if (!q2::tried) q2::load(); if (q2::loaded) { me.pos = q2::start; me.yaw = footYaw = q2::startYaw;
         if (std::isfinite(q2::goAt[0])) { V3 p = q2::start + V3(q2::goAt[0], 0, q2::goAt[1]); p.y = W.ctFloor(p.x, p.z, q2::start.y + 1.0f); me.pos = p; me.yaw = footYaw = q2::goAt[2]; }
-        me.vel = V3(); q2::inside = true; q2::entered++; q2::cool = 1; } } q2::step(dt); q2::beacon(dt); }
-static void q2draw(const M4& VP, V3 cam) { q2::draw(VP, cam); }
+        me.vel = V3(); q2::inside = true; q2::entered++; q2::cool = 1; } } q2::step(dt); q2::beacon(dt); q2mon::step(dt); q2In = q2::inside; }
+static void q2draw(const M4& VP, V3 cam) { q2::draw(VP, cam); q2mon::draw(VP, cam); }
 static bool q2light(V3& c) { if (!q2::inside || !q2::loaded) return false; c = q2::lightNow; return true; }   // (3.9.10 in the level: its light, for you)
 static void q2drawPortals(Prog& p, bool lit) { q2::drawPortals(p, lit); }
 static bool q2fxOn() { return q2::shopShown() || q2::backShown(); }

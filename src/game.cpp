@@ -456,6 +456,7 @@ static float aiDmgTaken = 0, aiOffT = 0; static int aiDmgWrecks = 0, aiCrashes =
 static int cliKnockK = -1; static float cliKnockJ = 0;
 static int aiPasses = 0; static float aiHeadErr = 0, aiLatMax = 0; static long aiHeadErrN = 0;   // (tests) overtakes; how far a driver's nose is off the way it moves; the fastest it crossed the road
 #include "watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
+namespace q2mon { static void step(float dt); static void draw(const M4& VP, V3 cam); static int count(); static bool alive(int k); static bool isFoe(int k); static V3 posOf(int k); static float midOf(int k); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& k); static void hurt(int k, float dmg, V3 dir, bool mine); static void blastAt(V3 p, float r, float dmg); }   // (4.6 q2mon.h: Quake 2's monsters, items and barrels)
 static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float maxT, float& t, float dmg);   // (physobj.h)
 #include "combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets
 #include "events.h"   // the race director: scripted events from a track's event file
@@ -565,6 +566,7 @@ static void hud(float Wd, float Hd) {
 #include "objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
 #include "portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
 #include "q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
+#include "q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
 #include "physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)

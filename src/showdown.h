@@ -661,7 +661,7 @@ static void footFrame(float dt) {
         if (a.dead || a.speed < 6 || flatDist(a.pos, me.pos) > 2.3f || fabsf(a.pos.y - me.pos.y) > 2) continue;
         V3 d = norm(V3(me.pos.x - a.pos.x, 0, me.pos.z - a.pos.z)); damageFighter(me, 35, -1, d); me.vel = me.vel + d * 8.0f; say(me.alive ? "RUN DOWN!" : "WASTED", SAY_WARN, 1.5f); break;
     }
-    if (!showdownOn && me.on && !me.alive && me.deadT > 2.2f && state == RACE) { me.on = false; roamHp = footMaxHp; camInit = false; say("BACK IN THE CAR", SAY_COOL, 1.5f); }
+    if (!showdownOn && !q2In && me.on && !me.alive && me.deadT > 2.2f && state == RACE) {   /* (4.6 in a Quake 2 level: q2mon.h brings you back at its start, or the car would be left far above) */ me.on = false; roamHp = footMaxHp; camInit = false; say("BACK IN THE CAR", SAY_COOL, 1.5f); }
     // the camera's heading: the mouse or right stick turns it; it swings to keep a locked target in view, and leans into a sideways run
     if (shdSpectate) {   // watching: the view follows the heading of whoever it is on
         if (!fighters[shdWatch].on || (!fighters[shdWatch].alive && fighters[shdWatch].deadT > 1.8f)) for (int i = 0; i < NFIGHT; i++) if (fighters[i].on && fighters[i].alive) { shdWatch = i; break; }

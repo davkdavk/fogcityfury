@@ -3,7 +3,11 @@
 player's own Quake 2): a walled room with a step, a block to jump onto and a crate to mantle onto, two checked
 textures of our own, a palette of our own, a little baked light. Nothing of id's: it is written here, byte by byte.
 
-Usage: make_q2_test.py OUTDIR   (writes OUTDIR/pak0.pak, with maps/test.bsp, textures/fcf/*.wal, pics/colormap.pcx)
+4.6: and maps/fight.bsp, the same room with monsters, items and a barrel in it, and their models (.md2) and skins (.pcx):
+a box of a man for a soldier and a berserker, boxes for a medkit, a shotgun and a barrel. Their frames are named as
+Quake 2's are (stand01, run01, attak101, pain101, death101), so the game finds the animations as it would in a real one.
+
+Usage: make_q2_test.py OUTDIR   (writes OUTDIR/pak0.pak, with maps/test.bsp, maps/fight.bsp, textures/fcf/*.wal, pics/colormap.pcx, models/...)
 """
 import os, struct, sys
 
@@ -22,7 +26,7 @@ def wal(name, a, b):
     hdr = name.encode().ljust(32, b"\0") + struct.pack("<II", w, h) + struct.pack("<4I", 100, 100 + w * h, 100 + w * h, 100 + w * h) + b"\0" * 32 + struct.pack("<3i", 0, 1, 0)
     return hdr + data
 
-def bsp():
+def bsp(extra_ents=""):
     verts, edges, surf, faces, texinfo, light = [], [(0, 0)], [], [], [], bytearray()
     cur = [0]; byModel = {}   # (the model the faces go to: 0 the world, 1.. the moving parts)
     def ti(s, t, name):
@@ -64,6 +68,7 @@ def bsp():
     model("func_door", '"targetname" "nope"\n"message" "Castle Door Locked"\n"angle" "-1"\n', (420, -64, 0, 428, 64, 128), lambda: box(420, -64, 0, 428, 64, 128, bottom=True))
     ents = '{\n"classname" "worldspawn"\n}\n{\n"classname" "info_player_start"\n"origin" "0 0 24"\n"angle" "0"\n}\n'
     for i, (cls, extra, b) in enumerate(mods): ents += '{\n"classname" "%s"\n"model" "*%d"\n%s}\n' % (cls, i + 1, extra)
+    ents += extra_ents
     ents = ents.encode() + b"\0"
     faces = []; mlump = b""
     allm = [(-R, -R, 0, R, R, 256)] + [m[2] for m in mods]
@@ -89,6 +94,72 @@ def bsp():
     for i, (o, n) in enumerate(dirs): struct.pack_into("<ii", out, 8 + i * 8, o, n)
     return bytes(out)
 
+# 4.6 a model in Quake 2's .md2: a box (w wide, d deep, from z0 up to z1, in Quake units), in frames: each a name and how
+# it moves (dx forward, dz down, s squashed); its skin a .pcx of one colour with a darker band
+def md2(w, d, z0, z1, frames, skin):
+    corners = [(x, y, z) for z in (z0, z1) for y in (-d / 2, d / 2) for x in (-w / 2, w / 2)]
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tris = []
+    for a, b, c, e in quads: tris += [(a, b, c), (a, c, e)]
+    sts = [(0, 0), (31, 0), (31, 31), (0, 31)]
+    tri_st = [(0, 1, 2), (0, 2, 3)] * 6
+    nv, nt, nf = len(corners), len(tris), len(frames); fsz = 40 + nv * 4
+    ofs_skins = 68; ofs_st = ofs_skins + 64; ofs_tris = ofs_st + len(sts) * 4; ofs_frames = ofs_tris + nt * 12; ofs_end = ofs_frames + nf * fsz
+    out = bytearray(b"IDP2" + struct.pack("<16i", 8, 32, 32, fsz, 1, nv, len(sts), nt, 0, nf, ofs_skins, ofs_st, ofs_tris, ofs_frames, ofs_end, ofs_end))
+    out += skin.encode().ljust(64, b"\0")
+    for s_, t_ in sts: out += struct.pack("<hh", s_, t_)
+    for (a, b, c), (sa, sb, sc) in zip(tris, tri_st): out += struct.pack("<6h", a, b, c, sa, sb, sc)
+    for name, dx, dz, sq in frames:
+        pts = [(x + dx, y, z0 + (z - z0) * sq - dz) for x, y, z in corners]
+        lo = [min(p[k] for p in pts) for k in range(3)]; hi = [max(p[k] for p in pts) for k in range(3)]
+        sc = [max((hi[k] - lo[k]) / 255.0, 1e-3) for k in range(3)]
+        out += struct.pack("<3f", *sc) + struct.pack("<3f", *lo) + name.encode().ljust(16, b"\0")
+        for p in pts: out += bytes(int(round((p[k] - lo[k]) / sc[k])) for k in range(3)) + b"\0"
+    return bytes(out)
+
+def pcx(col, band):
+    w = h = 32; hdr = bytearray(128); hdr[0:4] = b"\x0a\x05\x01\x08"; struct.pack_into("<4H", hdr, 4, 0, 0, w - 1, h - 1); hdr[65] = 1; struct.pack_into("<HH", hdr, 66, w, 1)
+    data = bytearray()
+    for y in range(h):
+        for x in range(w): v = band if 12 <= y < 18 else col; data += bytes((0xC1, v)) if v >= 0xC0 else bytes((v,))
+    return bytes(hdr) + bytes(data) + b"\x0c" + palette()
+
+def man(skin):   # a box of a man (feet at -24, as Quake 2's monsters stand), with its animations
+    fr = [("stand01", 0, 0, 1), ("stand02", 0, 1, 1)] + [("run%02d" % i, (i % 2) * 4, 0, 1) for i in range(1, 5)] + [("walk%02d" % i, (i % 2) * 2, 0, 1) for i in range(1, 5)]
+    fr += [("attak1%02d" % i, 6 if i == 2 else 0, 0, 1) for i in range(1, 5)] + [("pain1%02d" % i, -6, 2, 1) for i in range(1, 3)] + [("death1%02d" % i, -4 * i, 0, 1.0 - 0.22 * i) for i in range(1, 5)]
+    return md2(28, 20, -24, 32, fr, skin)
+
+FIGHT = """{
+"classname" "monster_soldier_light"
+"origin" "-380 200 24"
+"angle" "0"
+}
+{
+"classname" "monster_berserk"
+"origin" "400 420 24"
+"angle" "225"
+"spawnflags" "1"
+}
+{
+"classname" "monster_soldier"
+"origin" "-400 -400 24"
+"angle" "45"
+"spawnflags" "512"
+}
+{
+"classname" "item_health"
+"origin" "64 -160 16"
+}
+{
+"classname" "weapon_shotgun"
+"origin" "64 160 16"
+}
+{
+"classname" "misc_explobox"
+"origin" "-100 -300 0"
+}
+"""
+
 def pak(files):
     body = bytearray(b"PACK" + b"\0" * 8); entries = []
     for name, data in files: entries.append((name, len(body), len(data))); body += data
@@ -99,4 +170,10 @@ if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     files = [("maps/test.bsp", bsp()), ("textures/fcf/floor.wal", wal("fcf/floor", 70, 100)), ("textures/fcf/wall.wal", wal("fcf/wall", 150, 200)),
              ("pics/colormap.pcx", b"\x0a\x05\x01\x08" + b"\0" * 124 + palette())]
+    files += [("maps/fight.bsp", bsp(FIGHT)),
+              ("models/monsters/soldier/tris.md2", man("models/monsters/soldier/skin.pcx")), ("models/monsters/soldier/skin.pcx", pcx(150, 60)),
+              ("models/monsters/berserk/tris.md2", man("models/monsters/berserk/skin.pcx")), ("models/monsters/berserk/skin.pcx", pcx(140, 220)),
+              ("models/items/healing/medium/tris.md2", md2(16, 16, -8, 8, [("frame01", 0, 0, 1)], "models/items/healing/medium/skin.pcx")), ("models/items/healing/medium/skin.pcx", pcx(250, 120)),
+              ("models/weapons/g_shotg/tris.md2", md2(24, 6, -4, 4, [("frame01", 0, 0, 1)], "models/weapons/g_shotg/skin.pcx")), ("models/weapons/g_shotg/skin.pcx", pcx(40, 100)),
+              ("models/objects/barrels/tris.md2", md2(24, 24, 0, 36, [("frame01", 0, 0, 1)], "models/objects/barrels/skin.pcx")), ("models/objects/barrels/skin.pcx", pcx(170, 30))]
     open(os.path.join(out, "pak0.pak"), "wb").write(pak(files)); print(os.path.join(out, "pak0.pak"))

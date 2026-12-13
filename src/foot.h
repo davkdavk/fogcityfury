@@ -5,6 +5,7 @@
 #pragma once
 
 static const float FOOT_RUN = 5.2f, FOOT_SPRINT = 7.8f, FOOT_AIM = 3.4f, FOOT_ROLL = 9.5f, FOOT_R = 0.38f;   // speeds in m/s; body radius
+static bool q2In = false;   // 4.6 you are in the Quake 2 level now (q2level.h)
 static bool q2Have = false;   // 3.9.9 a Quake 2 level is loaded (q2level.h): it lies far under the town, where the town's ground, water and buildings aren't
 static bool q2Deep(V3 p) { return q2Have && p.y < -1600; }
 static bool (*q2WaterFn)(V3) = nullptr;   // (3.9.10 the level's water at a point, q2level.h)
@@ -98,7 +99,7 @@ static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
     }
     return maxT;
 }
-static bool canSee(V3 a, V3 b, bool cars) { V3 d = b - a; float L = len(d); if (L < 1.2f) return true; return rayWorld(a, d * (1 / L), L - 0.8f, cars) >= L - 0.81f; }
+static bool canSee(V3 a, V3 b, bool cars) { V3 d = b - a; float L = len(d); if (L < 1.2f) return true; if (q2Deep(a) && W.ctRay(a, d * (1 / L), L - 0.8f) < L - 0.81f) return false; return rayWorld(a, d * (1 / L), L - 0.8f, cars) >= L - 0.81f; }   // (4.6 in a Quake 2 level its walls are the collider's triangles: they hide too)
 // 4.4 what the place you're in sounds like (audio.h acou): rays out from your ear, a dozen round and one up. Walls all
 // round and a roof: a tunnel or a hall; walls either side and open sky: a street that echoes; in a shop: a small room
 static float acouT = 0; static float acouRays[3] = {};   // (the tests: walls hit, their mean distance, a roof)
@@ -213,8 +214,8 @@ static struct FootMoves { int jumps = 0, slides = 0, mantles = 0, lands = 0, lad
 
 // ---- targets: another fighter, or (out of the car in a race) a racer ----
 // (100 + i: the rooftop mini Warden jetdrop::ms[i], 2.6.3: lock-on finds them too)
-static bool tgtAlive(int t) { if (t >= 100) return t - 100 < jetdrop::count(); if (t == 7) return roamCarTarget && !me.on && !player.dead; return t >= 8 ? (t - 8 < NAI && !ai[t - 8].dead && racersAreTargets()) : (t >= 0 && t < NSLOT && fighters[t].on && fighters[t].alive); }
-static V3 tgtPos(int t) { if (t >= 100) return jetdrop::posOf(t - 100) + V3(0, 1.1f, 0); if (t == 7) return player.pos + V3(0, 0.7f, 0); return t >= 8 ? ai[t - 8].pos + V3(0, 0.7f, 0) : fighters[t].pos + V3(0, 1.1f * bodyK(fighters[t]), 0); }
+static bool tgtAlive(int t) { if (t >= 500) return q2mon::alive(t - 500); if (t >= 100) return t - 100 < jetdrop::count(); if (t == 7) return roamCarTarget && !me.on && !player.dead; return t >= 8 ? (t - 8 < NAI && !ai[t - 8].dead && racersAreTargets()) : (t >= 0 && t < NSLOT && fighters[t].on && fighters[t].alive); }
+static V3 tgtPos(int t) { if (t >= 500) return q2mon::posOf(t - 500) + V3(0, q2mon::midOf(t - 500), 0); if (t >= 100) return jetdrop::posOf(t - 100) + V3(0, 1.1f, 0); if (t == 7) return player.pos + V3(0, 0.7f, 0); return t >= 8 ? ai[t - 8].pos + V3(0, 0.7f, 0) : fighters[t].pos + V3(0, 1.1f * bodyK(fighters[t]), 0); }
 // the best target for f: close to the direction yawRef (the camera, for you), in range and in view. The one already held is preferred, so the lock does not flicker
 static int pickFoe(const Fighter& f, float yawRef, float cone) {
     int best = -1; float bs = 1e9f, range = GUNS[f.gun].range * 1.1f; V3 eye = f.pos + V3(0, 1.4f, 0);
@@ -227,6 +228,7 @@ static int pickFoe(const Fighter& f, float yawRef, float cone) {
     for (int i = 0; i < NSLOT; i++) if (i != f.id && tgtAlive(i)) consider(i, true);
     if (racersAreTargets()) for (int k = 0; k < NAI; k++) if (tgtAlive(8 + k)) consider(8 + k, false);
     if (!f.bot) for (int k = 0; k < jetdrop::count(); k++) consider(100 + k, false);
+    if (!f.bot) for (int k = 0; k < q2mon::count(); k++) if (q2mon::alive(k) && q2mon::isFoe(k)) consider(500 + k, false);   // (4.6 Quake 2's monsters)
     return best;
 }
 
@@ -415,6 +417,7 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     const float rarDmg = RAR[f.rar[(int)(&g - GUNS)]].dmg;   // (2.7: a better gun hits a little harder)
     bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false; float bt = rayWorld(o, d, g.range, !racers, &what);
+    if (q2Deep(o)) { float tq = W.ctRay(o, d, bt); if (tq < bt) { bt = tq; what = 1; } }   // (4.6 in a Quake 2 level: its walls stop a round)
     for (int i = 0; i < NSLOT; i++) {
         const Fighter& t = fighters[i]; if (i == f.id || !t.on || !t.alive || t.rollT > 0.12f) continue;        // a roll goes under the shot
         for (float h : { 0.45f, 0.95f, 1.45f }) { V3 q = t.pos + V3(0, h * bodyK(t), 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 0.40f) { bt = tt; tg = i; head = false; } }
@@ -423,13 +426,15 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     if (racers) for (int k = 0; k < NAI; k++) { if (ai[k].dead) continue; V3 q = ai[k].pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = 8 + k; } }
     { float t2; int k2; if (jetdrop::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 100 + k2; } if (dolphin::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 200 + k2; } }   // (2.4: a rooftop mini Warden, a dolphin)
     bool eyePup = false; { float t2; int k2; if (eyes::hitLine(o, d, bt, t2, k2, eyePup)) { bt = t2; tg = 300 + k2; } }
-    if (&f == &me) { float t2; if (cactus::hitLine(o, d, bt, t2)) { bt = t2; tg = 400; } }   // (3.6.10.52 the Giant Cactus: yours hit it)   // (3.6.10 Eyeball Nate: the eye, its pupil)
+    if (&f == &me) { float t2; if (cactus::hitLine(o, d, bt, t2)) { bt = t2; tg = 400; } }
+    { float t2; int k2; if (q2mon::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 500 + k2; } }   // (4.6 a Quake 2 monster or barrel)   // (3.6.10.52 the Giant Cactus: yours hit it)   // (3.6.10 Eyeball Nate: the eye, its pupil)
     if (roamCarTarget && f.mini && !me.on && !player.dead) { V3 q = player.pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt > 0 && tt < bt + 2.6f && len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = 7; } }   // a mini Warden shooting at your car (+2.6: the round that stopped on its body is the hit)
     { float t2; if (tg < 0 && physHitLine(o, d, bt, t2, g.dmg)) bt = t2; }   // (3.9.13 a bin, a crate, a cone or a drum: knocked by it)
     V3 end = o + d * bt;
     if (o.y > 0 && end.y < 0.05f && d.y < -0.001f) { V3 w = o + d * (o.y / -d.y); ripple::add(w.x, w.z, 0.5f); }   // into the water: a ring where it went in
     spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);   // tracer
-    if (tg == 400) { float dm = g.dmg * rarDmg * footDmgMul; cactus::shot(dm, o + d * bt); dmgNum(o + d * bt, dm, 0, tg); }
+    if (tg >= 500) { float dm = g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f); q2mon::hurt(tg - 500, dm, d, &f == &me); if (&f == &me) dmgNum(end, dm, 0, tg); }
+    else if (tg == 400) { float dm = g.dmg * rarDmg * footDmgMul; cactus::shot(dm, o + d * bt); dmgNum(o + d * bt, dm, 0, tg); }
     else if (tg >= 300) { float dm = g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f); eyes::hurt(tg - 300, dm, eyePup, &f == &me); if (&f == &me) dmgNum(end, dm * (eyePup ? 3 : 1), eyePup ? 1 : 0, tg); }
     else if (tg >= 200) dolphin::laugh(tg - 200, end);
     else if (tg >= 100) {   // a rooftop mini Warden: its head too (2.6), and the numbers
@@ -465,6 +470,7 @@ static void fireGun(Fighter& f, float aimYaw) {
             if (L < g.range && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; sfx(t.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; } }
         if (!hit) for (int k = 0; k < jetdrop::count(); k++) { V3 dd = jetdrop::posOf(k) - f.pos; float L = flatDist(jetdrop::posOf(k), f.pos);   // (a mini Warden that jetted down: a punch too)
             if (L < g.range + 0.3f && fabsf(dd.y) < 1.5f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { jetdrop::hurt(k, g.dmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), L > 0.01f ? V3(dd.x, 0, dd.z) * (1 / L) : fw); sfx(f.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; break; } }
+        { float t2; int k2; if (!hit && q2mon::hitLine(f.pos + V3(0, 1.1f, 0), fw, g.range + 0.4f, t2, k2)) { q2mon::hurt(k2, g.dmg * footDmgMul, fw, &f == &me); hit = true; } }   // (4.6 a Quake 2 monster)
         if (!hit && racersAreTargets()) for (auto& a : ai) if (!a.dead && flatDist(a.pos, f.pos) < 2.8f) { hurtCar(a, g.carDmg, a.pos + V3(0, 0.8f, 0)); break; }
         if (&f == &me) { footKick = std::min(1.5f, footKick + g.kick * (hit ? 1.0f : 0.4f)); if (hit) { shake = std::max(shake, 0.10f); rumble(0.5f, 90); } }
         return;
@@ -491,7 +497,7 @@ static void explodeShell(V3 p, int by, bool fake) {
         else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (1 - (L - GIB_R) / (BLAST_R - GIB_R)), by, dir);
     }
     if (racersAreTargets()) for (auto& a : ai) { float L = len(a.pos - p); if (L < 7) hurtCar(a, GUNS[G_LAUNCHER].carDmg * (1 - L / 7), a.pos + V3(0, 0.8f, 0)); }
-    jetdrop::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg); dolphin::blastAt(p, BLAST_R);
+    jetdrop::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg); dolphin::blastAt(p, BLAST_R); q2mon::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg * 2.0f);
     if (by == 0) { polar::blastAt(p, BLAST_R); sandel::blastAt(p, BLAST_R); eyes::blastAt(p, BLAST_R); cactus::blastAt(p, BLAST_R); }   // (3.6.10.52 yours, a launcher's round or a grenade: the bears, the Sand Elemental and the eyeball too, as a car's rocket does. On foot you had no way to bring the Elemental down)
 }
 static void stepShells(float dt) {
@@ -501,6 +507,8 @@ static void stepShells(float dt) {
         spawn(s.p + bk * 0.25f, bk * 4.0f, 0.07f, 0.28f, 0, V3(6, 3.2f, 0.8f), 1, 1, 0);
         bool boom = s.life <= 0 || solidAt(np, !racersAreTargets());   // (in a race the cars are targets, tested below; in a showdown they are cover)
         for (auto& t : fighters) if (!boom && t.on && t.alive && (t.id != s.by || s.age > 0.3f) && len(t.pos + V3(0, 0.9f, 0) - np) < 0.9f) boom = true;
+        if (!boom && q2Deep(np) && W.ctRay(s.p, norm(np - s.p), len(np - s.p) + 0.05f) < len(np - s.p) + 0.05f) boom = true;   // (4.6 a Quake 2 level's walls)
+        { float t2; int k2; if (!boom && q2mon::hitLine(s.p, norm(np - s.p), len(np - s.p) + 0.4f, t2, k2)) boom = true; }
         if (!boom && racersAreTargets()) for (auto& a : ai) if (!a.dead && len(a.pos + V3(0, 0.7f, 0) - np) < 2.2f) boom = true;
         s.p = np; if (boom) { V3 p = s.p; int by = s.by; bool fake = s.fake; shells[i] = shells.back(); shells.pop_back(); explodeShell(p, by, fake); } else i++;
     }
