@@ -2948,6 +2948,26 @@ def sound_takes_on_the_place_you_are_in():
 
 
 @test
+def the_city_remembers():
+    """5.0 THE CITY REMEMBERS (city.h). In free roam a jump that lands somewhere new is a LINE: named, kept, with the drive
+    that made it. A building hit twice by your rockets comes down and stays down: next time it is a SCAR, a ramp across
+    its lot. With a line of yours near, a rival runs your own drive of it and sets a score; not beaten in time, the line
+    is theirs. Races are untouched: no ramps added there."""
+    run = _home(); R = ("--track", 0, "--state", 3, "--mode", 1)
+    c = run(*R, "--citytest", 3, seconds=6)["city"]   # (on; lines, scars; name, heat; found, bettered, felled; scars up, ramps; call-outs, stage, won, lost; Warden calls; last score; rival out)
+    check(c[0] == 1 and c[1] == 1 and c[5] == 1 and c[15] > 30, "a jump landed somewhere new: a line found, scored", c)
+    check(c[2] == 1 and c[7] == 1 and c[3] > 100 and c[4] > 1.0, "two rockets on a building: it falls, a scar; your name and heat rise", c)
+    c = run(*R, seconds=3)["city"]
+    check(c[1] == 1 and c[2] == 1 and c[8] == 1 and c[9] == 1, "next time: the line is remembered, the scar stands as a ramp", c)
+    c = run(*R, "--citytest", 4, seconds=14)["city"]
+    check(c[10] == 1 and c[11] == 3, "a rival called out on your line: ran it, and it is your turn", c)
+    c = run(*R, "--citytest", 4, seconds=70)["city"]
+    check(c[13] == 1, "not answered in time: the rival takes it", c)
+    c = run("--track", 0, "--state", 3, seconds=3)["city"]
+    check(c[0] == 0 and c[9] == 0, "a race: the city's memory is not in it", c)
+
+
+@test
 def quake2_monsters_items_and_single_player():
     """4.6 (the user: "load all the q2 objects and enemies in a single player mode"). q2mon.h reads a Quake 2 map's
     monsters, items and barrels with their .md2 models and .pcx skins (tools/make_q2_test.py makes a map and box models in

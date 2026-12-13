@@ -498,6 +498,7 @@ static void explodeShell(V3 p, int by, bool fake) {
     }
     if (racersAreTargets()) for (auto& a : ai) { float L = len(a.pos - p); if (L < 7) hurtCar(a, GUNS[G_LAUNCHER].carDmg * (1 - L / 7), a.pos + V3(0, 0.8f, 0)); }
     jetdrop::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg); dolphin::blastAt(p, BLAST_R); q2mon::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg * 2.0f);
+    if (by == 0) city::rocketAt(p);   // (5.0 yours on a building: twice and it comes down)
     if (by == 0) { polar::blastAt(p, BLAST_R); sandel::blastAt(p, BLAST_R); eyes::blastAt(p, BLAST_R); cactus::blastAt(p, BLAST_R); }   // (3.6.10.52 yours, a launcher's round or a grenade: the bears, the Sand Elemental and the eyeball too, as a car's rocket does. On foot you had no way to bring the Elemental down)
 }
 static void stepShells(float dt) {

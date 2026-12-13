@@ -1,0 +1,36 @@
+# 5.0 The City Remembers (`src/city.h`)
+
+Branch `v5`. The idea: the game's systems (jumps, collapsing buildings, the Wardens, rival cars, the weather) met
+nowhere, and nothing you did lasted. Now one loop runs through them, in offline free roam:
+
+1. **You do something.** A jump; a building brought down.
+2. **The city records it, for good.** A jump that lands where no line ends is a **LINE**: named (from where it is, a
+   roof, a storm), scored (distance + 12 x seconds in the air + 40 on a roof, times 1.1 in fog, 1.25 in rain, 1.5 in a
+   storm), marked by a beacon and on the map, and the drive that made it kept (15 samples a second from 4 s before
+   take-off). A building hit by two of your rockets (the car's or the launcher's) comes down (`collapse.h`) and is a
+   **SCAR**: the newest three stand on later visits as ramps from the road over the back of the lot (collision:
+   `W.ramps`; the lot's boxes dropped; a mesh of its own). One collapse a visit can be new (the shaders hide four lots).
+3. **Heat and name.** Heat is what you just did (lines, collapses, Wardens downed) and cools; name is the total, kept.
+4. **The director answers.** Heat over 1: the Wardens drop in (`jetdrop::spawnRoam`). Name over 150 and you within
+   90 m of a line's run-up: a **rival** calls you out. Their car runs your own kept drive of it, sets a score (your
+   best x their skill, +3% for each time you have beaten them, up to 1.08), and you have 45 s to beat it on that line.
+   Win: name and heat, and they remember. Lose: the line is theirs (red on the map) until you beat their score.
+5. **A scar is a ramp, and a ramp is a new line.**
+
+Five rivals (`RIVALS[]`): VEX, MARROW, THE DUCHESS, KILOWATT, SAINT NOBODY, each a car, a paint, a skill, and a tally
+against you.
+
+Kept in `<save>.city-<track key>` (text). Races and online play are untouched: the ramps are taken out, nothing is
+recorded, so every game still agrees. Compiles for the 360 (no PC-only code).
+
+Report `"city"`: on; lines, scars; name, heat; found, bettered, felled; scars standing, ramps; call-outs, the
+challenge's stage (0 none, 1 called, 2 running, 3 your turn), won, lost; Warden calls; last score; rival's car out.
+`"cityRamp"`: the last scar's ramp. Tests: `--citytest N` (1 a jump made, 2 a building felled, 4 a rival called).
+
+## Not done yet (the 5.0 plan from here)
+
+- Rivals only replay your drive; they don't yet drive lines themselves, chase you, or use scars in a pursuit.
+- The weather only multiplies scores; it doesn't yet open or close routes, and the director doesn't turn it.
+- Near misses, drifts and on-foot or jetski stunts don't count yet.
+- The driving feel (Directive 05) and the rendering work (08, 09) are untouched.
+- The 360 build compiles the module but hasn't been run in Xenia with it.

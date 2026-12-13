@@ -1,0 +1,208 @@
+// city.h - 5.0 THE CITY REMEMBERS. One loop through systems that never met:
+//
+//   you do something (a jump, a building brought down)  ->  the city records it, for good (a LINE, a SCAR)
+//   -> your HEAT and your NAME rise  ->  the director answers with what the game already has: the Wardens come to the
+//   noise; a rival who heard of your line drives it in front of you and dares you to better it; lose and the line is
+//   theirs until you take it back  ->  a scar is a ramp next time you come  ->  a ramp is a new line.
+//
+// LINES. Every jump of yours in free roam is measured (take-off, landing, distance, time in the air, whether you came
+// down on a roof, the weather). One that lands where no line yet ends is a discovery: it gets a name, a beacon, a
+// place on the map, and the drive that made it is kept (the last seconds of your path). Run it again to better it.
+// The weather is part of it: rain is worth more, a storm more still.
+// SCARS. A building you hit with two rockets comes down (collapse.h). The city keeps it down: next time, its rubble
+// has settled into a ramp across the lot. The newest three scars stand on each track (the shaders hide four lots, and
+// one is kept for what you bring down today).
+// THE DIRECTOR. Heat: what you have just done; it cools. Over the line, the Wardens drop in (jetdrop.h). Name: what you
+// have done in all; with enough of it, and you near one of your lines, a rival calls you out on it: their car runs your
+// own drive of it, sets a score from your best, and you have a while to beat it.
+// RIVALS. Five, each with a car, a paint and a memory: every time you beat one they come back sharper.
+//
+// Kept beside the save (<save>.city-<track>): plain text. Offline free roam only: races and online games are as they
+// were (the ramps a scar adds are taken out again), so every game still agrees. The 360 builds it too.
+#pragma once
+namespace city {
+
+struct Line { V3 from, to; float dist = 0, air = 0, best = 0; int runs = 0, owner = -1, car = 0, wx = 0, roof = 0; std::string name; std::vector<float> path; };   // owner: -1 yours, else the rival who holds it; path: x y z yaw at 15 a second
+struct Scar { float x = 0, z = 0; };
+struct Rival { const char* name; int car, paint; float skill; };
+static const Rival RIVALS[5] = { { "VEX", 1, 5, 0.86f }, { "MARROW", 2, 3, 0.90f }, { "THE DUCHESS", 0, 4, 0.94f }, { "KILOWATT", 3, 2, 0.98f }, { "SAINT NOBODY", 1, 7, 1.02f } };
+static std::vector<Line> lines; static std::vector<Scar> scars; static float name_ = 0; static int beaten[5] = {}, lostTo[5] = {};
+static float heat = 0; static std::string key; static bool active = false;
+// (tests and the report)
+static int found = 0, improved = 0, felled = 0, scarsUp = 0, rampsAdded = 0, wardenCalls = 0, callOuts = 0, wins = 0, losses = 0, loads = 0, saves = 0; static float lastScore = 0;
+
+static std::string path() { std::string p = savePath(); return p.substr(0, p.size() - 3) + "city-" + key; }
+static void save() {
+    if (noSave || key.empty()) return; FILE* f = fopen(path().c_str(), "w"); if (!f) return; saves++;
+    fprintf(f, "city 1\nname %.1f\n", name_); for (int i = 0; i < 5; i++) fprintf(f, "rival %d %d %d\n", i, beaten[i], lostTo[i]);
+    for (const Scar& s : scars) fprintf(f, "scar %.2f %.2f\n", s.x, s.z);
+    for (const Line& l : lines) { fprintf(f, "line %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.1f %d %d %d %d %d %s\npath %d", l.from.x, l.from.y, l.from.z, l.to.x, l.to.y, l.to.z, l.dist, l.air, l.best, l.runs, l.owner, l.car, l.wx, l.roof, l.name.c_str(), (int)l.path.size());
+        for (float v : l.path) fprintf(f, " %.2f", v); fprintf(f, "\n"); }
+    fclose(f);
+}
+static void load() {
+    lines.clear(); scars.clear(); name_ = 0; for (int i = 0; i < 5; i++) beaten[i] = lostTo[i] = 0;
+    if (key.empty()) return; FILE* f = fopen(path().c_str(), "r"); if (!f) return; loads++;
+    char w[32]; while (fscanf(f, "%31s", w) == 1) {
+        if (!strcmp(w, "city")) { int v; if (fscanf(f, "%d", &v) != 1) break; }
+        else if (!strcmp(w, "name")) { if (fscanf(f, "%f", &name_) != 1) break; }
+        else if (!strcmp(w, "rival")) { int i, a, b; if (fscanf(f, "%d %d %d", &i, &a, &b) != 3) break; if (i >= 0 && i < 5) { beaten[i] = a; lostTo[i] = b; } }
+        else if (!strcmp(w, "scar")) { Scar s; if (fscanf(f, "%f %f", &s.x, &s.z) != 2) break; scars.push_back(s); }
+        else if (!strcmp(w, "line")) { Line l; char nm[96] = "";
+            if (fscanf(f, "%f %f %f %f %f %f %f %f %f %d %d %d %d %d %95[^\n]", &l.from.x, &l.from.y, &l.from.z, &l.to.x, &l.to.y, &l.to.z, &l.dist, &l.air, &l.best, &l.runs, &l.owner, &l.car, &l.wx, &l.roof, nm) != 15) break;
+            l.name = nm; if (l.owner >= 5) l.owner = -1; lines.push_back(l); }
+        else if (!strcmp(w, "path")) { int n = 0; if (fscanf(f, "%d", &n) != 1 || n < 0 || n > 4000) break; std::vector<float> p((size_t)n); bool ok = true; for (int i = 0; i < n && ok; i++) ok = fscanf(f, "%f", &p[i]) == 1; if (!ok) break; if (!lines.empty()) lines.back().path = p; }
+        else break;
+    }
+    fclose(f);
+}
+
+// ---- names: two words from where and how it was made
+static std::string nameFor(const Line& l) {
+    static const char* A[] = { "LONG", "BLIND", "HOLY", "BROKEN", "QUIET", "LAST", "CROOKED", "IRON", "PAPER", "MIDNIGHT", "LUCKY", "DROWNED", "GOLDEN", "HOLLOW", "BURNING", "COLD" };
+    static const char* N[] = { "MILE", "STAIR", "CROSSING", "PROMISE", "MISTAKE", "ARC", "SERMON", "SHORTCUT", "RUMOUR", "LETTER", "BRIDGE", "DEBT", "WINDOW", "ESCAPE", "ANSWER", "HALO" };
+    unsigned h = (unsigned)(int)(l.from.x * 7.3f + l.from.z * 13.1f + l.to.x * 3.7f + l.to.z * 5.9f) * 2654435761u;
+    const char* a = l.wx == W_STORM ? "STORM" : l.roof ? (h & 1 ? "ROOFTOP" : "HIGH") : A[(h >> 8) % 16];
+    return std::string("THE ") + a + " " + N[(h >> 16) % 16];
+}
+static float wxMul(int wx) { return wx == W_STORM ? 1.5f : wx == W_RAIN ? 1.25f : wx == W_FOG ? 1.1f : 1.0f; }
+static float scoreOf(float dist, float air, bool roof, int wx) { return (dist + air * 12 + (roof ? 40 : 0)) * wxMul(wx); }
+static int lineAt(V3 from, V3 to) { for (int i = 0; i < (int)lines.size(); i++) if (flatDist(lines[i].from, from) < 16 && flatDist(lines[i].to, to) < 20) return i; return -1; }
+
+// ---- scars: the newest three stand; each a ramp across its lot
+static size_t rampBase = 0; static unsigned rampGen = ~0u;
+static float scarRise(const World::Lot& l) { return clampf(2.2f + (l.top - l.gy) * 0.05f, 2.2f, 4.5f); }
+static void scarMesh(const World::Lot& l, int li, Mesh& out) {   // up from the road's side (the lot's -z) to its back: you leave over the back of the row
+    if (g_noGL) return; MB m; const float w = l.hx * 0.8f, rise = scarRise(l), z0 = -l.hz - 3.0f, z1 = l.hz; const V3 con(0.44f, 0.42f, 0.39f), dark = con * 0.7f;
+    auto P = [&](float lx, float lz, float y) { V3 q = fall::fromLot(l, lx, lz); q.y = l.gy + y; return q; };
+    V3 a0 = P(-w, z0, -0.3f), a1 = P(w, z0, -0.3f), b0 = P(-w, z1, rise), b1 = P(w, z1, rise), c0 = P(-w, z1, -0.5f), c1 = P(w, z1, -0.5f);
+    m.quad(a0, a1, b1, b0, con, 3); m.quad(b0, b1, c1, c0, dark, 3); m.tri(a0, b0, c0, dark, 3); m.tri(a1, c1, b1, dark, 3);
+    unsigned s = (unsigned)li * 2654435761u; auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0f; };
+    for (int k = 0; k < 8; k++) { float v = rnd() * 2 - 1, side = (k & 1) ? 1.0f : -1.0f; V3 at = fall::fromLot(l, side * (w + 0.5f + rnd() * std::max(0.3f, l.hx - w)), v * l.hz * 0.9f);
+        m.box(at.x, at.z, 0.7f + rnd() * 1.2f, 0.7f + rnd() * 1.2f, rnd() * 3.14f, l.gy - 0.5f, l.gy + 0.5f + rnd() * 1.3f, (k % 3 ? con : l.col) * (0.6f + 0.3f * rnd()), 3, dark, 3); }
+    out.upload(m);
+}
+static void stripRamps() { if (rampGen == W.gen && W.ramps.size() > rampBase) W.ramps.resize(rampBase); }
+static void raiseScars() {
+    if (rampGen != W.gen) { rampGen = W.gen; rampBase = W.ramps.size(); } else W.ramps.resize(rampBase);
+    scarsUp = rampsAdded = 0;
+    for (int k = std::max(0, (int)scars.size() - 3); k < (int)scars.size() && fall::n < fall::MAXFALL - 1; k++) {
+        int li = fall::lotAt(V3(scars[k].x, 0, scars[k].z)); if (li < 0 || fall::fallen(li)) continue; const World::Lot& l = W.lots[li]; if (hypotf(l.x - scars[k].x, l.z - scars[k].z) > 6) continue;
+        fall::Fall& c = fall::f[fall::n]; c.lot = li; c.t0 = raceT - 100; c.lastDust = 1e9f; scarMesh(l, li, fall::rubble[fall::n]); fall::n++; scarsUp++;
+        for (int i = 0; i < (int)W.boxes.size(); i++) { Box& b = W.boxes[i]; float bx, bz; fall::inLot(l, b.cx, b.cz, bx, bz); if (fabsf(bx) > l.hx + 0.5f || fabsf(bz) > l.hz + 0.5f || b.top <= l.gy - 1) continue; fall::keepTop.push_back({ i, b.top }); b.top = l.gy - 1.0f; }   // (nothing stands there now: the ramp is the ground)
+        float cs = cosf(l.ang), sn = sinf(l.ang); V3 st = fall::fromLot(l, 0, -l.hz - 3.0f);
+        Ramp r; r.x = st.x; r.z = st.z; r.sa = sn; r.ca = cs; r.len = 2 * l.hz + 3.0f; r.hw = l.hx * 0.8f; r.base = l.gy - 0.3f; r.rise = scarRise(l) + 0.3f; W.ramps.push_back(r); rampsAdded++;
+    }
+}
+
+// ---- your drive, kept: the last seconds, fifteen samples a second
+struct Samp { V3 p; float yaw, t; };
+static Samp ring[160]; static int ringN = 0, ringAt = 0; static float sampT = 0, clockT = 0;
+static void sample(float dt) { clockT += dt; if ((sampT -= dt) > 0) return; sampT = 1.0f / 15; ring[ringAt] = { player.pos, player.yaw, clockT }; ringAt = (ringAt + 1) % 160; ringN = std::min(ringN + 1, 160); }
+static std::vector<float> pathSince(float t0) { std::vector<float> o; for (int k = ringN; k > 0; k--) { const Samp& s = ring[(ringAt - k + 160) % 160]; if (s.t < t0) continue; o.insert(o.end(), { s.p.x, s.p.y, s.p.z, s.yaw }); } return o; }
+
+// ---- the rival: their car, running a line's kept drive
+enum Ch { C_NONE, C_CALL, C_RUN, C_ANSWER };
+static int ch = C_NONE, chLine = -1, chRival = 0; static float chT = 0, chTarget = 0, chCool = 20, chBest = 0; static Car rival; static bool rivalShown = false; static bool forceCall = false;
+static bool rivalAt(const Line& l, float t) {   // their car t seconds along the line's path; false: past its end
+    int n = (int)l.path.size() / 4; if (n < 2) return false; float u = t * 15; int i = (int)u; if (i >= n - 1) return false; float f = u - i; const float* a = &l.path[(size_t)i * 4]; const float* b = a + 4;
+    V3 pa(a[0], a[1], a[2]), pb(b[0], b[1], b[2]); rival.pos = pa + (pb - pa) * f; rival.yaw = a[3] + wrapPi(b[3] - a[3]) * f; rival.vel = (pb - pa) * 15.0f; rival.vf = len(rival.vel);
+    float hs = hypotf(rival.vel.x, rival.vel.z); rival.pitch = hs > 1 ? clampf(atan2f(rival.vel.y, hs), -0.6f, 0.6f) * 0.7f : 0; rival.wheelRot += rival.vf * (1.0f / 60) / 0.33f; rival.grounded = fabsf(rival.vel.y) < 2; return true;
+}
+static void drawRival(Prog& p, bool lit) { if (active && rivalShown) drawCar(rival, p, lit); }
+static float targetFor(const Line& l, int r) { return l.best * std::min(1.08f, RIVALS[r].skill + 0.03f * beaten[r]); }
+static void callOut(int li) {
+    const Line& l = lines[li]; unsigned h = (unsigned)(li * 7 + (int)name_); chRival = l.owner >= 0 ? l.owner : (int)(h % 5); chLine = li; ch = C_CALL; chT = 0; chBest = 0; callOuts++;
+    rival = Car(); rival.type = RIVALS[chRival].car % NCARS; rival.paint = RIVALS[chRival].paint % NPAINT; rivalShown = rivalAt(l, 0);
+    char b[112]; snprintf(b, sizeof b, l.owner >= 0 ? "%s IS BACK ON %s" : "%s CALLS YOU OUT ON %s", RIVALS[chRival].name, l.name.c_str()); say(b, SAY_WARN, 3.5f); tone(196, 0.3f, 0.45f, 1); tone(147, 0.5f, 0.45f, 1, 0, 0.25f);
+}
+static void endChallenge(bool won) {
+    Line& l = lines[chLine]; char b[112];
+    if (won) { wins++; beaten[chRival]++; l.owner = -1; name_ += 100; heat += 0.5f; snprintf(b, sizeof b, "%s WON'T FORGET THAT.  %s IS YOURS", RIVALS[chRival].name, l.name.c_str()); say(b, SAY_GOOD, 3.5f); tone(660, 0.1f, 0.4f, 2); tone(990, 0.25f, 0.4f, 2, 0, 0.1f); }
+    else { losses++; lostTo[chRival]++; l.owner = chRival; l.best = std::max(l.best, chTarget); snprintf(b, sizeof b, "%s HOLDS %s NOW", RIVALS[chRival].name, l.name.c_str()); say(b, SAY_WARN, 3.5f); tone(220, 0.4f, 0.4f, 1, -60); }
+    ch = C_NONE; chCool = 75; save();
+}
+
+// ---- a jump of yours, landed
+static void landed(V3 from, V3 to, float air, float t0, bool wet) {
+    float dist = flatDist(from, to); if (air < 0.9f || dist < 10) return; if (wet) { say("SPLASHDOWN.  NO LINE IN THE SEA", SAY_INFO, 2.0f); return; }
+    bool roof = W.ground(to.x, to.z, to.y + 0.5f) - W.H(to.x, to.z) > 2.5f; float sc = scoreOf(dist, air, roof, weather); lastScore = sc; char b[128];
+    int li = lineAt(from, to);
+    if (li < 0) { Line l; l.from = from; l.to = to; l.dist = dist; l.air = air; l.best = sc; l.runs = 1; l.car = player.type; l.wx = weather; l.roof = roof; l.name = nameFor(l); l.path = pathSince(t0 - 4.0f);
+        lines.push_back(l); li = (int)lines.size() - 1; found++; name_ += 40 + sc * 0.25f; heat += 0.4f + sc / 300;
+        snprintf(b, sizeof b, "LINE FOUND:  %s   %.0f M   %.0f", l.name.c_str(), dist, sc); say(b, SAY_COOL, 3.5f); tone(523, 0.1f, 0.4f, 2); tone(784, 0.1f, 0.4f, 2, 0, 0.09f); tone(1047, 0.3f, 0.4f, 2, 0, 0.18f); }
+    else { Line& l = lines[li]; l.runs++; heat += sc / 400;
+        if (ch == C_ANSWER && li == chLine) chBest = std::max(chBest, sc);
+        if (sc > l.best + 0.5f && l.owner < 0) { l.best = sc; l.dist = dist; l.air = air; l.wx = weather; l.car = player.type; l.path = pathSince(t0 - 4.0f); improved++; name_ += 15;
+            snprintf(b, sizeof b, "%s  BETTERED:  %.0f%s", l.name.c_str(), sc, weather == W_STORM ? "  (STORM X1.5)" : weather == W_RAIN ? "  (RAIN X1.25)" : ""); say(b, SAY_GOOD, 2.5f); }
+        else { snprintf(b, sizeof b, "%s   %.0f  /  %.0f", l.name.c_str(), sc, ch == C_ANSWER && li == chLine ? chTarget : l.best); say(b, SAY_INFO, 2.0f); } }
+    if (ch == C_ANSWER && li == chLine && chBest > chTarget) endChallenge(true); else save();
+}
+// ---- a rocket of yours on a wall: twice on one building and it comes down, for good
+static std::vector<std::pair<int, int>> hits;
+static void rocketAt(V3 p) {
+    if (!active) return; int li = fall::lotAt(p); if (li < 0 || fall::fallen(li)) return; const World::Lot& l = W.lots[li]; float lx, lz; fall::inLot(l, p.x, p.z, lx, lz); if (fabsf(lx) > l.hx + 2.5f || fabsf(lz) > l.hz + 2.5f) return;
+    int n = 0; for (auto& h : hits) if (h.first == li) n = ++h.second; if (!n) { hits.push_back({ li, 1 }); n = 1; }
+    if (n == 1) { say("THE BUILDING GROANS", SAY_INFO, 1.8f); tone(70, 0.6f, 0.5f, 0, -20); return; }
+    if (!fall::collapse(V3(l.x, 0, l.z))) { if (n == 2) say("IT HOLDS.  THE CITY CAN ONLY LOSE SO MUCH IN A DAY", SAY_INFO, 2.5f); return; }
+    felled++; scars.push_back({ l.x, l.z }); name_ += 60; heat += 0.7f; say("IT COMES DOWN.  THE CITY WILL REMEMBER", SAY_WARN, 3.0f); save();
+}
+
+// ---- the session: a free roam, offline, begins or ends
+static float lastRaceT = 1e9f; static unsigned gen = ~0u; static bool wasOn = false;
+static bool wanted() { return state == RACE && exploreMode && !netRace && !nc.on && !showdownOn; }
+static void enter() {
+    active = wanted(); hits.clear(); ch = C_NONE; rivalShown = false; chCool = 20; heat = 0; ringN = 0;
+    if (!active) { stripRamps(); return; }
+    std::string k = director::keyFor(W.id); if (k != key) { key = k; load(); }
+    raiseScars();
+}
+// ---- every step
+static bool inAir = false; static V3 offAt; static float airS = 0, offT = 0, wardenCool = 30; static int wardensSeen = 0; static float beaconT = 0;
+static void step(float dt) {
+    bool on = wanted();
+    if (on != wasOn || (on && (raceT < lastRaceT - 0.5f || gen != W.gen))) { wasOn = on; gen = W.gen; enter(); inAir = false; wardensSeen = jetdrop::downed + mini::killed; }
+    lastRaceT = raceT; if (!active) return;
+    heat = std::max(0.0f, heat - dt * 0.012f); chCool = std::max(0.0f, chCool - dt); wardenCool = std::max(0.0f, wardenCool - dt);
+    { int w = jetdrop::downed + mini::killed; if (w > wardensSeen) { heat += 0.2f * (w - wardensSeen); name_ += 10.0f * (w - wardensSeen); } wardensSeen = w; }
+    bool driving = !me.on && !player.dead && !jet::isRiding();
+    if (driving) {
+        sample(dt);
+        if (!inAir && !player.grounded) { inAir = true; offAt = player.pos; offT = clockT; airS = 0; }
+        else if (inAir) { airS += dt; if (player.grounded || player.afloat || player.sunk) { inAir = false; landed(offAt, player.pos, airS, offT, player.afloat || player.sunk || player.pos.y < 0.2f && W.H(player.pos.x, player.pos.z) < 0); } }
+    } else inAir = false;
+    // the director. Heat over the line: the Wardens come to the noise
+    if (heat >= 1.0f && wardenCool <= 0 && driving) { V3 at = player.pos; if (jetdrop::spawnRoam(at, player.yaw) > 0) { wardenCalls++; heat -= 0.6f; wardenCool = 70; say("THE WARDENS HEARD THAT", SAY_WARN, 2.5f); } else wardenCool = 8; }
+    // a rival: with a name made, and you by one of your lines (or one they took)
+    if (ch == C_NONE && driving && (chCool <= 0 || forceCall) && (name_ >= 150 || forceCall)) {
+        int best = -1; float bd = 90; for (int i = 0; i < (int)lines.size(); i++) { const Line& l = lines[i]; if (l.path.size() < 8 * 4) continue; float d = flatDist(V3(l.path[0], 0, l.path[2]), player.pos); if (d < bd && d > 12) { bd = d; best = i; } }
+        if (best >= 0) { callOut(best); forceCall = false; }
+    }
+    if (ch == C_CALL) { chT += dt; rivalShown = rivalAt(lines[chLine], 0); if (chT > 3.0f) { ch = C_RUN; chT = 0; } }
+    else if (ch == C_RUN) { chT += dt; rivalShown = rivalAt(lines[chLine], chT);
+        if (rival.grounded && rival.vf > 8 && parts.size() < 4000 && fmodf(chT, 0.1f) < dt) spawn(rival.pos + V3(0, 0.2f, 0), V3(0, 0.6f, 0), 0.6f, 0.5f, 1.5f, V3(0.6f, 0.58f, 0.55f), 0.3f);
+        if (!rivalShown) { chTarget = targetFor(lines[chLine], chRival); ch = C_ANSWER; chT = 45; char b[112]; snprintf(b, sizeof b, "%s SET %.0f.  YOUR TURN", RIVALS[chRival].name, chTarget); say(b, SAY_WARN, 3.0f); } }
+    else if (ch == C_ANSWER) { chT -= dt; if (chT <= 0) endChallenge(false); }
+    // beacons: a thin column over each line's take-off near you (gold yours, red one a rival holds)
+    if (!g_noGL && (beaconT -= dt) <= 0) { beaconT = 0.12f; V3 c = me.on ? me.pos : player.pos;
+        for (const Line& l : lines) { if (flatDist(l.from, c) > 160 || parts.size() > 4200) continue; V3 col = l.owner >= 0 ? V3(5, 0.8f, 0.5f) : V3(5, 3.6f, 0.9f);
+            spawn(l.from + V3(grng.r(-0.3f, 0.3f), 0.5f, grng.r(-0.3f, 0.3f)), V3(0, 5.5f, 0), 1.6f, 0.22f, 0, col, 0.9f, 1, 0); } }
+}
+// ---- the map and the HUD
+static void mapDots(float cx, float cy, float sc) { if (!active) return; for (const Line& l : lines) ui.rect(cx + l.from.x * sc - 2, cy + l.from.z * sc - 2, 5, 5, l.owner >= 0 ? V3(1, 0.3f, 0.2f) : V3(1, 0.85f, 0.25f)); if (rivalShown) ui.rect(cx + rival.pos.x * sc - 3, cy + rival.pos.z * sc - 3, 7, 7, V3(1, 0.2f, 0.2f)); }
+static void hud(float Wd) {
+    if (!active) return; char b[112];
+    float x = Wd / 2 - 110, y = 22; ui.rect(x, y, 220, 10, V3(0.05f, 0.06f, 0.09f), 0.6f); float k = clampf(heat, 0, 1.5f) / 1.5f; ui.rect(x, y, 220 * k, 10, heat >= 1 ? V3(1, 0.3f, 0.15f) : V3(1, 0.75f, 0.2f), 0.9f); ui.rect(x + 220 / 1.5f, y - 2, 2, 14, V3(1, 1, 1), 0.7f);
+    snprintf(b, sizeof b, "HEAT      NAME %.0f      LINES %d", name_, (int)lines.size()); ui.text(Wd / 2, y + 16, 1.8f, V3(0.8f, 0.82f, 0.86f), b, 1);
+    if (ch == C_CALL || ch == C_RUN) { snprintf(b, sizeof b, "%s  ON  %s", RIVALS[chRival].name, lines[chLine].name.c_str()); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.35f, 0.25f), b, 1); }
+    else if (ch == C_ANSWER) { snprintf(b, sizeof b, "BEAT %s:  %.0f  ON  %s     %.0f S", RIVALS[chRival].name, chTarget, lines[chLine].name.c_str(), chT); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.85f, 0.3f), b, 1); }
+}
+// ---- tests (--citytest N): 1 a jump made from here (as if landed 40 m on), 2 two rockets on the nearest building, 3 a rival called now
+static int testDo = 0; static bool testDone = false;
+static void test() {
+    if (!testDo || testDone || !active || raceT < 1.0f) return; testDone = true;
+    if (testDo & 1) { V3 f = player.pos, d(sinf(player.yaw), 0, cosf(player.yaw)); for (int i = 0; i < 90; i++) { ring[i] = { f - d * (float)(90 - i) * 0.8f + V3(0, i > 60 ? 3.0f * sinf((i - 60) * 0.105f) : 0, 0), player.yaw, clockT - (90 - i) / 15.0f }; } ringN = 90; ringAt = 90; landed(f - d * 24.0f, f + d * 16.0f, 1.6f, clockT - 2.0f, false); }
+    if (testDo & 2) { int li = -1; float bd = 1e9f; for (int i = 0; i < (int)W.lots.size(); i++) { float d = hypotf(W.lots[i].x - player.pos.x, W.lots[i].z - player.pos.z); if (d < bd && !fall::fallen(i)) { bd = d; li = i; } } if (li >= 0) { V3 p(W.lots[li].x, 0, W.lots[li].z); rocketAt(p); rocketAt(p); } }
+    if (testDo & 4) forceCall = true;
+}
+}  // namespace city

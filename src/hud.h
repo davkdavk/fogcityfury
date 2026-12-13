@@ -33,7 +33,7 @@ static void drawMap(float cx, float cy, float sc, bool cars) {
     if (!cars) return;
     if (showAI()) for (auto& a : ai) ui.rect(cx + a.pos.x * sc - 3, cy + a.pos.z * sc - 3, 6, 6, PAINTS[a.paint] * 0.8f + V3(0.2f, 0.2f, 0.2f));
     if (netRace) for (auto& r : nc.r) if (r.present && r.racing) ui.rect(cx + r.car.pos.x * sc - 3, cy + r.car.pos.z * sc - 3, 6, 6, PAINTS[r.car.paint] * 0.8f + V3(0.2f, 0.2f, 0.2f));
-    mini::mapDots(cx, cy, sc);
+    mini::mapDots(cx, cy, sc); city::mapDots(cx, cy, sc);
     ui.rect(cx + player.pos.x * sc - 5, cy + player.pos.z * sc - 5, 10, 10, V3(0, 0, 0)); ui.rect(cx + player.pos.x * sc - 3.5f, cy + player.pos.z * sc - 3.5f, 7, 7, V3(1, 0.9f, 0.1f));
 }
 static void panel(float x, float y, float w, float h, float a = 0.55f) { ui.rect(x, y, w, h, V3(0.02f, 0.03f, 0.06f), a); ui.rect(x, y, w, 3, V3(1, 0.55f, 0.1f), 0.9f); }
@@ -467,7 +467,7 @@ static void drawHUD() {
                 ui.text(Wd / 2, 22, 10, tc, b, 1, 1, 0.12f);
                 ui.text(Wd / 2, 100, 2, white, "TIME", 1);
             }
-        } else { panel(20, 20, 230, 50); ui.text(36, 36, 3, V3(0.4f, 1, 0.6f), "FREE ROAM"); obj::hud(Wd); cactus::hud(Wd); if (!netRace || nc.phase == net::ROAM) { mini::hud(20, 80); craft::hud(20, 80 + (mini::level() < mini::NPERK ? 104 : 74) + 8); jet::hud(Wd, Hd); } secret::hud(Wd, Hd); }
+        } else { panel(20, 20, 230, 50); ui.text(36, 36, 3, V3(0.4f, 1, 0.6f), "FREE ROAM"); city::hud(Wd); obj::hud(Wd); cactus::hud(Wd); if (!netRace || nc.phase == net::ROAM) { mini::hud(20, 80); craft::hud(20, 80 + (mini::level() < mini::NPERK ? 104 : 74) + 8); jet::hud(Wd, Hd); } secret::hud(Wd, Hd); }
         panel(Wd - 300, 20, 280, 86); fmtTime(t, player.lap > 0 ? raceT - lapStart : 0); snprintf(b, sizeof b, "LAP  %s", t); ui.text(Wd - 284, 34, 3, white, b);
         if (bestLap[W.id] > 0) fmtTime(t, bestLap[W.id]); else snprintf(t, 32, "-:--.--"); snprintf(b, sizeof b, "BEST %s", t); ui.text(Wd - 284, 58, 3, yel, b);
         for (int k = 0; k < (int)W.keys.size(); k++) keyIcon(Wd - 284 + k * 44, 84, 3.6f, (keysGot[W.id] >> k & 1) ? yel : V3(0.35f, 0.35f, 0.4f), (keysGot[W.id] >> k & 1) ? 1 : 0.7f);

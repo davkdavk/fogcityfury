@@ -456,6 +456,7 @@ static float aiDmgTaken = 0, aiOffT = 0; static int aiDmgWrecks = 0, aiCrashes =
 static int cliKnockK = -1; static float cliKnockJ = 0;
 static int aiPasses = 0; static float aiHeadErr = 0, aiLatMax = 0; static long aiHeadErrN = 0;   // (tests) overtakes; how far a driver's nose is off the way it moves; the fastest it crossed the road
 #include "watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
+namespace city { static void rocketAt(V3 p); static void step(float dt); static void test(); }   // (5.0 city.h: a rocket of yours on a building; its step)
 namespace q2mon { static void step(float dt); static void draw(const M4& VP, V3 cam); static int count(); static bool alive(int k); static bool isFoe(int k); static V3 posOf(int k); static float midOf(int k); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& k); static void hurt(int k, float dmg, V3 dir, bool mine); static void blastAt(V3 p, float r, float dmg); }   // (4.6 q2mon.h: Quake 2's monsters, items and barrels)
 static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float maxT, float& t, float dmg);   // (physobj.h)
 #include "combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets
@@ -636,6 +637,7 @@ static int edToolNow() { return -1; }
 #include "update.h"   // one step of the game: update(dt)
 #include "facades.h"   // 3.6.10.57 the façades' layers (a texture array drawn at start-up)
 #include "scene.h"   // drawing the 3D scene: cars, wreckage, fish, the world cells, grass, drawScene()
+#include "city.h"    // 5.0 THE CITY REMEMBERS: lines, scars, heat, rivals
 // 3.7.6 a capture (the user: frames from where a bug shows, for me to load back): F12, or three fingers on a phone's
 // screen, saves this frame's picture and a text file: the command line that draws it again (track, mode, weather, ray
 // tracing, detail, the camera's place and aim, the size) and the whole report
@@ -921,6 +923,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--colprobe") { W.keepProps = true; colProbeOn = true; }   // (3.9.12 what a body walks through)
         else if (a == "--footat" && i + 3 < argc) { footAtX = (float)atof(argv[i + 1]); footAtZ = (float)atof(argv[i + 2]); footAtYaw = (float)atof(argv[i + 3]); i += 3; }   // (3.9.4 out of the car you stand here, facing this way: tests)   // (3.9.0 the old run-up and arcing turns, to compare)
         else if (a == "--lens" && i + 1 < argc) { cliLens = std::max(0, std::min(2, atoi(argv[++i]))); }   // (4.5.3 the chase camera's lens: 0 wide, 1 normal, 2 narrow)
+        else if (a == "--citytest" && i + 1 < argc) { city::testDo = atoi(argv[++i]); }   // (5.0 tests: 1 a jump made, 2 a building felled, 4 a rival called; added together)
         else if (a == "--noprobes") g_noProbes = true;   // (4.4 the rooms' light probes off, to compare)
         else if (a == "--nofar") g_noFar = true; else if (a == "--capnow") capWant = true; else if (a == "--wxscript") g_wxAlways = true;   // (3.7.1 no far shadow map, to compare)
         else if (a == "--nowalls") g_noWalls = true;   // (3.6.10.21 HIGH with plain walls, to compare)
