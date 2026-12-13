@@ -318,6 +318,8 @@ static void drawHUD() {
         ui.text(Wd / 2, 110, 14, yel, "FOG CITY", 1, 1, 0.12f); ui.text(Wd / 2, 225, 22, org, "FURY", 1, 1, 0.12f);
         ui.text(Wd / 2, 420, 3, white, "ARCADE HILL-JUMP STREET RACING", 1);
         if (T - codeT < 4) ui.text(Wd / 2, 470, 5, org, codeMsg, 1, clampf((4 - (T - codeT)) * 2, 0, 1), 0.15f);   // (a car's code typed)
+        if (!WEBGAME) { camp::loadOnce(); char cb[96]; if (camp::won()) snprintf(cb, sizeof cb, "FOG CITY IS FREE  -  THE MAP IS OPEN"); else if (camp::progress()) snprintf(cb, sizeof cb, "CONTINUE  -  %d OF 6 DISTRICTS TAKEN", camp::nTaken()); else snprintf(cb, sizeof cb, "A NEW GAME  -  TAKE BACK FOG CITY");   // 5.0 where the story is
+            ui.text(Wd / 2, 492, 2.6f, camp::won() ? V3(0.4f, 1, 0.55f) : V3(1, 0.85f, 0.3f), cb, 1); }
         if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, WEBGAME ? P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE") : P("PRESS ENTER", "PRESS {A}"), 1);
         if (!touchOn) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); if (nc.error[0]) ui.text(Wd / 2, 625, 2.5f, V3(1, 0.4f, 0.3f), nc.error, 1);
         if (!touchOn) ui.text(Wd / 2, 660, 2, V3(0.8f, 0.8f, 0.8f), P(WEBGAME ? "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN" : "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN      ESC: QUIT", WEBGAME ? "{X} CONTROLS AND VIDEO SETTINGS" : "{X} CONTROLS AND VIDEO SETTINGS      {B} QUIT"), 1);

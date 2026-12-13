@@ -79,7 +79,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             applyVideo(); saveCfg();
         }
         break; }
-    case TITLE: if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
+    case TITLE: if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
 #endif
@@ -680,7 +680,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"footYaw\":%.3f,", footYaw);
     fprintf(o, "\"walkSpeed\":%.2f,", me.run);
     fprintf(o, "\"state\":%d,", (int)state);
-    fprintf(o, "\"campOn\":%d,", (int)camp::on);
+    fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills); fprintf(o, "\"cityStyle\":[%d,%d],", city::nearMisses, city::drifts);
     fprintf(o, "\"campAt\":[%d,%d,%d,%d],", camp::sel, camp::row, camp::curD, camp::curE);
     fprintf(o, "\"campDone\":[%d,%d,%d,%d,%d,%d,%d],", camp::done[0], camp::done[1], camp::done[2], camp::done[3], camp::done[4], camp::done[5], camp::done[6]);
     fprintf(o, "\"campEvents\":%d,", camp::events);

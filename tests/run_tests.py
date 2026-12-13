@@ -4764,6 +4764,33 @@ def the_campaign_takes_fog_city_back():
 
 
 @test
+def the_game_starts_and_ends():
+    """5.0 (campaign.h): a start and a finish. The first ENTER on the title tells the story (three pages, ENTER on, ESC
+    past), once: it is kept with the campaign. Winning the finale ends the game: the ending (FOG CITY IS FREE, what the
+    city remembers of you, THE END), then the map again. With progress made, the map has a NEW GAME row (ENTER twice)
+    that starts the story over and wipes the city's memory. Near misses and drifts feed the heat (city.h)."""
+    run = _home()
+    d = run("--state", 0, "--press", "0.5:RETURN", seconds=1.5)
+    check(d["state"] == 12 and d["campStory"][0] == 1 and d["campStory"][1] == 0, "the first time: the story", d["campStory"])
+    d = run("--state", 0, "--press", "0.5:RETURN", "--press", "0.7:RETURN", "--press", "0.9:RETURN", "--press", "1.1:RETURN", seconds=1.5)
+    check(d["campStory"][:3] == [0, 3, 1], "three pages, then the map; seen", d["campStory"])
+    d = run("--state", 0, "--press", "0.5:RETURN", seconds=1.5)
+    check(d["state"] == 12 and d["campStory"][0] == 0, "and not again", d["campStory"])
+    d = sim("--seed", 1, "--ai", 0, "--campdone", "7,7,7,7,7,7,0", "--camp", 6, 0, "--auto", "--press", "290:RETURN", seconds=300)
+    check(d["state"] == 12 and d["campDone"][6] == 1 and d["campStory"][0] == 2 and d["campStory"][3] == 1, "the finale won: the ending", (d["campDone"], d["campStory"]))
+    d = sim("--seed", 1, "--ai", 0, "--campdone", "7,7,7,7,7,7,0", "--camp", 6, 0, "--auto", "--press", "290:RETURN", "--press", "292:RETURN", "--press", "294:RETURN", "--press", "296:RETURN", seconds=297)
+    check(d["state"] == 12 and d["campStory"][0] == 0, "its three pages, then the map", d["campStory"])
+    run = _home()
+    run("--campdone", "1", "--camp", 0, 1, "--campkills", 0, seconds=4)   # (progress saved: the first two events; the map opens on the third, two rows above NEW GAME)
+    d = run("--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:RETURN", seconds=0.8)
+    check(d["campDone"][0] == 3, "NEW GAME once: only asks", d["campDone"])
+    d = run("--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:RETURN", "--press", "0.6:RETURN", seconds=0.8)
+    check(d["campDone"][0] == 0 and d["campStory"][0] == 1, "twice: every district back, and the story from the start", (d["campDone"], d["campStory"]))
+    d = sim("--track", 0, "--state", 3, "--mode", 1, "--auto", seconds=120)
+    check(d["cityStyle"][0] >= 1, "near misses in free roam", d["cityStyle"])
+
+
+@test
 def districts_build_their_own_way():
     """3.6.10.49 (world.h districtStyle, styledBuilding, scatter): each district's buildings in its own style (report
     styled: Victorian, deco, docks, cold, adobe), and rocks, plants and wrecks by the roads on every land (scattered)."""

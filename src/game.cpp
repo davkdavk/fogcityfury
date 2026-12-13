@@ -456,7 +456,7 @@ static float aiDmgTaken = 0, aiOffT = 0; static int aiDmgWrecks = 0, aiCrashes =
 static int cliKnockK = -1; static float cliKnockJ = 0;
 static int aiPasses = 0; static float aiHeadErr = 0, aiLatMax = 0; static long aiHeadErrN = 0;   // (tests) overtakes; how far a driver's nose is off the way it moves; the fastest it crossed the road
 #include "watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
-namespace city { static void rocketAt(V3 p); static void step(float dt); static void test(); }   // (5.0 city.h: a rocket of yours on a building; its step)
+namespace city { static void rocketAt(V3 p); static void step(float dt); static void test(); static void tally(int track, int* out); static void wipe(int track); }   // (5.0 city.h: a rocket of yours on a building; its step)
 namespace q2mon { static void step(float dt); static void draw(const M4& VP, V3 cam); static int count(); static bool alive(int k); static bool isFoe(int k); static V3 posOf(int k); static float midOf(int k); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& k); static void hurt(int k, float dmg, V3 dir, bool mine); static void blastAt(V3 p, float r, float dmg); }   // (4.6 q2mon.h: Quake 2's monsters, items and barrels)
 static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float maxT, float& t, float dmg);   // (physobj.h)
 #include "combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets

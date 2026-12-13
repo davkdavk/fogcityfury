@@ -199,6 +199,15 @@ static void enter() {
     std::string k = director::keyFor(W.id); if (k != key) { key = k; load(); }
     raiseScars();
 }
+// ---- style: a near miss (past another car, close and fast) and a drift held at speed feed the heat and the name
+static int nearMisses = 0, drifts = 0; static float nearCool[NAI] = {}, driftT = 0;
+static void style(float dt) {
+    for (int i = 0; i < NAI; i++) { nearCool[i] = std::max(0.0f, nearCool[i] - dt); const Car& a = ai[i]; if (a.dead || nearCool[i] > 0) continue;
+        float d = flatDist(a.pos, player.pos), rv = len(player.vel - a.vel); if (d > 2.9f || d < 1.6f || rv < 14 || fabsf(a.pos.y - player.pos.y) > 1.5f) continue;
+        nearCool[i] = 4; nearMisses++; heat += 0.12f; name_ += 3; say("NEAR MISS", SAY_COOL, 1.2f); }
+    if (player.grounded && player.slip > 2.2f && fabsf(player.vf) > 15) { driftT += dt; if (driftT >= 1.5f) { driftT = -1.5f; drifts++; heat += 0.1f; name_ += 2; say("DRIFT", SAY_COOL, 1.0f); } }
+    else if (driftT > 0) driftT = 0; else driftT = std::min(0.0f, driftT + dt);
+}
 // ---- every step
 static bool inAir = false; static V3 offAt; static float airS = 0, offT = 0, wardenCool = 30; static int wardensSeen = 0; static float beaconT = 0;
 static void step(float dt) {
@@ -213,6 +222,7 @@ static void step(float dt) {
         if (!inAir && !player.grounded) { inAir = true; offAt = player.pos; offT = clockT; airS = 0; }
         else if (inAir) { airS += dt; if (player.grounded || player.afloat || player.sunk) { inAir = false; landed(offAt, player.pos, airS, offT, player.afloat || player.sunk || player.pos.y < 0.2f && W.H(player.pos.x, player.pos.z) < 0); } }
     } else inAir = false;
+    if (driving) style(dt);
     // the director. Heat over the line: the Wardens come to the noise
     if (heat >= 1.0f && wardenCool <= 0 && driving) { V3 at = player.pos; if (jetdrop::spawnRoam(at, player.yaw) > 0) { wardenCalls++; heat -= 0.6f; wardenCool = 70; say("THE WARDENS HEARD THAT", SAY_WARN, 2.5f); } else wardenCool = 8; }
     // a rival: with a name made, and you by one of your lines (or one they took)
@@ -259,5 +269,23 @@ static void test() {
     if (testDo & 4) forceCall = true;
     if (testDo & 8) forceHunt = true;
     if (testDo & 16) { heat = 1.3f; skyCool = 0; wardenCool = 200; }
+}
+// ---- the campaign (campaign.h): what the city remembers of a track, from its file; and a new game forgetting it
+static void tally(int track, int* out) {   // out: lines yours, lines in all, scars, rivals beaten, name
+    for (int i = 0; i < 5; i++) out[i] = 0; std::string k = director::keyFor(track); if (k.empty()) return;
+    std::string p = savePath(); p = p.substr(0, p.size() - 3) + "city-" + k; FILE* f = fopen(p.c_str(), "r"); if (!f) return;
+    char w[32]; float v; while (fscanf(f, "%31s", w) == 1) {
+        if (!strcmp(w, "name")) { if (fscanf(f, "%f", &v) == 1) out[4] = (int)v; }
+        else if (!strcmp(w, "rival")) { int i, a, b; if (fscanf(f, "%d %d %d", &i, &a, &b) == 3) out[3] += a; }
+        else if (!strcmp(w, "scar")) out[2]++;
+        else if (!strcmp(w, "line")) { float x; int o = -1; for (int j = 0; j < 9; j++) if (fscanf(f, "%f", &x) != 1) break; int r, ow; if (fscanf(f, "%d %d", &r, &ow) == 2) o = ow; out[1]++; if (o < 0) out[0]++; }
+        int c; while ((c = fgetc(f)) != EOF && c != '\n') {}   // (the rest of the line)
+    }
+    fclose(f);
+}
+static void wipe(int track) {
+    std::string k = director::keyFor(track); if (k.empty() || noSave) return;
+    std::string p = savePath(); p = p.substr(0, p.size() - 3) + "city-" + k; remove(p.c_str());
+    if (k == key) { key.clear(); lines.clear(); scars.clear(); name_ = 0; for (int i = 0; i < 5; i++) beaten[i] = lostTo[i] = 0; }
 }
 }  // namespace city
