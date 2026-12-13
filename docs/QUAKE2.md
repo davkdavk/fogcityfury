@@ -10,8 +10,8 @@ read; the 2023 remaster's (QBSP) are not yet.
 - **Through a shop (3.9.9).** In free roam, the first shop with a door has a portal inside it (a column of light over it
   shows which). The level lies far under the town, so neither is seen from the other; a portal behind you at the
   level's start brings you back.
-- **Single player (4.6).** With a Quake 2 found, the title screen offers `Q: QUAKE 2`: a free roam of the first track
-  starts, you step out of the car and are put at the level's start. Die there and you come back at its start.
+- **Killed in the level (4.6.1)** you come back at its start. (4.6 had a title-screen entry for it; the user didn't
+  want one, so the shop portal is the only way in.)
 - Tests: `--q2 DIR --q2map NAME --q2go` (in as soon as you are on foot), `--q2at X Z YAW` (metres from its start).
 
 ## The level (`src/q2level.h`)

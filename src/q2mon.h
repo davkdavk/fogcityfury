@@ -137,7 +137,7 @@ static std::vector<Thing> th; static unsigned builtFor = ~0u;
 static int kills = 0, monsters = 0, items = 0, taken = 0, shotsAt = 0, hitsOn = 0, barrels = 0, keys = 0; static float quadT = 0;   // (tests and the HUD)
 struct Bolt { V3 p, v; float dmg, life; bool rocket; };
 static std::vector<Bolt> bolts;
-static bool sp = false; static int spPending = 0;   // single player: the title's QUAKE 2 (you start in the level, and come back to its start when you die)
+static int respawns = 0;   // (tests) times you came back at the level's start
 static int count() { return (int)th.size(); }
 static bool alive(int k) { return k >= 0 && k < (int)th.size() && th[k].kind != K_ITEM && th[k].st != S_DEAD; }
 static bool isFoe(int k) { return alive(k) && th[k].kind == K_MON && MONS[th[k].def].atk != A_NONE; }
@@ -292,8 +292,8 @@ static void step(float dt) {
     if (!q2::inside) return;
     for (int k = 0; k < (int)th.size(); k++) { Thing& t = th[k]; if (t.kind == K_MON) stepMon(t, k, dt); else if (t.kind == K_ITEM) stepItem(t, dt); else t.flash = std::max(0.0f, t.flash - dt); }
     stepBolts(dt);
-    // single player: dead, back at the level's start after a moment, with what you started with
-    if (sp && me.on && !me.alive) { if ((respawnT += dt) > 2.5f) { respawnT = 0; footSpawn(me, 0, q2::start, q2::startYaw); me.name = "YOU"; footYaw = q2::startYaw; say("BACK AT THE START", SAY_INFO, 1.5f); } } else respawnT = 0;
+    // dead in the level: back at its start after a moment (out of it, the car would be far above), as you came in
+    if (me.on && !me.alive) { if ((respawnT += dt) > 2.5f) { respawnT = 0; footSpawn(me, 0, q2::start, q2::startYaw); me.name = "YOU"; footYaw = q2::startYaw; respawns++; say("BACK AT THE START", SAY_INFO, 1.5f); } } else respawnT = 0;
 }
 
 // ---- drawing: each model's frame now (between two frames, as Quake 2 does at 10 a second), lit by the floor under it
@@ -341,17 +341,7 @@ static void draw(const M4& VP, V3 cam) {
         gfx::mesh(buf, kv.second.v.data(), (int)kv.second.v.size(), kv.second.idx.data(), (int)kv.second.idx.size()); gfx::drawMesh(buf, (int)kv.second.idx.size()); drawnTris += (int)kv.second.idx.size() / 3; }
 }
 }  // namespace q2mon
-// 4.6 the title's Q: Quake 2 single player. A free roam of the first track begins (the level lies under its town), you
-// step out of the car, and are put in the level at its start; when you die there you come back to its start
-static bool q2TitleShown() { if (q2::avail < 0) q2::avail = q2::findDir() ? 1 : 0; return q2::avail == 1; }
-static void q2Single() {
-    if (!q2::tried) q2::load(); if (!q2::loaded) { say(q2::why.c_str(), SAY_INFO, 3.0f); return; }
-    selMode = 1; selTrack = 0; pendingTrack = -1; if (W.id != 0 || W.preview) buildOrLoad(0); setupCars(false); startRace();
-    q2mon::sp = true; q2mon::spPending = 1; q2::goNow = true;
-}
-static void q2SingleStep() { if (q2mon::spPending && state == RACE && !me.on) { q2mon::spPending = 0; footLeaveCar(); } }
 #else
 namespace q2mon { static int count() { return 0; } static bool alive(int) { return false; } static bool isFoe(int) { return false; } static V3 posOf(int) { return V3(); } static float midOf(int) { return 1; }
 static bool hitLine(V3, V3, float, float&, int&) { return false; } static void hurt(int, float, V3, bool) {} static void blastAt(V3, float, float) {} static void step(float) {} static void draw(const M4&, V3) {} }
-static bool q2TitleShown() { return false; } static void q2Single() {} static void q2SingleStep() {}
 #endif

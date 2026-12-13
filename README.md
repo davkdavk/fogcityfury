@@ -92,19 +92,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 4.6
+## What's new in 4.6.1
 
-- **Quake 2 single player.** With your own Quake 2 found, the title screen offers **Q: QUAKE 2**: you start on foot
-  in your map, and die there and you're back at its start.
-- **Quake 2's monsters, items and barrels.** Everything the map places is read from your Quake 2 with its own models
-  and skins, animated: soldiers, infantry, gunners, berserkers, gladiators, tanks, flyers and the rest. They wake when
-  they see or hear you, hunt you round the map, and fight each their own way (blaster bolts, shotguns, machine guns,
-  rails, rockets, fists). They flinch when hit and fall when killed. Health, armour, weapons, ammo, keys and quad
-  damage are picked up by walking over them; Quake 2's weapons become ours. Barrels explode when shot.
-- **The level's walls stop bullets** and hide you from the monsters.
-- **Tests brought up to date** for 4.5.1's resolutions and 4.5.3's camera lens row.
-
-See docs/QUAKE2.md. Nothing of Quake 2's is shipped: it is all read from your own copy.
+- **No Quake 2 entry on the title screen.** You reach your Quake 2 map through the shop portal in free roam, as before;
+  its monsters, items and barrels are all there.
+- **Killed in the Quake 2 level, you come back at its start.** (4.6 did this only from the title's entry; through the
+  portal you'd have stayed down.)
 
 ## For developers and AI models
 

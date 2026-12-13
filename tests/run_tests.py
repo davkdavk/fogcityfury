@@ -2952,7 +2952,7 @@ def quake2_monsters_items_and_single_player():
     """4.6 (the user: "load all the q2 objects and enemies in a single player mode"). q2mon.h reads a Quake 2 map's
     monsters, items and barrels with their .md2 models and .pcx skins (tools/make_q2_test.py makes a map and box models in
     those formats: the soldier is skipped there by its skill flag, as on medium). The monsters wake and fight you; yours
-    kill them; items are picked up by walking over them; the title's Q starts you in the level, on foot."""
+    kill them; items are picked up by walking over them; killed there, you come back at the level's start."""
     q = tempfile.mkdtemp(); subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_q2_test.py"), q], check=True, capture_output=True)
     Q = ("--q2", q, "--q2map", "fight")
     d = sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2go", seconds=12); m = d["q2mon"]   # (monsters, alive, after you, killed, items, taken, barrels, shots at you, hits, models, skins, tris, single player)
@@ -2962,8 +2962,8 @@ def quake2_monsters_items_and_single_player():
     check(d["q2mon"][3] >= 1, "your shotgun kills the soldier", d["q2mon"])
     d = sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2at", 2, -5, 0, seconds=2)
     check(d["q2mon"][5] == 1, "walked over, the shotgun is picked up", d["q2mon"])
-    d = sim("--state", 0, *Q, "--press", "1:Q", seconds=5)
-    check(d["state"] == 3 and d["onFoot"] == 1 and d["q2"][6] == 1 and d["q2mon"][12] == 1, "the title's Q: in the level, on foot, single player", (d["state"], d["onFoot"], d["q2"], d["q2mon"]))
+    d = sim("--track", 0, "--state", 3, "--press", "0.05:G", *Q, "--q2go", seconds=30)   # (4.6.1 left standing there, you are killed: back at the level's start, still in it)
+    check(d["q2mon"][12] >= 1 and d["q2"][6] == 1 and d["onFoot"] == 1, "killed in the level: back at its start, still in it", (d["q2mon"], d["q2"], d["onFoot"]))
 
 
 @test

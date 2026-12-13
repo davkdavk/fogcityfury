@@ -84,7 +84,8 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 4.5.1 | More resolutions | 4:3, 5:4, 16:10, ultrawide | done |
 | 4.5.2 | Cars grounded on wet roads | no sky reflected under a car | done |
 | 4.5.3 | A camera lens option | the town looks its size next to the car | done |
-| 4.6 | Quake 2 single player | its monsters, items and barrels from your own Quake 2 | done. Next: the user's play notes on the monsters; the two old failing tests (Marine Mayhem's shore, free roam's objectives); a Quake 2 map under a shop, walked into; bigger buildings; walkable upper floors |
+| 4.6 | Quake 2 single player | its monsters, items and barrels from your own Quake 2 | done |
+| 4.6.1 | No Quake 2 on the title | the shop portal only; back at its start when killed | done. Next: the user's play notes on the monsters; the two old failing tests (Marine Mayhem's shore, free roam's objectives); a Quake 2 map under a shop, walked into; bigger buildings; walkable upper floors |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
