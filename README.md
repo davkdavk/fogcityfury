@@ -104,10 +104,15 @@ in the options.
   The map stays open afterwards for replays and free roam.
 - **A new game.** Once you've made progress, the district map has a NEW GAME row. Press ENTER twice and every district
   goes back to the Wardens and the city forgets you.
+- **The city tells you what to do.** In free roam a panel at the top shows your next step, how to do it, and a marker
+  on the ramp, rocket crate, building or line it means (an arrow at the screen's edge when it's off screen, and a column
+  of light in the world). The steps: land a jump, bring a building down, get the Wardens' attention, make a name,
+  then go back to one of your lines and a rival will call you out.
 - **The city remembers.** In free roam, and in each district's roam event, what you do lasts:
   - Every jump that lands somewhere new becomes a **line**, with a name, a beacon and a score. Rain and storms are
     worth more.
-  - A building hit by two of your rockets comes down and stays down. Next time you come back, its rubble is a ramp.
+  - A building hit by two of your rockets comes down and stays down (rockets come from the crates by the road: drive
+    through one for two). Next time you come back, its rubble is a ramp.
   - Jumps, near misses, drifts and downed Wardens raise your **heat** and your **name**. With enough heat the Wardens
     drop in, the sky turns to rain and then a storm, and a rival comes after you.
   - Five rivals (VEX, MARROW, THE DUCHESS, KILOWATT and SAINT NOBODY) call you out on your own lines. They drive

@@ -53,3 +53,14 @@ With any progress the map has a NEW GAME row: ENTER once asks, twice clears ever
 district's memory, and the story starts again. The map shows each district's lines, scars and rivals beaten. Report:
 `campStory` [story, page, seen, ended, wardens]. Near misses (within 2.9 m of another car at 14 m/s apart) and
 drifts (slip held 1.5 s over 15 m/s) feed heat and name: `cityStyle` [near misses, drifts].
+
+## The guide (5.0)
+
+`city::goal()` picks the next step on this track, from what the city file already holds, so it carries on where you
+left it: 1 no line yet: the nearest real ramp (`W.ramps`, not bridges or sea jumps); 2 no scar yet: with no rockets the
+nearest crate standing (`crates`), with rockets the nearest building over 8 m tall, after one hit that same one;
+3 `heated` not yet set (the Wardens came to your heat once; kept in the file); 4 name under 150; 5 no rival met yet:
+the run-up of your nearest raceable line; then the lines rivals hold, or nothing to point at. `guideHud` draws the
+panel under the heat bar and the marker (`career::scr`, or an edge arrow with the distance); `guideStepFx` the cyan
+column. Hidden during a call-out or a hunt, which have their own text. Report `cityGuide` [step, has a place, x, y, z,
+rockets]. Test `the_city_guides_you` plays the five steps from the start of Hilltop Heights with real input.
