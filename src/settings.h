@@ -112,8 +112,9 @@ static State viewState() { return state == OPTS ? optReturn : state; }        //
 static bool roamAfterOk();   // (showdown.h)
 static bool haveGun(const Fighter& f, int g); static bool usesMag(const Fighter& f);   // (foot.h)
 static bool touchHasAmmo(); static int touchItems(); static bool careerToGrid(); static bool edTesting(); static int edToolNow(); static bool selIsCustom();
+namespace camp { static bool inStory(); }   // (5.0 campaign.h)
 static void touchLayout() {
-    long long sig = (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
+    long long sig = (camp::inStory() ? 7000000000LL : 0) + (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
                   + ((long long)touchHasAmmo() << 32) + ((long long)touchItems() << 59) + ((long long)careerToGrid() << 62) + ((long long)edTesting() << 36) + ((long long)edToolNow() << 37) + ((long long)selIsCustom() << 41) + ((long long)(voteOpen() && !voteMine()) << 33) + ((long long)shareOpen << 34) + ((long long)!shareList().empty() << 35)
                   + ((long long)optTouchSteer << 58) + ((long long)touchGunMenu << 42) + ((long long)(me.on ? me.gun : 0) << 43) + ((long long)[] { int m = 0; for (int g = 0; g < NGUNS; g++) if (haveGun(me, g)) m |= 1 << g; return m; }() << 47);
     static long long laidSig = -1; if (sig == laidSig && touchLaid >= 0) return;
@@ -192,7 +193,7 @@ static void touchLayout() {
     case TITLE: pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey("ONLINE", W - 490, H - 110, 220, SDLK_o, TS_PLAIN, 84); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
     case CARSEL: dpad(true, true); okBack("OK", "BACK"); break;
     case GARAGE: dpad(true, false); okBack("DRIVE OUT", "TRACKS"); break;   // 2.9.8.3
-    case CAMPMAP: dpad(true, true); okBack("GO", "TITLE"); break;   // 3.6.10.40
+    case CAMPMAP: if (camp::inStory()) okBack("ON", "SKIP"); else { dpad(true, true); okBack("GO", "TITLE"); } break;   // 3.6.10.40
     case TRACKSEL: dpad(true, true); okBack("START", "BACK");
 #ifdef FCF_EDITOR
         pKey("EDIT", W - 300, 20, 130, SDLK_F4, TS_PLAIN, 58); pKey("NEW", W - 160, 20, 140, SDLK_F6, TS_PLAIN, 58); if (selIsCustom()) pKey("DELETE", 20, 20, 170, SDLK_DELETE, TS_STOP, 58);   // the track editor

@@ -79,7 +79,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             applyVideo(); saveCfg();
         }
         break; }
-    case TITLE: if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
+    case TITLE: if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
 #endif
@@ -680,7 +680,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"footYaw\":%.3f,", footYaw);
     fprintf(o, "\"walkSpeed\":%.2f,", me.run);
     fprintf(o, "\"state\":%d,", (int)state);
-    fprintf(o, "\"campOn\":%d,", (int)camp::on);
+    fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills); fprintf(o, "\"cityStyle\":[%d,%d],", city::nearMisses, city::drifts);
     fprintf(o, "\"campAt\":[%d,%d,%d,%d],", camp::sel, camp::row, camp::curD, camp::curE);
     fprintf(o, "\"campDone\":[%d,%d,%d,%d,%d,%d,%d],", camp::done[0], camp::done[1], camp::done[2], camp::done[3], camp::done[4], camp::done[5], camp::done[6]);
     fprintf(o, "\"campEvents\":%d,", camp::events);
@@ -713,6 +713,10 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"resets\":%d,", tm.resets);
     fprintf(o, "\"acoustics\":[%d,%.2f,%.2f,%.3f,%.2f,%.0f,%.1f,%.0f],", acou.kind, acou.wet, acou.t60, acou.echoT, acou.echoG, acouRays[0], acouRays[1], acouRays[2]);   // (4.4 the place: kind, wet, t60, echo delay, echo gain, walls hit, their distance, a roof)
     fprintf(o, "\"sndOccluded\":%d,", sndOccluded);
+    { Ramp r{}; if (city::rampsAdded > 0 && !W.ramps.empty()) r = W.ramps.back(); fprintf(o, "\"cityRamp\":[%.2f,%.2f,%.3f,%.3f,%.1f,%.2f,%.2f],", r.x, r.z, r.sa, r.ca, r.len, r.base, r.rise); }   // (5.0 the last scar's ramp: its foot, its way, its length, base and rise)
+    fprintf(o, "\"city\":[%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%d],", (int)city::active, (int)city::lines.size(), (int)city::scars.size(), city::name_, city::heat, city::found, city::improved, city::felled, city::scarsUp, city::rampsAdded,
+            city::callOuts, city::ch, city::wins, city::losses, city::wardenCalls, city::lastScore, (int)city::rivalShown);
+    fprintf(o, "\"cityHunt\":[%d,%d,%d,%d,%d,%d,%.1f,%d,%d],", (int)city::hunting, city::hunts, city::rams, city::escapes, city::wrecked, city::runDown, city::hunting ? flatDist(city::hunter.pos, player.pos) : -1.0f, city::skyTurns, weather);   // (5.0 a hunt on; hunts, rams, escapes, wrecked, run down; how far off; the sky turned, the weather)   // (5.0 on; lines, scars; name, heat; found, bettered, felled; scars standing, their ramps; call-outs, the challenge's stage, won, lost; Warden calls; the last score; the rival's car out)
     if (const char* e = getenv("FCF_SOLID_AT")) { float x, y, z; if (sscanf(e, "%f %f %f", &x, &y, &z) == 3) { fprintf(o, "\"solidAt\":["); for (int k = 0; k < 8; k++) fprintf(o, "%s%d", k ? "," : "", solidAt(V3(x + k * 0.25f, y, z), true)); fprintf(o, "],"); if (getenv("FCF_SOLID_TRIS")) W.ctNear(x - 0.6f, z - 0.6f, x + 0.6f, z + 0.6f, [&](const World::CTri& q) { if (q.y1 > y - 0.4f && q.y0 < y + 0.6f && std::max({ q.a.x, q.b.x, q.c.x }) > x - 0.6f && std::min({ q.a.x, q.b.x, q.c.x }) < x + 0.6f && std::max({ q.a.z, q.b.z, q.c.z }) > z - 0.6f && std::min({ q.a.z, q.b.z, q.c.z }) < z + 0.6f) fprintf(stderr, "tri (%.2f %.2f %.2f) (%.2f %.2f %.2f) (%.2f %.2f %.2f)\n", q.a.x, q.a.y, q.a.z, q.b.x, q.b.y, q.b.z, q.c.x, q.c.y, q.c.z); }); } }   // (4.4 tests: what is solid along +x from there)
 #ifndef FCF_GFX_XSDK
     { float mx = 0, sky = 0; for (int i = 0; i < g_probeN * 24; i++) { mx = std::max(mx, g_probe[i * 4] + g_probe[i * 4 + 1] + g_probe[i * 4 + 2]); sky = std::max(sky, g_probe[i * 4 + 3]); } fprintf(o, "\"probes\":[%d,%.3f,%.3f],", g_probeN * 4, mx, sky); }   // (4.4 the rooms' light probes near the camera: how many, the brightest bounce, the most sky)

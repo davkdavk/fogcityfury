@@ -5,6 +5,7 @@
 // ------------------------------------------------------------------ rendering
 static bool envPass = false;
 static bool showAI();
+namespace city { static void drawRival(Prog& p, bool lit); }
 // 3.6.10.22 wet roads mirror the world: last frame's picture and depth (the copy the sea's refraction uses), and the
 // view it was taken with. ssrHave: there is one from the frame before; ssrPass: this pass is the main picture
 static M4 ssrVP, ssrVPnext; static bool ssrHave = false, ssrCopied = false, ssrPass = false;
@@ -360,6 +361,7 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
         static Car pc; pc = player; placeOnGrid(pc, 0, 0); pc.type = player.type; pc.paint = player.paint; if (marine::carLeft) pc = marine::leftCar; else marine::parkCar(pc);
         marine::drawingParked = true; drawCar(pc, p, lit); marine::drawingParked = false; } } if (withPlayer && !carHidden) { bool gh = ghosting() && lit; if (gh) p.f1("uGone", ghostT < 1.5f && fmodf(T, 0.3f) < 0.15f ? 0.2f : 0.55f); drawCar(player, p, lit); if (gh) p.f1("uGone", 0); if (lit) drawJets(player, p); }   // (2.9.8.3 a ghost: see-through, flickering as it wears off)
     if (showAI()) for (auto& a : ai) drawCar(a, p, lit);
+    city::drawRival(p, lit);   // (5.0 a rival running one of your lines)
     if (trialMode && lit && !ghostBest.empty() && player.lap > 0 && (state == RACE || state == PAUSED)) {   // manic: your best lap's ghost, see-through, in step with this lap
         float u = (raceT - lapStart) * 20; int k = (int)u; if (k + 1 < (int)ghostBest.size()) { float f = u - k; const GhostS &a = ghostBest[k], &b = ghostBest[k + 1];
             Car g = player; g.pos = V3(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f); g.yaw = a.yaw + wrapPi(b.yaw - a.yaw) * f; g.pitch = a.pitch + (b.pitch - a.pitch) * f; g.roll = a.roll + (b.roll - a.roll) * f;

@@ -1805,9 +1805,9 @@ def touch_buttons_drive_the_car_and_the_menus():
     check(d["rocketsFired"] == 1 and d["state"] == 4, "ROCKET fires and II pauses", (d["rocketsFired"], d["state"]))
     check(d["touchBtns"] == "RESUME,RESET,OPTIONS,QUIT", "the pause screen has its own buttons", d["touchBtns"])
     # (3.6.10.40 PLAY opens the campaign's map: GO starts its first event; FREE PLAY, its last row, the car and track screens)
-    d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.6:GO", seconds=1.5)
+    d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.45:SKIP", "--tap", "0.6:GO", seconds=1.5)   # (5.0 the story first: SKIP past it)
     check(d["state"] == 3 and d["campAt"][2] == 0 and d["track"] == 0, "title and the campaign map by tapping: its first race", (d["state"], d["campAt"], d["track"]))
-    d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.5:UP", "--tap", "0.7:GO", "--tap", "0.9:>", "--tap", "1.2:OK", "--tap", "1.5:>", "--tap", "1.8:START", seconds=2.8)
+    d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.4:SKIP", "--tap", "0.5:UP", "--tap", "0.7:GO", "--tap", "0.9:>", "--tap", "1.2:OK", "--tap", "1.5:>", "--tap", "1.8:START", seconds=2.8)
     check(d["state"] == 3 and d["car"] == 1 and d["track"] == 1, "title, free play, car select and track select can be worked by tapping alone", (d["state"], d["car"], d["track"]))
     d = sim("--touch", "--tap", "0.3:OPTIONS", "--tap", "0.6:VIDEO", "--tap", "0.9:DOWN", "--tap", "1.2:DOWN", "--tap", "1.5:<", seconds=2)
     check(d["state"] == 8 and d["aa"] == 2, "so can the options", (d["state"], d["aa"]))
@@ -2948,6 +2948,30 @@ def sound_takes_on_the_place_you_are_in():
 
 
 @test
+def the_city_remembers():
+    """5.0 THE CITY REMEMBERS (city.h). In free roam a jump that lands somewhere new is a LINE: named, kept, with the drive
+    that made it. A building hit twice by your rockets comes down and stays down: next time it is a SCAR, a ramp across
+    its lot. With a line of yours near, a rival runs your own drive of it and sets a score; not beaten in time, the line
+    is theirs. Races are untouched: no ramps added there."""
+    run = _home(); R = ("--track", 0, "--state", 3, "--mode", 1)
+    c = run(*R, "--citytest", 3, seconds=6)["city"]   # (on; lines, scars; name, heat; found, bettered, felled; scars up, ramps; call-outs, stage, won, lost; Warden calls; last score; rival out)
+    check(c[0] == 1 and c[1] == 1 and c[5] == 1 and c[15] > 30, "a jump landed somewhere new: a line found, scored", c)
+    check(c[2] == 1 and c[7] == 1 and c[3] > 100 and c[4] > 1.0, "two rockets on a building: it falls, a scar; your name and heat rise", c)
+    c = run(*R, seconds=3)["city"]
+    check(c[1] == 1 and c[2] == 1 and c[8] == 1 and c[9] == 1, "next time: the line is remembered, the scar stands as a ramp", c)
+    c = run(*R, "--citytest", 4, seconds=14)["city"]
+    check(c[10] == 1 and c[11] == 3, "a rival called out on your line: ran it, and it is your turn", c)
+    c = run(*R, "--citytest", 4, seconds=70)["city"]
+    check(c[13] == 1, "not answered in time: the rival takes it", c)
+    c = run("--track", 0, "--state", 3, seconds=3)["city"]
+    check(c[0] == 0 and c[9] == 0, "a race: the city's memory is not in it", c)
+    h = run(*R, "--citytest", 8, seconds=20)["cityHunt"]   # (a hunt on; hunts, rams, escapes, wrecked, run down; how far off; the sky turned, the weather)
+    check(h[1] == 1 and h[2] >= 1 and 0 <= h[6] < 15, "a hunt: the rival's car finds you where you sit and rams you", h)
+    h = run(*R, "--citytest", 16, seconds=14)["cityHunt"]
+    check(h[7] == 1 and h[8] == 1, "heat held high: the sky turns to rain", h)
+
+
+@test
 def quake2_monsters_items_and_single_player():
     """4.6 (the user: "load all the q2 objects and enemies in a single player mode"). q2mon.h reads a Quake 2 map's
     monsters, items and barrels with their .md2 models and .pcx skins (tools/make_q2_test.py makes a map and box models in
@@ -3436,7 +3460,7 @@ def marine_mayhem_is_a_jetski_race():
     # 3.6.10.44 roaming its track: off the ski at the shore, walk to your car, drive it; out, and back to the ski (left
     # floating where it was). In a race, only the ski
     road = ("--trackfile", mm, "--state", 3, "--mode", 1, "--pos", 56, -250, 1.57, "--press", "6:G", "--footto", 7, 70, -254)
-    d = sim(*road, "--press", "8:G", "--hold", "UP", seconds=12)
+    d = sim(*road, "--press", "8:G", "--hold", "8.2:UP", seconds=12)   # (UP from the start walked you away from the car before G)
     check(d["mmInCar"] == 1 and d["onFoot"] == 0 and abs(d["carX"] - d["mmSkiAt"][0]) + abs(d["carZ"] - d["mmSkiAt"][1]) > 15 and d["mmRiders"] == 0,
           "roaming: in your car, driving it away; the ski left behind, no one on it", (d["mmInCar"], d["carX"], d["carZ"], d["mmSkiAt"], d["mmRiders"]))
     d = sim(*road, "--press", "8:G", "--press", "10:G", "--footto", 11, 58, -250, "--press", "12:G", seconds=13)
@@ -4740,6 +4764,33 @@ def the_campaign_takes_fog_city_back():
 
 
 @test
+def the_game_starts_and_ends():
+    """5.0 (campaign.h): a start and a finish. The first ENTER on the title tells the story (three pages, ENTER on, ESC
+    past), once: it is kept with the campaign. Winning the finale ends the game: the ending (FOG CITY IS FREE, what the
+    city remembers of you, THE END), then the map again. With progress made, the map has a NEW GAME row (ENTER twice)
+    that starts the story over and wipes the city's memory. Near misses and drifts feed the heat (city.h)."""
+    run = _home()
+    d = run("--state", 0, "--press", "0.5:RETURN", seconds=1.5)
+    check(d["state"] == 12 and d["campStory"][0] == 1 and d["campStory"][1] == 0, "the first time: the story", d["campStory"])
+    d = run("--state", 0, "--press", "0.5:RETURN", "--press", "0.7:RETURN", "--press", "0.9:RETURN", "--press", "1.1:RETURN", seconds=1.5)
+    check(d["campStory"][:3] == [0, 3, 1], "three pages, then the map; seen", d["campStory"])
+    d = run("--state", 0, "--press", "0.5:RETURN", seconds=1.5)
+    check(d["state"] == 12 and d["campStory"][0] == 0, "and not again", d["campStory"])
+    d = sim("--seed", 1, "--ai", 0, "--campdone", "7,7,7,7,7,7,0", "--camp", 6, 0, "--auto", "--press", "290:RETURN", seconds=300)
+    check(d["state"] == 12 and d["campDone"][6] == 1 and d["campStory"][0] == 2 and d["campStory"][3] == 1, "the finale won: the ending", (d["campDone"], d["campStory"]))
+    d = sim("--seed", 1, "--ai", 0, "--campdone", "7,7,7,7,7,7,0", "--camp", 6, 0, "--auto", "--press", "290:RETURN", "--press", "292:RETURN", "--press", "294:RETURN", "--press", "296:RETURN", seconds=297)
+    check(d["state"] == 12 and d["campStory"][0] == 0, "its three pages, then the map", d["campStory"])
+    run = _home()
+    run("--campdone", "1", "--camp", 0, 1, "--campkills", 0, seconds=4)   # (progress saved: the first two events; the map opens on the third, two rows above NEW GAME)
+    d = run("--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:RETURN", seconds=0.8)
+    check(d["campDone"][0] == 3, "NEW GAME once: only asks", d["campDone"])
+    d = run("--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:RETURN", "--press", "0.6:RETURN", seconds=0.8)
+    check(d["campDone"][0] == 0 and d["campStory"][0] == 1, "twice: every district back, and the story from the start", (d["campDone"], d["campStory"]))
+    d = sim("--track", 0, "--state", 3, "--mode", 1, "--auto", seconds=120)
+    check(d["cityStyle"][0] >= 1, "near misses in free roam", d["cityStyle"])
+
+
+@test
 def districts_build_their_own_way():
     """3.6.10.49 (world.h districtStyle, styledBuilding, scatter): each district's buildings in its own style (report
     styled: Victorian, deco, docks, cold, adobe), and rocks, plants and wrecks by the roads on every land (scattered)."""
@@ -4775,7 +4826,7 @@ def free_roams_objectives_open_the_portal():
     mm = os.path.join(ROOT, "tracks", "marine-mayhem.fcft")
     d = sim("--trackfile", mm, "--state", 3, "--mode", 1, "--hold", "UP", seconds=14)
     check(d["objHave"][0] >= 75 and d["jskiPos"][1] > -1.5, "the jetski's speed, from the water (it started on the beach, stuck)", (d["objHave"], d["jskiPos"]))
-    d = sim("--trackfile", mm, "--state", 3, "--mode", 1, "--pos", 56, -250, 1.57, "--press", "6:G", "--footto", 7, 70, -254, "--press", "8:G", "--hold", "UP", seconds=20)
+    d = sim("--trackfile", mm, "--state", 3, "--mode", 1, "--pos", 56, -250, 1.57, "--press", "6:G", "--footto", 7, 70, -254, "--press", "8:G", "--hold", "8.2:UP", seconds=20)
     check(d["objHave"][2] > 20, "driving your car counts (m)", d["objHave"])
 
 
