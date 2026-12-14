@@ -27,7 +27,7 @@ struct Scar { float x = 0, z = 0; };
 struct Rival { const char* name; int car, paint; float skill; };
 static const Rival RIVALS[5] = { { "VEX", 1, 5, 0.86f }, { "MARROW", 2, 3, 0.90f }, { "THE DUCHESS", 0, 4, 0.94f }, { "KILOWATT", 3, 2, 0.98f }, { "SAINT NOBODY", 1, 7, 1.02f } };
 static std::vector<Line> lines; static std::vector<Scar> scars; static float name_ = 0; static int beaten[5] = {}, lostTo[5] = {};
-static float heat = 0; static std::string key; static bool active = false;
+static float heat = 0; static std::string key; static bool active = false; static int heated = 0;   // (heated: the Wardens have come to your noise here once: the guide moves on)
 static float huntAfter = 0, huntCool = 0; static int huntWho = 0; static bool hunting = false;
 // (tests and the report)
 static int found = 0, improved = 0, felled = 0, scarsUp = 0, rampsAdded = 0, wardenCalls = 0, callOuts = 0, wins = 0, losses = 0, loads = 0, saves = 0; static float lastScore = 0;
@@ -35,18 +35,19 @@ static int found = 0, improved = 0, felled = 0, scarsUp = 0, rampsAdded = 0, war
 static std::string path() { std::string p = savePath(); return p.substr(0, p.size() - 3) + "city-" + key; }
 static void save() {
     if (noSave || key.empty()) return; FILE* f = fopen(path().c_str(), "w"); if (!f) return; saves++;
-    fprintf(f, "city 1\nname %.1f\n", name_); for (int i = 0; i < 5; i++) fprintf(f, "rival %d %d %d\n", i, beaten[i], lostTo[i]);
+    fprintf(f, "city 1\nname %.1f\nheated %d\n", name_, heated); for (int i = 0; i < 5; i++) fprintf(f, "rival %d %d %d\n", i, beaten[i], lostTo[i]);
     for (const Scar& s : scars) fprintf(f, "scar %.2f %.2f\n", s.x, s.z);
     for (const Line& l : lines) { fprintf(f, "line %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.1f %d %d %d %d %d %s\npath %d", l.from.x, l.from.y, l.from.z, l.to.x, l.to.y, l.to.z, l.dist, l.air, l.best, l.runs, l.owner, l.car, l.wx, l.roof, l.name.c_str(), (int)l.path.size());
         for (float v : l.path) fprintf(f, " %.2f", v); fprintf(f, "\n"); }
     fclose(f);
 }
 static void load() {
-    lines.clear(); scars.clear(); name_ = 0; for (int i = 0; i < 5; i++) beaten[i] = lostTo[i] = 0;
+    lines.clear(); scars.clear(); name_ = 0; heated = 0; for (int i = 0; i < 5; i++) beaten[i] = lostTo[i] = 0;
     if (key.empty()) return; FILE* f = fopen(path().c_str(), "r"); if (!f) return; loads++;
     char w[32]; while (fscanf(f, "%31s", w) == 1) {
         if (!strcmp(w, "city")) { int v; if (fscanf(f, "%d", &v) != 1) break; }
         else if (!strcmp(w, "name")) { if (fscanf(f, "%f", &name_) != 1) break; }
+        else if (!strcmp(w, "heated")) { if (fscanf(f, "%d", &heated) != 1) break; }
         else if (!strcmp(w, "rival")) { int i, a, b; if (fscanf(f, "%d %d %d", &i, &a, &b) != 3) break; if (i >= 0 && i < 5) { beaten[i] = a; lostTo[i] = b; } }
         else if (!strcmp(w, "scar")) { Scar s; if (fscanf(f, "%f %f", &s.x, &s.z) != 2) break; scars.push_back(s); }
         else if (!strcmp(w, "line")) { Line l; char nm[96] = "";
@@ -194,7 +195,7 @@ static bool skyTurned = false; static float skyCool = 0, coolFor = 0; static int
 static float lastRaceT = 1e9f; static unsigned gen = ~0u; static bool wasOn = false;
 static bool wanted() { return state == RACE && exploreMode && !netRace && !nc.on && !showdownOn; }
 static void enter() {
-    active = wanted(); hits.clear(); ch = C_NONE; rivalShown = false; chCool = 20; heat = 0; ringN = 0; hunting = false; huntAfter = 0; huntCool = 40; skyTurned = false; skyCool = 30;
+    active = wanted(); hits.clear(); ch = C_NONE; rivalShown = false; chCool = 6; heat = 0; ringN = 0; hunting = false; huntAfter = 0; huntCool = 40; skyTurned = false; skyCool = 30;
     if (!active) { stripRamps(); return; }
     std::string k = director::keyFor(W.id); if (k != key) { key = k; load(); }
     raiseScars();
@@ -204,10 +205,11 @@ static int nearMisses = 0, drifts = 0; static float nearCool[NAI] = {}, driftT =
 static void style(float dt) {
     for (int i = 0; i < NAI; i++) { nearCool[i] = std::max(0.0f, nearCool[i] - dt); const Car& a = ai[i]; if (a.dead || nearCool[i] > 0) continue;
         float d = flatDist(a.pos, player.pos), rv = len(player.vel - a.vel); if (d > 2.9f || d < 1.6f || rv < 14 || fabsf(a.pos.y - player.pos.y) > 1.5f) continue;
-        nearCool[i] = 4; nearMisses++; heat += 0.12f; name_ += 3; say("NEAR MISS", SAY_COOL, 1.2f); }
-    if (player.grounded && player.slip > 2.2f && fabsf(player.vf) > 15) { driftT += dt; if (driftT >= 1.5f) { driftT = -1.5f; drifts++; heat += 0.1f; name_ += 2; say("DRIFT", SAY_COOL, 1.0f); } }
+        nearCool[i] = 4; nearMisses++; heat += 0.12f; name_ += 3; say("NEAR MISS  +HEAT", SAY_COOL, 1.2f); }
+    if (player.grounded && player.slip > 2.2f && fabsf(player.vf) > 15) { driftT += dt; if (driftT >= 1.5f) { driftT = -1.5f; drifts++; heat += 0.1f; name_ += 2; say("DRIFT  +HEAT", SAY_COOL, 1.0f); } }
     else if (driftT > 0) driftT = 0; else driftT = std::min(0.0f, driftT + dt);
 }
+static void guideStepFx(float dt);
 // ---- every step
 static bool inAir = false; static V3 offAt; static float airS = 0, offT = 0, wardenCool = 30; static int wardensSeen = 0; static float beaconT = 0;
 static void step(float dt) {
@@ -223,8 +225,9 @@ static void step(float dt) {
         else if (inAir) { airS += dt; if (player.grounded || player.afloat || player.sunk) { inAir = false; landed(offAt, player.pos, airS, offT, player.afloat || player.sunk || player.pos.y < 0.2f && W.H(player.pos.x, player.pos.z) < 0); } }
     } else inAir = false;
     if (driving) style(dt);
+    guideStepFx(dt);
     // the director. Heat over the line: the Wardens come to the noise
-    if (heat >= 1.0f && wardenCool <= 0 && driving && director::roamMinis) { V3 at = player.pos; if (jetdrop::spawnRoam(at, player.yaw) > 0) { wardenCalls++; heat -= 0.6f; wardenCool = 70; say("THE WARDENS HEARD THAT", SAY_WARN, 2.5f); } else wardenCool = 8; }   // (not where the track's events say "roamminis off")
+    if (heat >= 1.0f && wardenCool <= 0 && driving && director::roamMinis) { V3 at = player.pos; if (jetdrop::spawnRoam(at, player.yaw) > 0) { wardenCalls++; if (!heated) { heated = 1; save(); } heat -= 0.6f; wardenCool = 70; say("THE WARDENS HEARD THAT", SAY_WARN, 2.5f); } else wardenCool = 8; }   // (not where the track's events say "roamminis off")
     // a rival: with a name made, and you by one of your lines (or one they took)
     if (ch == C_NONE && driving && (chCool <= 0 || forceCall) && (name_ >= 150 || forceCall)) {
         int best = -1; float bd = 90; for (int i = 0; i < (int)lines.size(); i++) { const Line& l = lines[i]; if (l.path.size() < 8 * 4) continue; float d = flatDist(V3(l.path[0], 0, l.path[2]), player.pos); if (d < bd && d > 12) { bd = d; best = i; } }
@@ -252,13 +255,76 @@ static void step(float dt) {
 static void drawRival(Prog& p, bool lit) { if (!active) return; if (rivalShown) drawCar(rival, p, lit); if (hunting) drawCar(hunter, p, lit); }
 // ---- the map and the HUD
 static void mapDots(float cx, float cy, float sc) { if (!active) return; for (const Line& l : lines) ui.rect(cx + l.from.x * sc - 2, cy + l.from.z * sc - 2, 5, 5, l.owner >= 0 ? V3(1, 0.3f, 0.2f) : V3(1, 0.85f, 0.25f)); if (rivalShown) ui.rect(cx + rival.pos.x * sc - 3, cy + rival.pos.z * sc - 3, 7, 7, V3(1, 0.2f, 0.2f)); if (hunting) ui.rect(cx + hunter.pos.x * sc - 4, cy + hunter.pos.z * sc - 4, 9, 9, V3(1, 0.1f, 0.1f)); }
-static void hud(float Wd) {
-    if (!active) return; char b[112];
-    float x = Wd / 2 - 110, y = 22; ui.rect(x, y, 220, 10, V3(0.05f, 0.06f, 0.09f), 0.6f); float k = clampf(heat, 0, 1.5f) / 1.5f; ui.rect(x, y, 220 * k, 10, heat >= 1 ? V3(1, 0.3f, 0.15f) : V3(1, 0.75f, 0.2f), 0.9f); ui.rect(x + 220 / 1.5f, y - 2, 2, 14, V3(1, 1, 1), 0.7f);
-    snprintf(b, sizeof b, "HEAT      NAME %.0f      LINES %d", name_, (int)lines.size()); ui.text(Wd / 2, y + 16, 1.8f, V3(0.8f, 0.82f, 0.86f), b, 1);
+static void guideHud(float Wd, float Hd);
+static void hud(float Wd, float Hd) {
+    if (!active) return; char b[112]; guideHud(Wd, Hd);
+    float x = Wd / 2 - 150, y = 20; ui.rect(x - 70, y - 4, 370, 24, V3(0.02f, 0.03f, 0.06f), 0.62f); ui.text(x - 60, y, 2.0f, heat >= 1 ? V3(1, 0.35f, 0.2f) : V3(1, 0.8f, 0.3f), "HEAT");
+    ui.rect(x, y + 2, 290, 12, V3(0.12f, 0.13f, 0.16f), 0.9f); float k = clampf(heat, 0, 1.5f) / 1.5f; ui.rect(x, y + 2, 290 * k, 12, heat >= 1 ? V3(1, 0.3f, 0.15f) : V3(1, 0.75f, 0.2f), 0.95f); ui.rect(x + 290 / 1.5f, y - 1, 3, 18, V3(1, 0.25f, 0.2f), 0.95f);   // (the red line at 1: the Wardens come)
+    snprintf(b, sizeof b, "NAME %.0f      LINES %d      SCARS %d", name_, (int)lines.size(), (int)scars.size()); ui.text(Wd / 2, y + 24, 1.8f, V3(0.8f, 0.82f, 0.86f), b, 1);
     if (ch == C_CALL || ch == C_RUN) { snprintf(b, sizeof b, "%s  ON  %s", RIVALS[chRival].name, lines[chLine].name.c_str()); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.35f, 0.25f), b, 1); }
     if (hunting) { snprintf(b, sizeof b, "%s IS ON YOU   %.0f M", RIVALS[huntRival].name, flatDist(hunter.pos, player.pos)); ui.text(Wd / 2, 126, 2.6f, V3(1, 0.25f, 0.2f), b, 1); }
     if (ch == C_ANSWER) { snprintf(b, sizeof b, "BEAT %s:  %.0f  ON  %s     %.0f S", RIVALS[chRival].name, chTarget, lines[chLine].name.c_str(), chT); ui.text(Wd / 2, 100, 2.6f, V3(1, 0.85f, 0.3f), b, 1); }
+}
+// ---- the guide: what to do next, how, and where (a marker on it). In order, each step kept once done on this track:
+//   1 land a jump (the nearest ramp)   2 rockets (the nearest crate), then two into one building (the nearest)
+//   3 heat to the red line, till the Wardens come   4 a name of 150   5 back to one of your lines: a rival calls you out
+//   then: take back the lines the rivals hold, or better your own
+struct Goal { int step = 0; const char* what = ""; char how[112] = ""; V3 at; bool has = false; const char* tag = ""; };
+static int guideStep = 0; static V3 guideAt; static bool guideHas = false;   // (the report)
+static const char* keyOf(int b, const char* pad, const char* touch) { return touchOn ? touch : padUI ? pad : keyName(binds[b][0] ? binds[b][0] : binds[b][1]); }
+static Goal goal() {
+    Goal g; V3 p = player.pos; float bd = 1e9f;
+    auto nearest = [&](V3 q, const char* tag) { float d = flatDist(q, p); if (d < bd) { bd = d; g.at = q; g.has = true; g.tag = tag; } };
+    if (lines.empty()) {
+        g.step = 1; g.what = "LAND A JUMP";
+        for (const Ramp& r : W.ramps) if (!r.sea && r.thick > 1e8f && r.rise > 1.0f) nearest(V3(r.x, W.ground(r.x, r.z, 60), r.z), "RAMP");
+        snprintf(g.how, sizeof g.how, g.has ? "HIT THE MARKED RAMP FLAT OUT. A SECOND IN THE AIR MAKES A LINE IN YOUR NAME" : "FLY OFF A HILL FLAT OUT. A SECOND IN THE AIR MAKES A LINE IN YOUR NAME");
+        return g;
+    }
+    if (scars.empty()) {
+        g.step = 2; g.what = "BRING A BUILDING DOWN";
+        int hitLot = -1; for (auto& h : hits) if (h.second == 1) hitLot = h.first;
+        if (hitLot >= 0 && hitLot < (int)W.lots.size() && !fall::fallen(hitLot) && ammo > 0) { const World::Lot& l = W.lots[hitLot]; nearest(V3(l.x, l.gy + 4, l.z), "HIT IT AGAIN"); snprintf(g.how, sizeof g.how, "ONE MORE ROCKET INTO THE SAME BUILDING  (%s)", keyOf(B_FIRE, "{LB}", "ROCKET")); return g; }
+        if (ammo <= 0) {
+            for (const Crate& c : crates) if (c.cd <= 0) nearest(c.p, "ROCKETS");
+            snprintf(g.how, sizeof g.how, "DRIVE THROUGH THE MARKED ROCKET CRATE: TWO ROCKETS EACH");
+            if (!g.has) snprintf(g.how, sizeof g.how, "NO ROCKET CRATES ON THIS TRACK: PLACE SOME IN FCFEDIT");
+            return g;
+        }
+        for (int i = 0; i < (int)W.lots.size(); i++) if (!fall::fallen(i) && W.lots[i].top - W.lots[i].gy > 8) nearest(V3(W.lots[i].x, W.lots[i].gy + 4, W.lots[i].z), "BUILDING");
+        snprintf(g.how, sizeof g.how, "FACE THE MARKED BUILDING, FIRE TWO ROCKETS INTO IT  (%s)   %d ON BOARD", keyOf(B_FIRE, "{LB}", "ROCKET"), ammo);
+        return g;
+    }
+    if (!heated) { g.step = 3; g.what = "GET THE WARDENS' ATTENTION";
+        snprintf(g.how, sizeof g.how, "HEAT PAST THE RED LINE: JUMP, DRIFT, SHAVE PAST CARS, SHOOT WARDENS", (int)(heat * 100)); return g; }
+    if (name_ < 150) { g.step = 4; g.what = "MAKE A NAME";
+        snprintf(g.how, sizeof g.how, "NAME %.0f OF 150: NEW LINES, BETTER JUMPS, WARDENS, BUILDINGS", name_); return g; }
+    int vs = 0; for (int i = 0; i < 5; i++) vs += beaten[i] + lostTo[i];
+    if (!vs) { g.step = 5; g.what = "GO BACK TO ONE OF YOUR LINES";
+        for (const Line& l : lines) if (l.path.size() >= 8 * 4) nearest(V3(l.path[0], l.path[1], l.path[2]), "YOUR LINE");
+        snprintf(g.how, sizeof g.how, "DRIVE UP TO ITS RUN-UP: A RIVAL WILL CALL YOU OUT ON IT"); if (!g.has) { g.what = "LAND A LONGER JUMP"; snprintf(g.how, sizeof g.how, "YOUR LINES ARE TOO SHORT TO RACE: LAND A JUMP WITH A LONGER RUN-UP"); } return g; }
+    g.step = 6;
+    for (const Line& l : lines) if (l.owner >= 0) nearest(l.from, RIVALS[l.owner].name);
+    if (g.has) { g.what = "TAKE YOUR LINES BACK"; snprintf(g.how, sizeof g.how, "RED BEACONS ARE LINES THE RIVALS HOLD: BEAT THEIR SCORE ON ONE"); }
+    else { g.what = "THE CITY KNOWS YOU"; snprintf(g.how, sizeof g.how, "BETTER YOUR LINES IN RAIN OR STORM, FIND NEW ONES, KEEP THE RIVALS OFF"); }
+    return g;
+}
+static float guideBeaconT = 0;
+static void guideStepFx(float dt) {   // (step: a cyan column over where the guide points)
+    if (ch != C_NONE || hunting) return; Goal g = goal(); guideStep = g.step; guideAt = g.at; guideHas = g.has; if (g_noGL || !g.has || (guideBeaconT -= dt) > 0 || parts.size() > 4200) return; guideBeaconT = 0.08f;
+    spawn(g.at + V3(grng.r(-0.4f, 0.4f), 0.5f, grng.r(-0.4f, 0.4f)), V3(0, 7.0f, 0), 2.2f, 0.32f, 0, V3(0.6f, 3.5f, 5), 0.9f, 1, 0);
+}
+static void guideHud(float Wd, float Hd) {
+    if (ch != C_NONE || hunting) return; Goal g = goal(); char b[160];
+    const float w = std::min(900.0f, Wd - 600), x = Wd / 2 - w / 2, y = 64;
+    ui.rect(x, y, w, 52, V3(0.02f, 0.03f, 0.06f), 0.62f);
+    if (g.step <= 5) snprintf(b, sizeof b, "THE CITY  %d OF 5:  %s", g.step, g.what); else snprintf(b, sizeof b, "THE CITY:  %s", g.what);
+    ui.text(Wd / 2, y + 6, 2.3f, V3(0.5f, 0.9f, 1), b, 1); ui.text(Wd / 2, y + 30, 1.6f, V3(0.85f, 0.87f, 0.92f), g.how, 1);
+    if (!g.has) return; float sx, sy, cw; V3 top = g.at + V3(0, 6, 0); float dist = flatDist(g.at, player.pos);
+    if (career::scr(top, Wd, Hd, sx, sy, cw) && sx > 40 && sx < Wd - 40 && sy > 130 && sy < Hd - 60) { snprintf(b, sizeof b, "%s  %dM", g.tag, (int)dist); float pulse = 0.65f + 0.35f * sinf(T * 6); ui.rect(sx - 6, sy - 6, 12, 12, V3(0.5f, 0.9f, 1), pulse); ui.text(sx, sy + 10, 1.9f, V3(0.5f, 0.9f, 1), b, 1, pulse); }
+    else { V3 d = g.at - player.pos; float ang = atan2f(d.x, d.z) - atan2f(camTgt.x - camPos.x, camTgt.z - camPos.z);
+        float ex = Wd / 2 + sinf(ang) * Wd * 0.40f, ey = Hd / 2 - cosf(ang) * Hd * 0.34f; snprintf(b, sizeof b, "%s  %dM", g.tag, (int)dist);
+        ui.rect(ex - 8, ey - 8, 16, 16, V3(0.5f, 0.9f, 1), 0.9f); ui.text(ex, ey + 12, 1.9f, V3(0.5f, 0.9f, 1), b, 1); }
 }
 // ---- tests (--citytest N, added together): 1 a jump made from here, 2 two rockets on the nearest building, 4 a rival called now, 8 a hunt begun, 16 heat set high
 static int testDo = 0; static bool testDone = false;

@@ -413,6 +413,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"tapeErr\":%.4f,", evx::tape::cliErr);
 #endif
     fprintf(o, "\"fallen\":%d,", fall::fallenTotal);
+    { int li = -1; float bd = 1e9f; for (int i = 0; i < (int)W.lots.size(); i++) { float d = hypotf(W.lots[i].x - player.pos.x, W.lots[i].z - player.pos.z); if (d < bd && !fall::fallen(i)) { bd = d; li = i; } } if (li >= 0) { const World::Lot& l = W.lots[li]; fprintf(o, "\"lotNear\":[%.1f,%.1f,%.1f,%.1f,%.2f,%.1f],", l.x, l.z, l.hx, l.hz, l.ang, l.top); } else fprintf(o, "\"lotNear\":[],"); }   // (5.0 the building nearest you: x, z, half sizes, turn, roof)
     fprintf(o, "\"lots\":%d,", (int)W.lots.size());
     fprintf(o, "\"frontRow\":%d,", W.frontN);   // 3.6.10.70 buildings in the rows that face the road
     fprintf(o, "\"leaps\":%d,", dolphin::leaps);
@@ -680,7 +681,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"footYaw\":%.3f,", footYaw);
     fprintf(o, "\"walkSpeed\":%.2f,", me.run);
     fprintf(o, "\"state\":%d,", (int)state);
-    fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills); fprintf(o, "\"cityStyle\":[%d,%d],", city::nearMisses, city::drifts);
+    fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills); fprintf(o, "\"cityStyle\":[%d,%d],", city::nearMisses, city::drifts); fprintf(o, "\"cityGuide\":[%d,%d,%.1f,%.1f,%.1f,%d],", city::guideStep, (int)city::guideHas, city::guideAt.x, city::guideAt.y, city::guideAt.z, ammo);
     fprintf(o, "\"campAt\":[%d,%d,%d,%d],", camp::sel, camp::row, camp::curD, camp::curE);
     fprintf(o, "\"campDone\":[%d,%d,%d,%d,%d,%d,%d],", camp::done[0], camp::done[1], camp::done[2], camp::done[3], camp::done[4], camp::done[5], camp::done[6]);
     fprintf(o, "\"campEvents\":%d,", camp::events);

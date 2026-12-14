@@ -4764,6 +4764,35 @@ def the_campaign_takes_fog_city_back():
 
 
 @test
+def the_city_guides_you():
+    """5.0 (city.h goal, guideHud): in free roam a panel at the top says what to do next, how, and a marker shows where,
+    played here as a player would, on Hilltop Heights from the start. 1 land a jump: it points at the nearest ramp, and
+    driving off it makes a line. 2 bring a building down: with no rockets it points at a crate (driving through gives
+    two), then at a building; two real rockets fired at it bring it down. 3 heat past the red line till the Wardens
+    come, 4 a name of 150 (roaming does both), 5 back to one of your lines: waiting there, a rival calls you out."""
+    run = _home()
+    def go(*a, seconds=6):
+        return run("--track", 0, "--state", 3, "--mode", 1, "--ai", 0, *a, seconds=seconds)
+    d = go(seconds=1)
+    g = d["cityGuide"]; check(g[0] == 1 and g[1] == 1, "1: land a jump, pointing at a ramp", g)
+    rx, rz = g[2], g[4]; ramp = [r for r in dump(0)["ramps"] if abs(r["x"] - rx) < 0.2 and abs(r["z"] - rz) < 0.2]
+    check(len(ramp) == 1, "(the nearest ramp)", (rx, rz))
+    h = ramp[0]["heading"]
+    d = go("--pos", rx - math.sin(h) * 70, rz - math.cos(h) * 70, h, "--hold", "UP", seconds=9)
+    g = d["cityGuide"]; check(d["city"][1] == 1 and g[0] == 2 and g[1] == 1 and g[5] == 0, "off the ramp flat out: a line; 2: rockets first, a crate pointed at", (d["city"][1], g))
+    d = go(seconds=1); cx, cz, sx, sz = g[2], g[4], d["carX"], d["carZ"]; a = math.atan2(cx - sx, cz - sz)
+    d = go("--pos", cx - math.sin(a) * 25, cz - math.cos(a) * 25, a, "--hold", "UP", seconds=4)
+    g = d["cityGuide"]; check(g[5] == 2 and g[0] == 2 and g[1] == 1, "through the crate: two rockets, and a building pointed at", g)
+    bx, bz, sx, sz = g[2], g[4], d["carX"], d["carZ"]
+    d = go("--pos", sx, sz, math.atan2(bx - sx, bz - sz), "--rockets", 2, "--fire", 2.0, "--fire", 3.5, seconds=7)
+    check(d["city"][2] == 1 and d["fallen"] == 1 and d["cityGuide"][0] == 3, "two rockets into it: down, a scar; 3: heat", (d["city"][2], d["fallen"], d["cityGuide"]))
+    d = go("--auto", seconds=90)
+    g = d["cityGuide"]; check(g[0] == 5 and g[1] == 1, "roaming: the Wardens came and a name made; 5: back to a line", (g, d["city"]))
+    d = go("--pos", g[2] + 20, g[4] + 20, 0, seconds=15)
+    check(d["city"][10] >= 1, "waiting by it: a rival calls you out", d["city"])
+
+
+@test
 def the_game_starts_and_ends():
     """5.0 (campaign.h): a start and a finish. The first ENTER on the title tells the story (three pages, ENTER on, ESC
     past), once: it is kept with the campaign. Winning the finale ends the game: the ending (FOG CITY IS FREE, what the
