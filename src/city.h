@@ -224,7 +224,7 @@ static void step(float dt) {
     } else inAir = false;
     if (driving) style(dt);
     // the director. Heat over the line: the Wardens come to the noise
-    if (heat >= 1.0f && wardenCool <= 0 && driving) { V3 at = player.pos; if (jetdrop::spawnRoam(at, player.yaw) > 0) { wardenCalls++; heat -= 0.6f; wardenCool = 70; say("THE WARDENS HEARD THAT", SAY_WARN, 2.5f); } else wardenCool = 8; }
+    if (heat >= 1.0f && wardenCool <= 0 && driving && director::roamMinis) { V3 at = player.pos; if (jetdrop::spawnRoam(at, player.yaw) > 0) { wardenCalls++; heat -= 0.6f; wardenCool = 70; say("THE WARDENS HEARD THAT", SAY_WARN, 2.5f); } else wardenCool = 8; }   // (not where the track's events say "roamminis off")
     // a rival: with a name made, and you by one of your lines (or one they took)
     if (ch == C_NONE && driving && (chCool <= 0 || forceCall) && (name_ >= 150 || forceCall)) {
         int best = -1; float bd = 90; for (int i = 0; i < (int)lines.size(); i++) { const Line& l = lines[i]; if (l.path.size() < 8 * 4) continue; float d = flatDist(V3(l.path[0], 0, l.path[2]), player.pos); if (d < bd && d > 12) { bd = d; best = i; } }
