@@ -33,6 +33,7 @@ static const char* msg = ""; static float msgT = -99;
 // 5.0 a start and a finish: the story told on the map the first time (STORY_INTRO), and the ending once the finale is won
 static int story = 0, page = 0; static bool seen = false, ended = false, endDue = false; static int kills = 0, lastK = -1; static bool newArmed = false;
 enum { STORY_INTRO = 1, STORY_END = 2 };
+static bool inStory() { return story != 0; }   // (settings.h: the touch buttons while it is shown)
 
 static int trackOf(int d) {             // the district's track (-1: not installed)
     if (d < 0 || d >= ND) return -1; const District& D = DS[d];
