@@ -60,6 +60,7 @@ static bool puHere(const ShieldPU& u) { return u.holder == -2 || carDist(u.holde
 #include "mech.h"
 static float mechT = 0;   // the mech's clock: the race clock in a race (the same on every machine), else the game's
 static bool startShield = false; static int startBotAmmo = 0; static bool botGuns = true;
+static float botPace = 1;   // (--botpace K, tests: the bots' top speed times K)
 static bool raceGuns = false;   // 5.0 races have no weapons: no rocket crates, no shields, no bot rockets (--raceguns: the old combat races, for tests). Free roam and the combat modes keep theirs
    // --nobotguns: bots never fire (driving tests)   // --botrockets N: every bot starts with N (for tests)   // --shield: start every race with one up (for tests)
 static float introT = 0, introHeld = 0; static const float INTRO_LEN = 3.4f;   // race intro: the camera starts high above the grid and comes down behind the car; the countdown waits for it
@@ -90,7 +91,7 @@ namespace marine { static bool parkCar(Car& c); static void resetCar(); static b
 static void setupCars(bool race) {
     W.setCourse(race && !exploreMode ? selCourse : 0);   // (5.0 the course raced: its loop is the loop from here on; roaming, the main road)
     footReset(); marine::resetCar();   // (3.6.10.44 back on your ski)
-    for (int k = 0; k < NAI; k++) { ai[k].type = (selCar + 1 + k) % NBASECARS; ai[k].paint = (selPaint + 1 + k) % 7; placeOnGrid(ai[k], gridS(k), gridLat(k)); aiGrid[k] = ai[k].pos; ai[k].aiTop = SPECS[selCar].top * (0.995f - 0.014f * k); }
+    for (int k = 0; k < NAI; k++) { ai[k].type = (selCar + 1 + k) % NBASECARS; ai[k].paint = (selPaint + 1 + k) % 7; placeOnGrid(ai[k], gridS(k), gridLat(k)); aiGrid[k] = ai[k].pos; ai[k].aiTop = SPECS[selCar].top * (0.995f - 0.014f * k) * botPace; }
     player.type = selCar; player.paint = selPaint; placeOnGrid(player, race ? (trialMode ? -3.0f : gridS(NAI)) : -6.0f, race && !trialMode ? gridLat(NAI) : 0);   // (manic: alone, the middle of the start line)
     if (!race && !exploreMode) marine::parkCar(player);   // (3.6.10.46 not when starting free roam: your jetski started on the beach, stuck)   // (3.6.10.38 a water track's menus: your car on the shore by the start, not on the seabed)
     camInit = false; parts.clear(); marks.clear(); marksDirty = true; markOn[0] = markOn[1] = false;

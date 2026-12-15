@@ -3,6 +3,7 @@
 // above its #include there, and what follows the #include can use what is declared here.
 #pragma once
 // ---- reset: back on the road, pointing the right way ----
+static float looseGrip(V3 p) { int k = W.surface(p.x, p.z); return k == 2 ? 0.84f : k == 1 ? 0.88f : 1.0f; }   // (5.0 the grip the physics gives the loose courses)
 static void respawn(Car& c);
 static void footEnterCar();
 static void doReset() {
@@ -216,7 +217,7 @@ static void stepAI(Car& c, float dt, bool go, float playerProg) {
             for (int k = 0; k < (int)W.brs.size(); k++) { const World::Branch& br = W.brs[k]; float ahead = br.a - f; if (ahead < 0 || ahead > 80 || !aiTakes(c, k, base)) continue;
                 for (int q = 0; q < (int)br.ts.size() && q < 80 - ahead; q += 6) mc = std::max(mc, br.ts[q].curv); } }
     }
-    float tgt = std::min(c.aiTop * (0.55f + 0.45f * wx().grip), sqrtf(21.0f * wx().grip / std::max(mc, 1e-4f)));
+    const float sg = looseGrip(c.pos); float tgt = std::min(c.aiTop * (0.55f + 0.45f * wx().grip) * (0.6f + 0.4f * sg), sqrtf(21.0f * wx().grip * sg / std::max(mc, 1e-4f)));   // (5.0 sg: gravel and dirt hold less)
     tgt *= clampf(1 + (playerProg - c.stot) * 0.0007f, 0.90f, 1.10f) * AI_PACE[std::max(0, std::min(2, optAI))];   // (2.9.9.3 easy, medium or hard)
     if (!go || c.finishT >= 0) tgt = go ? 22 : 0;
     c.speed += clampf(tgt - c.speed, -26 * dt, 12 * dt);
@@ -365,7 +366,7 @@ static Input autoInput(const Car& c) {
     float err = fabsf(wrapPi(atan2f(tp.x - c.pos.x, tp.z - c.pos.z) - c.yaw));
     in.steer = clampf(wrapPi(atan2f(tp.x - c.pos.x, tp.z - c.pos.z) - c.yaw) * 2.6f, -1, 1);
     float mc = 0; for (int k = 8; k < 90; k += 6) mc = std::max(mc, W.ts[(i + k) % W.n].curv);
-    float vmax = sqrtf(17.0f * wx().grip / std::max(mc, 1e-4f)); if (dg) vmax = std::min(vmax, 16.0f + 8.0f * wx().grip);   // (easing right off while it steers round something: a graze at speed is a wreck)
+    float vmax = sqrtf(17.0f * wx().grip * looseGrip(c.pos) / std::max(mc, 1e-4f)); if (dg) vmax = std::min(vmax, 16.0f + 8.0f * wx().grip);   // (easing right off while it steers round something: a graze at speed is a wreck)
     if (err > 0.3f) vmax = std::min(vmax, std::max(12.0f, 34.0f - 40.0f * (err - 0.3f)));   // (pointing well off its line, out of a junction or off the road: slow down until it is back on it, 2.4)
     in.gas = sp < vmax ? 1 : 0; in.brake = sp > vmax * 1.12f ? 1 : 0; return in;
 }

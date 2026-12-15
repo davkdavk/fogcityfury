@@ -108,7 +108,7 @@ static void open(bool fromTitle = false) {   // the map: from the title, or back
     row = 0; for (int e = 0; e < nEvents(sel); e++) if (evOpen(sel, e) && !((done[sel] >> e) & 1)) { row = e; break; }
     state = CAMPMAP; setupCars(false); show(sel);
 }
-static void leave() { on = false; curD = curE = -1; state = TITLE; setupCars(false); }
+static void leave() { save(); on = false; curD = curE = -1; state = TITLE; setupCars(false); }   // (5.0 kept as you leave the map)
 static void freePlay() { on = false; curD = curE = -1; selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); }
 
 static void start(int d, int e) {   // an event: its track, its mode, three laps

@@ -1383,18 +1383,21 @@ struct World {
                 if (!ok) continue;
                 std::vector<TS> t = loopFrom(c, 1, kind == 1 ? 12 : 7); const int nn = (int)t.size();
                 const float Lmin = relax ? 800.0f : kind == 1 ? 1300 : 1000, Lmax = kind == 1 ? 3400 : 2700; if (nn < Lmin || nn > Lmax) continue;
-                float pen = 0; int nearMain = 0, crossMain = 0;
+                float pen = 0; int nearMain = 0, crossMain = 0, townN = 0;
                 for (int i = 0; i < nn && ok; i += 4) { const TS& a = t[i];
                     if (baseHeight(a.x, a.z) < 3.5f || shoreDist(a.x, a.z) < 22) { ok = false; break; }
                     for (const V3& q : secrets) if ((a.x - q.x) * (a.x - q.x) + (a.z - q.z) * (a.z - q.z) < q.y * q.y) { ok = false; break; }   // (not through a secret)
                     if (!ok) break;
                     float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20; if (gr > (relax ? 0.17f : kind == 1 ? 0.13f : 0.15f)) { ok = false; break; }
                     pen += gr * 40 + a.curv * (kind == 1 ? 60 : -25);   // (gravel: sweeping; the rally circuit: corners wanted)
-                    float dm = 1e9f; for (int j = 0; j < n; j += 3) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z; dm = std::min(dm, dx * dx + dz * dz); }
+                    if (city(a.x, a.z)) { pen += 60; townN++; }   // (5.0 out in the country, not through the town's streets: buildings would have to make way)
+                    float dm = 1e9f; for (int j = 0; j < n; j += 3) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z, d2 = dx * dx + dz * dz; dm = std::min(dm, d2); if ((ts[j].br || ts[j].tun) && d2 < 28 * 28) ok = false; }   // (5.0 not by a bridge or a tunnel of the main road)
+                    if (!ok) break;
                     dm = sqrtf(dm); if (dm < 30) nearMain++; if (dm < 9) crossMain++;
                     for (int j = i + 90; j < nn - 90 + i && ok; j += 6) { const TS& b = t[j % nn]; float dx = b.x - a.x, dz = b.z - a.z; if (dx * dx + dz * dz < 40 * 40) ok = false; }
                     for (const auto& o : laid) for (size_t j = 0; j < o.size() && ok; j += 6) { float dx = o[j].x - a.x, dz = o[j].z - a.z; float d2 = dx * dx + dz * dz; if (d2 < 30 * 30) pen += 25; } }
                 if (!ok) continue;
+                if (!relax && townN * 4.0f / nn > 0.12f) continue;   // (at most an eighth of it in town)
                 const float alongMain = nearMain * 4.0f / nn; if (alongMain > (relax ? 0.55f : 0.3f) || crossMain / 3 > (relax ? 10 : 6)) continue;   // (at most four crossings, and under a fifth of it beside the main road)
                 pen += alongMain * 4000 + fabsf(nn - (kind == 1 ? 2300.0f : 1700.0f)) * 0.3f;
                 if (pen < best) { best = pen; bc = c; }
