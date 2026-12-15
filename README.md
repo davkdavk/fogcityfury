@@ -97,8 +97,10 @@ in the options.
 The last version on this engine. The title now asks one thing: **RACING** or **BATTLE ROYALE**.
 
 **Racing**
-- **Three courses on every island.** The road, a gravel course across the island, and a rally circuit on dirt with
-  jumps. Pick one on the track screen's COURSE row. Gravel and dirt have a little less grip than tarmac.
+- **Three courses on every island.** The road, a gravel course out in the country, and a rally circuit on dirt with
+  jumps. Pick one on the track screen's COURSE row. Gravel and dirt have a little less grip than tarmac; the tarmac
+  runs through unbroken where they cross it.
+- **Natural ground.** The town's paving and back lanes only where buildings stand; empty blocks are grass.
 - **No guns in races.** No rockets, crates, shields or showdowns: just driving. Weapons stay in free roam and the
   battle royale.
 - **A campaign with a start and a finish.** A short story the first time, six districts of three races each (road and
@@ -111,9 +113,12 @@ The last version on this engine. The title now asks one thing: **RACING** or **B
 - **Bots drive.** A bot with a long way to go takes a car, and gets out to fight.
 - **The gauntlet.** Downed for the first time, you are not out: you wake in a 1v1 arena and wait. When the next player
   is downed there is a countdown, two random guns lie somewhere in the map, and the winner parachutes back onto the
-  island. Out for good, you watch the gauntlet's duels. The arenas are Quake 2 (.bsp) deathmatch maps you put in a
+  island. A timer runs: at 45 seconds it is sudden death, face to face with pistols; level at 90, both are out. Out for
+  good, you watch the gauntlet's duels. The arenas are Quake 2 (.bsp) deathmatch maps you put in a
   `gauntlet` folder beside the game; none are shipped. With no maps there, downed is out.
-- **Domination.** Two sides, three flags, first to 300. Downed, you parachute back in six seconds later.
+- **Domination.** Two sides, three flags inside a ring, first to 300. Taking a flag lowers theirs and raises yours over
+  15 seconds. Downed, you parachute back in six seconds later.
+- **Scavenge.** Less ammo per gun and per box: keep looting. Bots loot before they fight.
 
 **Online**
 - **One server for everything:** `fogcityfury-server` runs races as before, `--royale` the battle royale and
