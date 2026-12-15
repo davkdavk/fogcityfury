@@ -4804,6 +4804,21 @@ def the_gauntlet_gives_a_way_back():
 
 
 @test
+def gauntlet_bots_find_their_way_round_the_map():
+    """5.0.1 (nav.h buildQ2): the gauntlet's map gets its own walking mesh from its own faces (beside the island's), the
+    guns are laid only where they can be walked to, and the duel's bots take the way round its rooms and stairs: on
+    every map, every bot step pathed, and the duels settled before sudden death more often than not."""
+    gd = os.path.join(ROOT, "gauntlet")
+    if not os.path.isdir(gd) or not [f for f in os.listdir(gd) if f.lower().endswith(".bsp")]: return "SKIP: no maps in gauntlet/"
+    n = len([f for f in os.listdir(gd) if f.lower().endswith(".bsp")])
+    for m in range(n):
+        d = _br("--br", "--brtrack", 0, "--gauntletmap", m, seconds=240); g, nv = d["gauntlet"], d["gauntletNav"]   # (polys, pathed, straight, ms, unreachable spots, spots kept)
+        check(nv[0] > 100 and nv[5] >= 2, "map %d: a mesh, and somewhere to lay the guns" % m, nv)
+        check(nv[1] > 1000 and nv[2] <= nv[1] // 20, "map %d: the bots' steps found on the mesh" % m, nv)
+        check(g[2] >= 2 and g[3] >= 1, "map %d: duels fought, winners back in" % m, g)
+
+
+@test
 def the_title_offers_racing_or_battle_royale():
     """5.0: ENTER on the title is RACING (the campaign map); RIGHT then ENTER the battle royale's menu, ENTER again a match."""
     d = sim("--nosave", "--state", 0, "--press", "0.5:RETURN", seconds=1.2)

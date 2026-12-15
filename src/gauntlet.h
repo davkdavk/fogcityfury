@@ -20,10 +20,10 @@ namespace gnt {
 static std::vector<std::string> maps; static bool looked = false, ready = false; static int mapNo = -1;
 static std::vector<V3> spawns, spots;   // the map's deathmatch starts; where its items lay (the guns go on two of these)
 static bool used[NSLOT] = {}; static int waiting = -1, duel[2] = { -1, -1 }; static float countT = 0, duelT = 0;
-static int duels = 0, redeploys = 0, outs = 0;   // (tests)
+static int duels = 0, redeploys = 0, outs = 0, pathed = 0, straight = 0, unreachable = 0;   // (tests; pathed / straight: bot steps the way was found on the mesh / not)
 static uint8_t lastG[net::BR_MAX] = {}; static int laidDuel = 0;   // (online: each place's gauntlet as the server said last; the duels whose guns are laid)
 static const float COUNT = 3, DUEL_MAX = 90, SUDDEN = 45; static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
-static int cliNow = 0; static void setCli(int n) { cliNow = n; }   // (--gauntlet N, tests and shots: you straight in at the start; 2: a bot too, a duel)
+static int cliNow = 0, cliMap = -1; static void setCli(int n) { cliNow = n; } static void setMap(int n) { cliMap = n; }   // (--gauntletmap N: that map, of them sorted by name)   // (--gauntlet N, tests and shots: you straight in at the start; 2: a bot too, a duel)
 static bool in(int i) { return ready && i >= 0 && i < NSLOT && (i == waiting || i == duel[0] || i == duel[1]); }
 static bool live() { return duel[0] >= 0 && duel[1] >= 0; }
 static void findMaps() {
@@ -38,9 +38,9 @@ static V3 origin(const q2::Ent& e) { float q[3] = { 0, 0, 0 }; sscanf(q2::str(e,
 static V3 floorAt(V3 p) { float y = W.ctFloor(p.x, p.z, p.y + 0.5f); return V3(p.x, y > p.y - 4 ? y : p.y, p.z); }
 // a match begins (br::start): a map at random, read and its spots found. Not there, or not a duel map: no gauntlet
 static void begin() {
-    for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; waiting = duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
+    for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; waiting = duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
     findMaps(); if (maps.empty()) return;
-    mapNo = (int)(grng.f() * maps.size()) % (int)maps.size();
+    mapNo = (int)(grng.f() * maps.size()) % (int)maps.size(); if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
     if (q2::dir.empty() && !getenv("FCF_Q2")) q2::dir = "gauntlet";   // (no Quake 2: the loader finds no textures there and makes stand-ins)
     q2::mapName = maps[mapNo]; q2::mapGiven = true; q2::loaded = false; q2::load();
     if (!q2::loaded) { fprintf(stderr, "gauntlet: %s: %s\n", maps[mapNo].c_str(), q2::why.c_str()); return; }
@@ -50,6 +50,10 @@ static void begin() {
         else if (c.compare(0, 7, "weapon_") == 0 || c.compare(0, 5, "item_") == 0 || c.compare(0, 5, "ammo_") == 0) spots.push_back(floorAt(origin(e) + V3(0, 0.4f, 0))); }
     if (spawns.size() < 2) { fprintf(stderr, "gauntlet: %s has %d deathmatch starts\n", maps[mapNo].c_str(), (int)spawns.size()); return; }
     if (spots.size() < 2) spots = spawns;
+    if (!getenv("FCF_Q2_NONAV")) nav::buildQ2(q2::mapGen);   // 5.0.1 the bots' way round its rooms, corridors and stairs (nav.h)
+    if (nav::okQ2()) {   // 5.0.1 the guns only where they can be walked to (from most of the starts): not on a ledge, a crate's top or up a lift
+        std::vector<V3> keep; for (const V3& p : spots) { int n = 0; for (const V3& s : spawns) n += nav::reachQ2(s, p); if (n * 2 >= (int)spawns.size()) keep.push_back(p); }
+        unreachable = (int)(spots.size() - keep.size()); if (keep.size() >= 2) spots = keep; }
     ready = true;
     if (cliNow >= 1) { br::air_[0] = br::Air(); take(0); } if (cliNow >= 2) { br::air_[1] = br::Air(); take(1); }
 }
@@ -150,6 +154,7 @@ static FootIn think(Fighter& f, float dt) {
     f.target = see ? o : -1;
     V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); float L = len(d); if (L > 0.01f) d = d * (1 / L);
     if (see && f.gun != G_FISTS && td < 14) d = V3(d.z, 0, -d.x) * f.strafe;   // (in range: round them)
+    else if (!see || bestGun(f) == G_FISTS) { V3 nd; if (nav::wayQ2(f.id, f.pos, go, nd)) { if (len(nd) > 0.01f) d = nd; pathed++; } else straight++; }   // 5.0.1 not in sight, or after a gun: the way there through the map's rooms (its own mesh), not straight into a wall
     b.stuckT += dt; if (b.stuckT > 0.7f) { if (flatDist(f.pos, b.last) < 0.4f) { f.strafe = -f.strafe; b.jumpT = 0.3f; b.sideT = 0.8f; } b.last = f.pos; b.stuckT = 0; }
     b.sideT = std::max(0.0f, b.sideT - dt); b.jumpT = std::max(0.0f, b.jumpT - dt); if (b.sideT > 0) d = norm(d + V3(d.z, 0, -d.x) * (f.strafe * 1.4f));
     in.mx = d.x; in.mz = d.z; in.sprint = !see; in.jump = b.jumpT > 0; f.wantMove = true;
@@ -174,10 +179,10 @@ static void spectate() {
     if (!ready || !br::on || me.alive || !live()) return;
     if (!shdSpectate || !in(shdWatch)) { shdSpectate = true; shdWatch = fighters[duel[0]].alive ? duel[0] : duel[1]; camInit = false; }
 }
-static void end() { if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; waiting = duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
+static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; waiting = duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting, duel[0], duel[1], (int)in(0), stuck); }
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting, duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); }
 }   // namespace gnt
 #else
-namespace gnt { static void setCli(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
+namespace gnt { static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
 #endif

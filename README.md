@@ -92,41 +92,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0
+## What's new in 5.0.1
 
-The last version on this engine. The title now asks one thing: **RACING** or **BATTLE ROYALE**.
-
-**Racing**
-- **Three courses on every island.** The road, a gravel course out in the country, and a rally circuit on dirt with
-  jumps. Pick one on the track screen's COURSE row. Gravel and dirt have a little less grip than tarmac; the tarmac
-  runs through unbroken where they cross it.
-- **Natural ground.** The town's paving and back lanes only where buildings stand; empty blocks are grass.
-- **No guns in races.** No rockets, crates, shields or showdowns: just driving. Weapons stay in free roam and the
-  battle royale.
-- **A campaign with a start and a finish.** A short story the first time, six districts of three races each (road and
-  gravel: top three; the rally: win it), the final race on the Space Ring, an ending, and NEW GAME on the map.
-- The championship and the garage's career race the three courses too.
-
-**Battle royale** (from Pub Dick's BG)
-- **25 drop in, one walks out.** The plane, the canopy, loot crates and supply drops, the closing fog, cars, 24 bots.
-- **Ammo in the shops.** Every street-level shop has a box of rounds on its floor.
-- **Bots drive.** A bot with a long way to go takes a car, and gets out to fight.
-- **The gauntlet.** Downed for the first time, you are not out: you wake in a 1v1 arena and wait. When the next player
-  is downed there is a countdown, two random guns lie somewhere in the map, and the winner parachutes back onto the
-  island. A timer runs: at 45 seconds it is sudden death, face to face with pistols; level at 90, both are out. Out for
-  good, you watch the gauntlet's duels. The arenas are Quake 2 (.bsp) deathmatch maps you put in a
-  `gauntlet` folder beside the game; none are shipped. With no maps there, downed is out.
-- **Domination.** Two sides, three flags inside a ring, first to 300. Taking a flag lowers theirs and raises yours over
-  15 seconds. Downed, you parachute back in six seconds later.
-- **Scavenge.** Less ammo per gun and per box: keep looting. Bots loot before they fight.
-
-**Online**
-- **One server for everything:** `fogcityfury-server` runs races as before, `--royale` the battle royale and
-  `--domination` domination. The server list shows which is which.
-- **A proper lobby** for the battle royale: everyone there, who is ready, the clock to the drop, and votes for the
-  island and the mode (the arrow keys).
-
-Removed: heat, lines and rivals, "the city remembers", and the rampage mode.
+- **Gauntlet bots know their way round.** The duel's arena gets its own walking map, made from the Quake 2 map's own
+  rooms, corridors and stairs when it loads. Bots now go round walls, up stairs and through doorways to the guns and to
+  you, instead of walking straight into the nearest wall. Most duels now end well before sudden death.
+- **Guns only where you can walk to them.** The two guns are laid only at item spots you can reach on foot, not on
+  ledges, crates or lifts.
+- Quake 2 monsters in free roam use the same map (built from the level alone), and it no longer replaces the battle
+  royale bots' map of the island while a duel is on.
 
 ## For developers and AI models
 
