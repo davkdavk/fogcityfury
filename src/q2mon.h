@@ -165,7 +165,7 @@ static void build() {
         else { t.model = modelOf("objects/barrels"); t.hp = t.maxHp = 10; t.pos = o; float g = W.ctFloor(o.x, o.z, o.y + 0.3f); if (g > -1e8f && o.y - g < 2) t.pos.y = g; barrels++; }
         t.home = t.pos; t.walkId = 16 + (int)(th.size() % 16); t.t = (float)(th.size() % 7) * 0.13f; th.push_back(t);
     }
-    if (!th.empty() && !getenv("FCF_Q2_NONAV")) nav::build(q2::start);   // (the way round its rooms, for those who can't see you)
+    if (!th.empty() && !getenv("FCF_Q2_NONAV")) nav::buildQ2(q2::mapGen);   // (the way round its rooms, for those who can't see you: 5.0.1 its own mesh, from its faces, beside the island's)
 }
 // a monster's light: the floor's baked light under it, as yours is found (q2level.h stepLight)
 static V3 lightAt(V3 p) {
@@ -248,7 +248,7 @@ static void stepMon(Thing& t, int k, float dt) {
         bool close = see && M.atk != A_MELEE && dist < M.range * 0.55f;
         if (!close && flatDist(t.pos, goal) > 1.0f) {
             V3 d = goal - t.pos; d.y = 0; float L = len(d); dir = d * (1 / std::max(L, 1e-3f)); move = true;
-            if (!see && nav::ok) { V3 nd; if (nav::way(t.walkId, t.pos, goal, nd)) dir = nd; }
+            if (!see && nav::okQ2()) { V3 nd; if (nav::wayQ2(t.walkId, t.pos, goal, nd)) dir = nd; }
         }
         V3 f = see ? you - t.pos : dir; if (len(V3(f.x, 0, f.z)) > 0.01f) t.yaw = wrapPi(t.yaw + clampf(wrapPi(atan2f(f.x, f.z) - t.yaw), -5 * dt, 5 * dt));
     }

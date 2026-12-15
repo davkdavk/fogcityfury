@@ -24,10 +24,19 @@ struct Geo { std::vector<float> v; std::vector<int> t; void tri(V3 a, V3 b, V3 c
         for (int k = 0; k < 4; k++) { V3 a = p[k], b = p[(k + 1) & 3]; quad(V3(a.x, y0, a.z), V3(b.x, y0, b.z), V3(b.x, y1, b.z), V3(a.x, y1, a.z)); }
         quad(V3(p[0].x, y1, p[0].z), V3(p[3].x, y1, p[3].z), V3(p[2].x, y1, p[2].z), V3(p[1].x, y1, p[1].z)); } };
 static int ladderLinks = 0;   // (tests) ladders made links in the last build
-static bool build(V3 c, bool cars = false) {   // cars: parked cars are in the way too (once everyone has parked)
+static const float Q2_UNDER = -1500;   // (5.0.1 a Quake 2 level lies under this: q2level.h puts it 2 km down)
+static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked cars are in the way too (once everyone has parked). q2: the Quake 2 level's own mesh (buildQ2)
+    float HS = HALF_SIZE;
+    if (q2) {   // 5.0.1 the level's solid faces only, the mesh as big as the level. (Its faces are wound the other way round from Recast's: a floor's
+        // normal, as cross(b - a, c - a) makes it, points down once Quake's axes are ours. So each goes in as a, c, b: floors up, ceilings down)
+        float a0 = 1e9f, a1 = -1e9f, b0 = 1e9f, b1 = -1e9f; for (const World::CTri& q : W.ctris) if (q.y1 < Q2_UNDER) { a0 = std::min({ a0, q.a.x, q.b.x, q.c.x }); a1 = std::max({ a1, q.a.x, q.b.x, q.c.x }); b0 = std::min({ b0, q.a.z, q.b.z, q.c.z }); b1 = std::max({ b1, q.a.z, q.b.z, q.c.z }); }
+        if (a0 > a1) { clear(); return false; } c = V3((a0 + a1) / 2, Q2_UNDER, (b0 + b1) / 2); HS = std::max(a1 - a0, b1 - b0) / 2 + 3; }
     clear(); site = c; builds++; double t0 = plat::nowSec(); ladderLinks = 0;
-    const float R = HALF_SIZE + 4, x0 = c.x - R, x1 = c.x + R, z0 = c.z - R, z1 = c.z + R;
-    Geo g; float lo = 1e9f, hi = -1e9f;
+    const float cS = q2 ? 0.25f : CS, cH = q2 ? 0.1f : CH;   // (5.0.1 the level's finer: its doorways and corridors are two metres wide)
+    const float R = HS + 4, x0 = c.x - R, x1 = c.x + R, z0 = c.z - R, z1 = c.z + R;
+    Geo g; float lo = 1e9f, hi = -1e9f; std::vector<float> lv; std::vector<int> lid;
+    if (q2) W.ctNear(x0, z0, x1, z1, [&](const World::CTri& q) { if (q.y1 >= Q2_UNDER) return; g.tri(q.a, q.c, q.b); lo = std::min(lo, q.y0); hi = std::max(hi, q.y1); });
+    else {
     // the ground, every 1.2 m: as it is walked on (roads, kerbs, bridges), none where the water is deep
     { const float GS = 1.2f; const int GN2 = (int)((x1 - x0) / GS) + 1; std::vector<float> gy((size_t)GN2 * GN2); std::vector<uint8_t> dry((size_t)GN2 * GN2);
       jobs::parallelFor(GN2, 8, [&](int ja, int jb) { for (int j = ja; j < jb; j++) for (int i = 0; i < GN2; i++) { float x = x0 + i * GS, z = z0 + j * GS, h = W.H(x, z);
@@ -47,23 +56,23 @@ static bool build(V3 c, bool cars = false) {   // cars: parked cars are in the w
     for (const World::Disc& d : W.discs) g.box(V3(d.x, 0, d.z), V3(1, 0, 0), V3(0, 0, 1), d.r * 0.85f, d.r * 0.85f, d.y0, d.top);
     if (cars) eachCar([&](const Car& k) { float cy = cosf(k.yaw), sy = sinf(k.yaw); g.box(k.pos, V3(cy, 0, -sy), V3(sy, 0, cy), 1.0f, 2.4f, k.pos.y - 0.3f, k.pos.y + 1.4f); });
     // the ladders: links from the foot to the roof, both ways
-    std::vector<float> lv; std::vector<int> lid;
     for (int li = 0; li < (int)W.ladders.size(); li++) { const Ladder& L = W.ladders[li]; if (L.x < x0 + 2 || L.x > x1 - 2 || L.z < z0 + 2 || L.z > z1 - 2) continue;
         float a[6] = { L.x + L.nx * 0.5f, L.y0, L.z + L.nz * 0.5f, L.x - L.nx * 1.4f, L.y1, L.z - L.nz * 1.4f }; for (float f : a) lv.push_back(f); lid.push_back(li); }
+    }   // (the island's)
     if (lo > hi) { clear(); site = c; return false; }
-    float bmin[3] = { c.x - HALF_SIZE, lo - 3.0f, c.z - HALF_SIZE }, bmax[3] = { c.x + HALF_SIZE, hi + 4.0f, c.z + HALF_SIZE };
-    const int N = (int)(2 * HALF_SIZE / CS), wh = (int)ceilf(AGENT_H / CH), wc = (int)floorf(CLIMB / CH), wr = (int)ceilf(AGENT_R / CS);
+    float bmin[3] = { c.x - HS, lo - 3.0f, c.z - HS }, bmax[3] = { c.x + HS, hi + 4.0f, c.z + HS };
+    const int N = (int)(2 * HS / cS), wh = (int)ceilf(AGENT_H / cH), wc = (int)floorf(CLIMB / cH), wr = (int)ceilf(AGENT_R / cS);
     const int TL = 4, T = N / TL, B = wr + 3, TW = T + 2 * B;
     const int nt = (int)g.t.size() / 3;
     struct TileOut { unsigned char* data = nullptr; int size = 0, polys = 0; bool fail = false; };
     std::vector<TileOut> tiles(TL * TL);
     jobs::parallelFor(TL * TL, 1, [&](int ta, int tb) { for (int ti = ta; ti < tb; ti++) {
         const int tx = ti % TL, tz = ti / TL; TileOut& out = tiles[ti];
-        float tmin[3] = { bmin[0] + (tx * T - B) * CS, bmin[1], bmin[2] + (tz * T - B) * CS }, tmax[3] = { bmin[0] + (tx * T + T + B) * CS, bmax[1], bmin[2] + (tz * T + T + B) * CS };
+        float tmin[3] = { bmin[0] + (tx * T - B) * cS, bmin[1], bmin[2] + (tz * T - B) * cS }, tmax[3] = { bmin[0] + (tx * T + T + B) * cS, bmax[1], bmin[2] + (tz * T + T + B) * cS };
         rcContext ctx(false); rcHeightfield* hf = rcAllocHeightfield(); rcCompactHeightfield* chf = rcAllocCompactHeightfield(); rcContourSet* cs = rcAllocContourSet(); rcPolyMesh* pm = rcAllocPolyMesh();
         out.fail = true;
         do {
-            if (!hf || !chf || !cs || !pm || !rcCreateHeightfield(&ctx, *hf, TW, TW, tmin, tmax, CS, CH)) break;
+            if (!hf || !chf || !cs || !pm || !rcCreateHeightfield(&ctx, *hf, TW, TW, tmin, tmax, cS, cH)) break;
             std::vector<int> mine; for (int k = 0; k < nt; k++) { const float* a = &g.v[g.t[k * 3] * 3]; const float* b = &g.v[g.t[k * 3 + 1] * 3]; const float* d = &g.v[g.t[k * 3 + 2] * 3];
                 if (std::max({ a[0], b[0], d[0] }) < tmin[0] || std::min({ a[0], b[0], d[0] }) > tmax[0] || std::max({ a[2], b[2], d[2] }) < tmin[2] || std::min({ a[2], b[2], d[2] }) > tmax[2]) continue;
                 mine.push_back(g.t[k * 3]); mine.push_back(g.t[k * 3 + 1]); mine.push_back(g.t[k * 3 + 2]); }
@@ -73,17 +82,17 @@ static bool build(V3 c, bool cars = false) {   // cars: parked cars are in the w
             if (!rcRasterizeTriangles(&ctx, g.v.data(), (int)g.v.size() / 3, mine.data(), areas.data(), (int)areas.size(), *hf, wc)) break;
             rcFilterLowHangingWalkableObstacles(&ctx, wc, *hf); rcFilterLedgeSpans(&ctx, wh, wc, *hf); rcFilterWalkableLowHeightSpans(&ctx, wh, *hf);
             if (!rcBuildCompactHeightfield(&ctx, wh, wc, *hf, *chf) || !rcErodeWalkableArea(&ctx, wr, *chf) || !rcBuildDistanceField(&ctx, *chf)) break;
-            if (!rcBuildRegions(&ctx, *chf, B, 12, 40) || !rcBuildContours(&ctx, *chf, 1.3f, (int)(14.0f / CS), *cs) || !rcBuildPolyMesh(&ctx, *cs, 6, *pm)) break;
+            if (!rcBuildRegions(&ctx, *chf, B, 12, 40) || !rcBuildContours(&ctx, *chf, 1.3f, (int)(14.0f / cS), *cs) || !rcBuildPolyMesh(&ctx, *cs, 6, *pm)) break;
             out.fail = false; if (pm->npolys == 0) break;   // (nothing to stand on in this tile: fine)
             for (int i = 0; i < pm->npolys; i++) pm->flags[i] = 1;
             // this tile's ladders: those whose foot is in it
             std::vector<float> ov; std::vector<float> orad; std::vector<unsigned char> odir, oarea; std::vector<unsigned short> ofl; std::vector<unsigned int> oid;
-            for (size_t k = 0; k < lid.size(); k++) { const float* a = &lv[k * 6]; float ex0 = bmin[0] + tx * T * CS, ex1 = ex0 + T * CS, ez0 = bmin[2] + tz * T * CS, ez1 = ez0 + T * CS;
+            for (size_t k = 0; k < lid.size(); k++) { const float* a = &lv[k * 6]; float ex0 = bmin[0] + tx * T * cS, ex1 = ex0 + T * cS, ez0 = bmin[2] + tz * T * cS, ez1 = ez0 + T * cS;
                 if (a[0] < ex0 || a[0] >= ex1 || a[2] < ez0 || a[2] >= ez1) continue;
                 for (int q = 0; q < 6; q++) ov.push_back(a[q]); orad.push_back(1.0f); odir.push_back(DT_OFFMESH_CON_BIDIR); oarea.push_back(0); ofl.push_back(2); oid.push_back((unsigned)lid[k]); }
             dtNavMeshCreateParams p; memset(&p, 0, sizeof p);
             p.verts = pm->verts; p.vertCount = pm->nverts; p.polys = pm->polys; p.polyAreas = pm->areas; p.polyFlags = pm->flags; p.polyCount = pm->npolys; p.nvp = pm->nvp;
-            p.walkableHeight = AGENT_H; p.walkableRadius = AGENT_R; p.walkableClimb = CLIMB; rcVcopy(p.bmin, pm->bmin); rcVcopy(p.bmax, pm->bmax); p.cs = CS; p.ch = CH; p.buildBvTree = true;
+            p.walkableHeight = AGENT_H; p.walkableRadius = AGENT_R; p.walkableClimb = CLIMB; rcVcopy(p.bmin, pm->bmin); rcVcopy(p.bmax, pm->bmax); p.cs = cS; p.ch = cH; p.buildBvTree = true;
             p.tileX = tx; p.tileY = tz; p.tileLayer = 0;
             if (!oid.empty()) { p.offMeshConVerts = ov.data(); p.offMeshConRad = orad.data(); p.offMeshConDir = odir.data(); p.offMeshConAreas = oarea.data(); p.offMeshConFlags = ofl.data(); p.offMeshConUserID = oid.data(); p.offMeshConCount = (int)oid.size(); }
             if (!dtCreateNavMeshData(&p, &out.data, &out.size)) { out.fail = true; break; }
@@ -96,7 +105,7 @@ static bool build(V3 c, bool cars = false) {   // cars: parked cars are in the w
     do {
         int total = 0; bool failed = false; for (const TileOut& t : tiles) { failed |= t.fail; total += t.polys; }
         if (failed || total == 0) break;
-        dtNavMeshParams np; rcVcopy(np.orig, bmin); np.tileWidth = T * CS; np.tileHeight = T * CS; np.maxTiles = TL * TL; np.maxPolys = 16384;
+        dtNavMeshParams np; rcVcopy(np.orig, bmin); np.tileWidth = T * cS; np.tileHeight = T * cS; np.maxTiles = TL * TL; np.maxPolys = 16384;
         mesh = dtAllocNavMesh(); if (!mesh || dtStatusFailed(mesh->init(&np))) break;
         bool added = true;
         for (TileOut& t : tiles) if (t.data) { if (dtStatusFailed(mesh->addTile(t.data, t.size, DT_TILE_FREE_DATA, 0, nullptr))) { added = false; break; } t.data = nullptr; }   // (the mesh owns it now)
@@ -155,4 +164,22 @@ static bool clearWalk(V3 a, V3 b) {
     dtPolyRef ra; float na[3]; if (!polyAt(a, ra, na)) return false; dtQueryFilter f; float t = 0, hn[3], e[3] = { b.x, b.y, b.z }; dtPolyRef path[64]; int np = 0;
     return dtStatusSucceed(query->raycast(ra, na, e, &f, &t, hn, path, &np, 64)) && t >= 1.0f;
 }
+// 5.0.1 (the user: "How is AI aware of buildings and routes ... Also in the q2 map") a second mesh, the Quake 2 level's,
+// built from its own faces when it is read, kept beside the island's (the battle royale's bots need that one while the
+// gauntlet's duel goes on under them). Its calls swap it in for theirs and back.
+struct State { dtNavMesh* mesh = nullptr; dtNavMeshQuery* query = nullptr; V3 site = V3(1e9f, 0, 1e9f); bool ok = false; int polys = 0; Walk walks[32]; };
+static State qs; static int q2Polys = 0, q2Builds = 0; static float q2Ms = 0;
+static void swapQ() { std::swap(mesh, qs.mesh); std::swap(query, qs.query); std::swap(site, qs.site); std::swap(ok, qs.ok); std::swap(polys, qs.polys); for (int i = 0; i < 32; i++) std::swap(walks[i], qs.walks[i]); }
+static unsigned q2Gen = ~0u;
+static bool buildQ2(unsigned gen) { if (gen == q2Gen && qs.ok) return true; q2Gen = gen; swapQ(); const float ms = buildMs; bool r = build(V3(), false, true); q2Polys = r ? polys : 0; q2Ms = buildMs; buildMs = ms; q2Builds++; swapQ(); return r; }
+static bool okQ2() { return qs.ok; }
+static bool wayQ2(int id, V3 p, V3 goal, V3& dir, float* left = nullptr) { if (!qs.ok) return false; swapQ(); bool r = way(id, p, goal, dir, left); swapQ(); return r; }
+// can someone at a walk from a to b (b on the mesh, and the way all the way there)?
+static bool reaches(V3 a, V3 b) {
+    dtPolyRef ra, rb; float na[3], nb[3]; if (!polyAt(a, ra, na) || !polyAt(b, rb, nb) || hypotf(nb[0] - b.x, nb[2] - b.z) > 1.2f || fabsf(nb[1] - b.y) > 1.5f) return false;
+    dtQueryFilter f; dtPolyRef path[256]; int np = 0; dtStatus st = query->findPath(ra, rb, na, nb, &f, path, &np, 256);
+    return dtStatusSucceed(st) && np > 0 && path[np - 1] == rb;
+}
+static bool reachQ2(V3 a, V3 b) { if (!qs.ok) return true; swapQ(); bool r = reaches(a, b); swapQ(); return r; }
+static void clearQ2() { swapQ(); clear(); swapQ(); q2Polys = 0; q2Gen = ~0u; }
 }

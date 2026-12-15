@@ -5,7 +5,7 @@ loot, fog, bots, vehicles, domination), `src/netbr.h` (the game's side online), 
 by `server.cpp`), `src/gauntlet.h`.
 
 - Start: title, BATTLE ROYALE. Flags: `--br`, `--dom`, `--brtrack N`, `--brplayers N`, `--gauntlet 1|2` (you straight
-  into the gauntlet; 2: a bot too), `--brconnect HOST`, `--brready`.
+  into the gauntlet; 2: a bot too), `--gauntletmap N`, `--brconnect HOST`, `--brready`.
 - Shops: `br::layLoot` puts a box of rounds on the floor of each street-level room in `W.zones` (ids from `net::BR_SHOP`).
 - Bots in cars: `botWantsCar`, `botCarIn`, `botCar`, `botCarOut` in `br.h`. Report `botDrives`.
 - Domination: `br::mode == 1`, `startDom`, `layFlags`, `domStep`, `deploy`. Sides: even places BLUE, odd RED. First to
@@ -15,6 +15,11 @@ by `server.cpp`), `src/gauntlet.h`.
   Online the server decides who is in it (`BrSlot::gaunt`, `partner`; `--nogauntlet` turns it off) and each game moves
   its own fighters (`gnt::netSync`). No Quake 2 installed: `q2::standIn` draws each texture from its name.
   The maps are not in the repository (`/gauntlet/*.bsp` is ignored).
+  5.0.1: `gnt::begin` also builds the level's own walking mesh (`nav::buildQ2`: Recast from its solid faces, 0.25 m
+  cells, kept beside the island's mesh), drops item spots no bot can walk to from most starts (`nav::reachQ2`), and
+  `gnt::think` steers by `nav::wayQ2` when the opponent is out of sight or the bot is after a gun. `--gauntletmap N`
+  picks a map (sorted by name); the dump's `gauntletNav` is polys, pathed steps, straight steps, build ms, spots
+  dropped, spots kept.
 - Server: `fogcityfury-server --royale|--domination [--players N] [--nobots] [--min N] [--lobby S] [--track N]
   [--fixedmode] [--nogauntlet]`, UDP 27019. Lobby votes: `BrMe::voteI`, `voteM`; tallied in `startMatch`.
 - Tests: Pub Dick's `tests/br_tests.py` and `br_net_tests.py` pass against this build (run from that repository with
