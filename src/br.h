@@ -573,14 +573,18 @@ static void layFlags() {   // the ring: round the stretch of the main road with 
         F.p = best; }
 }
 static V3 sideEnd(int t) { return flags[t == 0 ? 0 : 2].p; }   // (each side starts at its end: BLUE the first flag, RED the third)
-static void deploy(int i, V3 at) {   // over `at` on a canopy, armed: a pistol and a sub-machine gun
+static void deploy(int i, V3 at) {   // (domination) at `at` on foot, armed: a pistol and a sub-machine gun
     Fighter& f = fighters[i]; const int paint = f.paint; const char* nm = f.name; const int kills = f.kills;
     f = Fighter(); f.id = i; f.name = nm; f.paint = paint; f.kills = kills; f.on = true; f.alive = true; f.bot = i > 0 || footAuto; f.strafe = (i % 2) ? 1.0f : -1.0f;
-    float a = grng.r(0, 6.2832f), r = grng.r(4, 26); V3 p = at + V3(cosf(a) * r, 0, sinf(a) * r); p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f) + 140;
-    f.pos = p; f.lastPos = p; f.vel = V3(0, -CHUTE_V, 0); f.air = true; f.gun = G_FISTS;
+    // 5.0.2 (the user: "DOM respawns need to be at a captured flag or start position"): on your feet there, a few metres
+    // off it (on land, clear of anything solid), not on a canopy that drifts
+    V3 p = at; for (int tr = 0; tr < 40; tr++) { float a = grng.r(0, 6.2832f), r = grng.r(2.5f, 4.0f + tr * 0.3f); V3 q = at + V3(cosf(a) * r, 0, sinf(a) * r); q.y = W.ground(q.x, q.z, W.H(q.x, q.z) + 1.0f);
+        if (land(q) && !solidAt(q + V3(0, 1.0f, 0), false)) { p = q; break; } }
+    if (p.y == at.y) p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f);
+    f.pos = p; f.lastPos = p; f.vel = V3(); f.air = false; f.gun = G_FISTS;
     f.ammo[G_PISTOL] = 1; f.ammo[G_SMG] = GUNS[G_SMG].clip; fillMags(f); selectGun(f, G_SMG);   // (5.0 one magazine: the rest is to be found)
-    Air& A = air_[i]; A = Air(); A.ph = P_CHUTE; A.chuteK = 1; A.aim = at; brain[i] = Brain(); backAt[i] = -1;
-    if (i == 0) { footYaw = atan2f(at.x - p.x, at.z - p.z); footPitch = 0.5f; camInit = false; }
+    Air& A = air_[i]; A = Air(); A.ph = P_GROUND; A.aim = at; brain[i] = Brain(); backAt[i] = -1; landAt[i] = p;
+    if (i == 0) { V3 look = flags[1].p; footYaw = atan2f(look.x - p.x, look.z - p.z); footPitch = 0.1f; camInit = false; }
 }
 static V3 backSpot(int i) {   // where someone comes back: over a flag their side holds (the one nearest the fighting), else their end
     int t = team(i); std::vector<int> held; for (int k = 0; k < 3; k++) if (flags[k].owner == t) held.push_back(k);
@@ -591,10 +595,7 @@ static void startDom(int t = -1, int wx = -1, uint32_t seed = 0) {
     score[0] = score[1] = 0; domWinner = -1; domCaps = domBacks = 0; scoreT = 0;
     for (int i = 0; i < NSLOT; i++) backAt[i] = -1;
     for (int i = 0; i < players; i++) { fighters[i].name = NAMES[i]; fighters[i].paint = team(i) ? 0 : 1; deploy(i, sideEnd(team(i))); }   // (paint: RED, BLUE)
-    for (int t = 0; t < 2; t++) { const V3 e = sideEnd(t); int put = 0;   // three cars by each side's end, for getting to the far flags
-        for (int tr = 0; tr < 80 && put < 3; tr++) { float a = tr * 0.9f, r = 14 + tr * 0.6f; V3 p = e + V3(cosf(a) * r, 0, sinf(a) * r); p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f);
-            if (!land(p) || solidAt(p + V3(0, 1.0f, 0), false) || W.RD(p.x, p.z) > 40) continue; bool near = false; for (const Veh& v : vehs) if (flatDist(v.p, p) < 9) near = true; if (near) continue;
-            Veh v; v.kind = V_CAR; v.type = (put + t * 3) % NBASECARS; v.paint = t ? 0 : 1; v.p = p; v.yaw = atan2f(flags[1].p.x - p.x, flags[1].p.z - p.z); vehs.push_back(v); vehCars++; put++; } }
+    vehs.clear(); vehCars = vehSkis = 0;   // 5.0.2 (the user: "remove cars in there"): domination is on foot
     say("DOMINATION  -  TAKE AND HOLD THE FLAGS", SAY_INFO, 3.5f);
 }
 static V3 domGoal(const Fighter& f) {   // a bot's flag: the nearest one its side does not hold; all held, the one it is nearest (to keep)

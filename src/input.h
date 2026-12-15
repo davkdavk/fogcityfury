@@ -631,6 +631,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"navWalk\":[%d,%.2f,%.2f,%.2f,%.2f,%d],", (int)navWalkOn, fighters[navWalkSlot].pos.x, fighters[navWalkSlot].pos.y, fighters[navWalkSlot].pos.z, navWalkOn ? len(fighters[navWalkSlot].pos - navWalkGoal) : -1.0f, fighters[navWalkSlot].ladder);   // (4.4 the walker: on, where, how far from the roof goal, on a ladder)
     nav::runTest(); fprintf(o, "\"navTest\":[%.0f,%.0f,%.0f,%.0f,%.2f,%.2f,%.0f],\"botLadders\":%d,", nav::testRes[0], nav::testRes[1], nav::testRes[2], nav::testRes[3], nav::testRes[4], nav::testRes[5], nav::testRes[6], botLadders);   // (3.9.15)
     fprintf(o, "\"navOk\":%d,", (int)nav::ok);
+    fprintf(o, "\"barriers\":[%d,%d,%.1f,%.1f,%.1f,%.1f],", W.barPosts, (int)W.bars.size(), barFar, barFarX, barFarZ, barFarS);    // (5.0.2 the race's barriers: boards, solid lengths; you from the route now, at the most (as sampled at each report))   // (5.0.2 the race's barriers: boards, solid lengths)
     fprintf(o, "\"navPolys\":%d,", nav::polys);
     fprintf(o, "\"navMs\":%.0f,", nav::buildMs);
     fprintf(o, "\"navQueries\":%d,", nav::queries);
