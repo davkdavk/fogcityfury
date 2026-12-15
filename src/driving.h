@@ -40,7 +40,7 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
     if (c.dead) { c.deadT -= dt; if (c.deadT <= 0) respawn(c); return; }
     float cy = c.pos.y + 0.4f, gh = W.ground(c.pos.x, c.pos.z, cy), tH = W.H(c.pos.x, c.pos.z), tW = W.HW(c.pos.x, c.pos.z);
     bool gr = c.pos.y - gh < 0.15f, onPlat = gh > tH + 0.3f;
-    bool onRoad = onPlat || W.RD(c.pos.x, c.pos.z) < ROADW + 1.0f; { bool was = c.wet; c.wet = tW < -0.03f && c.pos.y < 0.15f; if (c.wet && !was) waterSplash(c.pos, clampf((fabsf(c.vel.y) * 1.5f + len(c.vel) * 0.35f) / 14, 0.35f, 1.4f)); } c.offroad = !onRoad;
+    bool onRoad = onPlat || W.RD(c.pos.x, c.pos.z) < ROADW + 1.0f || W.CRD(c.pos.x, c.pos.z) < ROADW + 1.0f; { bool was = c.wet; c.wet = tW < -0.03f && c.pos.y < 0.15f; if (c.wet && !was) waterSplash(c.pos, clampf((fabsf(c.vel.y) * 1.5f + len(c.vel) * 0.35f) / 14, 0.35f, 1.4f)); } c.offroad = !onRoad;
     float sr = (in.steer * c.steer < 0 || fabsf(in.steer) < fabsf(c.steer)) ? 6.0f : 3.4f;
     c.steer += clampf(in.steer - c.steer, -sr * dt, sr * dt);
     V3 f(sinf(c.yaw), 0, cosf(c.yaw)), sd(cosf(c.yaw), 0, -sinf(c.yaw));

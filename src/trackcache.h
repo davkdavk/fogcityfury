@@ -17,7 +17,7 @@
 #include <functional>
 
 namespace tcache {
-static const uint32_t FORMAT = 13;   // (5.0 13: the other courses)   // (4.5 12: the rooms kept)   // (4.0 9: interiors in the shops; 4.2 10: roofs drawn once, not twice)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
+static const uint32_t FORMAT = 15;   // (5.0 13: the other courses)   // (4.5 12: the rooms kept)   // (4.0 9: interiors in the shops; 4.2 10: roofs drawn once, not twice)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
 static const char* const BUILD_ID = __DATE__ " " __TIME__;   // (game.cpp is the one translation unit: this is the build)
 
 // ---- writing and reading the World's members ----
@@ -64,7 +64,7 @@ static void prep(Ar& a, gfx::MeshPrep& m) {
 static const char* const LABELS[] = { "terrain", "props", "small-props", "planet" };
 static void world(Ar& a, World& w) {
     a.pod(w.id); a.pod(w.n); a.pod(w.preview); a.pod(w.pvX); a.pod(w.pvZ); a.pod(w.pvR); a.pod(w.flat);
-    a.vec(w.lampY); a.vec(w.h); a.vec(w.hr); a.vec(w.rd); a.vec(w.ts); a.vec(w.rdi); a.vec(w.shoreD);
+    a.vec(w.lampY); a.vec(w.h); a.vec(w.hr); a.vec(w.rd); a.vec(w.ts); a.vec(w.rdi); a.vec(w.crd); a.vec(w.crdi); a.vec(w.builtNear); a.vec(w.shoreD);
     { uint32_t n = (uint32_t)w.brs.size(); a.pod(n); if (!a.out) w.brs.assign(a.ok ? std::min<uint32_t>(n, 4096) : 0, World::Branch());
       for (auto& b : w.brs) { a.vec(b.ts); a.pod(b.a); a.pod(b.b); a.pod(b.def); a.pod(b.len); a.pod(b.scale); } }
     { uint32_t n = (uint32_t)w.crs.size(); a.pod(n); if (!a.out) { w.crs.assign(a.ok ? std::min<uint32_t>(n, 8) : 0, World::Course()); w.curCourse = 0; w.brsHeld.clear(); w.tunsHeld.clear(); }

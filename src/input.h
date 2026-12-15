@@ -178,7 +178,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); br::stop(); footReset(); shdSpectate = false; for (auto& f : fighters) f.remote = false; state = brn::on ? NETLOBBY : TITLE; if (!brn::on) setupCars(false); }
             else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); brn::leave(""); }
             break; }
-        if (br::on) { if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); br::start(); } else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); br::stop(); footReset(); state = TITLE; setupCars(false); } break; }
+        if (br::on) { if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); if (br::mode == 1) br::startDom(); else br::start(); } else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); br::stop(); footReset(); state = TITLE; setupCars(false); } break; }
         if (netRace) {
             if (k == SDLK_ESCAPE) netLeave("");
         } else if ((k == SDLK_RETURN || k == SDLK_ESCAPE) && resultsT > 1) {
@@ -991,6 +991,13 @@ static void printDump(FILE* o) {
                 k ? "," : "", W.recipes[k].kind, W.keys[k].x, W.keys[k].y, W.keys[k].z, W.H(W.keys[k].x, W.keys[k].z), W.recipes[k].x, W.recipes[k].z,
                 W.recipes[k].yaw, W.H(W.recipes[k].x, W.recipes[k].z), W.recipes[k].secs);
     fprintf(o, "],\"crs\":["); for (size_t c = 0; c < W.crs.size(); c++) { fprintf(o, "%s[%d", c ? "," : "", W.crs[c].kind); for (size_t i = 0; i < W.crs[c].ts.size(); i += 4) fprintf(o, ",%.1f,%.1f,%.1f", W.crs[c].ts[i].x, W.crs[c].ts[i].z, W.crs[c].ts[i].y); fprintf(o, "]"); }   // (5.0 the other courses: kind, then x z y every 4 m)
+    { int hitB = 0, hitR = 0; float bump = 0;   // (5.0 what is in a course's way: boxes standing on it, ramps on the gravel one, the biggest step between the ribbon and the ground under it)
+      for (const World::Course& k : W.crs) for (size_t i = 0; i < k.ts.size(); i += 2) { const TS& t = k.ts[i];
+          for (int sgn = -1; sgn <= 1; sgn++) { float x = t.x + t.tz * sgn * ROADW * 0.8f, z = t.z - t.tx * sgn * ROADW * 0.8f;
+              for (int bi : W.cell(x, z)) { const Box& b = W.boxes[bi]; if (b.top < t.y + 0.4f || b.y0 > t.y + 3) continue; float dx = x - b.cx, dz = z - b.cz, lx = dx * b.ca - dz * b.sa, lz = dx * b.sa + dz * b.ca; if (fabsf(lx) < b.hx && fabsf(lz) < b.hz) { hitB++; if (getenv("FCF_TRACE")) fprintf(stderr, "box at %.0f %.0f size %.1f %.1f top %.1f (ribbon %.1f)\n", b.cx, b.cz, b.hx, b.hz, b.top, t.y); break; } }
+              if (W.RD(x, z) > ROADW + 1.5f && fabsf(W.H(x, z) - t.y) > bump) { bump = fabsf(W.H(x, z) - t.y); if (getenv("FCF_TRACE")) fprintf(stderr, "step %.2f at %.0f %.0f (ribbon %.1f ground %.1f rd %.1f)\n", bump, x, z, t.y, W.H(x, z), W.RD(x, z)); } }
+          if (k.kind == 1) for (const Ramp& r : W.ramps) if (!r.sea && r.thick > 1e8f && hypotf(r.x - t.x, r.z - t.z) < ROADW + 4) hitR++; }
+      fprintf(o, "],\"crsHit\":[%d,%d,%.2f", hitB, hitR, bump); }
     fprintf(o, "],\"ramps\":["); for (size_t k = 0; k < W.ramps.size(); k++) { const Ramp& r = W.ramps[k]; fprintf(o, "%s{\"x\":%.1f,\"z\":%.1f,\"heading\":%.3f,\"base\":%.1f,\"rise\":%.1f,\"len\":%.1f}", k ? "," : "", r.x, r.z, atan2f(r.sa, r.ca), r.base, r.rise, r.len); }
     fprintf(o, "],\"bridges\":["); for (size_t k = 0; k < W.cross.size(); k++) { const TS& b = W.ts[W.cross[k]]; fprintf(o, "%s{\"x\":%.1f,\"z\":%.1f,\"deck\":%.2f,\"under\":%.2f}", k ? "," : "", b.x, b.z, b.y, W.H(b.x, b.z)); }
     fprintf(o, "],\"loop\":["); for (int i = 0; i < W.n; i += 4) fprintf(o, "%s[%.1f,%.1f,%.1f,%.1f,%d]", i ? "," : "", W.ts[i].x, W.ts[i].y, W.ts[i].z, W.baseHeight(W.ts[i].x, W.ts[i].z), (int)W.ts[i].tun);

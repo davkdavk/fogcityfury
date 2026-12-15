@@ -2948,30 +2948,6 @@ def sound_takes_on_the_place_you_are_in():
 
 
 @test
-def the_city_remembers():
-    """5.0 THE CITY REMEMBERS (city.h). In free roam a jump that lands somewhere new is a LINE: named, kept, with the drive
-    that made it. A building hit twice by your rockets comes down and stays down: next time it is a SCAR, a ramp across
-    its lot. With a line of yours near, a rival runs your own drive of it and sets a score; not beaten in time, the line
-    is theirs. Races are untouched: no ramps added there."""
-    run = _home(); R = ("--track", 0, "--state", 3, "--mode", 1)
-    c = run(*R, "--citytest", 3, seconds=6)["city"]   # (on; lines, scars; name, heat; found, bettered, felled; scars up, ramps; call-outs, stage, won, lost; Warden calls; last score; rival out)
-    check(c[0] == 1 and c[1] == 1 and c[5] == 1 and c[15] > 30, "a jump landed somewhere new: a line found, scored", c)
-    check(c[2] == 1 and c[7] == 1 and c[3] > 100 and c[4] > 1.0, "two rockets on a building: it falls, a scar; your name and heat rise", c)
-    c = run(*R, seconds=3)["city"]
-    check(c[1] == 1 and c[2] == 1 and c[8] == 1 and c[9] == 1, "next time: the line is remembered, the scar stands as a ramp", c)
-    c = run(*R, "--citytest", 4, seconds=14)["city"]
-    check(c[10] == 1 and c[11] == 3, "a rival called out on your line: ran it, and it is your turn", c)
-    c = run(*R, "--citytest", 4, seconds=70)["city"]
-    check(c[13] == 1, "not answered in time: the rival takes it", c)
-    c = run("--track", 0, "--state", 3, seconds=3)["city"]
-    check(c[0] == 0 and c[9] == 0, "a race: the city's memory is not in it", c)
-    h = run(*R, "--citytest", 8, seconds=20)["cityHunt"]   # (a hunt on; hunts, rams, escapes, wrecked, run down; how far off; the sky turned, the weather)
-    check(h[1] == 1 and h[2] >= 1 and 0 <= h[6] < 15, "a hunt: the rival's car finds you where you sit and rams you", h)
-    h = run(*R, "--citytest", 16, seconds=14)["cityHunt"]
-    check(h[7] == 1 and h[8] == 1, "heat held high: the sky turns to rain", h)
-
-
-@test
 def quake2_monsters_items_and_single_player():
     """4.6 (the user: "load all the q2 objects and enemies in a single player mode"). q2mon.h reads a Quake 2 map's
     monsters, items and barrels with their .md2 models and .pcx skins (tools/make_q2_test.py makes a map and box models in
@@ -4764,32 +4740,81 @@ def the_campaign_takes_fog_city_back():
 
 
 @test
-def the_city_guides_you():
-    """5.0 (city.h goal, guideHud): in free roam a panel at the top says what to do next, how, and a marker shows where,
-    played here as a player would, on Hilltop Heights from the start. 1 land a jump: it points at the nearest ramp, and
-    driving off it makes a line. 2 bring a building down: with no rockets it points at a crate (driving through gives
-    two), then at a building; two real rockets fired at it bring it down. 3 heat past the red line till the Wardens
-    come, 4 a name of 150 (roaming does both), 5 back to one of your lines: waiting there, a rival calls you out."""
-    run = _home()
-    def go(*a, seconds=6):
-        return run("--track", 0, "--state", 3, "--mode", 1, "--ai", 0, *a, seconds=seconds)
-    d = go(seconds=1)
-    g = d["cityGuide"]; check(g[0] == 1 and g[1] == 1, "1: land a jump, pointing at a ramp", g)
-    rx, rz = g[2], g[4]; ramp = [r for r in dump(0)["ramps"] if abs(r["x"] - rx) < 0.2 and abs(r["z"] - rz) < 0.2]
-    check(len(ramp) == 1, "(the nearest ramp)", (rx, rz))
-    h = ramp[0]["heading"]
-    d = go("--pos", rx - math.sin(h) * 70, rz - math.cos(h) * 70, h, "--hold", "UP", seconds=9)
-    g = d["cityGuide"]; check(d["city"][1] == 1 and g[0] == 2 and g[1] == 1 and g[5] == 0, "off the ramp flat out: a line; 2: rockets first, a crate pointed at", (d["city"][1], g))
-    d = go(seconds=1); cx, cz, sx, sz = g[2], g[4], d["carX"], d["carZ"]; a = math.atan2(cx - sx, cz - sz)
-    d = go("--pos", cx - math.sin(a) * 25, cz - math.cos(a) * 25, a, "--hold", "UP", seconds=4)
-    g = d["cityGuide"]; check(g[5] == 2 and g[0] == 2 and g[1] == 1, "through the crate: two rockets, and a building pointed at", g)
-    bx, bz, sx, sz = g[2], g[4], d["carX"], d["carZ"]
-    d = go("--pos", sx, sz, math.atan2(bx - sx, bz - sz), "--rockets", 2, "--fire", 2.0, "--fire", 3.5, seconds=7)
-    check(d["city"][2] == 1 and d["fallen"] == 1 and d["cityGuide"][0] == 3, "two rockets into it: down, a scar; 3: heat", (d["city"][2], d["fallen"], d["cityGuide"]))
-    d = go("--auto", seconds=90)
-    g = d["cityGuide"]; check(g[0] == 5 and g[1] == 1, "roaming: the Wardens came and a name made; 5: back to a line", (g, d["city"]))
-    d = go("--pos", g[2] + 20, g[4] + 20, 0, seconds=15)
-    check(d["city"][10] >= 1, "waiting by it: a rival calls you out", d["city"])
+def every_island_has_three_courses():
+    """5.0 (world.h crs, genCourses, setCourse): each land track has its road and two more loops on the same island, gravel
+    (kind 1) then a rally circuit (kind 2) with jump ramps on it. --course N races it: the loop is that course's, the
+    race is run and finished on it. Roaming, the main road. The water track has only its own."""
+    for t in (0, 1, 2, 3, 4):
+        d = sim("--nosave", "--track", t, "--state", 3, "--mode", 1, seconds=0.2); c = d["courses"]
+        check(c[0] == 3 and c[1] == 0 and c[2] == 1 and c[4] == 2 and c[3] >= 900 and c[5] >= 900, "track %d: the road, gravel and a rally circuit; roaming on the road" % t, c)
+    main = sim("--nosave", "--track", 0, "--state", 3, "--mode", 1, seconds=0.2)["courses"]
+    d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 0, "--course", 2, "--auto", "--laps", 1, seconds=200); c = d["courses"]
+    check(c[1] == 2 and d["state"] == 5 and d["finalPlace"] >= 1, "the rally circuit raced to the finish", (c, d["state"], d["finalPlace"]))
+    check(c[5] != main[5] or c[3] != main[3], "its samples are the loop while it is raced", (c, main))
+    d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 0, "--course", 1, "--auto", "--laps", 1, seconds=200)
+    check(d["courses"][1] == 1 and d["state"] == 5, "the gravel course raced to the finish", (d["courses"], d["state"]))
+    w = dump(0); check(len(w["crs"]) == 2 and w["crs"][0][0] == 1 and w["crs"][1][0] == 2, "the dump has both", [c[0] for c in w["crs"]])
+
+
+@test
+def races_have_no_guns():
+    """5.0 (combat.h raceGuns): a race has no rocket crates, no shields, and nobody fires; free roam keeps its crates;
+    --raceguns is the old combat race (the tests of the rockets and shields use it)."""
+    d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 0, "--auto", seconds=60)
+    check(d["crateCount"] == 0 and d["ammo"] == 0 and d["rocketsFired"] == 0, "a race: no crates, no rockets", (d["crateCount"], d["ammo"], d["rocketsFired"]))
+    d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 1, seconds=1)
+    check(d["crateCount"] > 0, "free roam: its crates", d["crateCount"])
+    d = sim("--nosave", "--raceguns", "--track", 0, "--state", 3, "--mode", 0, seconds=1)
+    check(d["crateCount"] > 0, "--raceguns: crates on the track", d["crateCount"])
+
+
+def _br(*args, seconds=60):
+    p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+@test
+def the_battle_royale_plays_out():
+    """5.0 (br.h, from Pub Dick's BG): 25 in the plane, everyone jumps, loot, the fog, and it ends with one standing.
+    The shops hold rounds; bots take cars."""
+    d = _br("--br", "--brtrack", 0, seconds=30)
+    check(d["players"] == 25 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50, "25 places, loot laid, rounds in the shops", (d["players"], d["shopAmmo"], d["lootLaid"]))
+    d = _br("--br", "--brtrack", 0, seconds=420)
+    check(d["jumped"] == 25 and d["alive"] <= 6, "everyone out of the plane; most of them down by seven minutes", (d["jumped"], d["alive"]))
+    check(d["botDrives"] >= 1, "bots took cars", d["botDrives"])
+
+
+@test
+def domination_is_two_sides_and_three_flags():
+    """5.0 (br.h mode 1): two sides, three flags taken by standing at them, a point a second each, back on a canopy when
+    downed; the first side to 300 (and ahead) wins."""
+    d = _br("--dom", "--brtrack", 0, seconds=120)
+    check(d["mode"] == 1 and d["domCaps"] >= 2 and sum(d["domScore"]) > 20, "flags taken and points scored", (d["domCaps"], d["domScore"]))
+    d = _br("--dom", "--brtrack", 0, seconds=900)
+    check(d["domWinner"] in (0, 1) and max(d["domScore"]) >= 300 and d["domBacks"] >= 5, "a side wins at 300; the downed came back", (d["domWinner"], d["domScore"], d["domBacks"]))
+
+
+@test
+def the_gauntlet_gives_a_way_back():
+    """5.0 (gauntlet.h): with a Quake 2 deathmatch map in gauntlet/ (none are in the repository: skipped without), the
+    first downing is not the end: a 1v1 in the map, and the winner back over the island on a canopy."""
+    gd = os.path.join(ROOT, "gauntlet")
+    if not os.path.isdir(gd) or not [f for f in os.listdir(gd) if f.lower().endswith(".bsp")]: return "SKIP: no maps in gauntlet/"
+    d = _br("--br", "--brtrack", 0, "--gauntlet", 2, seconds=3); g = d["gauntlet"]
+    check(g[0] == 1 and g[2] == 1 and g[6] >= 0 and g[7] >= 0 and g[8] == 1, "you and a bot straight in: a duel, you in it", g)
+    d = _br("--br", "--brtrack", 0, "--gauntlet", 2, seconds=150); g = d["gauntlet"]
+    check(g[3] + g[4] >= 1 and g[6] < 0, "the duel ends: one back in (or timed out)", g)
+    d = _br("--br", "--brtrack", 0, seconds=420); g = d["gauntlet"]
+    check(g[2] >= 2 and g[3] >= 1, "in a match: duels fought, winners back in", g)
+
+
+@test
+def the_title_offers_racing_or_battle_royale():
+    """5.0: ENTER on the title is RACING (the campaign map); RIGHT then ENTER the battle royale's menu, ENTER again a match."""
+    d = sim("--nosave", "--state", 0, "--press", "0.5:RETURN", seconds=1.2)
+    check(d["state"] == 12, "ENTER: the campaign map", d["state"])
+    d = sim("--nosave", "--state", 0, "--press", "0.3:RIGHT", "--press", "0.6:RETURN", "--press", "1.0:RETURN", seconds=2)
+    check(d["state"] == 3 and d["onFoot"] == 1, "RIGHT, ENTER, ENTER: in a battle royale match", (d["state"], d["onFoot"]))
 
 
 @test

@@ -22,7 +22,7 @@ static std::vector<V3> spawns, spots;   // the map's deathmatch starts; where it
 static bool used[NSLOT] = {}; static int waiting = -1, duel[2] = { -1, -1 }; static float countT = 0, duelT = 0;
 static int duels = 0, redeploys = 0, outs = 0;   // (tests)
 static uint8_t lastG[net::BR_MAX] = {}; static int laidDuel = 0;   // (online: each place's gauntlet as the server said last; the duels whose guns are laid)
-static const float COUNT = 3, DUEL_MAX = 100;
+static const float COUNT = 3, DUEL_MAX = 90, SUDDEN = 45; static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
 static int cliNow = 0; static void setCli(int n) { cliNow = n; }   // (--gauntlet N, tests and shots: you straight in at the start; 2: a bot too, a duel)
 static bool in(int i) { return ready && i >= 0 && i < NSLOT && (i == waiting || i == duel[0] || i == duel[1]); }
 static bool live() { return duel[0] >= 0 && duel[1] >= 0; }
@@ -59,13 +59,14 @@ static bool take(int v) {
     if (!ready || v < 0 || v >= br::players || used[v]) return false;
     if (waiting >= 0 && live()) return false;   // (a duel on and someone already waiting: no room; out)
     Fighter& f = fighters[v]; used[v] = true;
+    if (v == 0 && br::myVeh >= 0 && br::myVeh < (int)br::vehs.size()) { br::Veh& c = br::vehs[br::myVeh]; if (c.kind == br::V_CAR) { c.p = player.pos; c.yaw = player.yaw; } c.rider = -1; br::myVeh = -1; br::hideCar(); }   // (downed at the wheel: out of the car first)
     const char* nm = f.name; int paint = f.paint, kills = f.kills; bool bot = f.bot;
     f = Fighter(); f.id = v; f.name = nm; f.paint = paint; f.kills = kills; f.bot = bot; f.on = true; f.alive = true; f.hp = 100; f.gun = G_FISTS; fillMags(f); f.strafe = (v % 2) ? 1.0f : -1.0f;
     br::air_[v] = br::Air(); br::brain[v] = br::Brain();
     const V3 s = spawns[(size_t)(grng.f() * spawns.size()) % spawns.size()]; put(f, s, grng.r(0, 6.28f));
     if (waiting < 0) { waiting = v; if (v == 0) say("THE GAUNTLET  -  WAITING FOR SOMEONE TO FIGHT", SAY_COOL, 3); return true; }
     // a duel: the two starts furthest apart; fists; two guns at two spots, each with its rounds
-    int a = waiting, b = v; waiting = -1; duel[0] = a; duel[1] = b; countT = COUNT; duelT = 0; duels++;
+    int a = waiting, b = v; waiting = -1; duel[0] = a; duel[1] = b; countT = COUNT; duelT = 0; duels++; sudden = false;
     int s0 = 0, s1 = 1; float bd = -1; for (size_t i = 0; i < spawns.size(); i++) for (size_t j = i + 1; j < spawns.size(); j++) { float d = len(spawns[i] - spawns[j]); if (d > bd) { bd = d; s0 = (int)i; s1 = (int)j; } }
     for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; const V3 me2 = spawns[k ? s1 : s0], other = spawns[k ? s0 : s1]; put(g, me2, atan2f(other.x - me2.x, other.z - me2.z));
         for (int q = 0; q < NGUNS; q++) g.ammo[q] = 0; g.gun = G_FISTS; g.hp = 100; g.armour = 0; fillMags(g); }
@@ -83,8 +84,9 @@ static void redeploy(int w) {
     for (int tr = 0; tr < 200; tr++) { float an = grng.r(0, 6.2832f), r = sqrtf(grng.f()) * std::max(10.0f, br::zoneR * 0.7f); V3 q = br::zoneC + V3(cosf(an) * r, 0, sinf(an) * r); if (br::land(q)) { p = q; break; } }
     p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f) + 170; put(f, p, f.yaw); f.air = true; f.hp = std::max(f.hp, 60.0f);
     br::Air& A = br::air_[w]; A = br::Air(); A.ph = br::P_CHUTE; A.chuteK = 1; A.aim = p; redeploys++;
-    if (w == 0) say("BACK IN  -  ON THE CANOPY", SAY_GOOD, 3); else { char b[64]; snprintf(b, sizeof b, "%s WON THE GAUNTLET", f.name); br::addFeed(b, false); }
+    if (w == 0) say("YOU WON THE GAUNTLET  -  BACK IN", SAY_GOOD, 3); else { char b[64]; snprintf(b, sizeof b, "%s WON THE GAUNTLET", f.name); br::addFeed(b, false); }
 }
+static void out(int v) { Fighter& f = fighters[v]; if (!f.alive) return; outs++; killFighter(f, -1); }   // (used: the next downing is for good)
 // ---- online (netbr.h): the server says who is in the gauntlet (BrSlot::gaunt: 1 waiting, 2 in the duel with partner).
 // Our own fighters (ours, and the bots if our game hosts) are moved in and out here as it says; the others are wherever
 // their games report them. Each game lays the duel's two guns the same way (seeded by the match and the duel's number)
@@ -104,7 +106,7 @@ static void netSync(float dt) {
             int s0 = 0, s1 = 1; float bd = -1; for (size_t a = 0; a < spawns.size(); a++) for (size_t b = a + 1; b < spawns.size(); b++) { float d = len(spawns[a] - spawns[b]); if (d > bd) { bd = d; s0 = (int)a; s1 = (int)b; } }
             const bool first = s < (int)o.partner; const V3 at = spawns[first ? s0 : s1], other = spawns[first ? s1 : s0];
             put(f, at, atan2f(other.x - at.x, other.z - at.z)); for (int q = 0; q < NGUNS; q++) f.ammo[q] = 0; f.gun = G_FISTS; f.hp = 100; fillMags(f); countT = COUNT; duelT = 0; }
-        if (g == 0 && was != 0 && f.alive) redeploy(i);   // (won: back to the island)
+        if (g == 0 && was != 0 && f.alive) { if (o.place == 0) redeploy(i); else out(i); }   // (won: back to the island; lost, or nobody came, or time: out. The server says which: a place means out)
     }
     if (brn::st.duelNo > laidDuel && dn >= 2) {   // a new duel's guns, the same in every game
         laidDuel = brn::st.duelNo; Rng r; r.s = brn::st.seed * 2654435761u + laidDuel * 7919u + 3u; duels++;
@@ -113,7 +115,6 @@ static void netSync(float dt) {
         for (int k = 0; k < 2 && k < (int)idx.size(); k++) { const V3 p = spots[idx[k]]; Drop d = { p, POOL[(int)(r.f() * 6) % 6] }; d.rar = R_COMMON; drops.push_back(d); Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); } }
     if (countT > 0) countT -= dt;   // (the countdown: frozen till it is over)
 }
-static void out(int v) { Fighter& f = fighters[v]; if (!f.alive) return; outs++; killFighter(f, -1); }   // (used: the next downing is for good)
 static void step(float dt) {
     if (!ready || !br::on || br::mode != 0) return;
     if (br::net) { netSync(dt); q2::inside = in(0); q2In = q2::inside; if (countT > 0 && live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (!g.remote) { g.vel = V3(); g.pos = g.lastPos; } } return; }   // (online: the server runs it)
@@ -126,8 +127,16 @@ static void step(float dt) {
     Fighter& A = fighters[duel[0]]; Fighter& B = fighters[duel[1]];
     if (countT > 0) { countT -= dt; for (Fighter* g : { &A, &B }) { g->vel = V3(); g->pos = g->lastPos; } if (countT <= 0 && in(0)) say("FIGHT!", SAY_WARN, 1.2f); return; }
     duelT += dt;
-    if (A.alive && B.alive && duelT > DUEL_MAX) { if (A.hp >= B.hp) out(duel[1]); else out(duel[0]); }
-    if (!A.alive || !B.alive) { int w = A.alive ? duel[0] : B.alive ? duel[1] : -1; duel[0] = duel[1] = -1; if (w >= 0) redeploy(w); }
+    if (A.alive && B.alive && !sudden && duelT > SUDDEN) {   // sudden death: the two starts nearest each other in sight, a pistol each if unarmed
+        sudden = true; int s0 = 0, s1 = 1; float bd = 1e9f;
+        for (size_t i = 0; i < spawns.size(); i++) for (size_t j = i + 1; j < spawns.size(); j++) { float d = len(spawns[i] - spawns[j]); if (d > 4 && d < bd && canSee(spawns[i] + V3(0, 1.4f, 0), spawns[j] + V3(0, 1.4f, 0), true)) { bd = d; s0 = (int)i; s1 = (int)j; } }
+        for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; const V3 at = spawns[k ? s1 : s0], other = spawns[k ? s0 : s1]; put(g, at, atan2f(other.x - at.x, other.z - at.z));
+            if (bestGun(g) == G_FISTS) { g.ammo[G_PISTOL] = GUNS[G_PISTOL].clip ? GUNS[G_PISTOL].clip * 2 : 1; fillMag(g, G_PISTOL); selectGun(g, G_PISTOL); } }
+        countT = 2; if (in(0)) say("SUDDEN DEATH", SAY_WARN, 2); return; }
+    if (A.alive && B.alive && duelT > DUEL_MAX) { if (fabsf(A.hp - B.hp) < 0.5f) { int a = duel[0], b = duel[1]; duel[0] = duel[1] = -1; out(a); out(b); if (a == 0 || b == 0) say("NOBODY WON THE GAUNTLET", SAY_WARN, 3); return; } if (A.hp > B.hp) out(duel[1]); else out(duel[0]); }
+    if (!A.alive || !B.alive) { int w = A.alive ? duel[0] : B.alive ? duel[1] : -1, l = A.alive ? duel[1] : duel[0];
+        if (getenv("FCF_TRACE")) fprintf(stderr, "gauntlet: duel over at %.1f s: winner %d (hp %.0f, y %.1f), loser %d hitBy %d y %.1f\n", duelT, w, w >= 0 ? fighters[w].hp : 0.0f, w >= 0 ? fighters[w].pos.y : 0.0f, l, fighters[l].hitBy, fighters[l].pos.y);
+        duel[0] = duel[1] = -1; if (w >= 0) redeploy(w); }
 }
 // a bot in the gauntlet: no gun, to the nearest one lying there; armed, at its opponent (straight at them when not in
 // sight, circling when it is); waiting, it stands
@@ -156,7 +165,9 @@ static void hud(float Wd, float Hd) {
     if (!mine2 && !watching) return;
     snprintf(b, sizeof b, "THE GAUNTLET:  %s  V  %s", fighters[duel[0]].name, fighters[duel[1]].name); ui.text(Wd / 2, 140, 3.0f, yel, b, 1, 1, 0.12f);
     if (countT > 0) { snprintf(b, sizeof b, "%d", (int)ceilf(countT)); ui.text(Wd / 2, Hd / 2 - 80, 12, white, b, 1, 1, 0.14f); }
-    else if (mine2 && bestGun(me) == G_FISTS) ui.text(Wd / 2, 186, 2.4f, white, "TWO GUNS LIE IN HERE.  FIND ONE", 1);
+    else { snprintf(b, sizeof b, sudden ? "SUDDEN DEATH   %d" : "%d", (int)ceilf(std::max(0.0f, DUEL_MAX - duelT))); ui.text(Wd / 2, 176, 2.6f, sudden ? V3(1, 0.4f, 0.3f) : white, b, 1);
+        if (mine2 && bestGun(me) == G_FISTS) ui.text(Wd / 2, 206, 2.2f, white, "TWO GUNS LIE IN HERE.  FIND ONE", 1);
+        if (mine2) { const Fighter& op = fighters[duel[0] == 0 ? duel[1] : duel[0]]; snprintf(b, sizeof b, "%s  %d HP", op.name, (int)op.hp); ui.text(Wd / 2, 232, 2.0f, V3(1, 0.6f, 0.5f), b, 1); } }
 }
 // out of the match: watch the duel when there is one (the camera on its first fighter standing)
 static void spectate() {
@@ -164,7 +175,8 @@ static void spectate() {
     if (!shdSpectate || !in(shdWatch)) { shdSpectate = true; shdWatch = fighters[duel[0]].alive ? duel[0] : duel[1]; camInit = false; }
 }
 static void end() { if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; waiting = duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
-static void json(FILE* o) { fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting, duel[0], duel[1], (int)in(0)); }
+static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting, duel[0], duel[1], (int)in(0), stuck); }
 }   // namespace gnt
 #else
 namespace gnt { static void setCli(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
