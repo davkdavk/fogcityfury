@@ -885,7 +885,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--touch") { touchOn = touchMouse = true; } else if (a == "--touchhold") { touchOn = true; touchHoldLabels.push_back(argv[++i]); }
         else if (a == "--tap") { touchOn = true; const char* q = argv[++i]; const char* c = strchr(q, ':'); if (c) taps.push_back({ (float)atof(q), std::string(c + 1) }); }
         else if (a == "--ldr") forceLDR = true; else if (a == "--xsdk-passes") xsdkPasses = std::max(0, std::min(3, atoi(argv[++i])));
-        else if (a == "--rockets") startAmmo = atoi(argv[++i]); else if (a == "--raceguns") raceGuns = true; else if (a == "--course" && i + 1 < argc) selCourse = atoi(argv[++i]); else if (a == "--shield") startShield = true; else if (a == "--botrockets") startBotAmmo = atoi(argv[++i]); else if (a == "--nobotguns") botGuns = false;
+        else if (a == "--rockets") startAmmo = atoi(argv[++i]); else if (a == "--raceguns") raceGuns = true; else if (a == "--noraceguns") raceGuns = false; else if (a == "--course" && i + 1 < argc) selCourse = atoi(argv[++i]); else if (a == "--shield") startShield = true; else if (a == "--botrockets") startBotAmmo = atoi(argv[++i]); else if (a == "--nobotguns") botGuns = false;
         else if (a == "--nomech") mech::on = false;
         else if (a == "--mechat") {
             mech::on = mech::fixed = true;

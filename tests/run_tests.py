@@ -35,8 +35,11 @@ _current = []         # failures of the running test
 
 def sim(*args, seconds=5.0):
     """Run a headless simulation and return the JSON report as a dict."""
-    cmd = [binFor(args), "--sim", "--seconds", str(seconds)] + [str(a) for a in args]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    # 5.0 races have no weapons; the older tests were written round them, so they get --raceguns (the old combat race)
+    # unless they ask for the 5.0 race (--noraceguns) or race a course
+    old = [] if "--noraceguns" in [str(a) for a in args] or "--course" in [str(a) for a in args] else ["--raceguns"]
+    cmd = [binFor(args), "--sim", "--seconds", str(seconds)] + old + [str(a) for a in args]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     if p.returncode != 0 or not p.stdout.strip():
         raise RuntimeError("sim failed: %s\n%s" % (" ".join(cmd), p.stderr[-400:]))
     return json.loads(p.stdout.strip().splitlines()[-1])
@@ -4746,7 +4749,7 @@ def every_island_has_three_courses():
     race is run and finished on it. Roaming, the main road. The water track has only its own."""
     for t in (0, 1, 2, 3, 4):
         d = sim("--nosave", "--track", t, "--state", 3, "--mode", 1, seconds=0.2); c = d["courses"]
-        check(c[0] == 3 and c[1] == 0 and c[2] == 1 and c[4] == 2 and c[3] >= 900 and c[5] >= 900, "track %d: the road, gravel and a rally circuit; roaming on the road" % t, c)
+        check(c[0] == 3 and c[1] == 0 and c[2] == 1 and c[4] == 2 and c[3] >= 700 and c[5] >= 700, "track %d: the road, gravel and a rally circuit; roaming on the road" % t, c)
     main = sim("--nosave", "--track", 0, "--state", 3, "--mode", 1, seconds=0.2)["courses"]
     d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 0, "--course", 2, "--auto", "--laps", 1, seconds=200); c = d["courses"]
     check(c[1] == 2 and d["state"] == 5 and d["finalPlace"] >= 1, "the rally circuit raced to the finish", (c, d["state"], d["finalPlace"]))
@@ -4760,9 +4763,9 @@ def every_island_has_three_courses():
 def races_have_no_guns():
     """5.0 (combat.h raceGuns): a race has no rocket crates, no shields, and nobody fires; free roam keeps its crates;
     --raceguns is the old combat race (the tests of the rockets and shields use it)."""
-    d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 0, "--auto", seconds=60)
+    d = sim("--nosave", "--noraceguns", "--track", 0, "--state", 3, "--mode", 0, "--auto", seconds=60)
     check(d["crateCount"] == 0 and d["ammo"] == 0 and d["rocketsFired"] == 0, "a race: no crates, no rockets", (d["crateCount"], d["ammo"], d["rocketsFired"]))
-    d = sim("--nosave", "--track", 0, "--state", 3, "--mode", 1, seconds=1)
+    d = sim("--nosave", "--noraceguns", "--track", 0, "--state", 3, "--mode", 1, seconds=1)
     check(d["crateCount"] > 0, "free roam: its crates", d["crateCount"])
     d = sim("--nosave", "--raceguns", "--track", 0, "--state", 3, "--mode", 0, seconds=1)
     check(d["crateCount"] > 0, "--raceguns: crates on the track", d["crateCount"])

@@ -1359,7 +1359,7 @@ struct World {
             for (int tr = 0; tr < 700; tr++) {
                 const V3 c0 = land[(size_t)(g.f() * land.size()) % land.size()];
                 const int M = kind == 1 ? 9 + (int)(g.f() * 3) : 12 + (int)(g.f() * 4);
-                const float r = R * (kind == 1 ? g.r(0.28f, 0.52f) : g.r(0.22f, 0.4f)), asp = g.r(0.65f, 1.35f), rot = g.f() * 6.283f, wob = kind == 1 ? 0.22f : 0.38f;
+                const float r = R * (relax ? g.r(0.2f, 0.4f) : kind == 1 ? g.r(0.28f, 0.52f) : g.r(0.22f, 0.4f)), asp = g.r(0.65f, 1.35f), rot = g.f() * 6.283f, wob = kind == 1 ? 0.22f : 0.38f;
                 std::vector<float> c = { (float)kind };
                 for (int i = 0; i < M; i++) { float a = 6.283f * (i + g.r(-0.25f, 0.25f)) / M, rr = r * g.r(1 - wob, 1 + wob * 0.6f), lx = cosf(a) * rr * asp, lz = sinf(a) * rr / asp;
                     c.push_back(c0.x + lx * cosf(rot) - lz * sinf(rot)); c.push_back(c0.z + lx * sinf(rot) + lz * cosf(rot)); }
@@ -1367,11 +1367,11 @@ struct World {
                 bool ok = true; for (size_t k = 1; k < c.size(); k += 2) if (fabsf(c[k]) > HALF - 60 || fabsf(c[k + 1]) > HALF - 60 || baseHeight(c[k], c[k + 1]) < 5) { ok = false; break; }
                 if (!ok) continue;
                 std::vector<TS> t = loopFrom(c, 1, kind == 1 ? 12 : 7); const int nn = (int)t.size();
-                const float Lmin = relax ? 900.0f : kind == 1 ? 1300 : 1000, Lmax = kind == 1 ? 3400 : 2700; if (nn < Lmin || nn > Lmax) continue;
+                const float Lmin = relax ? 800.0f : kind == 1 ? 1300 : 1000, Lmax = kind == 1 ? 3400 : 2700; if (nn < Lmin || nn > Lmax) continue;
                 float pen = 0; int nearMain = 0, crossMain = 0;
                 for (int i = 0; i < nn && ok; i += 4) { const TS& a = t[i];
                     if (baseHeight(a.x, a.z) < 3.5f || shoreDist(a.x, a.z) < 22) { ok = false; break; }
-                    float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20; if (gr > (kind == 1 ? 0.13f : 0.15f)) { ok = false; break; }
+                    float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20; if (gr > (relax ? 0.17f : kind == 1 ? 0.13f : 0.15f)) { ok = false; break; }
                     pen += gr * 40 + a.curv * (kind == 1 ? 60 : -25);   // (gravel: sweeping; the rally circuit: corners wanted)
                     float dm = 1e9f; for (int j = 0; j < n; j += 3) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z; dm = std::min(dm, dx * dx + dz * dz); }
                     dm = sqrtf(dm); if (dm < 30) nearMain++; if (dm < 9) crossMain++;
