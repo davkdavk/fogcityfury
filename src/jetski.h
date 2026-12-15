@@ -153,7 +153,7 @@ static int rides = 0; static float rideT = 0; static float& topSpeed = mine.topS
 
 static bool isRiding() { return riding; }
 namespace course { static void show(); static void hide(); }   // (the buoy course, below)
-static bool active() { return state == RACE && exploreMode && !netRace && !nc.on && !showdownOn && countdown <= 0 && W.id == TRACK && !W.space; }
+static bool active() { return br::on ? state == RACE && !W.space : state == RACE && exploreMode && !netRace && !nc.on && !showdownOn && countdown <= 0 && W.id == TRACK && !W.space; }   // (Pub Dick's BG: jetskis at the shore of every island, br.h)
 static float skimT = 0;   // (3.6.10.66 tests: seconds yours has scraped over shallows)
 static bool water(float x, float z) { return W.HW(x, z) < -0.35f && !W.dry(x, z); }
 
@@ -171,6 +171,10 @@ static bool findHome() {
     home = c + dir * std::max(0.0f, e - 4.0f); homeYaw = atan2f(-dir.x, -dir.z);
     return water(home.x, home.z);
 }
+static void reset();
+// (Pub Dick's BG, br.h: the jetski walked up to is moved here, to be got on; leave: off it and out of the way)
+static void placeAt(V3 p, float y) { home = p; homeYaw = y; have = true; reset(); }
+static void leave() { if (riding) { riding = false; me.riding = false; me.rideGun = false; drawn = false; } if (br::on || have) reset(); }
 static void reset() { course::hide(); riding = false; me.riding = false; drawn = false; me.rideGun = false; vf = 0; roll = 0; pos = home; pos.y = seaY(home.x, home.z, T, W.seaAmp(home.x, home.z)) - 0.2f; yaw = homeYaw; vel = V3(); vy = yawRate = pitch = gasS = airT = plane = pitchRate = rollRate = 0; inAir = false; }
 
 // a small one of our own: a white hull with a red stripe, a seat, the handlebars
@@ -237,7 +241,7 @@ static float surfaceFor(int trail, float x, float z) { return seaY(x, z, T, W.se
 static float surface(float x, float z) { return surfaceFor(mine.trail, x, z); }   // (yours)
 static void mount() {
     hull::loadCfg();   // (3.6.10.32 models/jetski.cfg, read again each time you get on)
-    riding = true; rides++; vf = 0; drawn = false; seenGun = me.gun; footYaw = yaw; vy -= 0.9f; rollRate += 0.6f; leanS = 0; wipeT = 0; course::show();   // (3.6.10.26 it dips and rocks as you climb on)
+    riding = true; rides++; vf = 0; drawn = false; seenGun = me.gun; footYaw = yaw; vy -= 0.9f; rollRate += 0.6f; leanS = 0; wipeT = 0; if (!br::on) course::show();   // (3.6.10.26 it dips and rocks as you climb on)
     say(padUI ? "ON THE JETSKI  -  {Y}: GUN  -  STICK UP AND DOWN: LEAN" : "ON THE JETSKI  -  Q: GUN  -  I AND K: LEAN", SAY_COOL, 2.5f); tone(520, 0.1f, 0.3f, 2); tone(780, 0.12f, 0.3f, 2, 0, 0.08f);
 }
 // off it onto the nearest dry ground within 9 m; out on the lake you are told to ride to the shore (a step off there
@@ -684,7 +688,7 @@ static void ride(Ski& s, Input in, float dt, bool rd) {
 static void ride(Input in, float dt) { ride(mine, in, dt, riding || raceRide); }   // (yours)
 static void step(float dt) {
     JET_ONCE("step: first");
-    if (W.gen != worldGen) { worldGen = W.gen; have = W.id == TRACK && !W.space && findHome(); if (have) loadLicensed(); reset(); }
+    if (W.gen != worldGen) { worldGen = W.gen; if (br::on) loadLicensed(); else { have = W.id == TRACK && !W.space && findHome(); if (have) loadLicensed(); } reset(); }
     pickShoals(riding ? mine.pos : me.on ? me.pos : player.pos);   // (3.6.10.68 the four shoals nearest you shelter the water: shaders.h shelter())
     lake::ease(dt);
     if (!have) {   // (3.6.10.36 a water race: the same rolling sets over its course, which is all water)
@@ -693,9 +697,10 @@ static void step(float dt) {
         if (wt && wg != W.gen && W.n > 0) { wg = W.gen; float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; for (const TS& t : W.ts) { x0 = std::min(x0, t.x); x1 = std::max(x1, t.x); z0 = std::min(z0, t.z); z1 = std::max(z1, t.z); }
             wm = V3((x0 + x1) * 0.5f, 0, (z0 + z1) * 0.5f); wr = std::max(x1 - x0, z1 - z0) * 0.75f + 60; }
         lake::roam(dt, wt, wm, wr, wr); return; }
-    if (!course::built) course::built = course::build();
-    lake::roam(dt, active() && course::built && !course::shown, course::mid, course::lrx, course::lrz);   // (3.6.10.35 the roaming sets)
-    if (!active()) { if (riding || len(pos - home) > 0.1f) reset(); return; }
+    if (!br::on) {   // (Pub Dick's BG: no buoy course and no lake sets, the sea as it is)
+        if (!course::built) course::built = course::build();
+        lake::roam(dt, active() && course::built && !course::shown, course::mid, course::lrx, course::lrz); }   // (3.6.10.35 the roaming sets)
+    if (!active()) { if (riding || (len(pos - home) > 0.1f && !br::on)) reset(); return; }
     if (cliOn && me.on && !riding) { cliOn = false; me.pos = pos; mount(); }
     if (riding && (!me.on || !me.alive)) { riding = false; me.riding = false; drawn = false; me.rideGun = false; course::hide(); }
     Input in; if (riding) { in = readInput(); rideT += dt; }
@@ -710,7 +715,7 @@ static void step(float dt) {
     ride(in, dt);
     V3 fw(sinf(yaw), 0, cosf(yaw));
     if (!riding) return;
-    { float out = course::stepCourse(dt, prevAlong); if (out > 0) vel = vel * expf(-0.9f * dt); }   // (outside the buoys: the course slows you as well as the clock)
+    if (!br::on) { float out = course::stepCourse(dt, prevAlong); if (out > 0) vel = vel * expf(-0.9f * dt); }   // (outside the buoys: the course slows you as well as the clock)
     // (no spray thrown up behind it: from the camera, just behind, it was a wall of mist over the view)
     {   // you, sat on it: your hips on the seat (foot.h RIDE_HIP), carried with its pitch and bank; leaning into the turn
         M4 b = mul(mul(mul(translate(shownAt(mine)), rotY(yaw)), rotX(-pitch)), rotZ(roll)); V3 seat = xfP(b, V3(0, SEAT_Y, SEAT_Z));
@@ -725,7 +730,7 @@ static void step(float dt) {
 }
 static void draw(Prog& p, bool lit) {
     JET_ONCE("draw: first");
-    if (!have || !active()) return; course::draw(p, lit); if (lit && flatDist(pos, camPos) > 700) return; if (!meshBuilt) buildMesh();
+    if (!have || !active() || (br::on && !riding)) return; course::draw(p, lit); if (lit && flatDist(pos, camPos) > 700) return; if (!meshBuilt) buildMesh();   // (Pub Dick's BG: parked ones are br.h's to draw)
     p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", mul(mul(mul(translate(shownAt(mine)), rotY(yaw)), rotX(-pitch)), rotZ(roll))); mesh.draw();
 }
 // its engine: a small three-cylinder that screams, over-revving in the air (eng::in[0], in place of the car's)
@@ -750,7 +755,7 @@ static void hud(float Wd, float Hd) {
         }
         course::hud(Wd, Hd); return;
     }
-    if (!have || !active() || !me.on || flatDist(me.pos, pos) > 6) return;
+    if (!have || !active() || !me.on || flatDist(me.pos, pos) > 6 || br::on) return;   // (Pub Dick's BG: br.h says GET IN by every one)
     char b[80]; snprintf(b, sizeof b, "%s  RIDE THE JETSKI", padUI ? "{DPAD}" : keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1]));
     ui.text(Wd / 2, Hd - 190, 2.6f, V3(0.5f, 0.9f, 1), b, 1);
 }

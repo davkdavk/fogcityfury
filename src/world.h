@@ -50,6 +50,10 @@ struct TrackDef {
     // at fraction b (a < b, both inside one checkpoint stretch, so no gate is skipped), through the points between. With
     // no points between: one smooth curve that leaves and rejoins along the loop's own heading (no kink at either end).
     std::vector<std::vector<float>> branches;
+    // 5.0 the other courses on the same island (race 2 and race 3): closed loops, x z pairs, each with its surface first:
+    // { kind, x1, z1, x2, z2, ... }, kind 1 gravel, 2 a rally circuit with jumps. None given: World::genCourses lays
+    // them out itself, across the island away from the main road (the same every build: from the track's seed)
+    std::vector<std::vector<float>> courses;
     // An undersea tunnel: { a, b, depth, g0, g1 }. Between fractions a and b of the loop the road dives to `depth` (m,
     // below the sea) and comes back up; wherever it is below 0.8 m it runs in a tube, glass-roofed between g0 and g1.
     std::vector<float> tunnel;
@@ -258,6 +262,29 @@ struct World {
     const std::vector<TS>& curTun() const { return tunBr < 0 ? ts : brs[tunBr].ts; }   // the samples of the tunnel in use
     void tunAt(float s, float lat, V3& p, float& yaw) const { if (tunBr < 0) at(s, lat, p, yaw); else brs[tunBr].at(s, lat, p, yaw); }
     bool inTun(int i, int margin = 0) const { for (const Tun& t : tuns) if (t.br < 0 && i >= t.a - margin && i <= t.b + margin) return true; return false; }   // (loop sample i)
+    // 5.0 THE COURSES: every track has its main road (course 0) and up to two more loops on the same island (crs): race 2
+    // on gravel, race 3 a rally circuit with jumps. All are built into the world at once (stamped into the ground, kept
+    // clear of buildings and trees, drawn), so the island is the same whichever is raced. setCourse(c) makes course c
+    // "the loop": its samples are swapped into ts, so everything that follows the loop (the cars, the AI, the
+    // checkpoints, the map, the progress) follows it. The main road's shortcuts and tunnels are put away meanwhile.
+    struct Course { std::vector<TS> ts; int kind = 1; int startGate = -1; };
+    std::vector<Course> crs; int curCourse = 0; std::vector<Branch> brsHeld; std::vector<Tun> tunsHeld;
+    int courses() const { return 1 + (int)crs.size(); }
+    int courseKind(int c) const { return c <= 0 || c > (int)crs.size() ? 0 : crs[c - 1].kind; }   // 0 the road, 1 gravel, 2 rally
+    void setCourse(int c) {
+        if (c < 0 || c > (int)crs.size()) c = 0; if (c == curCourse) return;
+        if (curCourse > 0) { std::swap(ts, crs[curCourse - 1].ts); brs.swap(brsHeld); brsHeld.clear(); tuns.swap(tunsHeld); tunsHeld.clear(); }
+        curCourse = 0; n = (int)ts.size();
+        if (c > 0) { std::swap(ts, crs[c - 1].ts); brsHeld.swap(brs); brs.clear(); tunsHeld.swap(tuns); tuns.clear(); curCourse = c; n = (int)ts.size(); }
+        useTun(tuns.empty() ? -1 : 0);
+    }
+    // the samples a road code (rdi) means: 0 the main road, 1..: a shortcut, 100..: a course (wherever each is kept now)
+    const std::vector<TS>* routeTs(int route, bool& loop) const {
+        loop = true;
+        if (route == 0) return curCourse > 0 ? &crs[curCourse - 1].ts : &ts;
+        if (route >= 100) { int k = route - 100; if (k >= (int)crs.size()) return nullptr; return k + 1 == curCourse ? &ts : &crs[k].ts; }
+        loop = false; const std::vector<Branch>& B = curCourse > 0 ? brsHeld : brs; return route - 1 < (int)B.size() ? &B[route - 1].ts : nullptr;
+    }
     // the tunnel sample a point is in (the nearest sample of the loop, or of a shortcut in a tunnel, if that one is in a tube), else null
     const TS* tubeAt(V3 c) const {
         int i = nearest(c.x, c.z, c.y); const TS* best = &ts[i]; float bd = (ts[i].x - c.x) * (ts[i].x - c.x) + (ts[i].z - c.z) * (ts[i].z - c.z);
@@ -452,6 +479,8 @@ struct World {
     bool icy() const { return def && def->theme == 2; }
     int cacti = 0;   // (tests) the cacti planted (a desert track's trees)
     float drawnH(float x, float z) const { return flat ? 5.0f : sampleTri(hr, x, z); }   // the terrain mesh's own surface (tests)
+    // 5.0 the loose surface under you: 0 tarmac (or not a road), 1 gravel, 2 the rally circuit's dirt (from the nearest road's code)
+    int surface(float x, float z) const { if (rdi.empty()) return 0; int i = (int)clampf(roundf((x + HALF) / CELL), 0, GN - 1), j = (int)clampf(roundf((z + HALF) / CELL), 0, GN - 1); int c = rdi[j * GN + i]; if (c < 0) return 0; int r = c / 1000000; return r >= 100 && r - 100 < (int)crs.size() ? crs[r - 100].kind : 0; }
     float RD(float x, float z) const { return flat ? 0.0f : sampleGrid(rd, x, z); }
     bool rawCity(float x, float z) const { return vnoise(x * 0.0055f + def->seed * 3.1f, z * 0.0055f + 1.7f) > def->cityThr; }
     // Town or not. Built-in tracks: straight from the noise, point by point (their hidden keys sit on its buildings). Custom
@@ -586,7 +615,7 @@ struct World {
         for (int e = 0; e < 16; e++) {   // the ground nodes round you (4 x 4): their nearest roads (two stretches can share the spot)
             int ii = ci - 1 + (e & 3), jj = cj - 1 + (e >> 2); if (ii < 0 || jj < 0 || ii >= GN || jj >= GN) continue;
             int code = rdi[jj * GN + ii]; if (code < 0) continue; bool dup = false; for (int q = 0; q < ns; q++) dup |= seen[q] == code; if (dup) continue; seen[ns++] = code;
-            int route = code / 1000000, idx = code % 1000000; const std::vector<TS>& R = route ? brs[route - 1].ts : ts; int m = (int)R.size(); bool loop = !route;
+            int route = code / 1000000, idx = code % 1000000; bool loop; const std::vector<TS>* RP = routeTs(route, loop); if (!RP) continue; const std::vector<TS>& R = *RP; int m = (int)R.size();
             if (m < 2) continue;
             int b = idx; float bd = 1e18f;
             for (int k = -8; k <= 8; k++) { int q = idx + k; if (loop) q = (q % m + m) % m; else if (q < 0 || q >= m) continue;
@@ -1267,6 +1296,120 @@ struct World {
         }
     }
     void decorate();
+
+    // 5.0 a closed loop through control points (x z pairs), resampled at 1 m, its heights the ground's smoothed along it
+    // (sm samples either side, three passes), tangents and curvature as the main road's
+    std::vector<TS> loopFrom(const std::vector<float>& c, int first, int sm) const {
+        std::vector<TS> out; int m = ((int)c.size() - first) / 2; if (m < 4) return out;
+        auto C = [&](int k) { k = ((k % m) + m) % m; return V3(c[first + k * 2], 0, c[first + k * 2 + 1]); };
+        std::vector<V3> dense; for (int i = 0; i < m; i++) { V3 p0 = C(i - 1), p1 = C(i), p2 = C(i + 1), p3 = C(i + 2);
+            for (int k = 0; k < 40; k++) { float t = k / 40.f, t2 = t * t, t3 = t2 * t; dense.push_back((p1 * 2 + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t2 + (p1 * 3 - p0 - p2 * 3 + p3) * t3) * 0.5f); } }
+        float L = 0; for (size_t i = 0; i < dense.size(); i++) L += len(dense[(i + 1) % dense.size()] - dense[i]);
+        int nn = (int)L; if (nn < 50) return out; out.resize(nn); float step = L / nn, acc = 0; size_t di = 0;
+        for (int i = 0; i < nn; i++) { float target = i * step;
+            while (true) { float sl = len(dense[(di + 1) % dense.size()] - dense[di]);
+                if (acc + sl >= target || di + 1 >= dense.size()) { float t = sl > 0 ? clampf((target - acc) / sl, 0, 1) : 0; V3 p = dense[di] + (dense[(di + 1) % dense.size()] - dense[di]) * t; out[i].x = p.x; out[i].z = p.z; break; }
+                acc += sl; di++; } }
+        for (int i = 0; i < nn; i++) { const TS& a = out[(i + nn - 1) % nn], & b = out[(i + 1) % nn]; V3 t = norm(V3(b.x - a.x, 0, b.z - a.z)); out[i].tx = t.x; out[i].tz = t.z; out[i].y = std::max(H(out[i].x, out[i].z), 2.2f); }
+        for (int pass = 0; pass < 3; pass++) { std::vector<float> y(nn); for (int i = 0; i < nn; i++) { float a = 0; for (int k = -sm; k <= sm; k++) a += out[(i + k + nn) % nn].y; y[i] = a / (2 * sm + 1); } for (int i = 0; i < nn; i++) out[i].y = y[i]; }
+        for (int i = 0; i < nn; i++) { const TS& a = out[(i + nn - 6) % nn], & b = out[(i + 6) % nn]; out[i].curv = fabsf(wrapPi(atan2f(b.tx, b.tz) - atan2f(a.tx, a.tz))) / 12; }
+        return out;
+    }
+    // 5.0 lay out the island's other two courses when the track names none: for each, hundreds of tries at a loop (a
+    // wobbly ring of 9 to 15 points round a spot on land), each judged: all of it on dry land and off the sea's edge, no
+    // steep grade, never near itself across the loop, little of it along the main road (it is meant to show another part
+    // of the island), a sensible length; the best kept. Gravel first (wider sweeps), then the rally circuit (tighter, more
+    // turns, a different spot: it is judged against the gravel one too). The track's seed: the same every build
+    std::vector<std::vector<float>> genCourses() const {
+        std::vector<std::vector<float>> out; if (flat || space || def->water || n < 100) return out;
+        std::vector<V3> land; for (float z = -HALF + 30; z < HALF - 30; z += 24) for (float x = -HALF + 30; x < HALF - 30; x += 24) if (baseHeight(x, z) > 4) land.push_back(V3(x, 0, z));
+        if (land.size() < 200) return out;
+        float area = land.size() * 24.0f * 24.0f, R = sqrtf(area / 3.14159f);
+        Rng g; g.s = def->seed * 2654435761u + 977u;
+        std::vector<std::vector<TS>> laid;
+        for (int kind = 1; kind <= 2; kind++) { std::vector<float> bc;
+          for (int relax = 0; relax < 2 && bc.empty(); relax++) {   // (a second, looser go if nothing fits: a small or crowded island)
+            float best = 1e18f;
+            for (int tr = 0; tr < 700; tr++) {
+                const V3 c0 = land[(size_t)(g.f() * land.size()) % land.size()];
+                const int M = kind == 1 ? 9 + (int)(g.f() * 3) : 12 + (int)(g.f() * 4);
+                const float r = R * (kind == 1 ? g.r(0.28f, 0.52f) : g.r(0.22f, 0.4f)), asp = g.r(0.65f, 1.35f), rot = g.f() * 6.283f, wob = kind == 1 ? 0.22f : 0.38f;
+                std::vector<float> c = { (float)kind };
+                for (int i = 0; i < M; i++) { float a = 6.283f * (i + g.r(-0.25f, 0.25f)) / M, rr = r * g.r(1 - wob, 1 + wob * 0.6f), lx = cosf(a) * rr * asp, lz = sinf(a) * rr / asp;
+                    c.push_back(c0.x + lx * cosf(rot) - lz * sinf(rot)); c.push_back(c0.z + lx * sinf(rot) + lz * cosf(rot)); }
+                // quick look first, at 4 m (before resampling at 1 m): on land, off the edges of the map
+                bool ok = true; for (size_t k = 1; k < c.size(); k += 2) if (fabsf(c[k]) > HALF - 60 || fabsf(c[k + 1]) > HALF - 60 || baseHeight(c[k], c[k + 1]) < 5) { ok = false; break; }
+                if (!ok) continue;
+                std::vector<TS> t = loopFrom(c, 1, kind == 1 ? 12 : 7); const int nn = (int)t.size();
+                const float Lmin = relax ? 900.0f : kind == 1 ? 1300 : 1000, Lmax = kind == 1 ? 3400 : 2700; if (nn < Lmin || nn > Lmax) continue;
+                float pen = 0; int nearMain = 0, crossMain = 0;
+                for (int i = 0; i < nn && ok; i += 4) { const TS& a = t[i];
+                    if (baseHeight(a.x, a.z) < 3.5f || shoreDist(a.x, a.z) < 22) { ok = false; break; }
+                    float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20; if (gr > (kind == 1 ? 0.13f : 0.15f)) { ok = false; break; }
+                    pen += gr * 40 + a.curv * (kind == 1 ? 60 : -25);   // (gravel: sweeping; the rally circuit: corners wanted)
+                    float dm = 1e9f; for (int j = 0; j < n; j += 3) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z; dm = std::min(dm, dx * dx + dz * dz); }
+                    dm = sqrtf(dm); if (dm < 30) nearMain++; if (dm < 9) crossMain++;
+                    for (int j = i + 90; j < nn - 90 + i && ok; j += 6) { const TS& b = t[j % nn]; float dx = b.x - a.x, dz = b.z - a.z; if (dx * dx + dz * dz < 40 * 40) ok = false; }
+                    for (const auto& o : laid) for (size_t j = 0; j < o.size() && ok; j += 6) { float dx = o[j].x - a.x, dz = o[j].z - a.z; float d2 = dx * dx + dz * dz; if (d2 < 30 * 30) pen += 25; } }
+                if (!ok) continue;
+                const float alongMain = nearMain * 4.0f / nn; if (alongMain > (relax ? 0.55f : 0.3f) || crossMain / 3 > (relax ? 10 : 6)) continue;   // (at most four crossings, and under a fifth of it beside the main road)
+                pen += alongMain * 4000 + fabsf(nn - (kind == 1 ? 2300.0f : 1700.0f)) * 0.3f;
+                if (pen < best) { best = pen; bc = c; }
+            } }
+            if (bc.empty()) continue;
+            laid.push_back(loopFrom(bc, 1, bc[0] == 1 ? 12 : 7)); out.push_back(bc);
+        }
+        return out;
+    }
+    float shoreDist(float x, float z) const {   // (5.0 genCourses: how far to water, roughly: the nearest of 16 rays out to 60 m)
+        for (float r = 6; r <= 60; r += 6) for (int a = 0; a < 16; a++) { float an = a * 0.3927f; if (baseHeight(x + cosf(an) * r, z + sinf(an) * r) < 0.5f) return r; }
+        return 99;
+    }
+    // 5.0 build the courses: their loops, their heights met to the main road's where they cross it (so the two meet flush),
+    // and kept clear of buildings (exclusion all along: the trees keep off by the road distance)
+    void buildCourses() {
+        crs.clear(); curCourse = 0; brsHeld.clear(); tunsHeld.clear(); if (flat || space || def->water) return;
+        std::vector<std::vector<float>> defs = def->courses.empty() ? genCourses() : def->courses;
+        for (const auto& c : defs) { if (c.size() < 9) continue; Course k; k.kind = c[0] >= 1.5f ? 2 : 1; k.ts = loopFrom(c, 1, k.kind == 1 ? 12 : 7); if (k.ts.size() < 400) continue;
+            for (TS& a : k.ts) {   // where it meets the main road or a shortcut: at its height
+                float bd = 1e9f, by = a.y; for (int j = 0; j < n; j++) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; by = ts[j].y; } }
+                for (const Branch& br : brs) for (const TS& b : br.ts) { float dx = b.x - a.x, dz = b.z - a.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; by = b.y; } }
+                bd = sqrtf(bd); if (bd < 45) a.y = lerpf(a.y, by, 1 - smooth(16, 45, bd)); }
+            for (size_t i = 0; i < k.ts.size(); i += 8) addExcl(k.ts[i].x, k.ts[i].z, ROADW + 12);
+            crs.push_back(std::move(k)); }
+    }
+    // 5.0 a course's road: gravel (or the rally's dirt), the main road's width, no kerbs; its colour's green 0 tells the
+    // world shader it is loose stuff, not tarmac
+    void courseRibbon(const std::vector<TS>& t, int kind) {
+        const int m = (int)t.size(); const float w = ROADW + 0.7f; V3 nrm(0, 1, 0), edge = kind == 2 ? V3(0.36f, 0.27f, 0.18f) : V3(0.42f, 0.38f, 0.32f);
+        for (int i = 0; i < m; i++) { const TS& a = t[i], & b = t[(i + 1) % m];
+            V3 al(a.x + a.tz * w, a.y + 0.03f, a.z - a.tx * w), ar(a.x - a.tz * w, a.y + 0.03f, a.z + a.tx * w), bl(b.x + b.tz * w, b.y + 0.03f, b.z - b.tx * w), br(b.x - b.tz * w, b.y + 0.03f, b.z + b.tx * w);
+#ifdef FCF_XENOS_CULL
+            int oldTag = setCellTag(mb, (a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f);
+#endif
+            V3 col(1, 0, kind == 2 ? 0.5f : 1.0f);
+            unsigned q = mb.add(ar, nrm, col, -w, (float)i, 1); mb.add(al, nrm, col, w, (float)i, 1); mb.add(bl, nrm, col, w, (float)i + 1, 1); mb.add(br, nrm, col, -w, (float)i + 1, 1);
+            mb.idx.insert(mb.idx.end(), { q, q + 1, q + 2, q, q + 2, q + 3 });
+#ifdef FCF_XENOS_CULL
+            mb.triTags.push_back(oldTag); mb.triTags.push_back(oldTag);
+#endif
+            V3 dn(0, -0.9f, 0); mb.quad(al, bl, bl + dn + V3(b.tz, 0, -b.tx) * 0.4f, al + dn + V3(a.tz, 0, -a.tx) * 0.4f, edge, 0); mb.quad(ar, br, br + dn - V3(b.tz, 0, -b.tx) * 0.4f, ar + dn - V3(a.tz, 0, -a.tx) * 0.4f, edge, 0);
+#ifdef FCF_XENOS_CULL
+            mb.cellTag = oldTag;
+#endif
+        }
+    }
+    // 5.0 the rally circuit's jumps: on its straightest stretches (not near a corner, not on a grade, not where it meets
+    // another road), a ramp across the full width, 14 m long, 1.6 to 2.4 m high; five at most, 180 m apart at least
+    void courseJumps(const Course& k) {
+        if (k.kind != 2) return; const std::vector<TS>& t = k.ts; const int m = (int)t.size(); std::vector<int> at;
+        for (int i = 120; i < m - 60 && (int)at.size() < 5; i += 7) {
+            bool ok = true; for (int d = -45; d <= 55 && ok; d += 5) { const TS& a = t[(i + d + m) % m]; if (a.curv > 0.02f) ok = false; if (fabsf(a.y - t[i].y) > 4.0f) ok = false; }
+            for (int j = 0; j < n && ok; j += 4) { float dx = ts[j].x - t[i].x, dz = ts[j].z - t[i].z; if (dx * dx + dz * dz < 60 * 60) ok = false; }
+            for (int a : at) if (abs(a - i) < 150 || m - abs(a - i) < 150) ok = false;
+            if (!ok) continue; at.push_back(i);
+            const TS& a = t[i]; ramp(a.x, a.z, atan2f(a.tx, a.tz), 14, ROADW, 1.6f + 0.2f * (float)(at.size() % 5)); }
+    }
     // The alternate route's centre line: a Catmull-Rom from the loop at bA, through the def's points, back to the loop at
     // bB, its end tangents taken from the loop 30 m either side so it leaves and joins it smoothly; at 1 m, its height the
     // ground's, blended into the loop's at both ends.
@@ -2966,11 +3109,13 @@ struct World {
         if (stopNow()) return;
         lmark("branches");
         buildBranches(); applyBranchTunnels();
+        lmark("courses"); buildCourses();   // (5.0 race 2 and race 3, before the road stamp: they are roads too)
         lmark("road stamp");
         // --- stamp the road into the height field (bridge decks are not ground: they only count for "how far is the road") ---
         std::vector<float> by(GN * GN, 0), rdh(GN * GN, 999); const int R = (int)(76 / CELL);
         std::vector<const TS*> all; for (const TS& t : ts) all.push_back(&t); for (const Branch& br : brs) for (const TS& t : br.ts) all.push_back(&t);
-        std::vector<int> allCode; for (int i = 0; i < n; i++) allCode.push_back(i); for (int b = 0; b < (int)brs.size(); b++) for (int i = 0; i < (int)brs[b].ts.size(); i++) allCode.push_back((b + 1) * 1000000 + i);
+for (const Course& k : crs) for (const TS& t : k.ts) all.push_back(&t);
+        std::vector<int> allCode; for (int i = 0; i < n; i++) allCode.push_back(i); for (int b = 0; b < (int)brs.size(); b++) for (int i = 0; i < (int)brs[b].ts.size(); i++) allCode.push_back((b + 1) * 1000000 + i); for (int c = 0; c < (int)crs.size(); c++) for (int i = 0; i < (int)crs[c].ts.size(); i++) allCode.push_back((100 + c) * 1000000 + i);
         std::vector<float> tubeY(GN * GN, 0), tubeD(GN * GN, 999);   // the tunnel: its floor is dug (and under the sea, banked up) to the road, nothing more
         std::vector<int> rdhK(GN * GN, 0x7fffffff), tubeK(GN * GN, 0x7fffffff);   // (3.2 which sample set rdh / tubeD: a tie goes to the earlier, as when they were taken in order)
         jobs::parallelFor(GN, 16, [&](int jA, int jB) {   // (3.1 a band of rows a job)
@@ -3058,11 +3203,14 @@ struct World {
 #endif
         }
         for (const Branch& br : brs) branchRibbon(br.ts);
+        for (const Course& k : crs) courseRibbon(k.ts, k.kind);
         for (int j : cross) bridge(j);
         buildTube();
         if (!def->water) {   // (3.6.10.36 a water track: no gantries or grid paint; marine.h floats a start gate and buoys)
         for (int c = 0; c < NCP; c++) if (!ts[c * n / NCP].tun) gate(c * n / NCP, c == 0);   // (no gantry inside a tunnel: it would stand through the roof; the checkpoint still counts)
-        paintGrid(); }
+        paintGrid();
+        for (Course& k : crs) { std::swap(ts, k.ts); const int n0 = n; n = (int)ts.size(); gate(0, true); paintGrid(); n = n0; std::swap(ts, k.ts); }   // (5.0 each course's start and grid)
+        for (const Course& k : crs) courseJumps(k); }
         lmark("shore");
         buildShore(); decorate();
         if (stopNow()) return;

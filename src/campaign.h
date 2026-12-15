@@ -2,10 +2,12 @@
 // Part of game.cpp, which includes it after career.h: one translation unit, so this uses whatever is declared above it.
 //
 // ENTER on the title opens the district map (the CAMPMAP state). Six districts, each a track, then the finale on the
-// Space Ring. A district has three events, each opened by the one before it:
-//   1. RACE      finish in the top three
-//   2. ROAM      take down six mini Wardens in free roam (minis.h); done, the portal opens (portal.h): through it, the map
-//   3. RAMPAGE   the race with guns, then win the showdown on foot (on the water, where there is no showdown: win the race)
+// Space Ring. 5.0: a district is three races on its island's three courses (World::setCourse), each opened by the one
+// before it:
+//   1. ROAD      the main road: finish in the top three
+//   2. GRAVEL    the gravel course across the island: finish in the top three
+//   3. RALLY     the rally circuit, dirt and jumps: win it
+// On the water (Marine Mayhem: no other courses) the second is a race in a storm (top two) and the third a race to win.
 // Taking a district (its third event) opens the next; all six open the finale, a race on the Space Ring to win. The
 // map's last row is FREE PLAY: the old menus (the car, the track, every mode). Progress is saved in
 // fogcityfury.campaign next to the save (not on the 360, which keeps no files).
@@ -62,10 +64,10 @@ static int nTaken() { int n = 0; for (int d = 0; d < FINALE; d++) n += isTaken(d
 static bool won() { return isTaken(FINALE); }
 static const char* evName(int d, int e) {
     if (d == FINALE) return "THE FINAL RACE: WIN IT";
-    if (e == 0) return "RACE: FINISH IN THE TOP THREE";
-    if (e == 1) return "ROAM: TAKE DOWN SIX WARDENS";
-    return water(d) ? "RAMPAGE: WIN THE RACE" : "RAMPAGE: WIN THE SHOWDOWN";
+    if (water(d)) return e == 0 ? "RACE: FINISH IN THE TOP THREE" : e == 1 ? "STORM RACE: FINISH IN THE TOP TWO" : "THE BIG ONE: WIN IT";
+    return e == 0 ? "ROAD: FINISH IN THE TOP THREE" : e == 1 ? "GRAVEL: FINISH IN THE TOP THREE" : "RALLY: WIN IT";
 }
+static int wins = 0, podiums = 0;   // (5.0 every campaign race: firsts, and top threes, for the ending)
 
 static std::string path() { std::string p = savePath(); return p.substr(0, p.size() - 3) + "campaign"; }
 static void load() {
@@ -75,6 +77,7 @@ static void load() {
         if (!strcmp(w, "district")) { if (fscanf(f, "%d %d", &d, &m) != 2) break; if (d >= 0 && d < ND) done[d] = m & 7; }
         else if (!strcmp(w, "story")) { int a, b; if (fscanf(f, "%d %d", &a, &b) != 2) break; seen = a; ended = b; }
         else if (!strcmp(w, "wardens")) { if (fscanf(f, "%d", &kills) != 1) break; }
+        else if (!strcmp(w, "results")) { if (fscanf(f, "%d %d", &wins, &podiums) != 2) break; }
         else break;
     }
     fclose(f);
@@ -84,16 +87,13 @@ static void save() {
 #ifndef FCF_GFX_XSDK
     if (noSave) return; FILE* f = fopen(path().c_str(), "w"); if (!f) return;
     for (int d = 0; d < ND; d++) fprintf(f, "district %d %d\n", d, done[d]);
-    fprintf(f, "story %d %d\nwardens %d\n", (int)seen, (int)ended, kills);
+    fprintf(f, "story %d %d\nwardens %d\nresults %d %d\n", (int)seen, (int)ended, kills, wins, podiums);
     fclose(f);
 #endif
 }
 static bool noLoad = false;   // (--campdone: tests set the progress)
 static void loadOnce() { static bool loaded = false; if (!loaded) { loaded = true; if (!noLoad) load(); } }
 
-// what the city remembers of each district (city.h's files, read when the map opens or the story turns a page, not every frame)
-static int mem[ND][5] = {};
-static void readMem() { for (int d = 0; d < ND; d++) { int t = trackOf(d); if (t >= 0) city::tally(t, mem[d]); else for (int i = 0; i < 5; i++) mem[d][i] = 0; } }
 static void show(int d) {   // the district behind the map: its track, built in the background as the track screen does
     int t = trackOf(d); if (t < 0 || t == W.id) return; selTrack = t; pendingTrack = t; pendingT = 0.2f;
 }
@@ -106,7 +106,7 @@ static void open(bool fromTitle = false) {   // the map: from the title, or back
     if (!unlocked(sel)) sel = 0;
     for (int d = 0; d < ND; d++) if (unlocked(d) && !isTaken(d)) sel = d;   // (the furthest district still to take)
     row = 0; for (int e = 0; e < nEvents(sel); e++) if (evOpen(sel, e) && !((done[sel] >> e) & 1)) { row = e; break; }
-    state = CAMPMAP; setupCars(false); show(sel); readMem();
+    state = CAMPMAP; setupCars(false); show(sel);
 }
 static void leave() { on = false; curD = curE = -1; state = TITLE; setupCars(false); }
 static void freePlay() { on = false; curD = curE = -1; selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); }
@@ -114,9 +114,10 @@ static void freePlay() { on = false; curD = curE = -1; selMode = 0; exploreMode 
 static void start(int d, int e) {   // an event: its track, its mode, three laps
     int t = trackOf(d); if (t < 0 || !evOpen(d, e)) return;
     on = true; curD = d; curE = e; recorded = false; goalT = -1;
-    selMode = d == FINALE ? 0 : e == 0 ? 0 : e == 1 ? 1 : 2; selLaps = 3; selWeather = TRACKS[t].wx; weather = selWeather;
+    selMode = 0; selLaps = 3; selWeather = TRACKS[t].wx; selCourse = d == FINALE || water(d) ? 0 : e;   // (5.0 three races, on the island's three courses)
     pendingTrack = -1; if (W.id != t || W.preview) loadTrack(t);
-    startRace(); killStart = mini::killed + jetdrop::downed;   // (3.6.10.48 every Warden counts)
+    selWeather = water(d) && e == 1 ? 3 : TRACKS[t].wx; weather = selWeather;   // (after the track: loading it puts back its own weather. The water's second: a storm)
+    startRace();
     char b[96]; snprintf(b, sizeof b, "%s  -  %s", DS[d].name, evName(d, e)); say(b, SAY_INFO, 5);
 }
 static void complete(const char* m) {
@@ -128,17 +129,12 @@ static void complete(const char* m) {
 }
 static void step(float dt) {   // each frame (update.h)
     if (!on || curD < 0) return;
-    { int k = mini::killed + jetdrop::downed; if (lastK >= 0 && k > lastK) kills += k - lastK; lastK = k; }   // (every Warden of the campaign, for the ending)
-    if (curE == 1 && curD != FINALE && state == RACE && exploreMode) {   // the roam event: six Wardens down (3.6.10.46: then the portal opens, and through it, the map)
-        if (goalT < 0 && mini::killed + jetdrop::downed - killStart >= KILLS) { goalT = 0; complete("WARDENS DOWN"); }
-        return;
-    }
     if (state == RESULTS && !recorded) {   // a race over: did it do what the event asks?
         recorded = true; bool ok = false;
-        if (curD == FINALE || (curE == 2 && water(curD))) ok = !timeUp && finalPlace == 1;
-        else if (curE == 0) ok = !timeUp && finalPlace >= 1 && finalPlace <= 3;
-        else if (curE == 2) ok = shdResult && fighters[0].place == 1;
-        if (ok) complete("EVENT DONE"); else { msg = curE == 2 && !water(curD) && curD != FINALE ? "THE WARDENS HOLD ON - TRY AGAIN" : "NOT THIS TIME - TRY AGAIN"; msgT = T; }
+        const int need = curD == FINALE || curE == 2 ? 1 : curE == 1 && water(curD) ? 2 : 3;
+        ok = !timeUp && finalPlace >= 1 && finalPlace <= need;
+        if (!timeUp && finalPlace == 1) wins++; if (!timeUp && finalPlace >= 1 && finalPlace <= 3) podiums++;
+        if (ok) complete("RACE WON BACK"); else { msg = "NOT THIS TIME - TRY AGAIN"; msgT = T; save(); }
     }
 }
 static bool backFromResults() { if (!on || curD < 0) return false; open(); return true; }   // (input.h: ENTER or ESC on the results)
@@ -146,8 +142,8 @@ static bool backFromPause() { if (!on || curD < 0) return false; open(); return 
 
 static int storyPages() { return story == STORY_INTRO ? 3 : 3; }
 static void newGame() {   // every district back to the Wardens, and the city forgets you
-    for (int d = 0; d < ND; d++) { done[d] = 0; int t = trackOf(d); if (t >= 0) city::wipe(t); }
-    seen = ended = false; kills = 0; save(); readMem(); sel = 0; row = 0; show(0); story = STORY_INTRO; page = 0; msg = "A NEW GAME"; msgT = T;
+    for (int d = 0; d < ND; d++) done[d] = 0;
+    seen = ended = false; kills = 0; wins = podiums = 0; save(); sel = 0; row = 0; show(0); story = STORY_INTRO; page = 0; msg = "A NEW GAME"; msgT = T;
 }
 static void key(SDL_Keycode k) {
     auto blip = [] { tone(700, 0.08f, 0.3f, 2); };
@@ -178,9 +174,9 @@ static void key(SDL_Keycode k) {
 // ---- the story pages (the first time, and the ending)
 struct Page { const char* title; const char* lines[5]; };
 static const Page INTRO[3] = {
-    { "FOG CITY", { "THE WARDENS CAME IN WITH THE FOG.", "ARMOURED DRONES ON EVERY CORNER. THE STREETS CLOSED.", "THE RACES OUTLAWED. THE CITY WENT QUIET.", "", "NOT EVERYONE STOPPED DRIVING." } },
-    { "SIX DISTRICTS", { "TAKE THEM BACK ONE AT A TIME.", "WIN THEIR RACE. HUNT THEIR WARDENS. BEAT THEM ON FOOT.", "EACH DISTRICT YOU TAKE OPENS THE NEXT.", "", "THEN THE SPACE RING, WHERE THEY HOLD OUT. END IT THERE." } },
-    { "THE CITY REMEMBERS", { "LAND A BIG JUMP AND IT BECOMES A LINE WITH YOUR NAME ON IT.", "PUT TWO ROCKETS INTO A BUILDING AND IT COMES DOWN, FOR GOOD.", "MAKE NOISE AND THE WARDENS COME. MAKE A NAME AND THE RIVALS DO.", "", "WHEN YOU ROAM, THE PANEL AT THE TOP SAYS WHAT TO DO NEXT." } } };
+    { "FOG CITY", { "THE WARDENS CAME IN WITH THE FOG AND OUTLAWED RACING.", "ROADBLOCKS ON THE STREETS. DRONES OVER THE GRAVEL.", "THE CITY WENT QUIET.", "", "NOT EVERYONE STOPPED DRIVING." } },
+    { "SIX DISTRICTS", { "EACH ISLAND HAS THREE COURSES: THE ROAD, THE GRAVEL, THE RALLY.", "WIN THEM BACK ONE RACE AT A TIME.", "TAKE A DISTRICT'S THREE AND THE NEXT ONE OPENS.", "", "TAKE ALL SIX AND THE SPACE RING OPENS. WIN THAT ONE." } },
+    { "HOW IT WORKS", { "ROAD AND GRAVEL: FINISH IN THE TOP THREE.", "THE RALLY: WIN IT. MIND THE JUMPS.", "NO GUNS. JUST DRIVING.", "", "PICK A DISTRICT ON THE MAP AND GO." } } };
 static void drawStory(float Wd, float Hd) {
     char b[160]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.6f, 0.63f, 0.7f), green(0.4f, 1, 0.55f);
     ui.rect(0, 0, Wd, Hd, V3(0, 0, 0), 0.78f);
@@ -190,14 +186,13 @@ static void drawStory(float Wd, float Hd) {
         for (int i = 0; i < 5; i++) ui.text(Wd / 2, y + 90 + i * 38, 2.5f, i == 4 ? white : V3(0.82f, 0.85f, 0.9f), P.lines[i], 1);
     } else if (page == 0) {
         ui.text(Wd / 2, y, 5.5f, green, "FOG CITY IS FREE", 1, 1, 0.12f);
-        const char* L[5] = { "THE RING GOES DARK. THE LAST OF THE WARDENS FALL OUT OF THE SKY.", "THE FOG LIFTS OFF THE BAY FOR THE FIRST TIME IN YEARS.", "THE STREETS ARE OPEN AGAIN, AND EVERYONE KNOWS WHO OPENED THEM.", "", "YOU DID." };
+        const char* L[5] = { "THE WARDENS PACK UP THEIR ROADBLOCKS AND LEAVE.", "THE FOG LIFTS OFF THE BAY FOR THE FIRST TIME IN YEARS.", "THE ROADS ARE OPEN AGAIN, AND EVERYONE KNOWS WHO OPENED THEM.", "", "YOU DID." };
         for (int i = 0; i < 5; i++) ui.text(Wd / 2, y + 96 + i * 38, 2.5f, i == 4 ? yel : V3(0.82f, 0.85f, 0.9f), L[i], 1);
     } else if (page == 1) {   // what the city remembers of you: every district's file, added up
-        int sum[5] = {}; for (int d = 0; d < ND; d++) for (int i = 0; i < 5; i++) sum[i] += mem[d][i];
         int ev = 0; for (int d = 0; d < ND; d++) for (int e = 0; e < nEvents(d); e++) ev += (done[d] >> e) & 1;
         ui.text(Wd / 2, y, 4.2f, yel, "WHAT THE CITY REMEMBERS", 1, 1, 0.1f);
-        struct R { const char* k; int v; } rows[6] = { { "EVENTS WON", ev }, { "WARDENS BROUGHT DOWN", kills }, { "LINES WITH YOUR NAME", sum[0] }, { "BUILDINGS LEFT IN RUBBLE", sum[2] }, { "RIVALS BEATEN", sum[3] }, { "YOUR NAME", sum[4] } };
-        for (int i = 0; i < 6; i++) { float ry = y + 84 + i * 40; ui.text(Wd / 2 - 20, ry, 2.6f, V3(0.82f, 0.85f, 0.9f), rows[i].k, 2); snprintf(b, sizeof b, "%d", rows[i].v); ui.text(Wd / 2 + 20, ry, 2.6f, white, b); }
+        struct R { const char* k; int v; } rows[3] = { { "EVENTS WON", ev }, { "RACES WON", wins }, { "PODIUMS", podiums } };
+        for (int i = 0; i < 3; i++) { float ry = y + 84 + i * 40; ui.text(Wd / 2 - 20, ry, 2.6f, V3(0.82f, 0.85f, 0.9f), rows[i].k, 2); snprintf(b, sizeof b, "%d", rows[i].v); ui.text(Wd / 2 + 20, ry, 2.6f, white, b); }
     } else {
         ui.text(Wd / 2, y + 40, 6, yel, "THE END", 1, 1, 0.14f);
         ui.text(Wd / 2, y + 140, 2.6f, white, "THANKS FOR PLAYING FOG CITY FURY.", 1);
@@ -240,7 +235,6 @@ static void draw(float Wd, float Hd) {
         ui.text(px + 820, y + 9, 2.4f, dn ? green : op ? yel : dim, dn ? "DONE" : op ? "READY" : "LOCKED", 2);
     }
     if (T - msgT < 4) ui.text(Wd / 2, 562, 3.2f, org, msg, 1, clampf((4 - (T - msgT)) * 2, 0, 1));
-    { const int* t5 = mem[sel]; if (unlocked(sel)) { if (t5[1] || t5[2]) { snprintf(b, sizeof b, "THE CITY REMEMBERS YOU HERE:  %d LINES (%d YOURS)   %d SCARS   %d RIVALS BEATEN", t5[1], t5[0], t5[2], t5[3]); ui.text(Wd / 2, py + 92, 2.0f, V3(1, 0.85f, 0.3f), b, 1); } } }
     snprintf(b, sizeof b, "YOUR CAR: %s", SPECS[selCar].name); ui.text(Wd / 2, 604, 2.2f, dim, b, 1);
     if (!touchOn) ui.text(Wd / 2, Hd - 56, 2.3f, white, P("LEFT / RIGHT: DISTRICT     UP / DOWN: EVENT     ENTER: GO     ESC: TITLE", "{DPAD} DISTRICT AND EVENT     {A} GO     {B} TITLE"), 1);
 }

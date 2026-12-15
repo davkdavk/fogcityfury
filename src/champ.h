@@ -1,4 +1,4 @@
-// champ.h - the championship: four rampage races in a row, one lap on the first track, two on the second and third, three
+// champ.h - the championship: four races in a row (5.0: no guns; the courses CHAMP_COURSE: road, gravel, rally, road), one lap on the first track, two on the second and third, three
 // on the fourth. Every race scores the top ten places for each car (25 down to 1), and the showdown's winner gets five more.
 // Included by game.cpp after netshd.h. Offline only: online the server runs the races.
 #pragma once
@@ -10,7 +10,7 @@ static std::vector<int> champOrder() { std::vector<int> o(NAI + 1); for (int i =
 // the first race of the championship: the menu's track and weather are not used, the four tracks are
 static void champBegin() {
     champOn = true; champDone = false; champRound = 0; for (int& p : champPts) p = 0;
-    loadTrack(CHAMP_TRACK[0]); startRace();
+    loadTrack(CHAMP_TRACK[0]); selCourse = CHAMP_COURSE[0]; startRace();
 }
 
 // the race is over for us (offline): the places are the finishing order, then how far the rest of the field has got
@@ -32,7 +32,7 @@ static void champShowdownEnd() {
 // Enter (or Esc, which leaves) on a round's results: the next round, then the final standings, then back to the menu
 static void champAdvance(bool quit) {
     if (quit || champDone) { champOn = champDone = false; state = TRACKSEL; setupCars(false); return; }
-    if (champRound < 3) { champRound++; loadTrack(CHAMP_TRACK[champRound]); startRace(); return; }
+    if (champRound < 3) { champRound++; loadTrack(CHAMP_TRACK[champRound]); selCourse = CHAMP_COURSE[champRound]; startRace(); return; }
     champDone = true; resultsT = 0;
 }
 

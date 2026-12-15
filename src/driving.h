@@ -67,7 +67,8 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
         vf -= vf * (0.05f + 0.22f * o + (c.wet ? 0.7f * clampf(0.6f + 1.25f * (seaY(c.pos.x, c.pos.z, T, W.seaAmp(c.pos.x, c.pos.z)) - c.pos.y), 0.6f, 2.2f) : 0)) * dt;   // (3.6.10.23 the deeper the water, the more it drags: 32 cm, a sandbar at mid tide, is as it was)
         if (in.gas == 0 && in.brake == 0) vf -= clampf(vf, -2.5f * dt, 2.5f * dt);
         // --- lateral: each axle has a slip angle and a saturating tyre, so the car can under- and oversteer (docs/HANDLING.md) ---
-        float surf = (c.wet ? 0.6f : (onRoad ? 1.0f : 0.72f)) * wx().grip, aPk = (onRoad && !c.wet) ? 0.13f : 0.21f, L = S.wbF + S.wbR;
+        const int loose = onRoad ? W.surface(c.pos.x, c.pos.z) : 0;   // (5.0 gravel and dirt: a little less grip than tarmac, more than the grass)
+        float surf = (c.wet ? 0.6f : (onRoad ? (loose == 2 ? 0.84f : loose == 1 ? 0.88f : 1.0f) : 0.72f)) * wx().grip, aPk = (onRoad && !c.wet) ? 0.13f : 0.21f, L = S.wbF + S.wbR;
         float lt = c.accS > 0 ? clampf(c.accS * 0.006f, 0.0f, 0.09f) : clampf(c.accS * 0.0061f, -0.060f, 0.0f);   // weight transfer, + = on to the rear axle (3.6.10.66 a little more on the brakes: the nose bites, the tail lightens)
         float pkF = S.gF * surf * (1 - 2 * lt), pkR = S.gR * surf * (1 + 2 * lt);
         float torque = (drive + boostA * 0.45f) * (1 + 1.0f * clampf(1 - sp / 25, 0, 1));                          // low gears put far more thrust through the tyres

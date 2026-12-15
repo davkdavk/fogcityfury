@@ -453,7 +453,12 @@ static void sendSnapshots(uint32_t tick) {
     for (int k = 0; k < n; k++) if (!P[idx[k]].bot) sendTo(sock, P[idx[k]].addr, &sn, bytes);
 }
 
+#define FCF_ONE_SERVER
+#include "brserver.cpp"   // 5.0 the battle royale and domination: --royale or --domination runs that server instead
+#undef FCF_ONE_SERVER
+
 int main(int argc, char** argv) {
+    for (int i = 1; i < argc; i++) { std::string a = argv[i]; if (a == "--royale" || a == "--domination") return brs::run(argc, argv); }   // (5.0 one server for every mode)
     int port = DEFPORT, trackArg = 0; const char* tracksDir = nullptr; const char* eventsDir = nullptr; bool customOnly = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i]; auto next = [&] { return i + 1 < argc ? argv[++i] : (char*)"0"; };

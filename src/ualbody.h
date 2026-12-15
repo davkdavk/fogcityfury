@@ -148,7 +148,7 @@ static void buildGpu() {
     }
     for (int h = 0; h < 2; h++) { skin::upload(gm[h], hv[h], hi[h]); halfTris[h] = (int)hi[h].size() / 3; }
 }
-static const int SLOTS = 24; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;
+static const int SLOTS = 32; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;   // (Pub Dick's BG: 32, for 25 in a match)
 // draw a fighter's body; B: the old pose's matrices (the gun and the hands' places on it). false: draw it the old way
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
     if (off || g_noGL || slot < 0 || slot >= SLOTS) return false;

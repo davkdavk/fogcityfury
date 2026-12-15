@@ -26,3 +26,6 @@ __pycache__/
 /models/
 /src/private/
 /private/
+
+# 5.0 the gauntlet's 1v1 maps: community Quake 2 maps the user adds (not shipped until their licences allow)
+/gauntlet/*.bsp

@@ -59,7 +59,9 @@ static float carDist(int who) { return who == -1 ? player.progress : ai[who].sto
 static bool puHere(const ShieldPU& u) { return u.holder == -2 || carDist(u.holder) > u.at + W.n * 0.9f || (u.holder >= 0 && ai[u.holder].finishT >= 0); }
 #include "mech.h"
 static float mechT = 0;   // the mech's clock: the race clock in a race (the same on every machine), else the game's
-static bool startShield = false; static int startBotAmmo = 0; static bool botGuns = true;   // --nobotguns: bots never fire (driving tests)   // --botrockets N: every bot starts with N (for tests)   // --shield: start every race with one up (for tests)
+static bool startShield = false; static int startBotAmmo = 0; static bool botGuns = true;
+static bool raceGuns = false;   // 5.0 races have no weapons: no rocket crates, no shields, no bot rockets (--raceguns: the old combat races, for tests). Free roam and the combat modes keep theirs
+   // --nobotguns: bots never fire (driving tests)   // --botrockets N: every bot starts with N (for tests)   // --shield: start every race with one up (for tests)
 static float introT = 0, introHeld = 0; static const float INTRO_LEN = 3.4f;   // race intro: the camera starts high above the grid and comes down behind the car; the countdown waits for it
 static V3 aiGrid[NAI]; static bool fullCountdown = false;   // where each opponent was put on the grid; --countdown keeps the real countdown with --state 3
 static void placeOnGrid(Car& c, float s, float lat) {
@@ -86,6 +88,7 @@ static void footReset();
 static void setupWorldSide();
 namespace marine { static bool parkCar(Car& c); static void resetCar(); static bool drivingCar(); }   // (3.6.10.38 marine.h)
 static void setupCars(bool race) {
+    W.setCourse(race && !exploreMode ? selCourse : 0);   // (5.0 the course raced: its loop is the loop from here on; roaming, the main road)
     footReset(); marine::resetCar();   // (3.6.10.44 back on your ski)
     for (int k = 0; k < NAI; k++) { ai[k].type = (selCar + 1 + k) % NBASECARS; ai[k].paint = (selPaint + 1 + k) % 7; placeOnGrid(ai[k], gridS(k), gridLat(k)); aiGrid[k] = ai[k].pos; ai[k].aiTop = SPECS[selCar].top * (0.995f - 0.014f * k); }
     player.type = selCar; player.paint = selPaint; placeOnGrid(player, race ? (trialMode ? -3.0f : gridS(NAI)) : -6.0f, race && !trialMode ? gridLat(NAI) : 0);   // (manic: alone, the middle of the start line)
@@ -99,7 +102,8 @@ static void setupCars(bool race) {
 // 3.6.4 the parts of a race's setup that need the whole map (the Wardens' routes, the pick-ups round the lap, the track's
 // events): done again when the full world takes over from a preview during the intro, without touching the cars
 static void setupWorldSide() {
-    nShieldPU = W.hasBranch() && !trialMode ? 2 : 0;   // (time trial: no shields on the track)
+    const bool guns = exploreMode || raceGuns;   // (5.0 a race: none)
+    nShieldPU = W.hasBranch() && !trialMode && guns ? 2 : 0;   // (time trial: no shields on the track)
     if (trialMode) { ammo = 0; for (auto& a : ai) a.botAmmo = 0; }
     for (int k = 0; k < nShieldPU; k++) {
         float yaw;
@@ -111,9 +115,9 @@ static void setupWorldSide() {
     }
     director::reset(); fall::reset(); dolphin::reset(); jetdrop::reset();   // the track's scripted events (events.h), all unfired; every building standing again
     mech::setup(); director::placeWardens(); if (mech::fixed) mech::unit[0].at.y = mech::groundAt(mech::unit[0].at.x, mech::unit[0].at.z);
-    for (int k = 0; k < (trialMode ? 0 : NCRATES * 2); k++) { V3 p; float yaw; W.at(W.n * (k / 2 + 0.55f) / NCRATES, (k % 2) ? 3.3f : -3.3f, p, yaw); crates.push_back({ V3(p.x, p.y + 1.0f, p.z), 0 }); }   // rocket pick-ups: a pair side by side at six places round the lap
+    for (int k = 0; k < (trialMode || !guns ? 0 : NCRATES * 2); k++) { V3 p; float yaw; W.at(W.n * (k / 2 + 0.55f) / NCRATES, (k % 2) ? 3.3f : -3.3f, p, yaw); crates.push_back({ V3(p.x, p.y + 1.0f, p.z), 0 }); }   // rocket pick-ups: a pair side by side at six places round the lap
     nGhostPU = 0; if (!trialMode) for (int k = 0; k < 2; k++) { V3 p; float yaw; W.at(W.n * (k ? 0.68f : 0.18f), 0, p, yaw); ghostPU[nGhostPU++] = { V3(p.x, p.y + 1.0f, p.z), -99 }; }   // 2.9.8.3 two ghosts round the lap
-    director::placePickups();   // 2.9.6 the crates and shields placed in fcfedit, in place of the track's own (events.h)
+    director::placePickups(); if (!guns) { crates.clear(); nShieldPU = 0; }   // 2.9.6 the crates and shields placed in fcfedit, in place of the track's own (events.h)
 }
 static void netLoadingNotice();   // (netclient.h) online: tell the server we are about to go quiet while the track builds
 static float loadStall = 0;   // --loadstall S (tests): online, each track build takes S seconds longer, as on a slow machine
@@ -386,7 +390,7 @@ static void startRace() {
     raceLaps = champOn ? CHAMP_LAPS[champRound] : selLaps * std::max(1, W.def->lapMul);
     weather = selWeather; settleWeather();
     exploreMode = selMode == 1;
-    rampage = selMode == 2 || champOn; trialMode = selMode == 4 && !champOn;
+    rampage = raceGuns && (selMode == 2 || champOn); trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race)
     trialLaps.clear(); for (int k = 0; k < 8; k++) trialSplit[k] = trialBestSplit[k] = 0; trialNewRecord = false;
     if (trialMode) { static bool loaded = false; if (!loaded) { loaded = true; loadTrial(); } trialRecord = trialBestFor(W.id, raceLaps); loadGhost(W.id); ghostCur.clear(); }
     setupCars(!exploreMode);
@@ -717,7 +721,7 @@ static void botWeapons(float dt) {
     for (int k = 0; k < NAI; k++) {
         Car& c = ai[k]; if (c.dead || c.finishT >= 0) continue;
         int lap = carLap(k);
-        if (c.botRLap != lap) { c.botRLap = lap; c.botAmmo = exploreMode ? 0 : 1; if (!exploreMode) tm.aiCrates++; }   // a new lap: its one rocket (one unfired is not kept for later)
+        if (c.botRLap != lap) { c.botRLap = lap; c.botAmmo = exploreMode || !raceGuns ? 0 : 1; if (!exploreMode && raceGuns) tm.aiCrates++; }   // a new lap: its one rocket (one unfired is not kept for later)
         if (c.botSLap != lap) { c.botSLap = lap; c.botShields = 1; }   // 2.9.9.15 and its one shield
         for (Rocket& r : rockets) if (r.target == k && r.owner != k && !r.shieldRoll && len(r.p - c.pos) < 30) {   // a rocket coming for it: about half the time it gets its shield up in time
             r.shieldRoll = true; if (c.botShields > 0 && c.shield <= 0 && grng.f() < 0.55f) { c.botShields--; c.shield = SHIELD_TIME; tm.aiShieldsUp++; float nk = clampf(1 - len(c.pos - player.pos) / 150, 0, 1); if (nk > 0) tone(523, 0.12f, 0.4f * nk, 2); }
@@ -783,7 +787,7 @@ static void stepRockets(float dt) {
         else {
             // it skims the ground like a cruise missile, so crests and dips do not stop it; walls and cliffs do
             V3 q = r.p, vv = r.v; float imp = 0, g = W.ground(r.p.x, r.p.z, r.p.y + 1.5f);
-            if (r.life <= 0 || r.p.y < g - 1.2f || W.collide(q, vv, 0.35f, imp)) { Rng keep = grng; blast(r.p, V3(), nearK(r.p) * 0.7f); if (r.owner == -1) { blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG); city::rocketAt(r.p); } else { if (r.target == TGT_MINI) blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG, -1); blastCar(r.p, 7.0f, 35); } if (r.aimed) grng = keep; if (r.aimed && r.fells) fall::collapse(r.aim); done = true; }
+            if (r.life <= 0 || r.p.y < g - 1.2f || W.collide(q, vv, 0.35f, imp)) { Rng keep = grng; blast(r.p, V3(), nearK(r.p) * 0.7f); if (r.owner == -1) { blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG); } else { if (r.target == TGT_MINI) blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG, -1); blastCar(r.p, 7.0f, 35); } if (r.aimed) grng = keep; if (r.aimed && r.fells) fall::collapse(r.aim); done = true; }
             else if (r.p.y < g + 0.8f) { r.p.y = g + 0.8f; r.v.y = std::max(r.v.y, 0.0f); }
         }
         if (done) { rockets[i] = rockets.back(); rockets.pop_back(); } else i++;
