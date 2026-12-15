@@ -79,7 +79,15 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             applyVideo(); saveCfg();
         }
         break; }
-    case TITLE: if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
+    case TITLE:
+        if (titlePage == 1) {   // 5.0 the battle royale's menu: a match against bots, domination, online, back
+            if (k == SDLK_UP) { brRow = (brRow + 3) % 4; blip(); } if (k == SDLK_DOWN) { brRow = (brRow + 1) % 4; blip(); }
+            if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_SPACE) && brRow == 3)) { blip(); titlePage = 0; break; }
+            if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
+            break;
+        }
+        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { titleSel ^= 1; blip(); } }   // (5.0 RACING or BATTLE ROYALE)
+        if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (titleSel == 1 && !WEBGAME) { titlePage = 1; brRow = 0; break; } if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
 #endif
@@ -94,12 +102,13 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             else if (WEBGAME) { nc.error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); }   // (2.9.9.3 the web game is online only: the car, then the lobbies)
             else { state = TRACKSEL; selWeather = weatherOf[selTrack]; } } if (k == SDLK_ESCAPE) { if (nc.on) netLeave(""); else { state = TITLE; setupCars(true); } } break;
     case TRACKSEL:
-        if (k == SDLK_UP) { selRow = (selRow + 3) % 4; blip(); } if (k == SDLK_DOWN) { selRow = (selRow + 1) % 4; blip(); }
+        if (k == SDLK_UP) { selRow = (selRow + 4) % 5; blip(); } if (k == SDLK_DOWN) { selRow = (selRow + 1) % 5; blip(); }   // (5.0 a fifth row: the course)
         if (k == SDLK_LEFT || k == SDLK_RIGHT) {
             int d = k == SDLK_RIGHT ? 1 : -1; blip();
             if (selRow == 0) { int nt = (int)TRACKS.size(); do selTrack = (selTrack + d + nt) % nt; while (TRACKS[selTrack].deleted); pendingTrack = selTrack; pendingT = 0.2f;   /* (3.6.10.25 0.45 s: a build passed over is now given up at once) */ selWeather = weatherOf[selTrack]; }
             else if (selRow == 1) { selWeather = (selWeather + d + NWX) % NWX; weatherOf[selTrack] = selWeather; writeSave(); }
-            else if (selRow == 2) selMode = (selMode + d + NMODES) % NMODES;
+            else if (selRow == 2) { selMode = (selMode + d + NMODES) % NMODES; if (selMode == 2 && !raceGuns) selMode = (selMode + d + NMODES) % NMODES; }   // (5.0 no RAMPAGE)
+            else if (selRow == 4) { if (W.courses() > 1 && (selMode == 0 || selMode == 4)) { selCourse = (selCourse + d + W.courses()) % W.courses(); W.setCourse(selCourse); } }   // (5.0 the course; the map and length show it)
             else if (selMode != 3) { selLaps = (selLaps - 1 + d + 9) % 9 + 1; saveCfg(); }
         }
 #ifdef FCF_EDITOR
@@ -124,13 +133,15 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         if (k == SDLK_ESCAPE) { state = PAUSED; break; }
         if (career::toGrid && k == SDLK_RETURN) { career::snapToGrid(); break; }   // 2.9.8.3 straight to your grid spot
         if (introT > 0 && (k == SDLK_RETURN || k == SDLK_SPACE || bindHit(B_GAS, sc))) introT = 0;   // skip the fly-in
-        if (bindHit(B_CAM, sc) && shdSpectate && showdownOn) { for (int k = 1; k <= NFIGHT; k++) { int i = (shdWatch + k) % NFIGHT; if (fighters[i].alive && (fighters[i].on || !fighters[shdWatch].on)) { shdWatch = i; camInit = false; break; } } }   // watching: on to the next fighter
+        if (bindHit(B_CAM, sc) && shdSpectate && br::net) brn::nextWatch();   // (5.0 the battle royale online, watching: the next one standing)
+        else if (bindHit(B_CAM, sc) && shdSpectate && showdownOn) { for (int k = 1; k <= NFIGHT; k++) { int i = (shdWatch + k) % NFIGHT; if (fighters[i].alive && (fighters[i].on || !fighters[shdWatch].on)) { shdWatch = i; camInit = false; break; } } }   // watching: on to the next fighter
         else if (bindHit(B_CAM, sc) && !me.on) camMode = (camMode + 1) % 3;
         if (showdownOn && k == SDLK_RETURN) showdownSkip();
-        if (bindHit(B_EXIT, sc)) footToggle();
+        static bool wasOnFoot; wasOnFoot = me.on;   // (5.0 the battle royale: the G that gets you out of the car does not also throw a grenade at your feet)
+        br::vehActed = false; if (bindHit(B_EXIT, sc)) footToggle();
         if (bindHit(B_WEAPON, sc)) { if (jet::isRiding()) jet::holster(); else lastGunToggle(); }   // (3.6.10.33 on the jetski Q draws and holsters)   // (2.7: Q is the quick toggle; the wheel and 1-5 pick)
         if (me.on && k >= SDLK_1 && k < SDLK_1 + NGSLOT) slotGun((int)(k - SDLK_1) + 1);
-        if (me.on && k == SDLK_g) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();   // (2.9.9.29 on foot: G throws a grenade, H moves you to the other side of the screen)
+        if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();   // (2.9.9.29 on foot: G throws a grenade, H moves you to the other side of the screen)
         if (me.on && me.alive && bindHit(B_RELOAD, sc)) reloadMe();   // on foot R reloads; in the car it is still BACK ON TRACK
         else if (bindHit(B_RESET, sc)) doReset();
         if (bindHit(B_ITEM, sc) && !me.on) useItem(); if (bindHit(B_ITEMSEL, sc) && !me.on) switchItem();   // 2.9.8.3 the shield or ghost you hold
@@ -144,6 +155,8 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             state = RACE;
             doReset();
         }
+        if (k == SDLK_q && br::on && br::net) { writeSave(); brn::leave(""); break; }   // (online: off the server)
+        if (k == SDLK_q && br::on) { writeSave(); br::stop(); footReset(); state = TITLE; setupCars(false); break; }   // (Pub Dick's BG: back to the title)
         if (k == SDLK_q) {
             writeSave();
             if (netRace) netLeave("");
@@ -161,6 +174,11 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         break;
     case RESULTS:
+        if (br::on && br::net) {   // (online: back to the lobby for the next drop, or off the server)
+            if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); br::stop(); footReset(); shdSpectate = false; for (auto& f : fighters) f.remote = false; state = brn::on ? NETLOBBY : TITLE; if (!brn::on) setupCars(false); }
+            else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); brn::leave(""); }
+            break; }
+        if (br::on) { if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); if (br::mode == 1) br::startDom(); else br::start(); } else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); br::stop(); footReset(); state = TITLE; setupCars(false); } break; }
         if (netRace) {
             if (k == SDLK_ESCAPE) netLeave("");
         } else if ((k == SDLK_RETURN || k == SDLK_ESCAPE) && resultsT > 1) {
@@ -179,6 +197,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         break;
     case NETJOIN:
+        if (brn::on) { if (k == SDLK_ESCAPE) brn::close(""); break; }   // (5.0 joining a battle royale server)
         if (nc.on) { if (k == SDLK_ESCAPE) netClose(""); break; }                       // connecting: Esc gives up
         if (srvMode != 0 && padUI && !touchOn) {                                        // with a controller: the letter grid
             if (k == SDLK_UP) { oskY = (oskY + 4) % 5; blip(); break; } if (k == SDLK_DOWN) { oskY = (oskY + 1) % 5; blip(); break; }
@@ -205,9 +224,10 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         if (k == SDLK_n) { srvMode = 2; srvSkipText = true; oskX = oskY = 0; plat::textInput(true); blip(); }
         if (k == SDLK_r) { for (auto& e : servers) srvLookup(e); blip(); }
         if (k == SDLK_DELETE && !servers.empty()) { servers.erase(servers.begin() + srvSel); if (srvSel >= (int)servers.size()) srvSel = std::max(0, (int)servers.size() - 1); saveCfg(); blip(); }
-        if (k == SDLK_RETURN && !servers.empty()) { ok(); snprintf(nc.host, sizeof nc.host, "%s", servers[srvSel].host.c_str()); if (!nc.name[0]) snprintf(nc.name, sizeof nc.name, "PLAYER"); saveCfg(); netConnect(); }
+        if (k == SDLK_RETURN && !servers.empty()) { ok(); snprintf(nc.host, sizeof nc.host, "%s", servers[srvSel].host.c_str()); if (!nc.name[0]) snprintf(nc.name, sizeof nc.name, "PLAYER"); saveCfg(); if (servers[srvSel].st == 2 && servers[srvSel].info.laps >= 100) { brn::error[0] = 0; brn::connect(servers[srvSel].host.c_str()); } else netConnect(); }   // (5.0 a battle royale or domination server: its own side)
         break;
     case NETLOBBY: {
+        if (brn::on) { brn::lobbyKey(k); break; }   // (5.0 the battle royale online)
         if (voteOpen() && !voteMine()) {   // someone shared a track: yes (Y, Enter, pad A) or no (N, Esc, pad B)
             if (k == SDLK_y || k == SDLK_RETURN) { nc.voteAnswer = 1; ok(); } else if (k == SDLK_n || k == SDLK_ESCAPE) { nc.voteAnswer = 2; blip(); }
             break;
@@ -681,7 +701,8 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"footYaw\":%.3f,", footYaw);
     fprintf(o, "\"walkSpeed\":%.2f,", me.run);
     fprintf(o, "\"state\":%d,", (int)state);
-    fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills); fprintf(o, "\"cityStyle\":[%d,%d],", city::nearMisses, city::drifts); fprintf(o, "\"cityGuide\":[%d,%d,%.1f,%.1f,%.1f,%d],", city::guideStep, (int)city::guideHas, city::guideAt.x, city::guideAt.y, city::guideAt.z, ammo);
+    { fprintf(o, "\"courses\":[%d,%d", W.courses(), W.curCourse); for (const World::Course& k : W.crs) fprintf(o, ",%d,%d", k.kind, (int)k.ts.size()); fprintf(o, "],"); }   // (5.0 how many, the one raced, each other's kind and length)
+    fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills);
     fprintf(o, "\"campAt\":[%d,%d,%d,%d],", camp::sel, camp::row, camp::curD, camp::curE);
     fprintf(o, "\"campDone\":[%d,%d,%d,%d,%d,%d,%d],", camp::done[0], camp::done[1], camp::done[2], camp::done[3], camp::done[4], camp::done[5], camp::done[6]);
     fprintf(o, "\"campEvents\":%d,", camp::events);
@@ -714,10 +735,6 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"resets\":%d,", tm.resets);
     fprintf(o, "\"acoustics\":[%d,%.2f,%.2f,%.3f,%.2f,%.0f,%.1f,%.0f],", acou.kind, acou.wet, acou.t60, acou.echoT, acou.echoG, acouRays[0], acouRays[1], acouRays[2]);   // (4.4 the place: kind, wet, t60, echo delay, echo gain, walls hit, their distance, a roof)
     fprintf(o, "\"sndOccluded\":%d,", sndOccluded);
-    { Ramp r{}; if (city::rampsAdded > 0 && !W.ramps.empty()) r = W.ramps.back(); fprintf(o, "\"cityRamp\":[%.2f,%.2f,%.3f,%.3f,%.1f,%.2f,%.2f],", r.x, r.z, r.sa, r.ca, r.len, r.base, r.rise); }   // (5.0 the last scar's ramp: its foot, its way, its length, base and rise)
-    fprintf(o, "\"city\":[%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%d],", (int)city::active, (int)city::lines.size(), (int)city::scars.size(), city::name_, city::heat, city::found, city::improved, city::felled, city::scarsUp, city::rampsAdded,
-            city::callOuts, city::ch, city::wins, city::losses, city::wardenCalls, city::lastScore, (int)city::rivalShown);
-    fprintf(o, "\"cityHunt\":[%d,%d,%d,%d,%d,%d,%.1f,%d,%d],", (int)city::hunting, city::hunts, city::rams, city::escapes, city::wrecked, city::runDown, city::hunting ? flatDist(city::hunter.pos, player.pos) : -1.0f, city::skyTurns, weather);   // (5.0 a hunt on; hunts, rams, escapes, wrecked, run down; how far off; the sky turned, the weather)   // (5.0 on; lines, scars; name, heat; found, bettered, felled; scars standing, their ramps; call-outs, the challenge's stage, won, lost; Warden calls; the last score; the rival's car out)
     if (const char* e = getenv("FCF_SOLID_AT")) { float x, y, z; if (sscanf(e, "%f %f %f", &x, &y, &z) == 3) { fprintf(o, "\"solidAt\":["); for (int k = 0; k < 8; k++) fprintf(o, "%s%d", k ? "," : "", solidAt(V3(x + k * 0.25f, y, z), true)); fprintf(o, "],"); if (getenv("FCF_SOLID_TRIS")) W.ctNear(x - 0.6f, z - 0.6f, x + 0.6f, z + 0.6f, [&](const World::CTri& q) { if (q.y1 > y - 0.4f && q.y0 < y + 0.6f && std::max({ q.a.x, q.b.x, q.c.x }) > x - 0.6f && std::min({ q.a.x, q.b.x, q.c.x }) < x + 0.6f && std::max({ q.a.z, q.b.z, q.c.z }) > z - 0.6f && std::min({ q.a.z, q.b.z, q.c.z }) < z + 0.6f) fprintf(stderr, "tri (%.2f %.2f %.2f) (%.2f %.2f %.2f) (%.2f %.2f %.2f)\n", q.a.x, q.a.y, q.a.z, q.b.x, q.b.y, q.b.z, q.c.x, q.c.y, q.c.z); }); } }   // (4.4 tests: what is solid along +x from there)
 #ifndef FCF_GFX_XSDK
     { float mx = 0, sky = 0; for (int i = 0; i < g_probeN * 24; i++) { mx = std::max(mx, g_probe[i * 4] + g_probe[i * 4 + 1] + g_probe[i * 4 + 2]); sky = std::max(sky, g_probe[i * 4 + 3]); } fprintf(o, "\"probes\":[%d,%.3f,%.3f],", g_probeN * 4, mx, sky); }   // (4.4 the rooms' light probes near the camera: how many, the brightest bounce, the most sky)
@@ -973,6 +990,14 @@ static void printDump(FILE* o) {
                 "%s{\"kind\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"ground\":%.1f,\"startX\":%.1f,\"startZ\":%.1f,\"startYaw\":%.3f,\"startGround\":%.1f,\"seconds\":%.0f}",
                 k ? "," : "", W.recipes[k].kind, W.keys[k].x, W.keys[k].y, W.keys[k].z, W.H(W.keys[k].x, W.keys[k].z), W.recipes[k].x, W.recipes[k].z,
                 W.recipes[k].yaw, W.H(W.recipes[k].x, W.recipes[k].z), W.recipes[k].secs);
+    fprintf(o, "],\"crs\":["); for (size_t c = 0; c < W.crs.size(); c++) { fprintf(o, "%s[%d", c ? "," : "", W.crs[c].kind); for (size_t i = 0; i < W.crs[c].ts.size(); i += 4) fprintf(o, ",%.1f,%.1f,%.1f", W.crs[c].ts[i].x, W.crs[c].ts[i].z, W.crs[c].ts[i].y); fprintf(o, "]"); }   // (5.0 the other courses: kind, then x z y every 4 m)
+    { int hitB = 0, hitR = 0; float bump = 0;   // (5.0 what is in a course's way: boxes standing on it, ramps on the gravel one, the biggest step between the ribbon and the ground under it)
+      for (const World::Course& k : W.crs) for (size_t i = 0; i < k.ts.size(); i += 2) { const TS& t = k.ts[i];
+          for (int sgn = -1; sgn <= 1; sgn++) { float x = t.x + t.tz * sgn * ROADW * 0.8f, z = t.z - t.tx * sgn * ROADW * 0.8f;
+              for (int bi : W.cell(x, z)) { const Box& b = W.boxes[bi]; if (b.top < t.y + 0.4f || b.y0 > t.y + 3) continue; float dx = x - b.cx, dz = z - b.cz, lx = dx * b.ca - dz * b.sa, lz = dx * b.sa + dz * b.ca; if (fabsf(lx) < b.hx && fabsf(lz) < b.hz) { hitB++; if (getenv("FCF_TRACE")) fprintf(stderr, "box at %.0f %.0f size %.1f %.1f top %.1f (ribbon %.1f)\n", b.cx, b.cz, b.hx, b.hz, b.top, t.y); break; } }
+              if (W.RD(x, z) > ROADW + 1.5f && fabsf(W.H(x, z) - t.y) > bump) { bump = fabsf(W.H(x, z) - t.y); if (getenv("FCF_TRACE")) fprintf(stderr, "step %.2f at %.0f %.0f (ribbon %.1f ground %.1f rd %.1f)\n", bump, x, z, t.y, W.H(x, z), W.RD(x, z)); } }
+          if (k.kind == 1) for (const Ramp& r : W.ramps) if (!r.sea && r.thick > 1e8f && hypotf(r.x - t.x, r.z - t.z) < ROADW + 4) hitR++; }
+      fprintf(o, "],\"crsHit\":[%d,%d,%.2f", hitB, hitR, bump); }
     fprintf(o, "],\"ramps\":["); for (size_t k = 0; k < W.ramps.size(); k++) { const Ramp& r = W.ramps[k]; fprintf(o, "%s{\"x\":%.1f,\"z\":%.1f,\"heading\":%.3f,\"base\":%.1f,\"rise\":%.1f,\"len\":%.1f}", k ? "," : "", r.x, r.z, atan2f(r.sa, r.ca), r.base, r.rise, r.len); }
     fprintf(o, "],\"bridges\":["); for (size_t k = 0; k < W.cross.size(); k++) { const TS& b = W.ts[W.cross[k]]; fprintf(o, "%s{\"x\":%.1f,\"z\":%.1f,\"deck\":%.2f,\"under\":%.2f}", k ? "," : "", b.x, b.z, b.y, W.H(b.x, b.z)); }
     fprintf(o, "],\"loop\":["); for (int i = 0; i < W.n; i += 4) fprintf(o, "%s[%.1f,%.1f,%.1f,%.1f,%d]", i ? "," : "", W.ts[i].x, W.ts[i].y, W.ts[i].z, W.baseHeight(W.ts[i].x, W.ts[i].z), (int)W.ts[i].tun);

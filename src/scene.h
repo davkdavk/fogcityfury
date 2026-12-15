@@ -176,7 +176,9 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
         p.f1("uVol", detailHigh() && xsdkPasses >= 2 && !envPass && !debugTop ? 1.0f : 0.0f);
         p.f1("uVolPass", volPass && !envPass ? 1.0f : 0.0f);   // (3.6.10.66 the volumetric pass lights the air instead)
     }
-    if (p.has("uFogBase")) p.f1("uFogBase", footView() ? fighters[shdSpectate ? shdWatch : 0].pos.y : player.pos.y);   // (3.6.10.66 every platform: the fog thins upwards from here)
+    if (p.has("uFogBase")) { const Fighter& w = fighters[shdSpectate ? shdWatch : 0]; float fb = footView() ? w.pos.y : player.pos.y;
+        if (footView() && br::air(w.id)) fb = std::max(W.H(w.pos.x, w.pos.z), 0.0f);   // (Pub Dick's BG: in the plane or falling, the fog lies on the island below, not up here)
+        p.f1("uFogBase", fb); }   // (3.6.10.66 every platform: the fog thins upwards from here)
     if (p.has("uAO")) {   // 3.6 HIGH: where buildings stand, blurred (ambient occlusion); made once a track. 3.9.5 every tier but
         // the 360: its b, the ground map, metres inside the apron 2.5 m round each building's real footprint (FS_WORLD lays
         // the town's ground from it), signed so it can be read between texels and keep a straight edge
@@ -361,7 +363,10 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
         static Car pc; pc = player; placeOnGrid(pc, 0, 0); pc.type = player.type; pc.paint = player.paint; if (marine::carLeft) pc = marine::leftCar; else marine::parkCar(pc);
         marine::drawingParked = true; drawCar(pc, p, lit); marine::drawingParked = false; } } if (withPlayer && !carHidden) { bool gh = ghosting() && lit; if (gh) p.f1("uGone", ghostT < 1.5f && fmodf(T, 0.3f) < 0.15f ? 0.2f : 0.55f); drawCar(player, p, lit); if (gh) p.f1("uGone", 0); if (lit) drawJets(player, p); }   // (2.9.8.3 a ghost: see-through, flickering as it wears off)
     if (showAI()) for (auto& a : ai) drawCar(a, p, lit);
-    city::drawRival(p, lit);   // (5.0 a rival running one of your lines)
+    if (br::on) for (size_t k = 0; k < br::vehs.size(); k++) {   // (Pub Dick's BG: the cars parked about, and the ones the others drive; ours is the player's car)
+        const br::Veh& v = br::vehs[k]; if (v.kind != br::V_CAR || (int)k == br::myVeh || flatDist(v.p, camPos) > 600) continue;
+        static Car pc; pc = player; pc.type = v.type; pc.paint = v.paint; pc.pos = v.p; pc.yaw = v.yaw; pc.vel = V3(); pc.vf = 0; pc.pitch = pc.roll = pc.lean = 0; pc.steer = 0; pc.boost = 0; pc.braking = v.rider < 0; pc.wheelRot = v.rider >= 0 ? T * 30.0f : 0; pc.heave = pc.droop = 0; for (float& w : pc.wy) w = 0; pc.dead = v.wrecked; pc.hp = v.wrecked ? 0.0f : 100.0f;
+        drawCar(pc, p, lit); }
     if (trialMode && lit && !ghostBest.empty() && player.lap > 0 && (state == RACE || state == PAUSED)) {   // manic: your best lap's ghost, see-through, in step with this lap
         float u = (raceT - lapStart) * 20; int k = (int)u; if (k + 1 < (int)ghostBest.size()) { float f = u - k; const GhostS &a = ghostBest[k], &b = ghostBest[k + 1];
             Car g = player; g.pos = V3(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f); g.yaw = a.yaw + wrapPi(b.yaw - a.yaw) * f; g.pitch = a.pitch + (b.pitch - a.pitch) * f; g.roll = a.roll + (b.roll - a.roll) * f;
@@ -373,7 +378,10 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
                 if (lit) drawJets(r.car, p);
             }
     drawShowdown(p, lit);
-    mini::drawBlooms(p, lit, T); craft::draw(p, lit); jet::draw(p, lit); marine::drawCourse(p, lit); portal::draw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit);
+    mini::drawBlooms(p, lit, T); craft::draw(p, lit); jet::draw(p, lit);
+    if (br::on) for (size_t k = 0; k < br::vehs.size(); k++) {   // (Pub Dick's BG: the jetskis at the shore, and the ones the others ride)
+        const br::Veh& v = br::vehs[k]; if (v.kind != br::V_SKI || (int)k == br::myVeh || flatDist(v.p, camPos) > 500) continue; if (!jet::meshBuilt) jet::buildMesh();
+        float y = v.rider < 0 ? seaY(v.p.x, v.p.z, T, W.seaAmp(v.p.x, v.p.z)) - 0.2f : v.p.y; p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", mul(translate(V3(v.p.x, y, v.p.z)), rotY(v.yaw))); jet::mesh.draw(); } marine::drawCourse(p, lit); portal::draw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit);
     netRoamDraw(p, lit);
     for (int u = 0; u < mech::count(); u++)
         if (!lit || len(mech::unit[u].at - camPos) < 900) mech::draw(mech::unit[u], u, p, lit, mechT);

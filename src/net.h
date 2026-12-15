@@ -31,7 +31,7 @@
 
 namespace net {
 const uint32_t MAGIC = 0x59464346;   // bytes "FCFY"
-const uint16_t PROTO = 11;           // bump when any struct below changes, or a flag bit gains a meaning
+const uint16_t PROTO = 12;           // bump when any struct below changes, or a flag bit gains a meaning (12: 5.0 the battle royale)
 const int MAXP = 10, DEFPORT = 27015, NAMELEN = 16, TRACKS = 7, CARS = 32, PAINTS = 8;   // (CARS: the most car ids on the wire; a car this game does not have is shown as car 0. 2.9.8.6: 32, for cars added with fcf_car.py)
 // SPACE: the track id of the secret space track (every game builds it itself). A player who parks under the golden UFO
 // on a roam server sends C_SPACE (a bare Header): ten seconds later everyone races in space, then it is back to roaming
@@ -63,7 +63,8 @@ enum Type : uint8_t {
     S_TRACK = 21,
     S_ROAM = 22,
     S_VOTE = 23,
-    S_EVENTS = 24   // the current track's event file (events.h), in pieces like S_TRACK: online races play its scripted events
+    S_EVENTS = 24,  // the current track's event file (events.h), in pieces like S_TRACK: online races play its scripted events
+    C_BRME = 40, C_BRBOTS = 41, S_BR = 48, S_BRNAMES = 49   // 5.0 the battle royale online (below: BrMe, BrBots, BrState, BrNames; from Pub Dick's BG)
 };
 enum Phase : uint8_t { LOBBY = 0, COUNTDOWN = 1, RACE = 2, RESULTS = 3, SHOWDOWN = 4, ROAM = 5 };   // ROAM: a roam server (--roam): everyone drives and walks the island together, no laps   // SHOWDOWN comes between RACE and RESULTS
 enum SdStage : uint8_t { SD_DRIVE = 0, SD_PREP = 1, SD_LIVE = 2, SD_OVER = 3 };            // the drive to the ring; the countdown once all are in it; the fight; the winner
@@ -153,6 +154,42 @@ struct Roam { Header h; uint32_t tick; uint8_t nfeet, nminis, nhits, pad; RoamFo
 inline uint32_t crc32(const void* data, int n) { const uint8_t* p = (const uint8_t*)data; uint32_t c = 0xFFFFFFFFu; for (int i = 0; i < n; i++) { c ^= p[i]; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1))); } return ~c; }
 struct Query { Header h; uint32_t nonce; uint8_t pad[36]; };                             // 48 bytes
 struct Info { Header h; uint32_t nonce; uint8_t track, laps, phase, weather, count, maxp; char name[24]; };   // 42 bytes; h.proto is the server's
+#pragma pack(pop)
+
+// ---- 5.0 the battle royale online (brserver.cpp, from Pub Dick's BG) ----
+// Up to BR_MAX people; a match has BR_MAX places, and the ones nobody has are bots. The server keeps the lobby, starts
+// a match (its seed, island and weather), keeps its clock, says who is in which place, who is down and in what order,
+// hands out each crate to the first game that claims it, and calls the winner. Every game builds the same plane line,
+// crates, circles of fog and supply drops from the seed (br.h, grng seeded), and moves the fog by the server's clock.
+// Each game runs its own player (and the host's game, the bots: BrState::host) and reports it 30 times a second;
+// health is the victim's to keep: a game reports the damage its fighters have dealt to each place in total (tenths),
+// the server adds up what each place has taken (BrSlot::taken), and the victim's game takes the increase off.
+// The query (C_QUERY / S_INFO), join (C_JOIN / S_WELCOME / S_REJECT) and leave (C_LEAVE) are the same as the racing
+// server's; Info::phase is a BrStage and Info::track the island.
+// Things a game can claim (the first claim gets each), by number: crates from 0, the medkits and armour lying about from
+// BR_LOOT, what a fighter drops when downed from BR_BODY (BR_BODY + place * 8 + k)
+const int BR_MAX = 25, BR_CRATEBYTES = 112, BR_GRANTS = 16, BR_BOTPACK = 8, BR_PORT = 27019, BR_LOOT = 384, BR_SHOP = 512, BR_BODY = 640;   // (5.0 BR_SHOP: the rounds in the shops)
+const uint8_t BR_BOT = 255, BR_EMPTY = 254;   // BrSlot::pid: a bot, nobody
+enum BrStage : uint8_t { BR_LOBBY = 0, BR_MATCH = 1, BR_OVER = 2 };
+#pragma pack(push, 1)
+struct BrFoot {                                                                          // 38 bytes
+    float x, y, z, vx, vy, vz, yaw;
+    uint8_t hp, armour, gun, flags, fireSeq, target, move, air;                          // flags: FootFlags; target: a place or NOBODY; air: br.h's Ph (0 in the plane .. 3 on the ground)
+    uint8_t guns;                                                                        // a bit for each gun carried (what they drop when downed)
+    uint8_t veh;                                                                         // 0.62 the vehicle they are in (br.h vehs: its number + 1), 0 on foot. In a car x..yaw are the car's
+};
+struct BrMe { Header h; uint32_t seq; uint8_t killedBy, ready, voteI, voteM; uint16_t claim, pad2; BrFoot s; uint16_t dealt[BR_MAX]; uint16_t domScore[2]; };   // (5.0 domScore: domination's score, from the host's game)   // C_BRME, from each game. claim: a crate it stands at (0xFFFF none); killedBy: the place that downed it
+struct BrBotOne { uint8_t slot, killedBy; uint16_t claim; BrFoot s; uint16_t dealt[BR_MAX]; };                                       // 92 bytes
+struct BrBots { Header h; uint32_t seq; uint8_t n, pad[3]; BrBotOne b[BR_BOTPACK]; };                                                 // C_BRBOTS, from the host's game, a few packets for all its bots
+struct BrSlot { uint8_t pid, place, kills, hitBy; uint32_t taken; BrFoot s; uint8_t gaunt, partner; };   // 48 bytes. (5.0 gaunt: 0, 1 waiting in the gauntlet, 2 in its duel with partner) pid: the person in this place (a player id), BR_BOT or BR_EMPTY; place: 0 while standing; hitBy: who last hurt them
+struct BrGrant { uint16_t crate; uint8_t slot, pad; };
+struct BrState {                                                                         // S_BR, 20 times a second
+    Header h; uint32_t tick, seed; uint8_t stage, track, weather, players, alive, winner, host, people;   // host: the player id whose game runs the bots; winner: a place or NOBODY
+    float matchT, lobbyT; uint16_t ngrants; uint8_t mode, pad;   // (5.0 mode: 0 the battle royale, 1 domination)                                         // lobbyT: seconds to the drop (-1: waiting for players); ngrants: crates given out this match (the last BR_GRANTS are here)
+    uint8_t opened[BR_CRATEBYTES]; BrGrant g[BR_GRANTS]; BrSlot p[BR_MAX];
+    uint16_t domScore[2]; uint8_t domWinner, duelNo, pad3[2];   // (5.0 domination's score and winning side (NOBODY: none yet); the gauntlet's duels so far)
+};
+struct BrNames { Header h; uint32_t seed; uint8_t paint[BR_MAX], ready[BR_MAX]; char name[BR_MAX][NAMELEN]; uint8_t voteI[BR_MAX], voteM[BR_MAX]; uint8_t canVoteI, canVoteM, pad[2]; };   // (5.0 the lobby's votes: each player's island (0 none, 1..4) and mode (0 none, 1 the battle royale, 2 domination); whether the server takes them)   // S_BRNAMES, once a second: who is in each place (in the lobby: each player id)
 #pragma pack(pop)
 // phaseT: LOBBY -> seconds until auto-start (-1 = waiting for everyone to be ready); COUNTDOWN -> seconds to the green light;
 //         RACE -> race time so far; RESULTS -> seconds until the next lobby.
@@ -306,6 +343,8 @@ inline void turnFoot(uint8_t* p) {
 }
 inline void turnDrop(uint8_t* p) { turn32s(p + FCF_AT(SdDrop, x), 3); }
 inline void turnMini(uint8_t* p) { turn16(p + FCF_AT(MiniState, uid)); turn32s(p + FCF_AT(MiniState, x), 7); }
+inline void turnBrFoot(uint8_t* p) { turn32s(p, 7); }
+inline void turnBrDealt(uint8_t* p) { for (int i = 0; i < BR_MAX; i++) turn16(p + 2 * i); }
 inline void turnHit(uint8_t* p) { turn16(p + FCF_AT(MiniHit, seq)); turn16(p + FCF_AT(MiniHit, uid)); turn16(p + FCF_AT(MiniHit, dmg)); }
 // each element of an array at `at`, `size` bytes apart, as many as fit in the packet's len and `most`
 template <class F> inline void turnEach(uint8_t* p, int len, int at, int size, int most, F f) {
@@ -350,6 +389,16 @@ inline void turnPacket(uint8_t* p, int len) {
         turnEach(p, len, FCF_AT(Roam, f), sizeof(RoamFoot), MAXP, [](uint8_t* e) { turnFoot(e + FCF_AT(RoamFoot, s)); });
         turnEach(p, len, FCF_AT(Roam, m), sizeof(MiniState), MINIS, turnMini);
         turnEach(p, len, FCF_AT(Roam, hits), sizeof(MiniHit), HITS, turnHit); break;
+    case C_BRME: if (has(sizeof(BrMe))) { turn32(p + FCF_AT(BrMe, seq)); turn16(p + FCF_AT(BrMe, claim)); turn16(p + FCF_AT(BrMe, domScore)); turn16(p + FCF_AT(BrMe, domScore) + 2); turnBrFoot(p + FCF_AT(BrMe, s)); turnBrDealt(p + FCF_AT(BrMe, dealt)); } break;
+    case C_BRBOTS:
+        if (has(FCF_AT(BrBots, n))) turn32(p + FCF_AT(BrBots, seq));
+        turnEach(p, len, FCF_AT(BrBots, b), sizeof(BrBotOne), BR_BOTPACK, [](uint8_t* e) { turn16(e + FCF_AT(BrBotOne, claim)); turnBrFoot(e + FCF_AT(BrBotOne, s)); turnBrDealt(e + FCF_AT(BrBotOne, dealt)); }); break;
+    case S_BR:
+        if (has(FCF_AT(BrState, opened))) { turn32(p + FCF_AT(BrState, tick)); turn32(p + FCF_AT(BrState, seed)); turn32(p + FCF_AT(BrState, matchT)); turn32(p + FCF_AT(BrState, lobbyT)); turn16(p + FCF_AT(BrState, ngrants)); }
+        turnEach(p, len, FCF_AT(BrState, g), sizeof(BrGrant), BR_GRANTS, [](uint8_t* e) { turn16(e + FCF_AT(BrGrant, crate)); });
+        turnEach(p, len, FCF_AT(BrState, p), sizeof(BrSlot), BR_MAX, [](uint8_t* e) { turn32(e + FCF_AT(BrSlot, taken)); turnBrFoot(e + FCF_AT(BrSlot, s)); });
+        if (has(FCF_AT(BrState, domWinner))) { turn16(p + FCF_AT(BrState, domScore)); turn16(p + FCF_AT(BrState, domScore) + 2); } break;
+    case S_BRNAMES: if (has(FCF_AT(BrNames, paint))) turn32(p + FCF_AT(BrNames, seed)); break;
     default: break;   // C_JOIN, C_LEAVE, S_WELCOME, S_REJECT: bytes and the header only
     }
 }

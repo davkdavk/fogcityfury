@@ -54,7 +54,7 @@ static void shdDrops() {
     }
 }
 // may this fighter take this pick-up? A gun needs its keys; a medkit or armour is only for someone who needs it
-static bool ammoRoom(const Fighter& f) { if (f.on && &f == &me && f.nades < nadeMax()) return true; for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (gunUnlocked(g) || f.ammo[g] > 0) && f.ammo[g] < GUNS[g].clip * 3) return true; return false; }
+static bool ammoRoom(const Fighter& f) { if (f.on && &f == &me && f.nades < nadeMax()) return true; for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0)) && f.ammo[g] < GUNS[g].clip * (br::on ? 2 : 3)) return true; return false; }   // (Pub Dick's BG: rounds only for the guns you carry)
 static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_AMMO ? ammoRoom(f) : gunUnlocked(d.kind)); }
 // 2.4: pick-ups out in the town, for when you are on foot in a race or free roam: ammunition and medkits on the paths
 // between the buildings (beside a building, off the road, on dry ground, 40 m or more apart), two boxes of rounds to
@@ -319,7 +319,7 @@ static void shdOut(int i) {
 }
 // the get-out key during a showdown: only on the way in, inside the ring, with the car nearly stopped
 static void shdToggle() {
-    if (shdSpectate) return;
+    if (shdSpectate || br::on) return;
     if (shdPhase != SH_DRIVE || me.on) { say("ON FOOT TO THE END", SAY_INFO, 1.2f); return; }
     if (flatDist(player.pos, shdSite) > shdRing - 2) say("GET INSIDE THE RING FIRST", SAY_INFO, 1.2f);
     else if (fabsf(player.vf) > 4) say("SLOW DOWN TO GET OUT", SAY_INFO, 1.2f);
@@ -412,6 +412,7 @@ static FootIn navWalkThink(Fighter& f) {
 }
 static FootIn botThink(Fighter& f, float dt) {
     if (navWalkOn && &f == &fighters[navWalkSlot]) return navWalkThink(f);
+    if (br::on) return br::think(f, dt);   // (Pub Dick's BG: its own bots, br.h)
     FootIn in; if (!showdownOn || shdPhase == SH_OVER) return in;
     bool fight = shdPhase == SH_FIGHT; V3 eye = f.pos + V3(0, 1.4f, 0);
     f.strafeT -= dt; if (f.strafeT <= 0) { f.strafe = -f.strafe; f.strafeT = grng.r(0.9f, 2.4f); }
@@ -519,11 +520,15 @@ static void shdDriveMe() {
     if (me.on || shdSpectate) return; float d = flatDist(player.pos, shdSite); me.arrived = d < shdRing - 2;
     if (d < 12 && fabsf(player.vf) < 1.5f) shdOut(0);
 }
+namespace br { static void skip(); }
 static void showdownSkip() {   // Enter: once you are out (or it is over), go to the results
+    if (br::on) { if (state == RACE) br::skip(); return; }
     if (!showdownOn || state != RACE || netShd) return;   // (online the server keeps the clock)
     if ((shdPhase == SH_FIGHT && ((!me.alive && me.deadT > 1.5f) || shdSpectate)) || (shdPhase == SH_OVER && shdOverT > 1.5f)) shdFinish();
 }
+namespace br { static void step(float dt); }
 static void stepShowdown(float dt) {
+    if (br::on) { br::step(dt); return; }   // (Pub Dick's BG: the match, br.h)
     if (netShd) netShdFrame(dt);
     else if (!showdownOn || state != RACE) return;
 #ifdef FCF_GFX_XSDK
@@ -596,8 +601,8 @@ static void stepShowdown(float dt) {
 static void takeDrop(Fighter& f, const Drop& d) {
     if (!f.remote) { if (d.kind == D_MED) f.hp = std::min(100.0f, f.hp + 50); else if (d.kind == D_ARMOUR) f.armour = 50;
         else if (d.kind == D_AMMO) { if (f.nades < nadeMax()) f.nades++;   // (2.9.9.29 and a grenade)
-            for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (gunUnlocked(g) || f.ammo[g] > 0)) f.ammo[g] = std::min(GUNS[g].clip * 3, f.ammo[g] + GUNS[g].clip); }
-        else { bool had = f.ammo[d.kind] > 0; f.ammo[d.kind] += GUNS[d.kind].clip; f.rar[d.kind] = std::max(f.rar[d.kind], d.rar); if (!had) fillMag(f, d.kind); if (d.kind > f.gun) selectGun(f, d.kind); } }   // (a gun comes loaded; the better rarity is kept)
+            for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0))) f.ammo[g] = std::min(GUNS[g].clip * (br::on ? 2 : 3), f.ammo[g] + GUNS[g].clip); }   // (Pub Dick's BG: rounds only for the guns you carry)
+        else { bool had = f.ammo[d.kind] > 0; f.ammo[d.kind] += br::on ? (GUNS[d.kind].clip * 2 + 2) / 3 : GUNS[d.kind].clip; if (!GUNS[d.kind].clip && br::on) f.ammo[d.kind] = 1;   /* (the pistol: never runs out once you have it) */ f.rar[d.kind] = std::max(f.rar[d.kind], d.rar); if (!had) fillMag(f, d.kind); if (d.kind > f.gun) selectGun(f, d.kind); } }   // (a gun comes loaded; the better rarity is kept)
     for (int k = 0; k < 16; k++) { V3 dd = norm(V3(grng.r(-1, 1), grng.r(0, 1), grng.r(-1, 1))); spawn(d.p + V3(0, 0.8f, 0), dd * grng.r(1, 5), grng.r(0.3f, 0.6f), 0.14f, 0, d.kind == D_MED ? V3(1, 4, 1.4f) : d.kind == D_ARMOUR ? V3(1, 2.4f, 4) : V3(4, 2.6f, 0.8f), 1, 1, -3); }
     if (mine(f) && !f.remote) { footPickups++; char nm[48]; snprintf(nm, sizeof nm, "%s%s%s", d.kind < NGUNS && d.rar ? RAR[d.rar].name : "", d.kind < NGUNS && d.rar ? " " : "", d.kind == D_MED ? "MEDKIT  +50" : d.kind == D_ARMOUR ? "BODY ARMOUR" : d.kind == D_AMMO ? "AMMO" : GUNS[d.kind].name);
         say(nm, d.kind < NGUNS ? RAR[d.rar].col : SAY_GOOD, 1.4f); if (d.kind < NGUNS && d.rar >= R_EPIC) tone(1320, 0.25f, 0.35f, 2, 0, 0.24f); tone(330, 0.1f, 0.4f, 2); tone(495, 0.1f, 0.4f, 2, 0, 0.08f); tone(660, 0.18f, 0.4f, 2, 0, 0.16f); rumble(0.3f, 120); }
@@ -622,13 +627,14 @@ static void footFrame(float dt) {
     if (navWalkPending && act && countdown <= 0) { navWalkPending = false; nav::runTest();   // 4.4 (--navwalk, tests): the walker, at the street end of the way up
         if (nav::testLadder >= 0) { Fighter& w = fighters[navWalkSlot]; bool down = navWalkDown; footSpawn(w, navWalkSlot, down ? nav::testTo : nav::testFrom, 0); if (down) w.pos.y = nav::testTo.y; w.bot = true; w.alive = true; w.hp = 100; navWalkGoal = down ? nav::testFrom : nav::testTo; navWalkOn = true; } }   // (--navwalk down: from the roof to the street)
     for (auto& f : fighters) {
-        if (!f.on) continue; if (f.remote) { if (!f.mini) netStepRemote(f, dt); continue; } FootIn in;   // (a remote mini Warden: netroam.h moves it)
+        if (!f.on) continue; if (f.remote) { if (br::net) br::netStepRemote(f, dt); else if (!f.mini) netStepRemote(f, dt); continue; } FootIn in;   // (a remote mini Warden: netroam.h moves it)
         if (act && f.alive) { if (f.mini) in = mini::think(f, dt); else if (f.bot) in = &f == &me && !showdownOn && exploreMode ? mini::youThink(f, dt) : botThink(f, dt); else if (!(simMode && heldKeys.empty() && fingers.empty() && !tstick.on && !taim.on)) in = readFootInput(footTurn, dt); else if (&f == &me && cliAds) { in.ads = in.fire = true; footAdsNow = true; } else if (&f == &me && cliHip) in.fire = true; }   // (--ads, tests: down the sights, firing; --hipfire: firing from the hip, the lock-on aiming)
+        if (br::air(f.id)) { br::stepAir(f, in, dt); continue; }   // (in the plane, falling, under the canopy: br.h)
         if (&f == &me && jet::isRiding()) { jet::stepGun(in, dt, canFire); continue; }   // (3.6.10.25 sat on the jetski: jetski.h moves you; 3.6.10.33 and your gun there)
         stepFighter(f, in, dt, canFire, canMove);
     }
-    for (int i = 0; i < NFIGHT; i++) for (int j = i + 1; j < NFIGHT; j++) {   // nobody stands inside anybody
-        Fighter& a = fighters[i], & b = fighters[j]; if (!a.on || !b.on || !a.alive || !b.alive) continue;
+    for (int i = 0; i < NSLOT; i++) for (int j = i + 1; j < NSLOT; j++) {   // nobody stands inside anybody
+        Fighter& a = fighters[i], & b = fighters[j]; if (!a.on || !b.on || !a.alive || !b.alive || br::air(i) || br::air(j)) continue;
         float dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = sqrtf(dx * dx + dz * dz); if (d < 0.75f && d > 0.001f) { float pn = (0.75f - d) * 0.5f / d; a.pos.x -= dx * pn; a.pos.z -= dz * pn; b.pos.x += dx * pn; b.pos.z += dz * pn; }
     }
     for (auto& f : fighters) f.claim = 0;
@@ -644,13 +650,14 @@ static void footFrame(float dt) {
                 continue;
             }
             if (netShd) { if (d.idx >= 0) f.claim |= (uint16_t)(1u << d.idx); continue; }   // online: ask the server for it
-            takeDrop(f, d); d.back = showdownOn ? SH_RESPAWN * (d.kind == G_LAUNCHER ? 3 : 1) : 40.0f;   // the grenade launcher is slow to come back
+            if (br::net) { if (d.idx >= 0) br::netClaim(f.id, d.idx); continue; }   // (Pub Dick's BG online: the same)
+            takeDrop(f, d); d.back = br::on ? 1e9f : showdownOn ? SH_RESPAWN * (d.kind == G_LAUNCHER ? 3 : 1) : 40.0f;   // the grenade launcher is slow to come back
         }
     }
     if (showdownOn && shdPhase == SH_DRIVE) for (int k = 0; k < 2; k++) spawn(shdSite + V3(grng.r(-0.5f, 0.5f), grng.r(0, 45), grng.r(-0.5f, 0.5f)), V3(0, 6, 0), 1.0f, 0.5f, 0, V3(4, 1.6f, 0.4f), 0.9f, 1, 0);   // a beacon over the middle of the ring, to drive at
     static unsigned sparkSeed = 12345u; auto sr = [&]() { sparkSeed = sparkSeed * 1664525u + 1013904223u; return (sparkSeed >> 8) * (1.0f / 16777216.0f); };   // (its own dice: the town's pick-ups must not change the race's)
     for (auto& d : drops)
-        if (d.back <= 0 && (showdownOn ? grng.f() : sr()) < dt * 5 && (showdownOn || flatDist(d.p, avatarPos()) < 160))
+        if (d.back <= 0 && (showdownOn ? grng.f() : sr()) < dt * 5 && ((showdownOn && !br::on) || flatDist(d.p, avatarPos()) < (br::on ? 70 : 160)))
             spawn(d.p + (showdownOn ? V3(grng.r(-0.3f, 0.3f), 0.2f, grng.r(-0.3f, 0.3f)) : V3(sr() * 0.6f - 0.3f, 0.2f, sr() * 0.6f - 0.3f)), V3(0, 2.2f, 0), 0.9f, 0.09f, 0,
                     d.kind == D_MED      ? V3(0.6f, 3, 1)
                     : d.kind == D_ARMOUR ? V3(0.6f, 1.6f, 3) : d.kind == D_AMMO ? V3(2.6f, 2.2f, 0.5f)
@@ -734,12 +741,15 @@ static V3 scopeEyeOff() {
 // (2.9.9.30 how close each scope brings you: foot.h scopeFovOf)
 static float footCamSideNow() {   // (tests: where the on-foot camera sits across you: + over your right shoulder, - your left)
     float sh = 0.55f * (optShoulder ? -1.0f : 1.0f); return sh; }
+namespace br { static bool camera(V3& eye, V3& tgt, V3& up, float& fov, float dt); }
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt);
 static float footCamAboveNow() {   // (tests: how far the on-foot camera sits above the ground under it)
     V3 e, t, u; float f; footCamera(e, t, u, f, 0.5f); return e.y - W.H(e.x, e.z); }
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
+    if (br::camera(eye, tgt, up, fov, dt)) return;   // (in the plane: br.h)
     static V3 eyeS; static bool init = false; static float lastT = -1;
     const Fighter* s = shdSpectate ? &fighters[shdWatch] : &me; float yaw = footYaw, pitch = footPitch - footKick * 0.035f, dist = (footOldMove ? 4.6f : 3.7f) - 0.9f * s->aim + (s->sprinting ? 0.4f : 0.0f), shoulder = s->alive ? 0.6f : 0.0f;   // (3.9.0 in closer over the shoulder)
+    if (br::air(0) && me.alive) { dist = 11; shoulder = 0; }   // (falling or under the canopy: further back, to see it and the ground)
     if (!shdSpectate && footAdsK > 0.01f) { dist += (2.1f - dist) * footAdsK; shoulder += 0.4f * footAdsK; }   // down the sights: in close over the shoulder
     if (showdownOn && !shdSpectate && !me.alive && me.deadT > 1.8f) for (auto& f : fighters) if (f.on && f.alive) { s = &f; break; }            // you are out: watch the others
     if (showdownOn && shdPhase == SH_OVER && shdWinner >= 0) { s = &fighters[shdWinner]; yaw = s->yaw + (float)M_PI + 0.5f * sinf(shdOverT * 0.45f); pitch = 0.10f; dist = 4.4f; shoulder = 0; }
@@ -751,7 +761,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
       pivot.y += s->stepOff * 0.8f - 0.022f * std::min(run, 1.0f) * (0.5f + 0.5f * cosf(2 * s->stride)) * (1 - aimK) - (footOldMove ? 0.0f : 0.14f * s->landK);   // (3.9.0 a dip as you land)
       if (pvT < 0 || T - pvT > 0.25f || len(pivot - pv) > 3) pv = pivot; pvT = T;
       float kh = (footOldMove ? 16.0f : 30.0f) + 26 * aimK, kv = (footOldMove ? 10.0f : 16.0f) + 20 * aimK; pv.x += (pivot.x - pv.x) * (1 - expf(-kh * dt)); pv.z += (pivot.z - pv.z) * (1 - expf(-kh * dt)); pv.y += (pivot.y - pv.y) * (1 - expf(-kv * dt));   // (3.9.0 it keeps up with you)
-      if (s->alive && !s->riding && !(showdownOn && shdPhase == SH_OVER)) pivot = pv; }   // (3.6.10.65 not on the jetski: at its speeds it lagged two metres and jumped back)
+      if (s->alive && !s->riding && !br::air(s->id) && !(showdownOn && shdPhase == SH_OVER)) pivot = pv; }   // (Pub Dick's BG: nor falling: at 50 m/s it lagged past its reset and snapped back)   // (3.6.10.65 not on the jetski: at its speeds it lagged two metres and jumped back)
     dist = clampf(rayWorld(pivot, D * -1.0f, dist + 0.4f, false) - 0.4f, 0.7f, dist);
     if (q2Deep(pivot)) { float t = W.ctRay(pivot, D * -1.0f, dist + 0.3f); dist = std::max(0.3f, std::min(dist, t - 0.3f)); }   // (3.9.9 in a Quake 2 level: in from its walls)
     V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
@@ -779,11 +789,12 @@ static void buildShowdownMeshes() {
       m.abox(V3(0, 0, 0), V3(0.24f, 0.14f, 0.12f), olive, 0); m.abox(V3(0, 0.02f, 0), V3(0.245f, 0.025f, 0.125f), brass, 3); m.abox(V3(0, 0.17f, 0), V3(0.09f, 0.015f, 0.02f), dark, 5);
       for (int i = 0; i < 5; i++) m.abox(V3(-0.16f + i * 0.08f, 0.17f, 0.06f), V3(0.018f, 0.04f, 0.018f), brass, 3); ammoMesh.upload(m); }
 }
+namespace br { static void draw(Prog& p, bool lit); static bool near(V3 p, float r); }
 static void drawShowdown(Prog& p, bool lit) {
-    drawFighters(p, lit);
+    drawFighters(p, lit); br::draw(p, lit);
     if (lit) { p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", 0); p.v3("uPaint", V3(0.5f, 0.5f, 0.5f)); }
     for (size_t i = 0; i < drops.size(); i++) {
-        const Drop& d = drops[i]; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
+        const Drop& d = drops[i]; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
         if (lit) { p.m4("uModel", translate(d.p)); padMesh.draw(); }
         if (d.back > 0) continue;   // taken: only its pad is left until it comes back
         if (d.kind == D_MED) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); medMesh.draw(); }
@@ -803,8 +814,8 @@ static void drawRing(const M4& VP, V3 cam, float hdr) {
         }
         if (!rv.empty()) { setCommon(pRing, VP, cam, hdr); gfx::blend(gfx::B_PREMUL); gfx::depthWrite(false); gfx::data(partBuf, rv.data(), rv.size() * 4, true); gfx::draw(partBuf, 0, (int)(rv.size() / 11)); gfx::depthWrite(true); rv.clear(); }
     }
-    if (!showdownOn || shdResult) return; const int N = 120; const float H = 11; bool closing = shdPhase == SH_FIGHT && shdRingTgt < shdRing - 0.4f;
-    V3 col = closing ? V3(1.7f, 0.22f, 0.08f) : V3(1.5f, 0.55f, 0.12f); float alpha = shdPhase == SH_FIGHT ? 1.0f : 0.5f;
+    if (!showdownOn || shdResult) return; const int N = br::on ? 160 : 120; const float H = br::on ? 320 : 11; bool closing = shdPhase == SH_FIGHT && shdRingTgt < shdRing - 0.4f;
+    V3 col = br::on ? (closing ? V3(0.9f, 1.05f, 1.5f) : V3(0.65f, 0.8f, 1.2f)) : closing ? V3(1.7f, 0.22f, 0.08f) : V3(1.5f, 0.55f, 0.12f); float alpha = shdPhase == SH_FIGHT ? 1.0f : 0.5f;   // (Pub Dick's BG: the fog's edge, a pale blue wall)
     auto vert = [&](float a, float v) { V3 q(shdSite.x + cosf(a) * shdRing, 0, shdSite.z + sinf(a) * shdRing); q.y = std::max(W.H(q.x, q.z), 0.0f) + 0.03f + v * H;
         float d[11] = { q.x, q.y, q.z, a * shdRing, v, col.x, col.y, col.z, alpha, shdRing, closing ? 1.0f : 0.0f }; rv.insert(rv.end(), d, d + 11); };
     for (int i = 0; i < N; i++) { float a0 = 2 * (float)M_PI * i / N, a1 = 2 * (float)M_PI * (i + 1) / N; vert(a0, 0); vert(a1, 0); vert(a1, 1); vert(a0, 0); vert(a1, 1); vert(a0, 1); }
@@ -818,7 +829,9 @@ static bool project(V3 q, float& sx, float& sy, float& cw) {
     if (cw < 0.5f) return false; sx = (cx / cw * 0.5f + 0.5f) * ui.W; sy = (1 - (cy / cw * 0.5f + 0.5f)) * ui.H; return true;
 }
 static V3 hpCol(float hp) { return hp > 55 ? V3(0.3f, 1, 0.4f) : hp > 28 ? V3(1, 0.82f, 0.15f) : V3(1, 0.25f, 0.15f); }
+namespace br { static void hud(float Hb); static void results(); }
 static void drawFootHUD(float Hb) {
+    if (br::on && br::driving(0) && state != RESULTS) { br::hud(Hb); return; }   // (Pub Dick's BG, driving: its map, count, fog clock and feed over the car's dials)
     if (!footView() || state == RESULTS) return;
     float Wd = ui.W, Hd = ui.H, sx, sy, cw; char b[96]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), org(1, 0.5f, 0.1f), red(1, 0.25f, 0.15f), dim(0.5f, 0.52f, 0.58f);
     bool arena = showdownOn && shdCut;
@@ -834,14 +847,14 @@ static void drawFootHUD(float Hb) {
         for (int k = -3; k < 3; k++) { float a0 = hurtAng + k * 0.09f, a1 = a0 + 0.09f; ui.line(Wd / 2 - sinf(a0) * 170, Hd / 2 - cosf(a0) * 170, Wd / 2 - sinf(a1) * 170, Hd / 2 - cosf(a1) * 170, 7, red, a * 0.9f); }
     }
     // the others: a name and a health bar over each head; brackets round the one you are locked on to
-    if (arena && shdPhase != SH_OVER) for (int i = shdSpectate ? 0 : 1; i < NFIGHT; i++) {
+    if (arena && shdPhase != SH_OVER && !br::on) for (int i = shdSpectate ? 0 : 1; i < NFIGHT; i++) {
         const Fighter& f = fighters[i]; if (!f.on || !f.alive || !project(f.pos + V3(0, 2.1f, 0), sx, sy, cw) || cw > 90) continue;
         float w = clampf(700 / cw, 34, 90), a = clampf(1.6f - cw / 60, 0.35f, 1); V3 c = PAINTS[f.paint] * 0.6f + V3(0.4f, 0.4f, 0.4f);
         ui.text(sx, sy - 22, 1.8f, c, f.name, 1, a); ui.rect(sx - w / 2 - 1, sy - 6, w + 2, 7, V3(0, 0, 0), 0.6f * a); ui.rect(sx - w / 2, sy - 5, w * clampf(f.hp / 100, 0, 1), 5, hpCol(f.hp), a);
         if (f.armour > 0) ui.rect(sx - w / 2, sy - 8, w * clampf(f.armour / 50, 0, 1), 2, V3(0.35f, 0.7f, 1), a);
     }
     if (me.alive && me.target >= 0 && tgtAlive(me.target) && project(tgtPos(me.target), sx, sy, cw)) {
-        float r = clampf((me.target >= 8 && me.target < 100 ? 1100.0f : 560.0f) / cw, 14, 80) * (1 + 0.06f * sinf(T * 14)), t = 3, g = r * 0.45f; V3 lc = hitFlash > 0 ? white : red;
+        float r = clampf((me.target >= FT_AI && me.target < 100 ? 1100.0f : 560.0f) / cw, 14, 80) * (1 + 0.06f * sinf(T * 14)), t = 3, g = r * 0.45f; V3 lc = hitFlash > 0 ? white : red;
         for (int a = -1; a <= 1; a += 2) for (int b2 = -1; b2 <= 1; b2 += 2) { ui.rect(a < 0 ? sx - r : sx + r - g, b2 < 0 ? sy - r : sy + r - t, g, t, lc, 0.95f); ui.rect(a < 0 ? sx - r : sx + r - t, b2 < 0 ? sy - r : sy + r - g, t, g, lc, 0.95f); }
         if (hitFlash > 0) { float k = 7 + 30 * hitFlash; for (int a = -1; a <= 1; a += 2) for (int b2 = -1; b2 <= 1; b2 += 2) ui.line(sx + a * k * 0.4f, sy + b2 * k * 0.4f, sx + a * k, sy + b2 * k, 3, white, 0.95f); }   // hit marker
     }
@@ -878,7 +891,7 @@ static void drawFootHUD(float Hb) {
     if (shdSpectate) { snprintf(b, sizeof b, touchOn ? "WATCHING %s" : "WATCHING %s   -   %s: NEXT FIGHTER", fighters[shdWatch].name, keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 2.6f, white, b, 1); }
     // 2.7 the gun: its name in its rarity's colour, the magazine (big) over what is left to load (small), a ring that fills
     // as a reload goes in, and the five slots with the keys that pick them
-    if (me.alive && !shdSpectate && (!jet::isRiding() || jet::gunOut())) { float x = Wd - 300, y = Hb - 118;   // (3.6.10.25 not on the jetski: no gun in hand)
+    if (me.alive && !shdSpectate && !br::air(0) && (!jet::isRiding() || jet::gunOut())) { float x = Wd - 300, y = Hb - 118;   // (3.6.10.25 not on the jetski: no gun in hand)
     panel(x, y, 280, 98, 0.55f); int gn = me.gun; const GunSpec& g = GUNS[gn]; const GunMag& mg = MAG[gn];
       V3 rc = RAR[me.rar[gn]].col; if (me.rar[gn]) ui.text(x + 14, y + 6, 1.2f, rc, RAR[me.rar[gn]].name); ui.text(x + 14, y + 18, 3.2f, gn == G_FISTS ? yel : rc, g.name);
       bool rel = me.reloadT > 0 && me.reloadLen > 0; float prog = rel ? clampf(1 - me.reloadT / me.reloadLen, 0, 1) : 0;
@@ -912,6 +925,7 @@ static void drawFootHUD(float Hb) {
       snprintf(b, sizeof b, "%d", (int)ceilf(me.hp)); ui.text(x - 12, y - 2, 3, white, b, 2); }
     if (!arena) { if (me.alive && !touchOn && !jet::isRiding()) { snprintf(b, sizeof b, pad ? "%s: BACK IN THE CAR    %s: FIRE    LT / {LB}: AIM    {X}: RELOAD    {RB}: NEXT GUN    {Y}: LAST%s%s" : "%s: BACK IN THE CAR    %s: FIRE    RIGHT MOUSE: AIM    %s: RELOAD    1-6, WHEEL: GUNS    %s: LAST", keyName(binds[B_EXIT][0]), keyName(binds[B_FIRE][0]), pad ? "" : keyName(binds[B_RELOAD][0]), pad ? "" : keyName(binds[B_WEAPON][0])); ui.text(Wd / 2, Hb - 84, 1.8f, dim, b, 1);
         snprintf(b, sizeof b, pad ? "{A}: JUMP    {B}: CROUCH (SLIDE WHEN SPRINTING)    RIGHT STICK: ROLL" : "%s: JUMP    %s: CROUCH (SLIDE WHEN SPRINTING)    V: ROLL", keyName(binds[B_HB][0]), keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 1.8f, dim, b, 1); } return; }
+    if (br::on) { br::hud(Hb); return; }   // (Pub Dick's BG: its own map, count, fog clock and feed)
     // radar: the ring, the fighters and the pick-ups, turned so that up is the way the camera looks
     { float cx = 125, cy = Hb - 125, sc = 92.0f / SH_RING0; V3 F = yawDir(footYaw), R = yawRight(footYaw); panel(20, Hb - 230, 210, 210, 0.45f);
       auto at = [&](V3 q, float& x, float& y) { V3 d = q - shdSite; float u = dot(d, R) * sc, v = -dot(d, F) * sc, L = sqrtf(u * u + v * v); if (L > 98) { u *= 98 / L; v *= 98 / L; } x = cx + u; y = cy + v; };
@@ -980,6 +994,7 @@ static void drawShdDriveHUD() {
 }
 static const char* resultsPrompt();
 static void drawShowdownResults() {
+    if (br::on) { br::results(); return; }
     float Wd = ui.W, Hd = ui.H; char b[96], t[32]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.6f, 0.62f, 0.68f);
     ui.rect(0, 0, Wd, Hd, V3(0, 0, 0), 0.45f); panel(Wd / 2 - 360, 96, 720, 530, 0.78f); int pl = (int)clampf((float)me.place, 1, NFIGHT);
     if (shdSpectate) { const char* w = "NOBODY"; for (auto& f : fighters) if (f.place == 1) w = f.name; snprintf(b, sizeof b, "%s WINS", w); ui.text(Wd / 2, 118, 8, white, b, 1, 1, 0.12f); }

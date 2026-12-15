@@ -57,6 +57,7 @@ static void detailChanged() { buildFighter(); nade::build(); buildCarMeshes(); }
 
 // G / the D-pad's up, on foot: a grenade where you're looking
 static void throwGrenade() {
+    if (me.remote) return;   // (Pub Dick's BG online, watching: fighters[0] is somebody else's)
     if (!me.on || !me.alive || shdSpectate || nade::cd > 0) return;
     if (me.nades <= 0) { say("NO GRENADES", SAY_WARN, 1.0f); return; }
     V3 D(sinf(footYaw) * cosf(footPitch), -sinf(footPitch), cosf(footYaw) * cosf(footPitch));

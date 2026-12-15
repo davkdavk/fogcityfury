@@ -173,6 +173,7 @@ _ROAD = '''  { float u = abs(vUV.x);                                        // t
     r = mix(r, vec3(0.85,0.62,0.05), k.x*0.9);
     r = mix(r, vec3(0.82), max(k.y*step(fract(vUV.y/9.0), 0.42), k.z)*0.85);
     alb = mix(r, mix(vec3(0.75,0.08,0.06), vec3(0.85), step(0.5, fract(vUV.y*0.25))), step(8.0, u));
+    alb = mix(mix(vec3(0.36,0.27,0.18), vec3(0.43,0.36,0.26), step(0.75, vC.b))*(0.7 + 0.6*det)*(0.85 + 0.3*nz), alb, step(0.5, vC.g));   // (5.0 a course's gravel or dirt: colour green 0; no branch, a mix)
     lit = uSkyHor*0.55 + vec3(0.05,0.045,0.04); glow = uSkyHor*(uWet*0.22*vC.b); }   // (vC.b: 0 on the tunnel's road, which stays dry)               // lit by the sky alone, as the PC game's road is; a wet road shines with it
 '''
 _WALL = '''  { vec2 q = vUV*vec2(0.2941, 0.3030), f = abs(fract(q) - vec2(0.5, 0.55));   // windows 3.4 m apart, a floor every 3.3 m; some lit at night

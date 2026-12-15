@@ -286,6 +286,7 @@ static void stepBolts(float dt) {
 }
 static float respawnT = 0;
 static void step(float dt) {
+    if (br::on) { th.clear(); return; }   // (5.0 the gauntlet's map: no monsters or items of its own; gauntlet.h lays two guns)
     if (!q2::loaded) { if (!th.empty()) { th.clear(); bolts.clear(); } return; }
     if (builtFor != q2::mapGen) build();
     quadT = std::max(0.0f, quadT - dt);
@@ -328,6 +329,7 @@ static void addModel(MB& mb, const Thing& t, V3 light, float spin) {
     }
 }
 static void draw(const M4& VP, V3 cam) {
+    if (br::on) return;
     if (!q2::loaded || g_noGL || th.empty() || cam.y > q2::AT.y + 500) return;
     if (!progMade) { prog = makeProg("q2mon", VS, "", FS); progMade = true; }
     prog.use(); prog.m4("uVP", VP); prog.v3("uCam", cam); drawnTris = 0;

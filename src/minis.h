@@ -115,7 +115,7 @@ static FootIn think(Fighter& f, float dt) {
         V3 mv = d > 1.4f ? to : V3(); if (f.sideT > 0 || (d < 3 && fmodf(f.burstT, 3.0f) > 2.4f)) mv = mv + side * f.strafe;
         f.burstT += dt; in.mx = mv.x; in.mz = mv.z; in.sprint = d > 8; in.fire = d < 2.1f; f.wantMove = true; return in;
     }
-    f.gun = G_PISTOL; int tg = 7; f.target = !remote && d < 75 && tgtAlive(tg) && canSee(eye, tgtPos(tg), false) ? tg : -1;   // you in the car: it shoots at the car
+    f.gun = G_PISTOL; int tg = FT_CAR; f.target = !remote && d < 75 && tgtAlive(tg) && canSee(eye, tgtPos(tg), false) ? tg : -1;   // you in the car: it shoots at the car
     bool shootRemote = remote && d < 75 && canSee(eye, tp + V3(0, 0.8f, 0), false); if (shootRemote) f.yaw = atan2f(tp.x - f.pos.x, tp.z - f.pos.z);   // (another player's car: their game decides if it hit)
     V3 to(tp.x - f.pos.x, 0, tp.z - f.pos.z); to = to * (1 / std::max(d, 0.01f)); V3 side(to.z, 0, -to.x);
     V3 mv = d > 24 ? to : d < 9 ? to * -0.7f + side * (f.strafe * 0.6f) : side * f.strafe; if (f.sideT > 0) mv = side * f.strafe;

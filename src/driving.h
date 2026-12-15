@@ -3,6 +3,7 @@
 // above its #include there, and what follows the #include can use what is declared here.
 #pragma once
 // ---- reset: back on the road, pointing the right way ----
+static float looseGrip(V3 p) { int k = W.surface(p.x, p.z); return k == 2 ? 0.84f : k == 1 ? 0.88f : 1.0f; }   // (5.0 the grip the physics gives the loose courses)
 static void respawn(Car& c);
 static void footEnterCar();
 static void doReset() {
@@ -40,7 +41,7 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
     if (c.dead) { c.deadT -= dt; if (c.deadT <= 0) respawn(c); return; }
     float cy = c.pos.y + 0.4f, gh = W.ground(c.pos.x, c.pos.z, cy), tH = W.H(c.pos.x, c.pos.z), tW = W.HW(c.pos.x, c.pos.z);
     bool gr = c.pos.y - gh < 0.15f, onPlat = gh > tH + 0.3f;
-    bool onRoad = onPlat || W.RD(c.pos.x, c.pos.z) < ROADW + 1.0f; { bool was = c.wet; c.wet = tW < -0.03f && c.pos.y < 0.15f; if (c.wet && !was) waterSplash(c.pos, clampf((fabsf(c.vel.y) * 1.5f + len(c.vel) * 0.35f) / 14, 0.35f, 1.4f)); } c.offroad = !onRoad;
+    bool onRoad = onPlat || W.RD(c.pos.x, c.pos.z) < ROADW + 1.0f || W.CRD(c.pos.x, c.pos.z) < ROADW + 1.0f; { bool was = c.wet; c.wet = tW < -0.03f && c.pos.y < 0.15f; if (c.wet && !was) waterSplash(c.pos, clampf((fabsf(c.vel.y) * 1.5f + len(c.vel) * 0.35f) / 14, 0.35f, 1.4f)); } c.offroad = !onRoad;
     float sr = (in.steer * c.steer < 0 || fabsf(in.steer) < fabsf(c.steer)) ? 6.0f : 3.4f;
     c.steer += clampf(in.steer - c.steer, -sr * dt, sr * dt);
     V3 f(sinf(c.yaw), 0, cosf(c.yaw)), sd(cosf(c.yaw), 0, -sinf(c.yaw));
@@ -67,7 +68,8 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
         vf -= vf * (0.05f + 0.22f * o + (c.wet ? 0.7f * clampf(0.6f + 1.25f * (seaY(c.pos.x, c.pos.z, T, W.seaAmp(c.pos.x, c.pos.z)) - c.pos.y), 0.6f, 2.2f) : 0)) * dt;   // (3.6.10.23 the deeper the water, the more it drags: 32 cm, a sandbar at mid tide, is as it was)
         if (in.gas == 0 && in.brake == 0) vf -= clampf(vf, -2.5f * dt, 2.5f * dt);
         // --- lateral: each axle has a slip angle and a saturating tyre, so the car can under- and oversteer (docs/HANDLING.md) ---
-        float surf = (c.wet ? 0.6f : (onRoad ? 1.0f : 0.72f)) * wx().grip, aPk = (onRoad && !c.wet) ? 0.13f : 0.21f, L = S.wbF + S.wbR;
+        const int loose = onRoad ? W.surface(c.pos.x, c.pos.z) : 0;   // (5.0 gravel and dirt: a little less grip than tarmac, more than the grass)
+        float surf = (c.wet ? 0.6f : (onRoad ? (loose == 2 ? 0.84f : loose == 1 ? 0.88f : 1.0f) : 0.72f)) * wx().grip, aPk = (onRoad && !c.wet) ? 0.13f : 0.21f, L = S.wbF + S.wbR;
         float lt = c.accS > 0 ? clampf(c.accS * 0.006f, 0.0f, 0.09f) : clampf(c.accS * 0.0061f, -0.060f, 0.0f);   // weight transfer, + = on to the rear axle (3.6.10.66 a little more on the brakes: the nose bites, the tail lightens)
         float pkF = S.gF * surf * (1 - 2 * lt), pkR = S.gR * surf * (1 + 2 * lt);
         float torque = (drive + boostA * 0.45f) * (1 + 1.0f * clampf(1 - sp / 25, 0, 1));                          // low gears put far more thrust through the tyres
@@ -215,7 +217,7 @@ static void stepAI(Car& c, float dt, bool go, float playerProg) {
             for (int k = 0; k < (int)W.brs.size(); k++) { const World::Branch& br = W.brs[k]; float ahead = br.a - f; if (ahead < 0 || ahead > 80 || !aiTakes(c, k, base)) continue;
                 for (int q = 0; q < (int)br.ts.size() && q < 80 - ahead; q += 6) mc = std::max(mc, br.ts[q].curv); } }
     }
-    float tgt = std::min(c.aiTop * (0.55f + 0.45f * wx().grip), sqrtf(21.0f * wx().grip / std::max(mc, 1e-4f)));
+    const float sg = looseGrip(c.pos); float tgt = std::min(c.aiTop * (0.55f + 0.45f * wx().grip) * (0.6f + 0.4f * sg), sqrtf(21.0f * wx().grip * sg / std::max(mc, 1e-4f)));   // (5.0 sg: gravel and dirt hold less)
     tgt *= clampf(1 + (playerProg - c.stot) * 0.0007f, 0.90f, 1.10f) * AI_PACE[std::max(0, std::min(2, optAI))];   // (2.9.9.3 easy, medium or hard)
     if (!go || c.finishT >= 0) tgt = go ? 22 : 0;
     c.speed += clampf(tgt - c.speed, -26 * dt, 12 * dt);
@@ -364,7 +366,7 @@ static Input autoInput(const Car& c) {
     float err = fabsf(wrapPi(atan2f(tp.x - c.pos.x, tp.z - c.pos.z) - c.yaw));
     in.steer = clampf(wrapPi(atan2f(tp.x - c.pos.x, tp.z - c.pos.z) - c.yaw) * 2.6f, -1, 1);
     float mc = 0; for (int k = 8; k < 90; k += 6) mc = std::max(mc, W.ts[(i + k) % W.n].curv);
-    float vmax = sqrtf(17.0f * wx().grip / std::max(mc, 1e-4f)); if (dg) vmax = std::min(vmax, 16.0f + 8.0f * wx().grip);   // (easing right off while it steers round something: a graze at speed is a wreck)
+    float vmax = sqrtf(17.0f * wx().grip * looseGrip(c.pos) / std::max(mc, 1e-4f)); if (dg) vmax = std::min(vmax, 16.0f + 8.0f * wx().grip);   // (easing right off while it steers round something: a graze at speed is a wreck)
     if (err > 0.3f) vmax = std::min(vmax, std::max(12.0f, 34.0f - 40.0f * (err - 0.3f)));   // (pointing well off its line, out of a junction or off the road: slow down until it is back on it, 2.4)
     in.gas = sp < vmax ? 1 : 0; in.brake = sp > vmax * 1.12f ? 1 : 0; return in;
 }

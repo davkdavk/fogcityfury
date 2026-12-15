@@ -94,34 +94,39 @@ in the options.
 
 ## What's new in 5.0
 
-**The City Remembers.** The last version of this engine, and a game with a beginning and an end.
+The last version on this engine. The title now asks one thing: **RACING** or **BATTLE ROYALE**.
 
-- **A start.** The first time you press ENTER on the title, three pages tell you what happened to Fog City and what
-  you're going to do about it. The title says where you are: a new game, how many districts you've taken, or that the
-  city is free.
-- **An ending.** Win the finale on the Space Ring and the game ends: FOG CITY IS FREE, what the city remembers of you
-  (events won, Wardens brought down, lines with your name, buildings left in rubble, rivals beaten), then THE END.
-  The map stays open afterwards for replays and free roam.
-- **A new game.** Once you've made progress, the district map has a NEW GAME row. Press ENTER twice and every district
-  goes back to the Wardens and the city forgets you.
-- **The city tells you what to do.** In free roam a panel at the top shows your next step, how to do it, and a marker
-  on the ramp, rocket crate, building or line it means (an arrow at the screen's edge when it's off screen, and a column
-  of light in the world). The steps: land a jump, bring a building down, get the Wardens' attention, make a name,
-  then go back to one of your lines and a rival will call you out.
-- **The city remembers.** In free roam, and in each district's roam event, what you do lasts:
-  - Every jump that lands somewhere new becomes a **line**, with a name, a beacon and a score. Rain and storms are
-    worth more.
-  - A building hit by two of your rockets comes down and stays down (rockets come from the crates by the road: drive
-    through one for two). Next time you come back, its rubble is a ramp.
-  - Jumps, near misses, drifts and downed Wardens raise your **heat** and your **name**. With enough heat the Wardens
-    drop in, the sky turns to rain and then a storm, and a rival comes after you.
-  - Five rivals (VEX, MARROW, THE DUCHESS, KILOWATT and SAINT NOBODY) call you out on your own lines. They drive
-    your line, set a score and give you 45 seconds to beat it. Lose and the line is theirs until you take it back.
-    Beat them and they hunt you and ram you. You can lose them, outrun them, or wreck them with a rocket.
-  - The district map shows what the city remembers of each district.
-- **Fixes.** Two old tests fixed (Marine Mayhem's car, free roam's car objective), so the suite is clean.
+**Racing**
+- **Three courses on every island.** The road, a gravel course out in the country, and a rally circuit on dirt with
+  jumps. Pick one on the track screen's COURSE row. Gravel and dirt have a little less grip than tarmac; the tarmac
+  runs through unbroken where they cross it.
+- **Natural ground.** The town's paving and back lanes only where buildings stand; empty blocks are grass.
+- **No guns in races.** No rockets, crates, shields or showdowns: just driving. Weapons stay in free roam and the
+  battle royale.
+- **A campaign with a start and a finish.** A short story the first time, six districts of three races each (road and
+  gravel: top three; the rally: win it), the final race on the Space Ring, an ending, and NEW GAME on the map.
+- The championship and the garage's career race the three courses too.
 
-See docs/CITY.md. Races and online play are as they were.
+**Battle royale** (from Pub Dick's BG)
+- **25 drop in, one walks out.** The plane, the canopy, loot crates and supply drops, the closing fog, cars, 24 bots.
+- **Ammo in the shops.** Every street-level shop has a box of rounds on its floor.
+- **Bots drive.** A bot with a long way to go takes a car, and gets out to fight.
+- **The gauntlet.** Downed for the first time, you are not out: you wake in a 1v1 arena and wait. When the next player
+  is downed there is a countdown, two random guns lie somewhere in the map, and the winner parachutes back onto the
+  island. A timer runs: at 45 seconds it is sudden death, face to face with pistols; level at 90, both are out. Out for
+  good, you watch the gauntlet's duels. The arenas are Quake 2 (.bsp) deathmatch maps you put in a
+  `gauntlet` folder beside the game; none are shipped. With no maps there, downed is out.
+- **Domination.** Two sides, three flags inside a ring, first to 300. Taking a flag lowers theirs and raises yours over
+  15 seconds. Downed, you parachute back in six seconds later.
+- **Scavenge.** Less ammo per gun and per box: keep looting. Bots loot before they fight.
+
+**Online**
+- **One server for everything:** `fogcityfury-server` runs races as before, `--royale` the battle royale and
+  `--domination` domination. The server list shows which is which.
+- **A proper lobby** for the battle royale: everyone there, who is ready, the clock to the drop, and votes for the
+  island and the mode (the arrow keys).
+
+Removed: heat, lines and rivals, "the city remembers", and the rampage mode.
 
 ## For developers and AI models
 

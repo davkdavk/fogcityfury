@@ -530,9 +530,9 @@ float shadow(vec3 wp, vec3 n){
 uniform float uFogBase;
 float fogDepth(vec3 rd, float d, float bank){
   const float H = 25.0;
-  float y0 = uCamPos.y - uFogBase, x = clamp(rd.y*d/H, -12.0, 60.0);
+  float y0 = clamp(uCamPos.y - uFogBase, -40.0, 600.0), x = clamp(rd.y*d/H, -(y0 + 40.0)/H, 60.0);   // (Pub Dick's BG: from the plane, a ray down stops 40 m under the fog's base, not 300 m)
   float F = abs(x) > 1e-3 ? (1.0 - exp(-x))/x : 1.0 - 0.5*x;
-  return d*uFogDen*bank*1.25*exp(-clamp(y0, -40.0, 200.0)/H)*F;
+  return d*uFogDen*bank*1.25*exp(-y0/H)*F;
 }
 #ifdef FCF_HIGH
 // 3.5 HIGH: fog that lies in the streets and light in it. uVol is 1 when this frame drew the sun's shadow map.
@@ -864,6 +864,10 @@ void main(){
     alb = mix(alb, vec3(0.82), max(dash,edge)*fade*0.85);
     if(u > 8.0){ alb = mix(vec3(0.75,0.08,0.06), vec3(0.85), step(0.5, fract(v/4.0))); }
     spec = 0.25; gloss = 30.0;
+    if(vC.g < 0.5){   // 5.0 a course's loose road (colour green 0): gravel, or the rally's darker dirt (blue under 0.75); two worn ruts, no lines, no kerbs
+      float gn = vnoise(vP.xz*2.3)*0.45 + dtl.r*0.55, rut = exp(-pow((u-3.0)/1.3,2.0));
+      alb = (vC.b < 0.75 ? vec3(0.36,0.27,0.18) : vec3(0.43,0.36,0.26))*(0.68+0.64*gn)*(0.85+0.3*fbm(vP.xz*0.05))*(1.0-0.16*rut)*(1.0 - 0.25*smoothstep(7.6, 8.7, u));
+      spec = 0.06; gloss = 8.0; }
     float wetR = uWet*clamp(vC.b, 0.0, 1.0);   // (vertex colour blue: 0 on the undersea tunnel's road, which stays dry)
     if(wetR > 0.001){
       vec2 p = vP.xz; float kd = 1.0/(1.0 + dist*0.035);                      // detail fades with distance so it does not shimmer

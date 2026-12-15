@@ -21,7 +21,7 @@ static void drawMap(float cx, float cy, float sc, bool cars) {
         for (size_t i = 0; i + 1 < bt.size(); i += 5) { const TS& a = bt[i], & b = bt[std::min(i + 5, bt.size() - 1)]; ui.line(cx + a.x * sc, cy + a.z * sc, cx + b.x * sc, cy + b.z * sc, 1.6f, V3(1, 1, 1), 0.75f); }
     }
     ui.rect(cx + W.ts[0].x * sc - 4, cy + W.ts[0].z * sc - 4, 8, 8, V3(1, 0.2f, 0.2f));
-    if (showdownOn && shdCut) {
+    if (showdownOn && shdCut && !br::on) {   // (5.0 the battle royale draws its own: br::hud)
         float px = 0, py = 0;
         for (int i = 0; i <= 16; i++) {
             float a = 2 * (float)M_PI * i / 16, qx = cx + (shdSite.x + cosf(a) * shdRing) * sc, qy = cy + (shdSite.z + sinf(a) * shdRing) * sc;
@@ -33,7 +33,7 @@ static void drawMap(float cx, float cy, float sc, bool cars) {
     if (!cars) return;
     if (showAI()) for (auto& a : ai) ui.rect(cx + a.pos.x * sc - 3, cy + a.pos.z * sc - 3, 6, 6, PAINTS[a.paint] * 0.8f + V3(0.2f, 0.2f, 0.2f));
     if (netRace) for (auto& r : nc.r) if (r.present && r.racing) ui.rect(cx + r.car.pos.x * sc - 3, cy + r.car.pos.z * sc - 3, 6, 6, PAINTS[r.car.paint] * 0.8f + V3(0.2f, 0.2f, 0.2f));
-    mini::mapDots(cx, cy, sc); city::mapDots(cx, cy, sc);
+    mini::mapDots(cx, cy, sc);
     ui.rect(cx + player.pos.x * sc - 5, cy + player.pos.z * sc - 5, 10, 10, V3(0, 0, 0)); ui.rect(cx + player.pos.x * sc - 3.5f, cy + player.pos.z * sc - 3.5f, 7, 7, V3(1, 0.9f, 0.1f));
 }
 static void panel(float x, float y, float w, float h, float a = 0.55f) { ui.rect(x, y, w, h, V3(0.02f, 0.03f, 0.06f), a); ui.rect(x, y, w, 3, V3(1, 0.55f, 0.1f), 0.9f); }
@@ -213,6 +213,7 @@ static void drawHUD() {
             snprintf(b, sizeof b, "DRAWING AT %d X %d", lastRW, lastRH); ui.text(Wd / 2, 574, 2, dim, b, 1);
             if (!touchOn) ui.text(Wd / 2, 640, 2.2f, white, P("UP / DOWN: SETTING    LEFT / RIGHT: CHANGE (APPLIED AT ONCE)    TAB: STICKS    ESC: BACK", "{DPAD} PICK AND CHANGE (APPLIED AT ONCE)    {LB} {RB} OTHER PAGES    {B} BACK"), 1);
         }
+    } else if (state == NETLOBBY && brn::on) { brn::lobbyScreen();   // (5.0 the battle royale online: its lobby)
     } else if (state == NETLOBBY) {
         // the ready-up screen: who is on the server and who has pressed READY (the server sends each player's flag)
         ui.text(Wd / 2, 30, 6, yel, "READY UP", 1, 1, 0.12f);
@@ -277,7 +278,9 @@ static void drawHUD() {
             if (e.st == 2 && e.proto != net::PROTO) { ui.text(x0 + 330, y + 5, 2.4f, bad, e.proto < net::PROTO ? "OLDER VERSION OF THE GAME" : "NEWER VERSION OF THE GAME"); }
             else if (e.st == 2) {
                 ui.text(x0 + 330, y + 5, 2.2f, white, e.info.name); ui.text(x0 + 640, y + 5, 2.2f, white, e.info.track < NTRACKS ? TRACKS[e.info.track].name : "CUSTOM TRACK");
-                snprintf(b, sizeof b, "%d/%d  %s", e.info.count, e.info.maxp, PH[e.info.phase < 6 ? e.info.phase : 0]); ui.text(x0 + 900, y + 5, 2.2f, e.info.count >= e.info.maxp ? bad : good, b);
+                static const char* BRPH[3] = { "LOBBY", "IN A MATCH", "RESULTS" }; const bool brS = e.info.laps >= 100;   // (5.0 a battle royale or domination server: Info::laps 100 + its mode)
+                if (brS) ui.text(x0 + 640, y + 24, 1.6f, V3(0.6f, 0.9f, 1), e.info.laps == 101 ? "DOMINATION" : "BATTLE ROYALE");
+                snprintf(b, sizeof b, "%d/%d  %s", e.info.count, e.info.maxp, brS ? BRPH[e.info.phase < 3 ? e.info.phase : 0] : PH[e.info.phase < 6 ? e.info.phase : 0]); ui.text(x0 + 900, y + 5, 2.2f, e.info.count >= e.info.maxp ? bad : good, b);
                 snprintf(b, sizeof b, "%d MS", (int)e.ping); ui.text(x0 + 1120, y + 5, 2.2f, e.ping < 80 ? good : e.ping < 180 ? yel : bad, b, 2);
             } else ui.text(x0 + 330, y + 5, 2.4f, e.st == 3 || e.st == 4 ? bad : dim, e.st == 0 ? "LOOKING UP THE ADDRESS..." : e.st == 1 ? "ASKING..." : e.st == 3 ? "NO REPLY (OFFLINE, OR AN OLDER SERVER)" : "ADDRESS NOT FOUND (ARE YOU ONLINE?)");
         }
@@ -305,7 +308,7 @@ static void drawHUD() {
             if (srvMode == 1) { ui.rect(x0 - 10, 496, 1140, 36, hi, 0.95f); snprintf(b, sizeof b, "NEW SERVER ADDRESS:  %s%s", srvNew, blink ? "_" : ""); for (char* c = b; *c; c++) *c = (char)toupper((unsigned char)*c); ui.text(x0, 506, 2.4f, white, b); }
             snprintf(b, sizeof b, "YOUR NAME:  %s%s", nc.name, srvMode == 2 && blink ? "_" : ""); ui.text(Wd / 2, 560, 3, srvMode == 2 ? yel : white, b, 1);
         }
-        if (nc.on) ui.text(Wd / 2, 600, 3, good, P("CONNECTING...   ESC: CANCEL", "CONNECTING...   {B} CANCEL"), 1); else if (nc.error[0]) ui.text(Wd / 2, 600, 3, bad, nc.error, 1);
+        if (nc.on || brn::on) ui.text(Wd / 2, 600, 3, good, P("CONNECTING...   ESC: CANCEL", "CONNECTING...   {B} CANCEL"), 1); else if (nc.error[0]) ui.text(Wd / 2, 600, 3, bad, nc.error, 1); else if (brn::error[0]) ui.text(Wd / 2, 600, 3, bad, brn::error, 1);
         if (!touchOn && !typeTop)
             ui.text(Wd / 2, 640, 2.2f, white,
                     srvMode == 1   ? "TYPE THE ADDRESS (NAME OR IP, :PORT IS OPTIONAL)    ENTER: ADD    ESC: CANCEL"
@@ -318,11 +321,22 @@ static void drawHUD() {
         ui.text(Wd / 2, 110, 14, yel, "FOG CITY", 1, 1, 0.12f); ui.text(Wd / 2, 225, 22, org, "FURY", 1, 1, 0.12f);
         ui.text(Wd / 2, 420, 3, white, "ARCADE HILL-JUMP STREET RACING", 1);
         if (T - codeT < 4) ui.text(Wd / 2, 470, 5, org, codeMsg, 1, clampf((4 - (T - codeT)) * 2, 0, 1), 0.15f);   // (a car's code typed)
-        if (!WEBGAME) { camp::loadOnce(); char cb[96]; if (camp::won()) snprintf(cb, sizeof cb, "FOG CITY IS FREE  -  THE MAP IS OPEN"); else if (camp::progress()) snprintf(cb, sizeof cb, "CONTINUE  -  %d OF 6 DISTRICTS TAKEN", camp::nTaken()); else snprintf(cb, sizeof cb, "A NEW GAME  -  TAKE BACK FOG CITY");   // 5.0 where the story is
-            ui.text(Wd / 2, 492, 2.6f, camp::won() ? V3(0.4f, 1, 0.55f) : V3(1, 0.85f, 0.3f), cb, 1); }
-        if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, WEBGAME ? P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE") : P("PRESS ENTER", "PRESS {A}"), 1);
-        if (!touchOn) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); if (nc.error[0]) ui.text(Wd / 2, 625, 2.5f, V3(1, 0.4f, 0.3f), nc.error, 1);
-        if (!touchOn) ui.text(Wd / 2, 660, 2, V3(0.8f, 0.8f, 0.8f), P(WEBGAME ? "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN" : "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN      ESC: QUIT", WEBGAME ? "{X} CONTROLS AND VIDEO SETTINGS" : "{X} CONTROLS AND VIDEO SETTINGS      {B} QUIT"), 1);
+        if (!WEBGAME && titlePage == 0) {   // 5.0 the front menu: RACING or BATTLE ROYALE, side by side
+            camp::loadOnce(); char cb[96]; if (camp::won()) snprintf(cb, sizeof cb, "FOG CITY IS FREE"); else if (camp::progress()) snprintf(cb, sizeof cb, "CONTINUE: %d OF 6 DISTRICTS", camp::nTaken()); else snprintf(cb, sizeof cb, "A NEW CAMPAIGN");
+            const char* tt[2] = { "RACING", "BATTLE ROYALE" }; const char* s1[2] = { "ROAD, GRAVEL AND RALLY ON EVERY ISLAND", "25 DROP IN. THE LAST ONE STANDING WINS" }; const char* s2[2] = { cb, "THE GAUNTLET. DOMINATION. ONLINE" };
+            for (int c = 0; c < 2; c++) { const bool on = titleSel == c; const float w = 470, x = Wd / 2 + (c ? 20 : -20 - w), y = 452;
+                ui.rect(x, y, w, 150, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.6f); if (on) ui.rect(x, y + 146, w, 4, org, 1);
+                ui.text(x + w / 2, y + 22, 4.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), tt[c], 1); ui.text(x + w / 2, y + 82, 2.1f, on ? white : V3(0.55f, 0.57f, 0.62f), s1[c], 1); ui.text(x + w / 2, y + 110, 2.1f, on ? (c ? V3(0.6f, 0.9f, 1) : V3(1, 0.85f, 0.3f)) : V3(0.5f, 0.52f, 0.56f), s2[c], 1); }
+            if (!touchOn) ui.text(Wd / 2, 626, 2.6f, white, P("LEFT / RIGHT: CHOOSE     ENTER: GO", "{DPAD} CHOOSE     {A} GO"), 1);
+        } else if (!WEBGAME) {   // 5.0 the battle royale's menu
+            const char* rows[4] = { "PLAY  -  YOU AND 24 BOTS", "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", "BACK" };
+            ui.text(Wd / 2, 440, 4.4f, yel, "BATTLE ROYALE", 1);
+            for (int r = 0; r < 4; r++) { const bool on = brRow == r; const float y = 492 + r * 40; ui.rect(Wd / 2 - 330, y - 4, 660, 34, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.55f); ui.text(Wd / 2, y + 4, 2.6f, on ? white : V3(0.62f, 0.64f, 0.7f), rows[r], 1); }
+            if (!touchOn) ui.text(Wd / 2, 660, 2.3f, V3(0.75f, 0.8f, 0.9f), P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
+        }
+        if (WEBGAME) { if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE"), 1); }
+        if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, 660, 2.5f, V3(1, 0.4f, 0.3f), nc.error, 1);
+        if (!touchOn) ui.text(Wd / 2, 696, 2, V3(0.8f, 0.8f, 0.8f), P(WEBGAME ? "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN" : "O: ONLINE      F1: OPTIONS      M: MUSIC      F11: FULL SCREEN      ESC: QUIT", WEBGAME ? "{X} CONTROLS AND VIDEO SETTINGS" : "{X} CONTROLS AND VIDEO SETTINGS      {B} QUIT"), 1);
     } else if (state == CARSEL) {
         const CarSpec& S = SPECS[selCar]; ui.text(Wd / 2, 40, 6, yel, "CHOOSE YOUR CAR", 1, 1, 0.12f);
         panel(60, 440, 470, 230); ui.text(84, 462, 5, white, S.name); ui.text(84, 506, 2.5f, V3(0.75f, 0.8f, 0.9f), S.blurb);
@@ -339,7 +353,7 @@ static void drawHUD() {
     } else if (state == TRACKSEL) {
         ui.text(Wd / 2, 36, 6, yel, edApp ? "FCFEDIT: PICK A TRACK" : "CHOOSE YOUR TRACK", 1, 1, 0.12f);
         panel(60, 396, 620, 280);
-        const float ry[4] = { 418, 566, 602, 638 };
+        const float ry[5] = { 418, 566, 602, 638, 674 };
         for (int r = 0; r < 4; r++) if (r == selRow) { ui.text(66, ry[r] + (r == 0 ? 10 : 0), r == 0 ? 4.0f : 2.8f, yel, ">"); }
         snprintf(b, sizeof b, "%s %s %s", selRow == 0 ? "<" : " ", W.def->name, selRow == 0 ? ">" : " "); ui.text(96, ry[0], 5, white, b);
         ui.text(96, ry[0] + 46, 2.5f, V3(0.75f, 0.8f, 0.9f), W.def->sub);
@@ -356,17 +370,24 @@ static void drawHUD() {
         static const V3 wcol[NWX] = { { 1, 0.85f, 0.3f }, { 0.45f, 0.75f, 1 }, { 0.7f, 0.74f, 0.78f }, { 0.6f, 0.55f, 1 } };
         snprintf(b, sizeof b, "WEATHER  %s %-7s %s  %s", selRow == 1 ? "<" : " ", WX[selWeather].name, selRow == 1 ? ">" : " ", WX[selWeather].sub);
         ui.text(96, ry[1], 2.8f, wcol[selWeather], b);
-        static const char* MODE_NAME[NMODES] = { "RACE", "ROAM", "RAMPAGE", "CHAMP", "MANIC", "CAREER" }; static const char* MODE_BLURB[NMODES] = { "A RACE AGAINST 9 OPPONENTS", "NO CLOCK, NO TRAFFIC - KEY HUNT", "RACE, THEN THE PODIUM FIGHTS ON FOOT", "FOUR TRACKS, POINTS, A SHOWDOWN EACH ROUND", "TIME TRIAL AGAINST YOUR OWN GHOST" , "THE TRACK'S GARAGE: FIVE RACES, YOUR FINISH SETS YOUR GRID" };
+        static const char* MODE_NAME[NMODES] = { "RACE", "ROAM", "RAMPAGE", "CHAMP", "MANIC", "CAREER" }; static const char* MODE_BLURB[NMODES] = { "A RACE AGAINST 9 OPPONENTS", "NO CLOCK, NO TRAFFIC - KEY HUNT", "(OFF)", "FOUR TRACKS, ROAD, GRAVEL AND RALLY, POINTS", "TIME TRIAL AGAINST YOUR OWN GHOST" , "THE TRACK'S GARAGE: FIVE RACES, YOUR FINISH SETS YOUR GRID" };
         snprintf(b, sizeof b, "MODE     %s %-7s %s  %s", selRow == 2 ? "<" : " ", MODE_NAME[selMode], selRow == 2 ? ">" : " ", MODE_BLURB[selMode]);
         ui.text(96, ry[2], 2.8f, selMode ? V3(0.4f, 1, 0.6f) : org, b);
         if (selMode == 3) ui.text(96, ry[3], 2.8f, V3(0.45f, 0.47f, 0.52f), "LAPS     1 / 2 / 2 / 3, SET BY THE CHAMPIONSHIP");
         else { snprintf(b, sizeof b, "LAPS     %s %d %s%s", selRow == 3 ? "<" : " ", selLaps * std::max(1, W.def->lapMul), selRow == 3 ? ">" : " ", W.def->lapMul > 1 ? "  ENDURANCE" : ""); ui.text(96, ry[3], 2.8f, selMode == 1 ? V3(0.45f, 0.47f, 0.52f) : white, b); }
+        { const int want = W.courses() > 1 && (selMode == 0 || selMode == 4) ? selCourse : 0; if (W.curCourse != want && !W.ts.empty()) W.setCourse(want); }   // (5.0 a new track loaded, or the mode changed: the map and length show the course that will be raced)
+        {   // 5.0 the course: the road, gravel or the rally circuit (the island's three; the map shows the one picked)
+            static const char* CN[3] = { "ROAD", "GRAVEL", "RALLY" }, * CB[3] = { "THE MAIN ROAD", "LOOSE GRAVEL ACROSS THE ISLAND", "DIRT, TIGHT TURNS AND JUMPS" };
+            const bool many = W.courses() > 1 && (selMode == 0 || selMode == 4); const int ck = W.courseKind(selCourse);
+            if (many) snprintf(b, sizeof b, "COURSE   %s %-7s %s  %s", selRow == 4 ? "<" : " ", CN[ck], selRow == 4 ? ">" : " ", CB[ck]);
+            else snprintf(b, sizeof b, "COURSE     %s", W.courses() > 1 ? "THE ROAD (THIS MODE)" : "THE ROAD (THE ONLY ONE HERE)");
+            ui.text(96, ry[4], 2.8f, many ? V3(0.95f, 0.75f, 0.45f) : V3(0.45f, 0.47f, 0.52f), b); }
         panel(Wd - 400, 396, 340, 280); drawMap(Wd - 230, 536, 0.14f, false);
         if (!touchOn) ui.text(Wd - 60, 692, 2.5f, white, P("UP / DOWN: PICK ROW   LEFT / RIGHT: CHANGE   ENTER: START   ESC: BACK", "{DPAD} PICK ROW AND CHANGE   {A} START   {B} BACK"), 2);
     } else {
         // --- in-race HUD ---
         float Hb = Hd - (touchOn ? 212.0f : 0.0f);   // (2.9.9.10 the speedometer just above GAS)   // with on-screen buttons along the bottom, the speedometer and the map move up out of their way
-        float kmh = fabsf(player.vf) * 3.6f; char t[32]; bool arena = showdownOn && (me.on || shdSpectate);   // in the showdown the car's dials give way to the fighter's
+        float kmh = fabsf(player.vf) * 3.6f; char t[32]; bool arena = showdownOn && (me.on || shdSpectate || br::on);   // (5.0 the battle royale: driving too, no race panel: br::hud)   // in the showdown the car's dials give way to the fighter's
         if (!footView() && !(shdSpectate && showdownOn)) {   // (on foot the dials are no use: the fighter's own panels take their place)
         if (player.shield > 0 || shieldPopT > 0) {   // shield: time left, above the rockets
             float nx = Wd - 300, ny = Hb - 282, nw = 280, nh = 38; V3 sc(0.4f, 0.85f, 1); bool on = player.shield > 0;
@@ -385,7 +406,7 @@ static void drawHUD() {
             ui.rect(nx + 98, ny + 13, 170, 12, V3(0.18f, 0.2f, 0.24f), 0.8f); if (!blink) ui.rect(nx + 98, ny + 13, 170 * h, 12, hc, 1);
             if (player.shield > 0) ui.rect(nx + 98, ny + 11, 170, 2, V3(0.4f, 0.85f, 1), 0.9f);   // (the shield keeps knocks off it)
         }
-        if (!trialMode) {   // rockets: two slots; the reticle marks the car a rocket would go for (manic: none)
+        if (!trialMode && (exploreMode || raceGuns || ammo > 0)) {   // (5.0 a race: no rockets, no panel)   // rockets: two slots; the reticle marks the car a rocket would go for (manic: none)
             float nx = Wd - 300, ny = Hb - 238, nw = 280, nh = 38; V3 rc(1, 0.42f, 0.14f);
             ui.rect(nx, ny, nw, nh, V3(0.02f, 0.03f, 0.06f), 0.55f); ui.text(nx + 10, ny + 13, 2.0f, ammo > 0 ? rc : V3(0.5f, 0.5f, 0.55f), "ROCKETS");
             for (int k = 0; k < rocketCap(); k++) {   // (2.9.8.3 one slot for each rocket your level holds)
@@ -469,7 +490,7 @@ static void drawHUD() {
                 ui.text(Wd / 2, 22, 10, tc, b, 1, 1, 0.12f);
                 ui.text(Wd / 2, 100, 2, white, "TIME", 1);
             }
-        } else { panel(20, 20, 230, 50); ui.text(36, 36, 3, V3(0.4f, 1, 0.6f), "FREE ROAM"); city::hud(Wd, Hd); obj::hud(Wd); cactus::hud(Wd); if (!netRace || nc.phase == net::ROAM) { mini::hud(20, 80); craft::hud(20, 80 + (mini::level() < mini::NPERK ? 104 : 74) + 8); jet::hud(Wd, Hd); } secret::hud(Wd, Hd); }
+        } else { panel(20, 20, 230, 50); ui.text(36, 36, 3, V3(0.4f, 1, 0.6f), "FREE ROAM"); obj::hud(Wd); cactus::hud(Wd); if (!netRace || nc.phase == net::ROAM) { mini::hud(20, 80); craft::hud(20, 80 + (mini::level() < mini::NPERK ? 104 : 74) + 8); jet::hud(Wd, Hd); } secret::hud(Wd, Hd); }
         panel(Wd - 300, 20, 280, 86); fmtTime(t, player.lap > 0 ? raceT - lapStart : 0); snprintf(b, sizeof b, "LAP  %s", t); ui.text(Wd - 284, 34, 3, white, b);
         if (bestLap[W.id] > 0) fmtTime(t, bestLap[W.id]); else snprintf(t, 32, "-:--.--"); snprintf(b, sizeof b, "BEST %s", t); ui.text(Wd - 284, 58, 3, yel, b);
         for (int k = 0; k < (int)W.keys.size(); k++) keyIcon(Wd - 284 + k * 44, 84, 3.6f, (keysGot[W.id] >> k & 1) ? yel : V3(0.35f, 0.35f, 0.4f), (keysGot[W.id] >> k & 1) ? 1 : 0.7f);

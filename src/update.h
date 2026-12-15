@@ -22,7 +22,8 @@ static void update(float dt) {
     bgbuild::poll();   // (3.6.4 a track built in the background: swapped in when it is ready)
     if (pendingTrack >= 0 && (pendingT -= dt) <= 0) { if (bgbuild::usable()) { bgbuild::want(pendingTrack, true); pendingTrack = -1; } else flushPendingTrack(); }
     netPump(dt, state == NETLOBBY); netTrackPieces(); netEventPieces(); netShareFrame(dt); netVoteFrame(dt); netReact(); netRoamFrame(dt);
-    if (state == NETJOIN && !nc.on) srvPump(dt);
+    brn::pump(dt);   // (Pub Dick's BG online)
+    if (state == NETJOIN && !nc.on && !brn::on) srvPump(dt);
     if (wxMixK < 1) { wxMixK = std::min(1.0f, wxMixK + dt / wxTurn); if (wxMixK >= 1) wxFrom = weather; }   // (weather turning mid-race)
     if (nc.on && (netRace || state == NETLOBBY)) {   // online: the server picks; 2.9.9.3: in a race it can turn it (the track's file), over wxOver s
         int w = nc.weather % NWX; if (weather != w) { if (netRace && nc.wxOver > 0) turnWeather(w, nc.wxOver); else { weather = w; settleWeather(); } } }   // online: the server picks
@@ -51,7 +52,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt); city::step(dt); city::test(); physStep(dt); interiorStep(dt);   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt); physStep(dt); interiorStep(dt);   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time
@@ -241,7 +242,7 @@ static void update(float dt) {
     lockTgt = state == RACE && ammo > 0 && !player.dead && !me.on ? pickTarget() : -1;
     netBotsFrame(dt);   // online, if the server has made us the host: the bots' cars
     if (driving) { { PROF("rockets"); stepRockets(dt); } { PROF("wreckage"); stepWreckage(dt, state != TITLE); } { PROF("on foot"); footFrame(dt); } }
-    if (state == RACE && countdown <= 0) director::step(dt);
+    if (state == RACE && countdown <= 0 && !br::on) director::step(dt);
     prof::mark("track events");
     dust::step(dt);   // (2.9.9.17 a desert track's dust devils)
     polar::step(dt);   // (2.9.9.19 an ice track's snow and polar bears; 2.9.9.20 a desert's sand minis)
@@ -353,6 +354,7 @@ static void update(float dt) {
           tyreSnd[0] = snd.tyreS; tyreSnd[1] = std::max(tyreSnd[1], snd.tyreV); tyreSnd[2] = std::max(tyreSnd[2], snd.squeal); } snd.wind = clampf(sp / 75, 0, 1) * 0.6f + wx().wind * 0.45f; snd.nitro = player.boost * 0.5f; snd.rain = wx().rain * 0.3f;
         if (state == TITLE) { snd.engV *= 0.3f; snd.skid *= 0.2f; snd.wind *= 0.3f; snd.tyreV *= 0.3f; snd.squeal *= 0.2f; }
         if (me.on) { snd.engV *= 0.4f * clampf(1 - flatDist(me.pos, player.pos) / 30, 0, 1); snd.wind = wx().wind * 0.45f; snd.tyreV = snd.squeal = 0; }   // on foot: your engine idles behind you
+        br::sound();   // (Pub Dick's BG: the plane's drone, the wind as you fall)
     } else { snd.engV = state == CARSEL || state == TRACKSEL ? 0.12f : 0; snd.engF = 62 * S.snd; snd.skid = 0; snd.tyreV = snd.squeal = 0; snd.wind = wx().wind * 0.45f; snd.nitro = 0; snd.rain = wx().rain * 0.3f; }
     {   // 2.9.9.14 the engines: yours, and the three nearest other cars, where they are
         bool racing = state == RACE || state == RESULTS;

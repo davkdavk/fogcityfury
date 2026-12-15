@@ -65,7 +65,8 @@ static void leave() {   // back to the track screen
 }
 static void startRace_(int r) {   // the race: the field on the grid, you in your spot from your last finish
     cur = r; director::raceFile = r; const director::RaceDef d = defs[r];
-    selMode = d.mode; selLaps = std::max(1, d.laps); selWeather = d.weather;   // (laps as on the track screen: Twin Isles doubles them)
+    selMode = d.mode; selLaps = std::max(1, d.laps); selWeather = d.weather;
+    { static const int CC[5] = { 0, 1, 2, 0, 2 }; selCourse = r >= 0 && r < 5 ? CC[r] : 0; }   // (5.0 the garage's five: road, gravel, rally, road, rally)   // (laps as on the track screen: Twin Isles doubles them)
     startRace(); recorded = false;   // (the camera comes down from above, as in any race)
     if (!trialMode) {
         int q = qual[track] > 0 ? std::min(qual[track], NAI + 1) : NAI + 1; slot = q - 1;

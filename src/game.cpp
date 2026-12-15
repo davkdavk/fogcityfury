@@ -305,6 +305,8 @@ static float T = 0, raceT = 0, countdown = 0, timeLeft = 0, lapStart = 0, bestLa
 static char msg[96] = ""; static V3 msgCol(1, 1, 1);
 static int selLaps = LAPS;   // laps for an offline race (1..9), chosen on the track screen
 static int selWeather = W_CLEAR, selRow = 0, weatherOf[MAXT] = {};
+static int titleSel = 0, titlePage = 0, brRow = 0;   // 5.0 the front menu: 0 RACING, 1 BATTLE ROYALE; page 1: the battle royale's menu (brRow: its row)
+static int selCourse = 0;   // 5.0 the course raced on the track: 0 the road, 1 gravel, 2 the rally circuit (World::setCourse)
 static int selCar = 0, selPaint = 0, selTrack = 0, selMode = 0, camMode = 0, aiFinished = 0, finalPlace = 0, place = 1, gear = 1, cubeFace = 0, frameNo = 0;
 static bool noSave = false; static float maxAir = 0; static int gasOnly = 0;
 #ifdef FCF_GFX_XSDK
@@ -342,6 +344,7 @@ static const bool edApp =
 static bool cliCacheFill = false, cliFromServer = false;   // 3.6.9 --cachefill, --fromserver
 static std::string cliTrackFile, cliEdScript; static bool cliEdit = false, cliEdNew = false, cliEdCopy = false; static int cliEdTool = 0;   // --trackfile, --edit, --edtool
 static bool champOn = false, champDone = false, cliChamp = false; static int champRound = 0; static int champPts[NAI + 1];   // championship: running, all four rounds done, round 0-3, points (0: you, 1 + k: ai[k])
+static const int CHAMP_COURSE[4] = { 0, 1, 2, 0 };   // (5.0 the road, gravel, the rally, the road)
 static const int CHAMP_TRACK[4] = { 0, 1, 2, 3 }, CHAMP_LAPS[4] = { 1, 2, 2, 3 }, CHAMP_PTS[10] = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 static bool rampage = false, showdownOn = false;
 #include "fighter.h"
@@ -456,7 +459,6 @@ static float aiDmgTaken = 0, aiOffT = 0; static int aiDmgWrecks = 0, aiCrashes =
 static int cliKnockK = -1; static float cliKnockJ = 0;
 static int aiPasses = 0; static float aiHeadErr = 0, aiLatMax = 0; static long aiHeadErrN = 0;   // (tests) overtakes; how far a driver's nose is off the way it moves; the fastest it crossed the road
 #include "watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
-namespace city { static void rocketAt(V3 p); static void step(float dt); static void test(); static void tally(int track, int* out); static void wipe(int track); }   // (5.0 city.h: a rocket of yours on a building; its step)
 namespace q2mon { static void step(float dt); static void draw(const M4& VP, V3 cam); static int count(); static bool alive(int k); static bool isFoe(int k); static V3 posOf(int k); static float midOf(int k); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& k); static void hurt(int k, float dmg, V3 dir, bool mine); static void blastAt(V3 p, float r, float dmg); }   // (4.6 q2mon.h: Quake 2's monsters, items and barrels)
 static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float maxT, float& t, float dmg);   // (physobj.h)
 #include "combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets
@@ -478,12 +480,15 @@ static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float 
 #include "interior.h"   // 4.0 the interiors built into the game, fitted into the town's buildings
 #include "jetski.h"   // 3.6.10.25 a jetski on Bayside Breaker's lake in free roam
 #include "marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
+namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
+#include "br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
 #include "ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
 #include "elemental.h"   // 2.9.9.20 the Sand Elemental
 #include "eyeball.h"   // 2.9.9.24 Eyeball Nate, up out of the sand in free roam
 #include "cactus.h"   // 3.6.10.52 the Giant Cactus: a desert track's last challenge before the portal
 #include "netshd.h"
 #include "netroam.h"
+#include "netbr.h"   // 5.0 the battle royale online (from Pub Dick's BG)
 // ---- the golden UFO and the space race ----
 // In free roam (offline, or on a roam server) a golden UFO hovers over a clearing on every track, its beam reaching up
 // into the sky. Park under it for two seconds: ten seconds later you (offline) or everyone (online: the server counts
@@ -568,6 +573,7 @@ static void hud(float Wd, float Hd) {
 #include "portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
 #include "q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
 #include "q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
+#include "gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)
@@ -637,7 +643,6 @@ static int edToolNow() { return -1; }
 #include "update.h"   // one step of the game: update(dt)
 #include "facades.h"   // 3.6.10.57 the façades' layers (a texture array drawn at start-up)
 #include "scene.h"   // drawing the 3D scene: cars, wreckage, fish, the world cells, grass, drawScene()
-#include "city.h"    // 5.0 THE CITY REMEMBERS: lines, scars, heat, rivals
 // 3.7.6 a capture (the user: frames from where a bug shows, for me to load back): F12, or three fingers on a phone's
 // screen, saves this frame's picture and a text file: the command line that draws it again (track, mode, weather, ray
 // tracing, detail, the camera's place and aim, the size) and the whole report
@@ -706,6 +711,9 @@ int main() { interior::init();
 static int fcfMain(int argc, char** argv) {
 #else
 int main(int argc, char** argv) { interior::init();
+#ifdef FCF_EVEDIT_APP
+    raceGuns = true;   // (5.0 the editor places the race's crates and shields as before: a track's events still name them)
+#endif
 #endif
 #ifdef FCF_GFX_XSDK
     // 3.6.10.41 the 360 takes no command line: fcf-args.txt beside the XEX, if it is there, gives one (whitespace
@@ -723,7 +731,7 @@ int main(int argc, char** argv) { interior::init();
     int keyrun = -1;
     const char* shot = nullptr;
     int shotEvery = 0;
-    bool sim = false, dump = false, speedSet = false;
+    bool sim = false, dump = false, speedSet = false; bool cliBr = false, cliDom = false; int cliBrTrack = -1;   // (5.0 --br [--brtrack N] [--brplayers N]: straight into a battle royale match (tests, shots))
     float speed0 = 0;
     int profFrames = 0;   // 3.6.10.3 --prof N: time N frames and print where the CPU time went
     int frames = 3, skip = 0, startState = 0, w = 1280, h = 720, cliAA = -1, cliAF = -1;
@@ -880,7 +888,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--touch") { touchOn = touchMouse = true; } else if (a == "--touchhold") { touchOn = true; touchHoldLabels.push_back(argv[++i]); }
         else if (a == "--tap") { touchOn = true; const char* q = argv[++i]; const char* c = strchr(q, ':'); if (c) taps.push_back({ (float)atof(q), std::string(c + 1) }); }
         else if (a == "--ldr") forceLDR = true; else if (a == "--xsdk-passes") xsdkPasses = std::max(0, std::min(3, atoi(argv[++i])));
-        else if (a == "--rockets") startAmmo = atoi(argv[++i]); else if (a == "--shield") startShield = true; else if (a == "--botrockets") startBotAmmo = atoi(argv[++i]); else if (a == "--nobotguns") botGuns = false;
+        else if (a == "--rockets") startAmmo = atoi(argv[++i]); else if (a == "--raceguns") raceGuns = true; else if (a == "--noraceguns") raceGuns = false; else if (a == "--botpace" && i + 1 < argc) botPace = (float)atof(argv[++i]); else if (a == "--course" && i + 1 < argc) selCourse = atoi(argv[++i]); else if (a == "--shield") startShield = true; else if (a == "--botrockets") startBotAmmo = atoi(argv[++i]); else if (a == "--nobotguns") botGuns = false;
         else if (a == "--nomech") mech::on = false;
         else if (a == "--mechat") {
             mech::on = mech::fixed = true;
@@ -910,6 +918,8 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--oldmove") footOldMove = true;
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)
 #ifndef FCF_GFX_XSDK
+        else if (a == "--brconnect" && i + 1 < argc) { brn::wanted = true; snprintf(brn::host, sizeof brn::host, "%s", argv[++i]); } else if (a == "--brready") brn::autoReady = true; else if (a == "--brnearveh" && i + 1 < argc) br::cliNearVeh = atoi(argv[++i]);
+        else if (a == "--br") cliBr = true; else if (a == "--dom") { cliBr = true; cliDom = true; } else if (a == "--gauntlet" && i + 1 < argc) gnt::setCli(atoi(argv[++i])); else if (a == "--brtrack" && i + 1 < argc) cliBrTrack = atoi(argv[++i]); else if (a == "--brplayers" && i + 1 < argc) br::players = std::max(1, std::min(NSLOT, atoi(argv[++i])));
         else if (a == "--q2" && i + 1 < argc) { q2::dir = argv[++i]; }   // (3.9.9 your Quake 2's baseq2 folder)
         else if (a == "--q2map" && i + 1 < argc) { q2::mapName = argv[++i]; q2::mapGiven = true; }   // (3.9.9 which of its maps: base1 if not said)
         else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)
@@ -923,7 +933,6 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--colprobe") { W.keepProps = true; colProbeOn = true; }   // (3.9.12 what a body walks through)
         else if (a == "--footat" && i + 3 < argc) { footAtX = (float)atof(argv[i + 1]); footAtZ = (float)atof(argv[i + 2]); footAtYaw = (float)atof(argv[i + 3]); i += 3; }   // (3.9.4 out of the car you stand here, facing this way: tests)   // (3.9.0 the old run-up and arcing turns, to compare)
         else if (a == "--lens" && i + 1 < argc) { cliLens = std::max(0, std::min(2, atoi(argv[++i]))); }   // (4.5.3 the chase camera's lens: 0 wide, 1 normal, 2 narrow)
-        else if (a == "--citytest" && i + 1 < argc) { city::testDo = atoi(argv[++i]); }   // (5.0 tests: 1 a jump made, 2 a building felled, 4 a rival called; added together)
         else if (a == "--noprobes") g_noProbes = true;   // (4.4 the rooms' light probes off, to compare)
         else if (a == "--nofar") g_noFar = true; else if (a == "--capnow") capWant = true; else if (a == "--wxscript") g_wxAlways = true;   // (3.7.1 no far shadow map, to compare)
         else if (a == "--nowalls") g_noWalls = true;   // (3.6.10.21 HIGH with plain walls, to compare)
@@ -1008,14 +1017,16 @@ int main(int argc, char** argv) { interior::init();
         if (posSet) { player.pos = V3(px, W.H(px, pz) + 0.2f, pz); player.yaw = pyaw; }
         if (speedSet) player.vel = V3(sinf(player.yaw), 0, cosf(player.yaw)) * speed0;
         if (cliOverlap && state == RACE) { player.pos = ai[0].pos + V3(0, 0.05f, 0); player.yaw = ai[0].yaw; }
-        if (wxSet) { weatherOf[selTrack] = selWeather; writeSave(); } else { selWeather = weatherOf[selTrack]; weather = selWeather; }   // remember the weather chosen for each track
+        if (wxSet) { weatherOf[selTrack] = selWeather; writeSave(); } else if (cliCampD < 0) { selWeather = weatherOf[selTrack]; weather = selWeather; }   // (5.0 a campaign event keeps its own)   // remember the weather chosen for each track
         if (cliCareer >= 0) { if (cliQual > 0) career::qual[selTrack] = cliQual; career::enter(selTrack); if (cliCareer > 0) career::startRace_(std::min(cliCareer, 5) - 1); }
+        if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else br::start(cliBrTrack); }
         if (netWanted) { nc.skipMenus = true; player.type = selCar; player.paint = selPaint; state = NETJOIN; netConnect(); }   // --connect: straight to the server's lobby
+        if (brn::wanted) { char h[96]; snprintf(h, sizeof h, "%s", brn::host); state = NETJOIN; brn::connect(h); }   // --brconnect: the battle royale server
     };
     if (sim) {   // headless: no window, no GL, no audio device. Runs the simulation and prints one JSON line.
         g_noGL = true; startGame(); if (dump) { printDump(stdout); return 0; }
-        for (int i = 0; i < skip; i++) { stepFixed(); if (netWanted || nc.on || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }   // online: the server runs in real time, so must we
-        printJSON(stdout); netClose(""); return 0;
+        for (int i = 0; i < skip; i++) { stepFixed(); if (netWanted || nc.on || brn::on || brn::wanted || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }   // online: the server runs in real time, so must we
+        if (brn::wanted) br::printJSONNet(stdout); else if (cliBr) br::printJSON(stdout); else printJSON(stdout); netClose(""); brn::close(""); return 0;
     }
 #ifdef FCF_GLES
     const bool useGles = true;
@@ -1210,7 +1221,7 @@ int main(int argc, char** argv) { interior::init();
     xsdk_log_write("boot: car meshes complete");
     bootColor(0xFF0000FF);   // blue: car meshes returned
 #endif
-    { MB m; buildKey(m); keyMesh.upload(m); } buildShowdownMeshes();
+    { MB m; buildKey(m); keyMesh.upload(m); } buildShowdownMeshes(); br::build();
     { MB m; V3 c(0.5f, 0.5f, 0.5f); m.box(0, 0, 1, 1, 0, -1, 1, c, 0, c, 0); boxMesh.upload(m); } polar::build(); sandel::build(); nade::build();
     { MB m; V3 g(0.16f, 0.30f, 0.14f), y(0.95f, 0.72f, 0.05f); m.box(0, 0, 1, 1, 0, -1, 1, g, 0, g, 0); m.box(0, 0, 1.04f, 0.16f, 0, -0.16f, 0.16f, y, 0, y, 0); m.box(0, 0, 0.16f, 1.04f, 0, -0.16f, 0.16f, y, 0, y, 0); crateMesh.upload(m); }
     { MB m; V3 w(0.85f, 0.85f, 0.88f), r(0.85f, 0.10f, 0.06f); m.box(0, 0, 0.085f, 0.42f, 0, -0.085f, 0.085f, w, 0, w, 0); m.box(0, 0.50f, 0.055f, 0.09f, 0, -0.055f, 0.055f, r, 0, r, 0);
