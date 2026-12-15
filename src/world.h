@@ -1346,7 +1346,22 @@ struct World {
     // steep grade, never near itself across the loop, little of it along the main road (it is meant to show another part
     // of the island), a sensible length; the best kept. Gravel first (wider sweeps), then the rally circuit (tighter, more
     // turns, a different spot: it is judged against the gravel one too). The track's seed: the same every build
+    // 5.0 where decorate() will put each track's secrets (x, z, radius): the courses keep clear of them, so every key can
+    // still be reached as its route expects (the same places as decorate(), below)
+    std::vector<V3> secretSpots() const {
+        std::vector<V3> o; const int id = def->deco; if (id < 0) return o;
+        auto at = [&](int i) { const TS& t = ts[((i % n) + n) % n]; return V3(t.x, 0, t.z); };
+        auto add = [&](float x, float z, float r) { o.push_back(V3(x, r, z)); }; auto addI = [&](int i, float r) { V3 p = at(i); add(p.x, p.z, r); };
+        if (id == 0) { add(0, 290, 70); addI(nearest(-512, 95), 110); add(290, -420, 90); add(300, -10, 70); addI(n * 3 / 10, 60); }
+        else if (id == 1) { add(393, 440, 90); add(410, -395, 70); add(-60, -540, 90); addI(nearest(90, 495), 120); addI(nearest(264, -105), 70); addI(nearest(258, 225), 70); addI(n * 6 / 10, 60); }
+        else if (id == 2) { add(0, 0, 70); add(-300, 430, 90); add(130, -590, 90); add(-250, 250, 70); addI(n * 2 / 10, 60); }
+        else if (id == 4) { add(350, 230, 70); add(-515, 60, 90); add(520, 20, 90); add(60, 150, 70); addI(n * 55 / 100, 60); }
+        else if (id == 5) { add(-250, -200, 70); add(-400, -400, 90); add(-150, 480, 90); add(-80, 150, 70); addI(n * 15 / 100, 60); }
+        else { addI(nearest(-532, 20), 120); add(430, 330, 90); add(0, 20, 70); add(0, 430, 90); addI(n * 45 / 100, 60); }
+        return o;
+    }
     std::vector<std::vector<float>> genCourses() const {
+        const std::vector<V3> secrets = secretSpots();
         std::vector<std::vector<float>> out; if (flat || space || def->water || n < 100) return out;
         std::vector<V3> land; for (float z = -HALF + 30; z < HALF - 30; z += 24) for (float x = -HALF + 30; x < HALF - 30; x += 24) if (baseHeight(x, z) > 4) land.push_back(V3(x, 0, z));
         if (land.size() < 200) return out;
@@ -1371,6 +1386,8 @@ struct World {
                 float pen = 0; int nearMain = 0, crossMain = 0;
                 for (int i = 0; i < nn && ok; i += 4) { const TS& a = t[i];
                     if (baseHeight(a.x, a.z) < 3.5f || shoreDist(a.x, a.z) < 22) { ok = false; break; }
+                    for (const V3& q : secrets) if ((a.x - q.x) * (a.x - q.x) + (a.z - q.z) * (a.z - q.z) < q.y * q.y) { ok = false; break; }   // (not through a secret)
+                    if (!ok) break;
                     float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20; if (gr > (relax ? 0.17f : kind == 1 ? 0.13f : 0.15f)) { ok = false; break; }
                     pen += gr * 40 + a.curv * (kind == 1 ? 60 : -25);   // (gravel: sweeping; the rally circuit: corners wanted)
                     float dm = 1e9f; for (int j = 0; j < n; j += 3) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z; dm = std::min(dm, dx * dx + dz * dz); }

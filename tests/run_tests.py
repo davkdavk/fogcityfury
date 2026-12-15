@@ -47,7 +47,7 @@ def sim(*args, seconds=5.0):
 
 def dump(track):
     """The built world: track length, checkpoints, keys (with their scripted routes) and ramps."""
-    p = subprocess.run([BIN, "--sim", "--track", str(track), "--dump"], capture_output=True, text=True, timeout=60)
+    p = subprocess.run([BIN, "--sim", "--raceguns", "--track", str(track), "--dump"], capture_output=True, text=True, timeout=120)   # (5.0 --raceguns: the race's crates, as before)
     return json.loads(p.stdout)
 
 
@@ -579,7 +579,7 @@ def handling_low_speed_and_reverse():
 # ----------------------------------------------------------------------------- multiplayer
 # Wire format, mirrored from src/net.h. If these tests fail after a protocol change, update both and bump PROTO.
 SERVER = os.path.join(ROOT, "fogcityfury-server")
-NET_MAGIC, NET_PROTO = 0x59464346, 11
+NET_MAGIC, NET_PROTO = 0x59464346, 12   # (12: 5.0 the battle royale)
 HDR, CARSTATE, PSNAP = "<IHBB", "<10fBBBBHffBB", "<BB16s"
 CS_SIZE, PS_SIZE = 56, 74   # CarState, PlayerSnap (bytes)
 C_JOIN, C_STATE, C_LEAVE, C_FOOT, C_SDSETUP, S_WELCOME, S_SNAPSHOT, S_REJECT, S_SHOWDOWN = 1, 2, 3, 5, 6, 16, 17, 18, 20
@@ -798,7 +798,7 @@ def net_two_game_clients_race_each_other():
     """Two real (headless) game clients on a real server for 13 s of wall-clock time."""
     with Server("--laps", 1, "--countdown", 1) as srv:
         def client(name, car, *extra):
-            return subprocess.Popen([BIN, "--sim", "--connect", "127.0.0.1:%d" % srv.port, "--name", name, "--ready", "--auto", "--car", str(car), "--seconds", "13"] + [str(x) for x in extra], stdout=subprocess.PIPE, text=True)
+            return subprocess.Popen([BIN, "--sim", "--raceguns", "--connect", "127.0.0.1:%d" % srv.port, "--name", name, "--ready", "--auto", "--car", str(car), "--seconds", "13"] + [str(x) for x in extra], stdout=subprocess.PIPE, text=True)
         # (2.9.9.12 a rocket locks on only ahead: both fire at 4 s, and the one behind finds the one in front)
         procs = [client("alice", 0, "--rockets", 2, "--fire", 4.0, "--carhp", 25), client("bob", 1, "--rockets", 2, "--fire", 4.0, "--carhp", 25)]   # (2.9.9.15 at 25%: one rocket wrecks)
         reports = [json.loads(p.communicate(timeout=60)[0].strip().splitlines()[-1]) for p in procs]
