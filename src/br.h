@@ -32,7 +32,7 @@ static_assert(NSLOT == 25, "a name for each fighter");
 
 struct Air { int ph = P_GROUND; float t = 0, jumpS = 0, chuteK = 0; V3 aim; bool prevJump = true; };
 static Air air_[NSLOT];
-struct Brain { int tg = -1, crate = -1, drop = -1; float scanT = 0, lootT = 0, stuckT = 0, sideT = 0, wanderT = 0, seenT = -99; V3 last, wander, lastSeen;
+struct Brain { int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, lootT = 0, stuckT = 0, sideT = 0, wanderT = 0, seenT = -99; V3 last, wander, lastSeen;
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
     V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
@@ -58,6 +58,8 @@ static const Phase PHASES[] = { { 80, 48, 560, 2 }, { 44, 36, 330, 3 }, { 36, 32
 static const int NPHASE = sizeof(PHASES) / sizeof(PHASES[0]);
 
 static int stage = S_OFF, phase = 0, track = 0, winner = -1, supplies = 0, cratesOpened = 0, fogDeaths = 0, landedN = 0, waterSaves = 0;
+static float endAt = -1;   // (5.0.2 --brend S, tests and shots: the match decided S seconds in, you first, the rest in order)
+static int fistDowns = 0, earlyDowns = 0, fled = 0; static float firstLandT = -1; static V3 landAt[NSLOT];   // (5.0.2 tests: downed by fists; downed in the first 90 s after the first landing; where each landed)
 static bool shrinking = false, finished = false;
 static float matchT = 0, phaseT = 0, overT = 0, fogTick = 0, planeS = 0, planeLen = 0, planeY = 300, myPlaceT = -1;
 static V3 planeA, planeDir(0, 0, 1), zoneC, zoneFromC, nextC; static float zoneR = 1150, zoneFromR = 1150, nextR = 560;
@@ -96,6 +98,7 @@ static void dropBody(Fighter& f) {
 static void addFeed(const char* t, bool mine) { if (feed.size() >= 6) feed.erase(feed.begin()); Feed f; snprintf(f.text, sizeof f.text, "%s", t); f.t = T; f.mine = mine; feed.push_back(f); }
 static void killed(int v, int by) {
     if (!on) return; freeCar(v); dropBody(fighters[v]); const Fighter& t = fighters[v]; char b[64]; static const char* GN[NGUNS] = { "FISTS", "PISTOL", "AK", "SMG", "SHOTGUN", "ROCKET", "SNIPER" };   // (5.0 freeCar: downed at the wheel, out, and the car stops)
+    if (by >= 0 && by != v && fighters[by].gun == G_FISTS) fistDowns++; if (firstLandT >= 0 && matchT - firstLandT < 90) earlyDowns++;
     if (by >= 0 && by != v) snprintf(b, sizeof b, "%s  (%s)  %s", fighters[by].name, GN[fighters[by].gun % NGUNS], t.name);
     else { snprintf(b, sizeof b, "%s WAS TAKEN BY THE FOG", t.name); fogDeaths++; }
     addFeed(b, v == 0 || by == 0);
@@ -296,11 +299,13 @@ static void startPlane() {
     for (int i = 0; i < players; i++) {   // each bot picks a crate near enough the line to glide to, and jumps when the plane comes level with it
         Air& a2 = air_[i]; a2 = Air(); a2.ph = P_PLANE;
         if (i == 0 && !fighters[0].bot) continue;
-        V3 aim; float s = -1;
-        for (int tries = 0; tries < 60; tries++) {
+        V3 aim; float s = -1, bestSc = -1e9f;
+        for (int tries = 0; tries < 60; tries++) {   // 5.0.2 (the user: "they need to spread out over the map"): of the crates it could reach, the one furthest from where the others already mean to land
             const Crate& c = crates.empty() ? Crate() : crates[(int)(grng.f() * crates.size()) % std::max<size_t>(1, crates.size())];
             V3 d = c.p - planeA; float along = dot(d, planeDir), lat = fabsf(dot(d, side));
-            if (lat < 250 && along > 200 && along < planeLen - 200 && overMap(planeA + planeDir * along)) { aim = c.p; s = along - lat * 0.25f - grng.r(0, 60); break; }
+            if (!(lat < 250 && along > 200 && along < planeLen - 200 && overMap(planeA + planeDir * along))) continue;
+            float near = 400; for (int j = 1; j < i; j++) near = std::min(near, flatDist(c.p, air_[j].aim));
+            const float sc = std::min(near, 160.0f) + grng.r(0, 25); if (sc > bestSc) { bestSc = sc; aim = c.p; s = along - lat * 0.25f - grng.r(0, 60); }
         }
         if (s < 0) { s = grng.r(500, planeLen - 500); aim = planeA + planeDir * (s + 80); }
         a2.aim = aim; a2.jumpS = s;
@@ -342,7 +347,7 @@ static void stepAir(Fighter& f, const FootIn& in, float dt) {
     np.x = clampf(np.x, -HALF + 20, HALF - 20); np.z = clampf(np.z, -HALF + 20, HALF - 20);
     float ng = W.ground(np.x, np.z, f.pos.y + 0.5f); f.pos = np; f.stride += dt;
     if (f.pos.y <= ng + 0.02f) {   // down
-        f.pos.y = ng; f.vel = V3(); a.ph = P_GROUND; f.air = false; f.landK = 1; f.lastPos = f.pos; landedN++;
+        f.pos.y = ng; f.vel = V3(); a.ph = P_GROUND; f.air = false; f.landK = 1; f.lastPos = f.pos; landedN++; landAt[f.id] = f.pos; if (firstLandT < 0) firstLandT = matchT;
         if (W.HW(f.pos.x, f.pos.z) < -1.0f) { f.pos = ashore(f.pos); f.lastPos = f.pos; waterSaves++; if (mine(f)) say("WASHED ASHORE", V3(0.5f, 0.8f, 1), 2); }
         sfx(f.pos, 90, 0.2f, 0.5f, 1); if (mine(f)) { rumble(0.4f, 120); footPitch = 0.2f; }
     }
@@ -435,6 +440,12 @@ static FootIn think(Fighter& f, float dt) {
     } else b.progFor = -1;
     return in;
 }
+// 5.0.2 is that crate (or pick-up) already some nearer bot's goal?
+static bool claimed(int me2, int crate, int drop, float d) {
+    for (int j = 1; j < players; j++) { if (j == me2 || !fighters[j].alive || !fighters[j].bot || gnt::in(j)) continue; const Brain& o = brain[j];
+        if ((crate >= 0 && o.crate == crate) || (drop >= 0 && o.drop == drop)) { V3 p = crate >= 0 ? crates[crate].p : drops[drop].p; if (flatDist(fighters[j].pos, p) < d) return true; } }
+    return false;
+}
 static FootIn thinkCore(Fighter& f, float dt) {
     FootIn in; Air& a = air_[f.id]; Brain& b = brain[f.id];
     if (!on || stage == S_OVER || !f.alive || a.ph == P_PLANE) return in;
@@ -462,6 +473,16 @@ static FootIn thinkCore(Fighter& f, float dt) {
         if (best >= 0) { b.tg = best; b.seenT = T; b.lastSeen = fighters[best].pos; } else if (b.tg >= 0 && (!fighters[b.tg].alive || T - b.seenT > 6)) b.tg = -1;
     }
     int tg = b.tg; bool see = tg >= 0 && T - b.seenT < 0.5f && fighters[tg].alive; float td = tg >= 0 ? flatDist(f.pos, fighters[tg].pos) : 1e9f;
+    // 5.0.2 (the user: "bots need to be way more intelligent all around ... so they dont all kill each other by punching in
+    // the first 30 seconds") a fight only worth having: with a gun; with fists only against bare fists that started it, close.
+    // Unarmed, someone in sight is kept away from (on with the looting, away from them); hurt and outgunned, it breaks off
+    const bool armed = bestGun(f) != G_FISTS && f.ammo[bestGun(f)] + f.mag[bestGun(f)] > 0, tgArmed = tg >= 0 && bestGun(fighters[tg]) != G_FISTS;
+    const bool hitByTg = tg >= 0 && f.hitBy == tg && f.hitByT < 3;
+    bool fight = see && (armed || (hitByTg && !tgArmed && td < 8) || (mode == 1 && td < 3));
+    if (fight && armed && tgArmed && f.hp < 30 && f.hp + f.armour < fighters[tg].hp + fighters[tg].armour - 25 && td > 6) { fight = false; b.fleeT = 4; }   // (hurt, outgunned: away, to a medkit if there is one)
+    if (see && !fight && (tgArmed || td < 12)) b.fleeT = std::max(b.fleeT, 1.5f);
+    b.fleeT = std::max(0.0f, b.fleeT - dt); const bool flee = !fight && b.fleeT > 0 && tg >= 0 && fighters[tg].alive;
+    if (!fight) see = false;   // (not its fight: it does not aim, chase or shoot)
     f.target = see ? tg : -1;
     { int want = bestGun(f); if (want == G_LAUNCHER && see && td < 12) { for (int g = G_SHOTGUN; g >= G_PISTOL; g--) if (f.ammo[g] > 0) { want = g; break; } if (want == G_LAUNCHER) want = G_FISTS; }
       if (want != f.gun && f.swapT <= 0) selectGun(f, want); }
@@ -473,7 +494,13 @@ static FootIn thinkCore(Fighter& f, float dt) {
     V3 mv;
     if (needMove && !(see && td < 22 && !outside)) { mv = goTo(f, outside && !shrinking ? zoneC : nextC); in.sprint = true; }   // the fog comes first
     else if (see) mv = attackMove(f, q, tg, td, in, dt);
-    else if (tg >= 0 && T - b.seenT < 6 && flatDist(f.pos, b.lastSeen) > 2) mv = goTo(f, b.lastSeen);   // where they were last seen
+    else if (flee && flatDist(f.pos, fighters[tg].pos) < 45) {   // 5.0.2 away from them: toward the loot it wants if that is away, else straight off (kept on land, in the zone)
+        V3 away = toward(f, fighters[tg].pos) * -1.0f, goal = f.pos + away * 20;
+        if (b.drop >= 0 && b.drop < (int)drops.size() && dot(toward(f, drops[b.drop].p), away) > 0.2f) goal = drops[b.drop].p;
+        else if (b.crate >= 0 && b.crate < (int)crates.size() && dot(toward(f, crates[b.crate].p), away) > 0.2f) goal = crates[b.crate].p;
+        if (!land(goal) || flatDist(goal, zoneC) > zoneR - 6) goal = f.pos + norm(away + toward(f, zoneC)) * 20;
+        mv = goTo(f, goal); in.sprint = true; fled++; }
+    else if (armed && tg >= 0 && T - b.seenT < 6 && flatDist(f.pos, b.lastSeen) > 2) mv = goTo(f, b.lastSeen);   // where they were last seen (5.0.2 armed only)
     else if (mode == 1 && stocked(f)) { V3 at = domGoal(f); mv = goTo(f, at); in.sprint = flatDist(f.pos, at) > 20; }   // (domination: the flags)
     else {   // shopping: the crate or the pick-up most worth the run; else a wander about the safe part of the map
         b.lootT -= dt;
@@ -481,8 +508,9 @@ static FootIn thinkCore(Fighter& f, float dt) {
             b.lootT = 1.0f + 0.1f * (f.id % 4); b.crate = b.drop = -1; float bs = 0; bool armed = bestGun(f) != G_FISTS;
             for (size_t i = 0; i < crates.size(); i++) { const Crate& c = crates[i]; if (c.openT >= 0 || c.falling) continue; float d = flatDist(f.pos, c.p); if (d > 160 || flatDist(c.p, nextC) > std::max(nextR, zoneR * 0.7f)) continue;
                 if ((int)i == b.skipCrate && b.skipT > 0) continue;   // (the one it could not reach)
+                if (claimed(f.id, (int)i, -1, d)) continue;   // (5.0.2 another bot nearer it is already on its way: another)
                 float sc = (c.supply ? 9.0f : armed ? 2.0f : 6.0f) * 14 - d; if (sc > bs) { bs = sc; b.crate = (int)i; } }
-            for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; float d = flatDist(f.pos, drops[i].p); if (d > 60) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
+            for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
         }
         if (b.crate >= 0 && b.crate < (int)crates.size() && crates[b.crate].openT < 0) { mv = goTo(f, crates[b.crate].p); in.sprint = flatDist(f.pos, crates[b.crate].p) > 12; }
         else if (b.drop >= 0 && b.drop < (int)drops.size() && drops[b.drop].back <= 0) { mv = goTo(f, drops[b.drop].p); }
@@ -516,7 +544,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     player.pos = V3(HALF + 400, -50, HALF + 400); player.vel = V3(); carHidden = true;   // (your car is out of the way, out of sight)
     showdownOn = true; shdCut = true; shdPhase = SH_FIGHT; shdResult = false; shdSpectate = false; drops.clear(); rockets.clear(); shells.clear();
     q3Reset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
-    on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
+    on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; fistDowns = earlyDowns = fled = 0; firstLandT = -1; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
     layCrates(); layLoot(); bodyDrops = 0; vehCars = vehSkis = 0; layVehicles(); jet::leave();
     for (int i = 0; i < NSLOT; i++) {
         Fighter& f = fighters[i]; f = Fighter(); f.id = i; f.name = NAMES[i]; f.paint = i == 0 ? player.paint : (i * 3 + 1) % NPAINT; f.strafe = (i % 2) ? 1.0f : -1.0f;
@@ -603,7 +631,7 @@ static void step(float dt) {
         if (stage != S_OVER && mode == 0) stepZone(d);   // (the winner is not burned while they cheer)
     }
     if (stage == S_PLANE) { bool any = false; for (int i = 0; i < players; i++) if (air_[i].ph == P_PLANE) any = true; if (!any) stage = S_FIGHT; }
-    stepVehicles(); gnt::step(dt); if (!me.alive) gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
+    stepVehicles(); gnt::step(dt); gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
     for (Crate& c : crates) {
         if (c.falling) { float g = W.ground(c.p.x, c.p.z, c.p.y); c.p.y -= 11 * dt; if (c.p.y <= g) { c.p.y = g; c.falling = false; sfx(c.p, 80, 0.3f, 0.6f, 1); } continue; }
@@ -622,6 +650,7 @@ static void step(float dt) {
         if (winner == 0) { say("WINNER WINNER, PUB DINNER!", SAY_GOOD, 6); for (int i = 0; i < 6; i++) tone(523 * powf(1.26f, (float)(i % 4)), 0.3f, 0.45f, 2, 0, i * 0.12f); }
         else if (winner > 0) { char b[64]; snprintf(b, sizeof b, "%s SHOUTS THE BAR", fighters[winner].name); say(b, SAY_WARN, 5); }
     }
+    if (endAt >= 0 && matchT > endAt && stage != S_OVER) { endAt = -1; for (int i = 1; i < players; i++) { fighters[i].alive = false; fighters[i].place = i + 1; fighters[i].kills = (players - i) % 7; } me.place = 1; winner = 0; if (getenv("FCF_BRLOSE")) { me.alive = false; me.place = 9; fighters[8].alive = true; fighters[8].place = 1; winner = 8; } stage = S_OVER; overT = 6.9f; }
     if (stage == S_OVER) { overT += dt; if (winner >= 0) fighters[winner].cheer = std::min(1.0f, overT * 3); if (overT > 7) finish(); }
     // (0.61 no longer: 20 s after you went down it went to the results by itself, and the next A or ENTER, still being
     // pressed to jump or to watch, dropped you straight into a new match. You watch on; ENTER takes you to the results)   // you are out: the results, if you have not asked for them (tests watch on to the end)
@@ -841,6 +870,8 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
             (int)on, stage, (int)state, players, alive(), jumped, landedN, armed, (int)crates.size(), cratesOpened, (int)drops.size(), phase, zoneR, nextR, fogDeaths, supplies, winner, me.place, me.kills, me.hp, matchT, waterSaves,
             shopAmmo, me.pos.x, me.pos.y, me.pos.z, air_[0].ph, track, (int)nav::ok, lootLaid, bodyDrops, me.armour, vehCars, vehSkis, vehRides, myVeh, fabsf(player.vf), (int)jet::isRiding(), fabsf(jet::vf), myVeh >= 0 && myVeh < (int)vehs.size() ? flatDist(vehs[myVeh].p, vehStart) : 0.0f);
     fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
+    { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
+      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled); }   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

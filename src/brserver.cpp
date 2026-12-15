@@ -36,7 +36,7 @@ struct Person {
 struct Slot {
     uint8_t pid = BR_EMPTY; bool alive = false, heard = false; uint8_t place = 0, kills = 0, hitBy = NOBODY; BrFoot s; uint32_t botSeq = 0;
     uint16_t dealt[BR_MAX] = {};   // what this place has dealt each place, in total (tenths), as its game says
-    bool gUsed = false; uint8_t gaunt = 0, partner = NOBODY; double gSince = 0;   // (5.0 the gauntlet: been there; 1 waiting, 2 in the duel with partner; gSince: when its game was told (it reports it standing again))
+    bool gUsed = false; uint8_t gaunt = 0, partner = NOBODY; double gSince = 0, gQ = 0;   // (5.0 the gauntlet: been there; 1 waiting, 2 in the duel with partner; gSince: when its game was told (it reports it standing again))
 };
 static Person P[BR_MAX]; static Slot S[BR_MAX];
 static int sock = -1, players = 0, winner = -1, track = 0, weather = 0, host = -1, cfgPlayers = BR_MAX, cfgMin = 1, cfgTrack = -1; static uint32_t seed = 0, cfgSeed = 0, tick = 0;
@@ -65,20 +65,21 @@ static void pickHost() {   // the bots' game: the host stays while it is here; e
 
 // a place is down: its place in the order, and the kill to whoever did it
 static int aliveIsland() { int n = 0; for (int i = 0; i < players; i++) if (S[i].pid != BR_EMPTY && S[i].alive && !S[i].gaunt) n++; return n; }
-static int gauntWaiting() { for (int i = 0; i < players; i++) if (S[i].alive && S[i].gaunt == 1) return i; return -1; }
+static int gauntWaiting(int skip = -1) { int w = -1; for (int i = 0; i < players; i++) if (i != skip && S[i].alive && S[i].gaunt == 1 && (w < 0 || S[i].gQ < S[w].gQ)) w = i; return w; }   // (5.0.2 the queue: the one waiting longest)
+static int gauntWaiters() { int n = 0; for (int i = 0; i < players; i++) if (S[i].alive && S[i].gaunt == 1) n++; return n; }
 static bool gauntDuel() { for (int i = 0; i < players; i++) if (S[i].alive && S[i].gaunt == 2) return true; return false; }
+static void pair(int a, int b) { S[a].gaunt = S[b].gaunt = 2; S[a].partner = (uint8_t)b; S[b].partner = (uint8_t)a; S[a].gSince = S[b].gSince = now(); duelNo++; say("  the gauntlet: %d v %d", a, b); }
+static void nextDuel() { if (cfgMode != 0 || gauntDuel()) return; int a = gauntWaiting(); if (a < 0) return; int b = gauntWaiting(a); if (b >= 0) pair(a, b); }   // (5.0.2 a duel over: the next two in the queue)
 static void down(int sl, int by) {
     Slot& s = S[sl]; if (!s.alive) return;
     // 5.0 the battle royale: downed the first time, the gauntlet (gauntlet.h): it stays standing, waiting for the next,
     // or into the duel with the one waiting. Its game is told (BrSlot::gaunt) and puts it there
-    if (cfgMode == 0 && cfgGauntlet && !s.gUsed && s.pid != BR_EMPTY && !(gauntWaiting() >= 0 && gauntDuel())) {
+    if (cfgMode == 0 && cfgGauntlet && !s.gUsed && s.pid != BR_EMPTY) {   // (5.0.2 a duel on: into the queue, for a turn)
         if (by >= 0 && by < players && by != sl) S[by].kills++;
-        s.gUsed = true; s.gSince = now(); int w = gauntWaiting();
-        if (w < 0) { s.gaunt = 1; s.partner = NOBODY; say("  %d to the gauntlet: waiting", sl); }
-        else { s.gaunt = 2; s.partner = (uint8_t)w; S[w].gaunt = 2; S[w].partner = (uint8_t)sl; S[w].gSince = now(); duelNo++; say("  the gauntlet: %d v %d", w, sl); }
-        return; }
+        s.gUsed = true; s.gSince = s.gQ = now(); s.gaunt = 1; s.partner = NOBODY; say("  %d to the gauntlet: in the queue (%d)", sl, gauntWaiters());
+        nextDuel(); return; }
     if (s.gaunt == 2 && s.partner < players && S[s.partner].gaunt == 2) { Slot& w = S[s.partner]; w.gaunt = 0; w.partner = NOBODY; w.gSince = now(); say("  the gauntlet: %d won, back in", (int)s.partner); }   // (the duel lost: the other one back to the island)
-    s.gaunt = 0; s.partner = NOBODY; s.place = (uint8_t)aliveN(); s.alive = false;
+    s.gaunt = 0; s.partner = NOBODY; s.place = (uint8_t)aliveN(); s.alive = false; nextDuel();
     if (by >= 0 && by < players && by != sl) { S[by].kills++; }
     const char* who = s.pid == BR_BOT ? BOTNAMES[sl] : s.pid < BR_MAX ? P[s.pid].name : "?";
     if (by >= 0 && by < players && by != sl) { const char* k = S[by].pid == BR_BOT ? BOTNAMES[by] : S[by].pid < BR_MAX ? P[S[by].pid].name : "?"; say("  #%d %s, downed by %s", s.place, who, k); }
@@ -202,7 +203,7 @@ static void step(double dt) {
         int n = aliveN();
         if (cfgMode == 0) for (int i = 0; i < players; i++) if (S[i].alive && S[i].gaunt == 2 && S[i].partner < players && i < S[i].partner && now() - S[i].gSince > 103) {   // (5.0 a duel past 100 s, its countdown on top: the one with less health is out)
             int lose = S[i].s.hp <= S[S[i].partner].s.hp ? i : S[i].partner; say("  the gauntlet: time, %d out", lose); S[lose].gUsed = true; down(lose, -1); break; }
-        if (cfgMode == 0) { int w = gauntWaiting(); if (w >= 0 && aliveIsland() <= 1 && now() - S[w].gSince > 2) { S[w].gaunt = 0; S[w].gUsed = true; down(w, -1); } }   // (5.0 nobody came to fight the one waiting: out)
+        if (cfgMode == 0) { int w = gauntWaiting(); if (w >= 0 && gauntWaiters() == 1 && !gauntDuel() && aliveIsland() <= 1 && now() - S[w].gSince > 2) { S[w].gaunt = 0; S[w].gUsed = true; down(w, -1); } }   // (5.0 nobody came to fight the one waiting: out)
         if (cfgMode == 1) {   // 5.0 domination: the first side past DOM_WIN and ahead wins
             for (int t = 0; t < 2; t++) if (domScore[t] >= DOM_WIN && domScore[t] > domScore[1 - t]) { stage = BR_OVER; overT = 0; winner = -1; domWinner = (uint8_t)t; for (int i = 0; i < players; i++) S[i].place = (i & 1) == t ? 1 : 2; say("match %d over in %.0f s: %s wins %d to %d", matches, matchT, t ? "red" : "blue", domScore[t], domScore[1 - t]); }
             if (stage == BR_MATCH && matchT > cfgMaxMatch) { stage = BR_OVER; overT = 0; domWinner = domScore[0] > domScore[1] ? 0 : domScore[1] > domScore[0] ? 1 : NOBODY; }

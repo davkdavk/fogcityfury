@@ -38,13 +38,13 @@ static float flatDist(V3 a, V3 b) { float dx = a.x - b.x, dz = a.z - b.z; return
 static V3 yawDir(float yaw) { return V3(sinf(yaw), 0, cosf(yaw)); }
 static V3 yawRight(float yaw) { return V3(-cosf(yaw), 0, sinf(yaw)); }      // to the right of someone facing `yaw`
 static int shdAlive() { int n = 0; for (auto& f : fighters) if (f.on && f.alive) n++; return n; }
-static V3 earPos() { return me.on ? me.pos : player.pos; }                   // where sounds are heard from
-static void sfx(V3 at, float f, float dur, float vol, int type = 0, float slide = 0, float delay = 0) { float k = clampf(1.15f - len(at - earPos()) / 70, 0, 1); if (k > 0.03f) tone(f, dur, vol * k, type, slide, delay); }
+static V3 earPos() { if (shdSpectate && shdWatch >= 0 && shdWatch < NSLOT && fighters[shdWatch].on) return fighters[shdWatch].pos; return me.on ? me.pos : player.pos; }   // where sounds are heard from (5.0.2 watching someone: where they are)
+static void sfx(V3 at, float f, float dur, float vol, int type = 0, float slide = 0, float delay = 0) { if (otherWorld(at)) return; float k = clampf(1.15f - len(at - earPos()) / 70, 0, 1); if (k > 0.03f) tone(f, dur, vol * k, type, slide, delay); }
 // 2.9.9.30 a sample from gunsfx.h, placed: by your ear, louder and on its side, duller further off (heard out to 180 m)
 static bool canSee(V3 a, V3 b, bool cars);
 static int sndOccluded = 0;   // (4.4 the tests: sounds heard through a wall)
 static void placedSfx(int s, V3 at, float vol = 1) {
-    if (s < 0) return; V3 d = at - earPos(); float dist = len(d); if (dist > 180) return;
+    if (s < 0 || otherWorld(at)) return; V3 d = at - earPos(); float dist = len(d); if (dist > 180) return;
     float g = vol / (1 + dist / 16), pan = dist > 0.8f ? dot(d * (1 / dist), yawRight(me.on ? footYaw : player.yaw)) : 0;
     float lpK = clampf(1.05f - dist / 150, 0.10f, 1), rate = 0.96f + 0.08f * (float)(rand() % 1000) / 1000;
     if (dist > 3 && dist < 120 && !canSee(earPos() + V3(0, 1.4f, 0), at + V3(0, 0.6f, 0), false)) { g *= 0.5f; lpK *= 0.3f; sndOccluded++; }   // (4.4 round a corner, behind a wall: quieter and muffled)
