@@ -178,7 +178,7 @@ struct BrFoot {                                                                 
     uint8_t guns;                                                                        // a bit for each gun carried (what they drop when downed)
     uint8_t veh;                                                                         // 0.62 the vehicle they are in (br.h vehs: its number + 1), 0 on foot. In a car x..yaw are the car's
 };
-struct BrMe { Header h; uint32_t seq; uint8_t killedBy, ready, pad[2]; uint16_t claim, pad2; BrFoot s; uint16_t dealt[BR_MAX]; uint16_t domScore[2]; };   // (5.0 domScore: domination's score, from the host's game)   // C_BRME, from each game. claim: a crate it stands at (0xFFFF none); killedBy: the place that downed it
+struct BrMe { Header h; uint32_t seq; uint8_t killedBy, ready, voteI, voteM; uint16_t claim, pad2; BrFoot s; uint16_t dealt[BR_MAX]; uint16_t domScore[2]; };   // (5.0 domScore: domination's score, from the host's game)   // C_BRME, from each game. claim: a crate it stands at (0xFFFF none); killedBy: the place that downed it
 struct BrBotOne { uint8_t slot, killedBy; uint16_t claim; BrFoot s; uint16_t dealt[BR_MAX]; };                                       // 92 bytes
 struct BrBots { Header h; uint32_t seq; uint8_t n, pad[3]; BrBotOne b[BR_BOTPACK]; };                                                 // C_BRBOTS, from the host's game, a few packets for all its bots
 struct BrSlot { uint8_t pid, place, kills, hitBy; uint32_t taken; BrFoot s; uint8_t gaunt, partner; };   // 48 bytes. (5.0 gaunt: 0, 1 waiting in the gauntlet, 2 in its duel with partner) pid: the person in this place (a player id), BR_BOT or BR_EMPTY; place: 0 while standing; hitBy: who last hurt them
@@ -189,7 +189,7 @@ struct BrState {                                                                
     uint8_t opened[BR_CRATEBYTES]; BrGrant g[BR_GRANTS]; BrSlot p[BR_MAX];
     uint16_t domScore[2]; uint8_t domWinner, duelNo, pad3[2];   // (5.0 domination's score and winning side (NOBODY: none yet); the gauntlet's duels so far)
 };
-struct BrNames { Header h; uint32_t seed; uint8_t paint[BR_MAX], ready[BR_MAX]; char name[BR_MAX][NAMELEN]; };   // S_BRNAMES, once a second: who is in each place (in the lobby: each player id)
+struct BrNames { Header h; uint32_t seed; uint8_t paint[BR_MAX], ready[BR_MAX]; char name[BR_MAX][NAMELEN]; uint8_t voteI[BR_MAX], voteM[BR_MAX]; uint8_t canVoteI, canVoteM, pad[2]; };   // (5.0 the lobby's votes: each player's island (0 none, 1..4) and mode (0 none, 1 the battle royale, 2 domination); whether the server takes them)   // S_BRNAMES, once a second: who is in each place (in the lobby: each player id)
 #pragma pack(pop)
 // phaseT: LOBBY -> seconds until auto-start (-1 = waiting for everyone to be ready); COUNTDOWN -> seconds to the green light;
 //         RACE -> race time so far; RESULTS -> seconds until the next lobby.

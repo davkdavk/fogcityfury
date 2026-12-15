@@ -23,6 +23,7 @@ static net::BrState st; static bool got = false, fresh = false; static net::BrNa
 static int localOf[net::BR_MAX], slotOf[NSLOT]; static char nm[net::BR_MAX][net::NAMELEN + 1];
 static uint16_t grantsSeen = 0; static uint32_t takenSeen[net::BR_MAX]; static int claim[NSLOT];
 static bool hosting = false;
+static int voteI = 0, voteM = 0;   // 5.0 our lobby votes: island (0 none, 1..4), mode (0 none, 1 the battle royale, 2 domination)
 struct NetF { V3 pos, vel; float yaw = 0, age = 0; uint8_t fireSeq = 0, move = 0; bool seen = false, aim = false, roll = false; };
 static NetF nf[NSLOT];
 // test metrics
@@ -246,7 +247,7 @@ static void pump(float dt) {
     // tell the server: our player (in the lobby, only whether we are ready), 30 times a second
     meT += dt;
     if (meT >= 1 / 30.f) {
-        meT = 0; net::BrMe m; memset(&m, 0, sizeof m); m.h = net::header(net::C_BRME, (uint8_t)id); m.seq = ++meSeq; m.ready = ready ? 1 : 0; m.claim = 0xFFFF; m.killedBy = net::NOBODY;
+        meT = 0; net::BrMe m; memset(&m, 0, sizeof m); m.h = net::header(net::C_BRME, (uint8_t)id); m.seq = ++meSeq; m.ready = ready ? 1 : 0; m.voteI = (uint8_t)voteI; m.voteM = (uint8_t)voteM; m.claim = 0xFFFF; m.killedBy = net::NOBODY;
         if (inMatch() && hosting) { m.domScore[0] = (uint16_t)br::score[0]; m.domScore[1] = (uint16_t)br::score[1]; }   // (5.0 domination: the host's game keeps the score)
         if (inMatch() && mySlot >= 0) { m.s = footOf(me); dealtOf(me, m.dealt); m.killedBy = killedByOf(me); if (claim[0] >= 0) { m.claim = (uint16_t)claim[0]; claimsSent++; } claim[0] = -1; }
         net::sendTo(sock, addr, &m, sizeof m);
@@ -268,24 +269,43 @@ static void pump(float dt) {
 // ---- the lobby ----
 static void lobbyKey(SDL_Keycode k) {
     if (k == SDLK_RETURN) { ready = !ready; tone(ready ? 660 : 440, 0.08f, 0.35f, 2); }
+    if (k == SDLK_LEFT || k == SDLK_RIGHT) { voteI = (voteI + (k == SDLK_RIGHT ? 1 : 4)) % 5; tone(700, 0.05f, 0.25f, 2); }
+    if (k == SDLK_UP || k == SDLK_DOWN) { voteM = (voteM + (k == SDLK_DOWN ? 1 : 2)) % 3; tone(700, 0.05f, 0.25f, 2); }
     if (k == SDLK_ESCAPE) { tone(330, 0.06f, 0.3f, 2); leave(""); }
 }
+// 5.0 the lobby: who is here (two columns, all 25), who is ready, the votes for the island and the mode (LEFT/RIGHT,
+// UP/DOWN), what is on now, and the clock to the drop
 static void lobbyScreen() {
-    float Wd = ui.W; char b[96]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.6f, 0.62f, 0.68f), good(0.4f, 1, 0.6f);
-    ui.text(Wd / 2, 40, 6, yel, "PUB DICK'S BG  -  ONLINE", 1, 1, 0.12f);
-    panel(Wd / 2 - 420, 120, 840, 470, 0.75f);
-    if (!connected) { ui.text(Wd / 2, 300, 3.4f, white, "JOINING...", 1); return; }
-    int ppl = got ? st.people : 0; snprintf(b, sizeof b, "%d OF %d HERE  -  BOTS FILL THE REST OF THE 25", ppl, net::BR_MAX); ui.text(Wd / 2, 136, 2.6f, dim, b, 1);
+    float Wd = ui.W; char b[128]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.6f, 0.62f, 0.68f), good(0.4f, 1, 0.6f), cyan(0.6f, 0.9f, 1);
+    static const int POOL[4] = { 0, 1, 5, 4 }; static const char* MN[3] = { "NO VOTE", "BATTLE ROYALE", "DOMINATION" };
+    ui.text(Wd / 2, 34, 5.5f, yel, "BATTLE ROYALE  -  THE LOBBY", 1, 1, 0.12f);
+    panel(Wd / 2 - 560, 108, 700, 500, 0.75f); panel(Wd / 2 + 160, 108, 400, 500, 0.75f);
+    if (!connected) { ui.text(Wd / 2 - 210, 320, 3.4f, white, "JOINING...", 1); return; }
+    const bool lobby = namesGot && names.seed == 0; int ppl = got ? st.people : 0, rdy = 0, vi[5] = {}, vm[3] = {};
+    if (lobby) for (int i = 0; i < net::BR_MAX; i++) if (names.name[i][0]) { rdy += names.ready[i] != 0; vi[names.voteI[i] % 5]++; vm[names.voteM[i] % 3]++; }
+    snprintf(b, sizeof b, "%d HERE   %d READY   BOTS FILL THE REST OF THE 25", ppl, rdy); ui.text(Wd / 2 - 210, 122, 2.2f, dim, b, 1);
     int row = 0;
-    if (namesGot && names.seed == 0) for (int i = 0; i < net::BR_MAX && row < 12; i++) {
+    if (lobby) for (int i = 0; i < net::BR_MAX && row < 26; i++) {
         if (!names.name[i][0]) continue; char n[net::NAMELEN + 1]; memcpy(n, names.name[i], net::NAMELEN); n[net::NAMELEN] = 0;
-        float y = 176 + row * 30.0f; ui.rect(Wd / 2 - 380, y, 10, 22, PAINTS[names.paint[i] % NPAINT] * 0.8f + V3(0.2f, 0.2f, 0.2f));
-        ui.text(Wd / 2 - 360, y + 2, 2.8f, i == id ? yel : white, n); ui.text(Wd / 2 + 360, y + 2, 2.4f, names.ready[i] ? good : dim, names.ready[i] ? "READY" : "...", 2); row++;
+        const float x = Wd / 2 - 540 + (row % 2) * 340, y = 160 + (row / 2) * 30.0f; ui.rect(x, y, 10, 22, PAINTS[names.paint[i] % NPAINT] * 0.8f + V3(0.2f, 0.2f, 0.2f));
+        ui.text(x + 20, y + 2, 2.5f, i == id ? yel : white, n); ui.text(x + 320, y + 2, 2.0f, names.ready[i] ? good : dim, names.ready[i] ? "READY" : "...", 2); row++;
     }
-    if (got && st.stage != net::BR_LOBBY) ui.text(Wd / 2, 540, 3.2f, white, "A MATCH IS ON  -  YOU WATCH, THEN DROP IN NEXT", 1);
-    else if (got && st.lobbyT >= 0) { snprintf(b, sizeof b, "THE DROP IN %d", (int)ceilf(st.lobbyT)); ui.text(Wd / 2, 536, 4.5f, yel, b, 1, 1, 0.12f); }
-    else ui.text(Wd / 2, 540, 3.2f, white, "WAITING FOR PLAYERS", 1);
-    if (!touchOn) ui.text(Wd / 2, 620, 2.6f, white, P(ready ? "ENTER: NOT READY      ESC: LEAVE" : "ENTER: READY      ESC: LEAVE", ready ? "{A} NOT READY      {B} LEAVE" : "{A} READY      {B} LEAVE"), 1);
+    // the votes
+    const float vx = Wd / 2 + 180; const bool canI = !lobby || names.canVoteI, canM = !lobby || names.canVoteM;
+    ui.text(vx, 122, 2.4f, cyan, "THE ISLAND   < >");
+    for (int k = 0; k <= 4; k++) { const bool mine = voteI == k; snprintf(b, sizeof b, "%s", k == 0 ? "ANY" : TRACKS[POOL[k - 1]].name); float y = 154 + k * 28.0f;
+        if (mine) ui.rect(vx - 8, y - 3, 376, 26, V3(0.10f, 0.32f, 0.55f), 0.9f); ui.text(vx, y, 2.2f, !canI ? dim : mine ? white : V3(0.75f, 0.77f, 0.82f), b);
+        if (k) { snprintf(b, sizeof b, "%d", vi[k]); ui.text(vx + 360, y, 2.2f, vi[k] ? yel : dim, b, 2); } }
+    if (!canI) ui.text(vx, 298, 1.6f, dim, "THIS SERVER KEEPS ITS ISLAND");
+    ui.text(vx, 330, 2.4f, cyan, "THE MODE   UP / DOWN");
+    for (int k = 0; k < 3; k++) { const bool mine = voteM == k; float y = 362 + k * 28.0f; if (mine) ui.rect(vx - 8, y - 3, 376, 26, V3(0.10f, 0.32f, 0.55f), 0.9f);
+        ui.text(vx, y, 2.2f, !canM ? dim : mine ? white : V3(0.75f, 0.77f, 0.82f), MN[k]); if (k) { snprintf(b, sizeof b, "%d", vm[k]); ui.text(vx + 360, y, 2.2f, vm[k] ? yel : dim, b, 2); } }
+    if (!canM) ui.text(vx, 450, 1.6f, dim, "THIS SERVER KEEPS ITS MODE");
+    ui.text(vx, 486, 1.8f, dim, "DOWNED ONCE IN THE BATTLE ROYALE:"); ui.text(vx, 508, 1.8f, dim, "THE GAUNTLET, A 1 V 1 FOR A WAY BACK");
+    if (got && st.stage != net::BR_LOBBY) { snprintf(b, sizeof b, "%s ON %s  -  YOU WATCH, THEN DROP IN NEXT", st.mode == 1 ? "DOMINATION" : "A MATCH", st.track < NTRACKS ? TRACKS[st.track].name : "AN ISLAND"); ui.text(Wd / 2 - 210, 566, 2.4f, white, b, 1); }
+    else if (got && st.lobbyT >= 0) { snprintf(b, sizeof b, "THE DROP IN %d", (int)ceilf(st.lobbyT)); ui.text(Wd / 2 - 210, 556, 4.5f, yel, b, 1, 1, 0.12f); }
+    else ui.text(Wd / 2 - 210, 562, 3.0f, white, "WAITING FOR PLAYERS", 1);
+    if (!touchOn) ui.text(Wd / 2, 632, 2.4f, white, P(ready ? "ENTER: NOT READY     ARROWS: VOTE     ESC: LEAVE" : "ENTER: READY     ARROWS: VOTE     ESC: LEAVE", ready ? "{A} NOT READY     {DPAD} VOTE     {B} LEAVE" : "{A} READY     {DPAD} VOTE     {B} LEAVE"), 1);
 }
 // over the match's HUD: whom we are watching
 static void hud();

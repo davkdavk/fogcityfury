@@ -1,0 +1,21 @@
+# The battle royale, domination and the gauntlet (5.0)
+
+From Pub Dick's BG (`davkdavk/PDBGRoyale`, a fork of this engine at 4.5.3). Files: `src/br.h` (the match: plane, drop,
+loot, fog, bots, vehicles, domination), `src/netbr.h` (the game's side online), `src/brserver.cpp` (the server; included
+by `server.cpp`), `src/gauntlet.h`.
+
+- Start: title, BATTLE ROYALE. Flags: `--br`, `--dom`, `--brtrack N`, `--brplayers N`, `--gauntlet 1|2` (you straight
+  into the gauntlet; 2: a bot too), `--brconnect HOST`, `--brready`.
+- Shops: `br::layLoot` puts a box of rounds on the floor of each street-level room in `W.zones` (ids from `net::BR_SHOP`).
+- Bots in cars: `botWantsCar`, `botCarIn`, `botCar`, `botCarOut` in `br.h`. Report `botDrives`.
+- Domination: `br::mode == 1`, `startDom`, `layFlags`, `domStep`, `deploy`. Sides: even places BLUE, odd RED. First to
+  `DOM_WIN` (300). Online the host's game keeps the score (`BrMe::domScore`) and the server calls the end.
+- The gauntlet: `gnt::begin` picks a `.bsp` from `gauntlet/` and loads it with `q2level.h`; `gnt::take` on the first
+  downing; `gnt::step` runs the wait, the countdown, the duel and the redeploy; `gnt::think` is the bots' duel brain.
+  Online the server decides who is in it (`BrSlot::gaunt`, `partner`; `--nogauntlet` turns it off) and each game moves
+  its own fighters (`gnt::netSync`). No Quake 2 installed: `q2::standIn` draws each texture from its name.
+  The maps are not in the repository (`/gauntlet/*.bsp` is ignored).
+- Server: `fogcityfury-server --royale|--domination [--players N] [--nobots] [--min N] [--lobby S] [--track N]
+  [--fixedmode] [--nogauntlet]`, UDP 27019. Lobby votes: `BrMe::voteI`, `voteM`; tallied in `startMatch`.
+- Tests: Pub Dick's `tests/br_tests.py` and `br_net_tests.py` pass against this build (run from that repository with
+  the paths changed); they are not yet part of `tests/run_tests.py`.

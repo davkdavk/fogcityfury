@@ -24,10 +24,12 @@ using namespace net;
 namespace brs {
 #endif
 static int cfgMode = 0; static bool cfgGauntlet = true; static uint16_t domScore[2] = {}; static uint8_t domWinner = NOBODY, duelNo = 0;   // (5.0 --nogauntlet: downed is out, as Pub Dick's BG was)
-static const int DOM_WIN = 300;   // (5.0 0 the battle royale, 1 domination: told to the games in BrState::mode and the list in Info::laps, 100 + it)
+static const int DOM_WIN = 300;
+static int cfgBase = 0; static bool cfgFixedMode = false;   // (5.0 the mode when nobody votes; --fixedmode: no mode votes)   // (5.0 0 the battle royale, 1 domination: told to the games in BrState::mode and the list in Info::laps, 100 + it)
 
 struct Person {
     bool used = false; sockaddr_in addr; char name[NAMELEN + 1] = ""; uint8_t paint = 0; double lastHeard = 0; bool ready = false; uint32_t seq = 0;
+    uint8_t voteI = 0, voteM = 0;   // (5.0 its lobby votes: island 1..4, mode 1..2; 0 none)
     int slot = -1;   // its place in this match (-1: watching, it came after the drop)
     double graceUntil = 0;   // its game is building the island (BrMe::ready 2): not dropped for being quiet until then
 };
@@ -84,7 +86,11 @@ static void down(int sl, int by) {
 }
 
 static void startMatch() {
-    seed = cfgSeed ? cfgSeed + (uint32_t)matches : (rnd() | 1u); track = cfgTrack >= 0 ? cfgTrack : POOL[rnd() % 4]; weather = (rnd() % 100) < 75 ? 0 : (int)(rnd() % 4); matches++;
+    seed = cfgSeed ? cfgSeed + (uint32_t)matches : (rnd() | 1u); track = cfgTrack >= 0 ? cfgTrack : POOL[rnd() % 4];
+    {   // 5.0 the lobby's votes: the island and the mode with the most (a tie: the first; none: random, and the server's mode)
+        int vi[5] = {}, vm[3] = {}; for (auto& p : P) if (p.used) { vi[p.voteI]++; vm[p.voteM]++; }
+        int bi = 0; for (int k = 1; k <= 4; k++) if (vi[k] > (bi ? vi[bi] : 0)) bi = k; if (bi && cfgTrack < 0) track = POOL[bi - 1];
+        cfgMode = cfgBase; if (!cfgFixedMode && (vm[1] || vm[2])) cfgMode = vm[2] > vm[1] ? 1 : vm[1] > vm[2] ? 0 : cfgBase; } weather = (rnd() % 100) < 75 ? 0 : (int)(rnd() % 4); matches++;
     for (auto& s : S) s = Slot();
     int n = 0; for (int i = 0; i < BR_MAX; i++) { P[i].slot = -1; P[i].ready = false; if (P[i].used) { S[n].pid = (uint8_t)i; P[i].slot = n; n++; } }
     players = cfgBots ? std::max(n, cfgPlayers) : n;
@@ -94,7 +100,7 @@ static void startMatch() {
     stage = BR_MATCH; matchT = 0; winner = -1; host = -1; pickHost(); domScore[0] = domScore[1] = 0; domWinner = NOBODY; duelNo = 0;
     say("match %d: island %d, weather %d, seed %u, %d people and %d bots", matches, track, weather, seed, n, players - n);
 }
-static void toLobby() { stage = BR_LOBBY; lobbyT = -1; players = 0; for (auto& p : P) { p.slot = -1; p.ready = false; } for (auto& s : S) s = Slot(); say("back to the lobby (%d here)", people()); }
+static void toLobby() { stage = BR_LOBBY; lobbyT = -1; players = 0; cfgMode = cfgBase; for (auto& p : P) { p.slot = -1; p.ready = false; } for (auto& s : S) s = Slot(); say("back to the lobby (%d here)", people()); }
 
 static void leave(int i, const char* why) {
     Person& p = P[i]; if (!p.used) return; say("%s left (%s)", p.name, why);
@@ -131,7 +137,8 @@ static void sendState() {
 }
 static void sendNames() {
     BrNames m; memset(&m, 0, sizeof m); m.h = header(S_BRNAMES, 0xFF); m.seed = stage == BR_LOBBY ? 0 : seed;
-    if (stage == BR_LOBBY) for (int i = 0; i < BR_MAX; i++) { if (!P[i].used) continue; memcpy(m.name[i], P[i].name, NAMELEN); m.paint[i] = P[i].paint; m.ready[i] = P[i].ready; }
+    m.canVoteI = cfgTrack < 0; m.canVoteM = !cfgFixedMode;
+    if (stage == BR_LOBBY) for (int i = 0; i < BR_MAX; i++) { if (!P[i].used) continue; memcpy(m.name[i], P[i].name, NAMELEN); m.paint[i] = P[i].paint; m.ready[i] = P[i].ready; m.voteI[i] = P[i].voteI; m.voteM[i] = P[i].voteM; }
     else for (int i = 0; i < players; i++) {
         const Slot& s = S[i]; const char* n = s.pid == BR_BOT ? BOTNAMES[i] : s.pid < BR_MAX ? P[s.pid].name : "GONE";
         memcpy(m.name[i], n, std::min(strlen(n), (size_t)NAMELEN)); m.paint[i] = s.pid < BR_MAX ? P[s.pid].paint : (uint8_t)((i * 3 + 1) % PAINTS);
@@ -167,7 +174,7 @@ static void brHandle(const uint8_t* buf, int n, const sockaddr_in& from, double 
     if (h.type == C_BRME && n >= (int)sizeof(BrMe)) {
         BrMe m; memcpy(&m, buf, sizeof m); if (m.seq <= p.seq && p.seq - m.seq < 1000) return; p.seq = m.seq;
         if (m.ready == 2) { p.graceUntil = t + 40; return; }
-        if (stage == BR_LOBBY) { p.ready = m.ready != 0; return; }
+        if (stage == BR_LOBBY) { p.ready = m.ready != 0; p.voteI = m.voteI <= 4 ? m.voteI : 0; p.voteM = m.voteM <= 2 ? m.voteM : 0; return; }
         takeFoot(p.slot, m.s, m.dealt, m.claim, m.killedBy); if (cfgMode == 1 && id == host && stage == BR_MATCH) { domScore[0] = m.domScore[0]; domScore[1] = m.domScore[1]; }   // (5.0 the host's game keeps domination's score)
     } else if (h.type == C_BRBOTS && n >= (int)offsetof(BrBots, b) && id == host) {
         BrBots m; memset(&m, 0, sizeof m); memcpy(&m, buf, std::min(n, (int)sizeof m));
@@ -212,6 +219,7 @@ static void usage() {
     printf("fogcityfury-server --royale | --domination: the battle royale's server (UDP)\n"
            "  --royale       the battle royale (the default here); --domination: two sides, three flags\n"
            "  --nogauntlet   downed once is out (no gauntlet)\n"
+           "  --fixedmode    the lobby cannot vote for the other mode (it can by default; the island too, unless --track)\n"
            "  --port N       UDP port (default %d)\n"
            "  --name TEXT    the name in the server list (default \"BATTLE ROYALE\")\n"
            "  --players N    places in a match, people and bots (default %d)\n"
@@ -249,7 +257,7 @@ int main(int argc, char** argv) {
         else if (a == "--maxmatch" && more) cfgMaxMatch = std::max(10.0, atof(argv[++i]));
         else if (a == "--seed" && more) cfgSeed = (uint32_t)strtoul(argv[++i], nullptr, 10);
         else if (a == "--quiet") quiet = true;
-        else if (a == "--royale") cfgMode = 0; else if (a == "--domination") cfgMode = 1; else if (a == "--nogauntlet") cfgGauntlet = false;
+        else if (a == "--royale") cfgMode = cfgBase = 0; else if (a == "--domination") cfgMode = cfgBase = 1; else if (a == "--fixedmode") cfgFixedMode = true; else if (a == "--nogauntlet") cfgGauntlet = false;
         else if (a == "--help" || a == "-h") { usage(); return 0; }
         else { printf("unknown option %s\n", a.c_str()); usage(); return 1; }
     }
