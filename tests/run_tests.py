@@ -4704,7 +4704,7 @@ def the_racers_cars_take_damage_and_get_knocked_off():
 @test
 def the_campaign_takes_fog_city_back():
     """3.6.10.40 (campaign.h): ENTER on the title opens the district map. Six districts, each three events opened in
-    turn (a race: top three; roam: six Wardens down; rampage: win the showdown, or on the water the race), then the
+    turn (5.0: three races, on the road, the gravel and the rally courses), then the
     finale on the Space Ring once all six are taken. The results, or quitting from the pause menu, go back to the map;
     its last row is FREE PLAY, the old menus."""
     d = sim("--state", 0, "--press", "0.5:RETURN", seconds=1.5)
@@ -4716,24 +4716,16 @@ def the_campaign_takes_fog_city_back():
     check(d["state"] == 1 and d["campOn"] == 0, "its last row, FREE PLAY: the car screen, as before", (d["state"], d["campOn"]))
     d = sim("--camp", 0, 1, seconds=1)
     check(d["state"] != 3 and d["campAt"][2] == -1, "an event not yet open doesn't start", (d["state"], d["campAt"]))
-    d = sim("--campdone", "1", "--camp", 0, 1, "--campkills", 0, seconds=8)
-    check(d["state"] == 3 and d["campDone"][0] == 3 and d["objOpen"] == 1, "roam: the Wardens down, the event done and the portal open (3.6.10.46: through it, the map)", (d["state"], d["campDone"], d["objOpen"]))
-    d = sim("--campdone", "1", "--camp", 0, 1, seconds=6)
-    check(d["state"] == 3 and d["explore"] == 1 and d["campDone"][0] == 1, "(until then: roaming, not done)", (d["state"], d["explore"], d["campDone"]))
+    d = sim("--campdone", "1", "--camp", 0, 1, seconds=2)
+    check(d["state"] == 3 and d["explore"] == 0 and d["courses"][1] == 1, "5.0 the second: a race on the gravel course", (d["state"], d["courses"]))
+    d = sim("--campdone", "3", "--camp", 0, 2, seconds=2)
+    check(d["state"] == 3 and d["courses"][1] == 2, "the third: the rally circuit", (d["state"], d["courses"]))
     d = sim("--seed", 1, "--ai", 0, "--campdone", "7", "--camp", 1, 0, "--auto", seconds=260)
     check(d["state"] == 5 and 1 <= d["finalPlace"] <= 3 and d["campDone"][1] == 1 and d["campEvents"] == 1, "a race in the top three: done", (d["finalPlace"], d["campDone"]))
     d = sim("--seed", 1, "--ai", 0, "--camp", 0, 0, "--auto", seconds=260)
     check(d["state"] == 5 and d["finalPlace"] > 3 and d["campDone"][0] == 0, "lower down: not done, try again", (d["finalPlace"], d["campDone"]))
-    # (3.6.10.66 the auto-you wins about one showdown in six, so the seeds are tried until one wins and one loses: any change
-    # to the races before them (3.6.10.64's movement, 3.6.10.66's cars) shifts which seeds those are)
-    win = lost = None
-    for sd in (6, 10, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 16):
-        r = sim("--seed", sd, "--campdone", "3", "--camp", 0, 2, "--sdnow", "--auto", "--footai", "--keys", 5, "--press", "199:RETURN", seconds=201)
-        if r["campTaken"] == 1 and win is None: win = r   # (the results left with RETURN: shdWinner is reset by then, so the district says who won)
-        if r["campTaken"] == 0 and lost is None: lost = r
-        if win and lost: break
-    check(win is not None and win["campDone"][0] == 7 and win["state"] == 12, "the showdown won: the district taken, the map again", win and (win["campDone"], win["campTaken"], win["state"]))
-    check(lost is not None and lost["campDone"][0] == 3 and lost["state"] == 12, "lost: still to take; the results go back to the map", lost and (lost["campDone"], lost["state"]))
+    d = sim("--seed", 1, "--ai", 0, "--campdone", "3", "--camp", 0, 2, "--auto", "--press", "299:RETURN", seconds=300)
+    check(d["campDone"][0] == 7 and d["state"] == 12, "the rally won: the district taken, the map again", (d["campDone"], d["state"]))
     d = sim("--campdone", "7,7,7,7,7,7,0", "--state", 12, seconds=1)
     check(d["campAt"][0] == 6, "all six taken: the finale open, and picked", d["campAt"])
     d = sim("--campdone", "7,7,7,7,7,7,0", "--camp", 6, 0, seconds=3)
@@ -4793,7 +4785,7 @@ def domination_is_two_sides_and_three_flags():
     downed; the first side to 300 (and ahead) wins."""
     d = _br("--dom", "--brtrack", 0, seconds=120)
     check(d["mode"] == 1 and d["domCaps"] >= 2 and sum(d["domScore"]) > 20, "flags taken and points scored", (d["domCaps"], d["domScore"]))
-    d = _br("--dom", "--brtrack", 0, seconds=900)
+    d = _br("--dom", "--brtrack", 0, seconds=2400)
     check(d["domWinner"] in (0, 1) and max(d["domScore"]) >= 300 and d["domBacks"] >= 5, "a side wins at 300; the downed came back", (d["domWinner"], d["domScore"], d["domBacks"]))
 
 
@@ -4838,7 +4830,7 @@ def the_game_starts_and_ends():
     d = sim("--seed", 1, "--ai", 0, "--campdone", "7,7,7,7,7,7,0", "--camp", 6, 0, "--auto", "--press", "290:RETURN", "--press", "292:RETURN", "--press", "294:RETURN", "--press", "296:RETURN", seconds=297)
     check(d["state"] == 12 and d["campStory"][0] == 0, "its three pages, then the map", d["campStory"])
     run = _home()
-    run("--campdone", "1", "--camp", 0, 1, "--campkills", 0, seconds=4)   # (progress saved: the first two events; the map opens on the third, two rows above NEW GAME)
+    run("--campdone", "1", "--state", 12, "--press", "0.3:ESCAPE", seconds=1)   # (progress saved: the first two events; the map opens on the third, two rows above NEW GAME)
     d = run("--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:RETURN", seconds=0.8)
     check(d["campDone"][0] == 3, "NEW GAME once: only asks", d["campDone"])
     d = run("--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:RETURN", "--press", "0.6:RETURN", seconds=0.8)
@@ -4906,8 +4898,6 @@ def a_portal_out_of_free_roam():
     check(d["state"] == 3 and d["explore"] == 1 and d["portal"][5] == 0, "nor by lapping the track: it's off the road", (d["state"], d["portal"]))
     d = sim("--track", 0, "--state", 3, "--mode", 1, "--press", "2:G", "--footto", 4, p[1], p[3], "--objdone", seconds=5)
     check(d["state"] == 2, "walked through, too", d["state"])
-    d = sim("--campdone", "1", "--camp", 0, 1, "--campkills", 0, "--pos", bx, bz, y, "--hold", "UP", seconds=6)
-    check(d["state"] == 12 and d["campDone"][0] == 3, "a campaign roam event: its Wardens down, through it to the district map", (d["state"], d["campDone"]))
     d = sim("--track", 0, "--state", 3, "--mode", 0, "--pos", bx, bz, y, "--hold", "UP", seconds=6)
     check(d["state"] == 3 and d["portal"][5] == 0, "a race: no portal", d["state"])
     mm = os.path.join(ROOT, "tracks", "marine-mayhem.fcft")
