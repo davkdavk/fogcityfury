@@ -16,6 +16,7 @@ static bool roamAfterOk() {
 static void detailChanged();   // (foot.h: the guns' meshes built again for the new detail)
 static void roamAfter() {
     V3 at = player.pos; float yaw = player.yaw;
+    W.clearBarriers();   // (5.0.2 roaming on after the race: its fences down)
     footReset(); exploreMode = true; rampage = false; trialMode = false; raceLaps = 99; countdown = 0; introT = 0; timeUp = false; place = 1; wrongT = 0;
     if (player.dead) respawn(player); else { player.pos = at; player.yaw = yaw; } player.vel = V3(); player.vf = 0; player.hp = 100; player.shield = 0;
     rockets.clear(); miniReset(); sayClear(); state = RACE; roamAfters++;
@@ -631,6 +632,10 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"navWalk\":[%d,%.2f,%.2f,%.2f,%.2f,%d],", (int)navWalkOn, fighters[navWalkSlot].pos.x, fighters[navWalkSlot].pos.y, fighters[navWalkSlot].pos.z, navWalkOn ? len(fighters[navWalkSlot].pos - navWalkGoal) : -1.0f, fighters[navWalkSlot].ladder);   // (4.4 the walker: on, where, how far from the roof goal, on a ladder)
     nav::runTest(); fprintf(o, "\"navTest\":[%.0f,%.0f,%.0f,%.0f,%.2f,%.2f,%.0f],\"botLadders\":%d,", nav::testRes[0], nav::testRes[1], nav::testRes[2], nav::testRes[3], nav::testRes[4], nav::testRes[5], nav::testRes[6], botLadders);   // (3.9.15)
     fprintf(o, "\"navOk\":%d,", (int)nav::ok);
+    fprintf(o, "\"barriers\":[%d,%d,%.1f,%.1f,%.1f,%.1f],", W.barPosts, (int)W.bars.size(), barFar, barFarX, barFarZ, barFarS); 
+    fprintf(o, "\"barJoins\":[%d,%d],", W.joins, W.strays);
+    { std::string fk; char t[64]; for (const auto& b : W.brs) if (!b.ts.empty()) { snprintf(t, sizeof t, "%s[%.0f,%.0f,%.0f,%.0f]", fk.empty() ? "" : ",", b.ts[0].x, b.ts[0].z, b.ts[0].tx * 100, b.ts[0].tz * 100); fk += t; }
+      fprintf(o, "\"forks\":[%s],", fk.c_str()); }   // (5.0.2 where each shortcut leaves the road: x, z, its way x100)   // (5.0.2 fence runs' ends joined; stray bits left out)   // (5.0.2 the race's barriers: boards, solid lengths; you from the route now, at the most (as sampled at each report))   // (5.0.2 the race's barriers: boards, solid lengths)
     fprintf(o, "\"navPolys\":%d,", nav::polys);
     fprintf(o, "\"navMs\":%.0f,", nav::buildMs);
     fprintf(o, "\"navQueries\":%d,", nav::queries);

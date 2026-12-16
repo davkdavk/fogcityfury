@@ -455,7 +455,12 @@ static void drawHUD() {
         for (int k = 0; k < 20; k++) { bool on = k < rpm * 20; ui.rect(Wd - 286 + k * 13, Hb - 48, 10, 16 + k * 0.5f, on ? (k > 15 ? V3(1, 0.15f, 0.1f) : k > 11 ? yel : V3(0.3f, 1, 0.4f)) : V3(0.2f, 0.2f, 0.25f), on ? 1 : 0.6f); }
         }
         if (!arena) {
-        panel(20, Hb - 230, 210, 210, 0.4f); drawMap(125, Hb - 125, 0.133f, true);
+        panel(20, Hb - 230, 210, 210, 0.4f);
+        {   // 5.0.2 the route raced fitted to the panel (a gravel or rally course drew as a speck in one corner at the island's scale)
+            float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; auto grow = [&](const TS& q) { x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); z0 = std::min(z0, q.z); z1 = std::max(z1, q.z); };
+            for (int i = 0; i < W.n; i += 4) grow(W.ts[i]); for (const World::Branch& b : W.brs) for (size_t i = 0; i < b.ts.size(); i += 4) grow(b.ts[i]);
+            const float sc = x1 > x0 ? std::min(0.45f, 170.0f / std::max(x1 - x0, z1 - z0)) : 0.133f;
+            drawMap(125 - (x0 + x1) * 0.5f * sc, Hb - 125 - (z0 + z1) * 0.5f * sc, sc, true); }
         if (!exploreMode) {
             if (trialMode) {   // manic: the laps so far, and this lap against your best one
                 panel(20, 20, 270, 60 + 26 * std::min((int)trialLaps.size(), 6)); ui.text(36, 32, 3.4f, V3(0.5f, 0.9f, 1), "MANIC");

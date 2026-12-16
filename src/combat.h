@@ -88,8 +88,18 @@ static void placeOnGrid(Car& c, float s, float lat) {
 static void footReset();
 static void setupWorldSide();
 namespace marine { static bool parkCar(Car& c); static void resetCar(); static bool drivingCar(); }   // (3.6.10.38 marine.h)
+// 5.0.2 (tests) how far from the route raced you have got, at the most: where, and how far along
+static float barFar = 0, barFarX = 0, barFarZ = 0, barFarS = 0;
+static void barTrack() {
+    if (W.bars.empty() || player.dead || countdown > 0 || raceT < 1) return; float d = 1e9f; int bi = 0;   // (from the start: not where the car stood before the grid)
+    for (int i = 0; i < (int)W.ts.size(); i += 2) { float e = hypotf(W.ts[i].x - player.pos.x, W.ts[i].z - player.pos.z); if (e < d) { d = e; bi = i; } }
+    for (const auto& b : W.brs) for (const TS& q : b.ts) d = std::min(d, hypotf(q.x - player.pos.x, q.z - player.pos.z));
+    if (d > 23 && barFar <= 23) { barFarX = player.pos.x; barFarZ = player.pos.z; barFarS = (float)bi; }   // (where it first got past where the barrier stands)
+    barFar = std::max(barFar, d);
+}
 static void setupCars(bool race) {
     W.setCourse(race && !exploreMode ? selCourse : 0);   // (5.0 the course raced: its loop is the loop from here on; roaming, the main road)
+    if (race && !exploreMode) W.buildBarriers(); else W.clearBarriers();   // (5.0.2 the race's barriers: the track is the track)
     footReset(); marine::resetCar();   // (3.6.10.44 back on your ski)
     for (int k = 0; k < NAI; k++) { ai[k].type = (selCar + 1 + k) % NBASECARS; ai[k].paint = (selPaint + 1 + k) % 7; placeOnGrid(ai[k], gridS(k), gridLat(k)); aiGrid[k] = ai[k].pos; ai[k].aiTop = SPECS[selCar].top * (0.995f - 0.014f * k) * botPace; }
     player.type = selCar; player.paint = selPaint; placeOnGrid(player, race ? (trialMode ? -3.0f : gridS(NAI)) : -6.0f, race && !trialMode ? gridLat(NAI) : 0);   // (manic: alone, the middle of the start line)
@@ -476,8 +486,10 @@ static void waterSplash(V3 p, float k) {
     }
     for (int i = 0; i < (int)(8 * optMist * 0.01f * MIST_GAIN + 0.5f) && parts.size() < 5200; i++) { float a = i * 0.785f; spawn(V3(p.x + cosf(a) * r0, 0.3f, p.z + sinf(a) * r0), V3(cosf(a) * 1.2f, 1.6f, sinf(a) * 1.2f), 2.4f, 1.2f * (0.6f + 0.4f * k), 1.6f, w, 0.10f, 0, 0.15f); }   // mist that hangs
 }
+static V3 earPos();   // (foot.h)
+static bool otherWorld(V3 p) { return (p.y < -1500) != (earPos().y < -1500); }   // 5.0.2 (the user: "you can hear sound from the gauntlet in the city"): the Quake 2 level, 2 km under the island, and the island: not heard, felt or seen from one in the other
 static void blast(V3 p, V3 vel, float k) {
-    physBlast(p, 4 + 6 * k); fireball(p, vel); if (p.y < 2.5f && W.HW(p.x, p.z) < -0.03f) waterSplash(p, 1.0f); tone(900, 0.9f, 0.9f * k, 1, -700); tone(70, 0.6f, 0.8f * k, 0, -40);
+    physBlast(p, 4 + 6 * k); fireball(p, vel); if (otherWorld(p)) return; if (p.y < 2.5f && W.HW(p.x, p.z) < -0.03f) waterSplash(p, 1.0f); tone(900, 0.9f, 0.9f * k, 1, -700); tone(70, 0.6f, 0.8f * k, 0, -40);
     shake = std::max(shake, k); flashT = std::max(flashT, 0.7f * k * k); flashCol = V3(1, 0.8f, 0.5f); caT = std::max(caT, k); rumble(k, (int)(600 * k));
 }
 static float nearK(V3 p) { return clampf(1.3f - len(p - player.pos) / 80, 0.12f, 1); }

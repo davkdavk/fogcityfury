@@ -52,7 +52,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt); physStep(dt); interiorStep(dt);   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt); physStep(dt); interiorStep(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time
@@ -111,7 +111,7 @@ static void update(float dt) {
     } else if (state == TITLE) in = autoInput(player);
     bool cruise = state == RESULTS && !player.dead && !me.on && !showdownOn && !netRace;   // 2.9.8.1 after the flag the autopilot drives your car on (a cool-down lap) until you roam on or leave
     if (cruise) { in = autoInput(player); in.gas = std::min(in.gas, 0.75f); in.nitro = false; in.fire = false; }
-    if ((state == TITLE || cruise || (state == RACE && autoDrive && go)) && !player.dead && !me.on) { static float stuck = 0; stuck = fabsf(player.vf) < 3 ? stuck + dt : 0; if (stuck > 2) { respawn(player); stuck = 0; } }   // the autopilot cannot reverse
+    if ((state == TITLE || cruise || (state == RACE && autoDrive && go)) && !player.dead && !me.on) { static float stuck = 0; stuck = fabsf(player.vf) < 3 || len(player.vel) < 4 ? stuck + dt : 0; if (stuck > 2) { respawn(player); stuck = 0; } }   // the autopilot cannot reverse (5.0.2 nor get off a race fence it was spun into, scraping along it: by its speed, not only its forward speed)
     if (state == RESULTS) { if (!cruise) in.brake = player.vf > 1 ? 0.6f : 0; resultsT += dt; if (simMode && champOn && !champDone && resultsT > 3) champAdvance(false); }   // (sims: the rounds go on by themselves)
     if (autoDrive && showdownOn && shdPhase == SH_DRIVE && !me.on && !shdSpectate && state == RACE) {   // the autopilot (tests) drives the bots' way: the car map, the farthest point in plain sight
         V3 aim; float left; if (cfAim(player.pos, aim, left)) {
@@ -188,7 +188,7 @@ static void update(float dt) {
         if (exploreMode) place = 1;
         if (netRace) place = nc.myPlace;
         const TS& s = onBr >= 0 ? W.brs[whichBr].ts[onBr] : W.ts[pi]; float fd = sinf(player.yaw) * s.tx + cosf(player.yaw) * s.tz;
-        if (fd < -0.4f && player.vf > 6 && W.RD(player.pos.x, player.pos.z) < 20) wrongT += dt; else wrongT = 0;
+        if (fd < -0.4f && player.vf > 6 && W.routeD(player.pos.x, player.pos.z) < 20) wrongT += dt; else wrongT = 0;
         tm.maxWrongT = std::max(tm.maxWrongT, wrongT);
         if (!exploreMode && !rampage && !netRace && !trialMode && state == RACE) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; finishRace(true); } else if (timeLeft < 10 && (int)(timeLeft + dt) != (int)timeLeft) tone(1200, 0.08f, 0.35f, 2); }
     }
@@ -213,7 +213,7 @@ static void update(float dt) {
         if (cliCarHp >= 0 && (carDamageOn() || (netRace && state == RACE && countdown <= 0))) { player.hp = cliCarHp; cliCarHp = -1; }   // (--carhp N, tests: the race starts with the car that hurt)
         carDamageFx(dt); incomingStep(dt);
         if (go && !showdownOn && !netRace && botGuns && !trialMode) botWeapons(dt);   // (2.9.9.3 manic: no rockets for bots either, now they are given one a lap)
-        bool stuck = go && !me.on && !showdownOn && !player.dead && fabsf(player.vf) < 2.5f && (in.gas > 0.3f || in.brake > 0.3f), lost = go && !me.on && !showdownOn && !player.dead && !exploreMode && !rampage && (W.RD(player.pos.x, player.pos.z) > ROADW + 28 || wrongT > 3);
+        bool stuck = go && !me.on && !showdownOn && !player.dead && fabsf(player.vf) < 2.5f && (in.gas > 0.3f || in.brake > 0.3f), lost = go && !me.on && !showdownOn && !player.dead && !exploreMode && !rampage && (W.routeD(player.pos.x, player.pos.z) > ROADW + 28 || wrongT > 3);   // (5.0.2 from the route raced: on a gravel or rally course, not the main road, which said "STUCK?" at full speed)
         resetHint = stuck || lost ? resetHint + dt : std::max(0.0f, resetHint - dt * 3);
     }
     shieldPopT = std::max(0.0f, shieldPopT - dt * 2); if (state != RACE && state != PAUSED) player.shield = 0;

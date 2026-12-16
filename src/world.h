@@ -218,6 +218,7 @@ struct World {
     // crosses them. crd: how far the nearest course; crdi: its sample ((100 + course) * 1000000 + index, -1 none)
     std::vector<float> crd; std::vector<int> crdi;
     float CRD(float x, float z) const { return crd.empty() ? 999.0f : sampleGrid(crd, x, z); }
+    float routeD(float x, float z) const { return curCourse > 0 ? CRD(x, z) : RD(x, z); }   // (5.0.2 how far from the route being raced: the course's own, on a gravel or rally course)
     std::vector<int> rdi;   // 2.9.9.3 each ground node's nearest road sample (route * 1000000 + index; route 0 the loop, b + 1 branch b; -1 none)
     // Custom tracks: metres from each point of the ground to the nearest water (up to 30), so the ground types agree
     // with the land as it was shaped: a beach of sand along every shore and lagoon, however high the bank, with no
@@ -678,12 +679,127 @@ struct World {
             float vn = vel.x * nx + vel.z * nz; if (vn < 0) { impact = std::max(impact, -vn); vel.x -= nx * vn * 1.2f; vel.z -= nz * vn * 1.2f; vel.x *= 0.985f; vel.z *= 0.985f; }
             hit = true;
         }
+        if (barSolid && !bars.empty()) { auto it = barGrid.find(barKey(p.x, p.z)); if (it != barGrid.end()) for (int k : it->second) { const Bar& b = bars[k];   // 5.0.2 a race's barriers
+            if (p.y > b.top || p.y + 1.7f < b.y0) continue; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, 1.2f, 0, 0); } }   // (2.4 m deep: not passed through between two steps at full speed)
         for (auto& r : ramps) {
             float dx = p.x - r.x, dz = p.z - r.z, u = clampf(dx * r.sa + dz * r.ca, 0, r.len);
             float rh = r.base + r.rise * u / r.len; if (rh < p.y + 1.3f || p.y + 1.7f < rh - r.thick) continue;
             resolve(r.x, r.z, r.ca, r.sa, r.hw, r.len / 2, 0, r.len / 2);
         }
         return hit;
+    }
+
+    // ---- 5.0.2 RACE BARRIERS (the user: "there needs to be a barrier like this in the races so the track is the track",
+    // with a picture of Need for Speed Underground 2's glowing red chevrons; "widish from the track so that its not too
+    // confined"; "can they be a green transparent style like NFS"). In a race, a fence of see-through glowing green panes with
+    // chevrons runs down both sides of the route, 14 m out from
+    // its edge, the chevrons pointing the way the race goes. It is solid to cars. It stands across every other road,
+    // course, street or field that leads away, and leaves gaps only where the route comes near itself or its own
+    // shortcuts, and over water, by bridges and over tunnels (where the ground is not at the road's height). A building,
+    // tree or rock on its line moves it in (or out) a little, never leaves a gap.
+    // Built for each race (setupCars), none in free roam, the battle royale or on the water and space tracks.
+    struct Bar { float cx, cz, ca, sa, hx, y0, top; };
+    bool barSolid = false;   // (set round a car's own collision only: a rocket, a bullet, someone on foot or a crate passes the fences)
+    std::vector<Bar> bars; std::unordered_map<int, std::vector<int>> barGrid; Mesh barM; int barPosts = 0, joins = 0, strays = 0;
+    static int barKey(float x, float z) { return (int)floorf((x + HALF) / 16) * 4096 + (int)floorf((z + HALF) / 16); }
+    static constexpr float BAR_OUT = 3.5f, BAR_GAP = 4.0f;   // (5.0.2 the user: "a clean line of chevron next to the track following the sausage curb and other track edges 1.5m or 2 cars widths parallel to the edge": metres past the kerb's edge; a post every 4 m)
+    void clearBarriers() { bars.clear(); barGrid.clear(); barPosts = joins = strays = 0; barM.n = 0; }
+    void buildBarriers() {
+        clearBarriers(); if (ts.size() < 8 || space || (def && def->water) || flat || getenv("FCF_NOBARRIERS")) return;   // (FCF_NOBARRIERS: tests, to compare)
+        // the route: the loop raced, and (on the main road) its shortcuts, hashed by 16 m cell
+        struct RP { float x, z, tx, tz; int run, i; }; std::vector<RP> rp; std::unordered_map<int, std::vector<int>> rg; int nRun = 0;
+        auto addRoute = [&](const std::vector<TS>& v) { int i = 0; for (const TS& q : v) { rg[barKey(q.x, q.z)].push_back((int)rp.size()); rp.push_back({ q.x, q.z, q.tx, q.tz, nRun, i++ }); } nRun++; };
+        addRoute(ts); for (const Branch& b : brs) addRoute(b.ts);
+        auto nearRoute = [&](float x, float z, float r) { const int c0 = barKey(x, z); for (int di = -2; di <= 2; di++) for (int dj = -2; dj <= 2; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
+            for (int k : it->second) { float dx = rp[k].x - x, dz = rp[k].z - z; if (dx * dx + dz * dz < r * r) return true; } } return false; };
+        // near another stretch of the race (not this one's own samples within 80 of it: a fork's other road, the loop passing
+        // back by, a shortcut)
+        auto nearOther = [&](float x, float z, float r, int run, int idx, int m, bool loop) { const int c0 = barKey(x, z); const int cr = (int)ceilf(r / 16) + 1;
+            for (int di = -cr; di <= cr; di++) for (int dj = -cr; dj <= cr; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
+                for (int k : it->second) { const RP& q = rp[k]; if (q.run == run) { int d = abs(q.i - idx); if (loop) d = std::min(d, m - d); if (d < 80) continue; }
+                    const float dx = q.x - x, dz = q.z - z; if (dx * dx + dz * dz < r * r) return true; } } return false; };
+        auto inBuilding = [&](float x, float z) { for (int bi : cell(x, z)) { const Box& b = boxes[bi]; float dx = x - b.cx, dz = z - b.cz, lx = dx * b.ca - dz * b.sa, lz = dx * b.sa + dz * b.ca; if (fabsf(lx) < b.hx + 1.5f && fabsf(lz) < b.hz + 1.5f) return true; } return false; };
+        // (the user: "make sure they arent through trees, etc"): no board within 3 m of anything solid standing there (a
+        // trunk, rock, lamp post, sign, wall: the triangle collider), on or by a ramp
+        auto trunk = [&](float x, float z, float gy) { bool hit = false; ctNear(x - 1.5f, z - 1.5f, x + 1.5f, z + 1.5f, [&](const CTri& q) { if (hit || q.y1 < gy + 0.3f || q.y0 > gy + 2.0f) return;
+                float cx = (q.a.x + q.b.x + q.c.x) / 3, cz = (q.a.z + q.b.z + q.c.z) / 3; if (hypotf(cx - x, cz - z) < 1.2f) hit = true; }); return hit; };   // (something solid standing right on the line)
+        // 5.0.2 (the user: "can they be a green transparent style like NFS"): see-through glowing green, added over the
+        // scene: a faint pane, a bright rail top and bottom, bright chevrons
+        MB mb; const V3 pane(0.0f, 0.05f, 0.025f), rail(0.05f, 0.55f, 0.22f), chev(0.10f, 0.95f, 0.38f);
+        // (the user: "the maligned chevrons need to be fixed"): one pane from each post to the next, along the fence's own line
+        // (not turned to the road's heading at each post), its foot on the ground at both ends; the chevrons even along it,
+        // pointing ahead (a to b: the way the race goes)
+        auto both = [&](V3 a2, V3 b2, V3 c2, V3 d2, V3 col) { mb.quad(a2, b2, c2, d2, col, 6); mb.quad(d2, c2, b2, a2, col, 6); };   // (both ways round: seen whichever way faces are culled)
+        auto fence = [&](V3 a, V3 b) {
+            V3 d = b - a; const float L = hypotf(d.x, d.z); if (L < 0.5f) return; const V3 dir(d.x / L, 0, d.z / L);
+            auto P = [&](float u, float h) { return V3(a.x + dir.x * u, a.y + (b.y - a.y) * (u / L) + h, a.z + dir.z * u); };
+            both(P(0, 0.15f), P(L, 0.15f), P(L, 1.65f), P(0, 1.65f), pane);
+            both(P(0, 1.57f), P(L, 1.57f), P(L, 1.65f), P(0, 1.65f), rail); both(P(0, 0.15f), P(L, 0.15f), P(L, 0.23f), P(0, 0.23f), rail);
+            const int nc = std::max(1, (int)floorf(L / 1.8f)); const float step = L / nc;
+            for (int c = 0; c < nc; c++) { const float u0 = step * (c + 0.5f) - 0.42f, u1 = u0 + 0.55f, t = 0.3f;
+                both(P(u0, 1.42f), P(u0 + t, 1.42f), P(u1 + t, 0.9f), P(u1, 0.9f), chev); both(P(u1, 0.9f), P(u1 + t, 0.9f), P(u0 + t, 0.38f), P(u0, 0.38f), chev); }
+        };
+        // the posts, run by run (a run: posts each within 18 m of the last), then the runs' ends joined where they meet (the
+        // two inner fences at a fork into one point; a break round a tree), short runs dropped, and each joined pair a pane
+        struct Run { std::vector<V3> p; bool closed = false; }; std::vector<Run> runs;
+        auto run = [&](const std::vector<TS>& v, float halfW, bool loop, int runId) {
+            const int m = (int)v.size(); if (m < 4) return; const float out = halfW + 0.7f + BAR_OUT;   // (the kerb's outer edge, 0.7 m past the half-width, then BAR_OUT)
+            for (int side = -1; side <= 1; side += 2) {
+                const size_t r0 = runs.size(); bool prev = false; V3 pp; float acc = BAR_GAP;
+                for (int i = 0; i < m; i++) {
+                    const TS& q = v[i]; const int j = (i + 1) % m; if (!loop && i + 1 >= m) break;
+                    const float nx = q.tz * side, nz = -q.tx * side;
+                    { const TS& r = v[j]; acc += hypotf((r.x + r.tz * side * out) - (q.x + nx * out), (r.z - r.tx * side * out) - (q.z + nz * out)); }   // (spaced along the barrier's own line: as close round the outside of a bend)
+                    if (acc < BAR_GAP) continue; acc = 0;
+                    // where it stands: always the same distance out, a clean line parallel to the edge. Not where the water, a
+                    // bridge or tunnel (the ground not at the road's height), another stretch of the race, a building or a tree
+                    // trunk is (a gap there: the trunk or the wall stands in it)
+                    const float x = q.x + nx * out, z = q.z + nz * out;   // (side +1: the right of the way the race goes)
+                    bool ok = fabsf(x) < HALF - 10 && fabsf(z) < HALF - 10 && HW(x, z) > 0.3f && !nearRoute(x, z, out - 2.5f) && !nearOther(x, z, out + 7, runId, i, m, loop) && !inBuilding(x, z);   // (5.0.2 a fork's inner fences start only once the roads are well apart, their point deep in the wedge: the racing line that cuts across into a shortcut stays open)
+                    const float gy = ok ? ground(x, z, q.y + 3) : 0; if (ok && (fabsf(gy - q.y) > 3 || trunk(x, z, gy))) ok = false;
+                    if (!ok) { prev = false; continue; }
+                    V3 p(x, gy, z); barPosts++;
+                    if (!(prev && hypotf(pp.x - p.x, pp.z - p.z) < 18)) runs.push_back(Run());
+                    runs.back().p.push_back(p); prev = true; pp = p;
+                }
+                if (loop && runs.size() > r0) {   // (a loop: its last run joined to its first, or itself closed)
+                    Run& L = runs.back(); Run& F = runs[r0]; const V3 e = L.p.back(), f = F.p.front();
+                    if (hypotf(e.x - f.x, e.z - f.z) < 18) { if (runs.size() - 1 == r0) L.closed = true; else { L.p.insert(L.p.end(), F.p.begin(), F.p.end()); F.p.clear(); } }
+                }
+            }
+        };
+        run(ts, ROADW, true, 0); { int k = 1; for (const Branch& b : brs) run(b.ts, BRANCH_W, false, k++); }
+        // the ends joined: nearest pairs first, up to 30 m apart, if the line between crosses no road raced (a fork's two
+        // inner fences meet in a point set back from it)
+        auto crossesRoute = [&](V3 a, V3 b) { const float L = hypotf(b.x - a.x, b.z - a.z); for (float e = 0; e <= L; e += 2) { const float t = L > 0 ? e / L : 0, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+            if (nearRoute(x, z, BRANCH_W + 3) || inBuilding(x, z) || HW(x, z) <= 0.3f) return true; } return false; };   // (nor through a building, nor over water)
+        for (int pass = 0; pass < 64; pass++) {
+            float best = 24; int bi = -1, bj = -1, be = 0, bf = 0;
+            for (int i = 0; i < (int)runs.size(); i++) { if (runs[i].p.empty() || runs[i].closed) continue;
+                for (int j = i + 1; j < (int)runs.size(); j++) { if (runs[j].p.empty() || runs[j].closed) continue;
+                    for (int e = 0; e < 2; e++) for (int f = 0; f < 2; f++) { const V3 a = e ? runs[i].p.back() : runs[i].p.front(), b = f ? runs[j].p.back() : runs[j].p.front(); const float d = hypotf(a.x - b.x, a.z - b.z);
+                        if (d < best && !crossesRoute(a, b)) { best = d; bi = i; bj = j; be = e; bf = f; } } } }
+            if (bi < 0) break;
+            std::vector<V3>& A = runs[bi].p; std::vector<V3>& B = runs[bj].p;
+            if (!be) std::reverse(A.begin(), A.end()); if (bf) std::reverse(B.begin(), B.end());   // (A ends at the join, B starts at it)
+            A.insert(A.end(), B.begin(), B.end()); B.clear(); joins++;
+        }
+        // the race's way at a point (for which way the chevrons point)
+        auto wayAt = [&](float x, float z) { V3 w(0, 0, 1); float bd = 1e9f; const int c0 = barKey(x, z); for (int di = -3; di <= 3; di++) for (int dj = -3; dj <= 3; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
+            for (int k : it->second) { const float dx = rp[k].x - x, dz = rp[k].z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; w = V3(rp[k].tx, 0, rp[k].tz); } } } return w; };
+        auto seg = [&](V3 a, V3 b) {
+            const V3 w = wayAt((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f); if ((b.x - a.x) * w.x + (b.z - a.z) * w.z < 0) fence(b, a); else fence(a, b);
+            V3 c = (a + b) * 0.5f, d = b - a; float L = hypotf(d.x, d.z), an = atan2f(d.x, d.z);
+            Bar bb{ c.x, c.z, cosf(an + 1.5707963f), sinf(an + 1.5707963f), L * 0.5f + 0.3f, std::min(a.y, b.y) - 0.5f, std::max(a.y, b.y) + 1.65f };
+            const int k = (int)bars.size(); bars.push_back(bb);
+            for (float e = 0; e <= L; e += 4) { V3 q2 = a + d * (L > 0 ? e / L : 0); auto& cl = barGrid[barKey(q2.x, q2.z)]; if (cl.empty() || cl.back() != k) cl.push_back(k); }
+            for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) { auto& cl = barGrid[barKey(c.x, c.z) + di * 4096 + dj]; if (std::find(cl.begin(), cl.end(), k) == cl.end()) cl.push_back(k); }
+        };
+        for (const Run& r : runs) {   // (a run under 40 m long: a stray bit, left out)
+            float len = 0; for (size_t i = 1; i < r.p.size(); i++) len += hypotf(r.p[i].x - r.p[i - 1].x, r.p[i].z - r.p[i - 1].z);
+            if (len < 30 && !r.closed) { if (!r.p.empty()) strays++; continue; }
+            for (size_t i = 1; i < r.p.size(); i++) seg(r.p[i - 1], r.p[i]); if (r.closed && r.p.size() > 2) seg(r.p.back(), r.p.front()); }
+        barM.n = (int)mb.idx.size(); if (!g_noGL && barM.n) gfx::mesh(barM.buf, mb.v.data(), (int)mb.v.size(), mb.idx.data(), barM.n);   // (not to the ray tracer: a glow, not a wall that throws shadows)
     }
 
     // ---- construction helpers ----
@@ -3472,7 +3588,8 @@ struct World {
             V3 c = V3(0.20f, 0.36f, 0.12f) * (1 - nz) + V3(0.42f, 0.40f, 0.18f) * nz;
             if (desert()) { float dn = fbm(x * 0.006f + 3.1f, z * 0.006f, 3); c = V3(0.74f, 0.58f, 0.38f) * (1 - nz) + V3(0.62f, 0.45f, 0.28f) * nz; c = c * (0.9f + 0.2f * dn); }   // (2.9.9.17 sand)
             if (icy()) { c = V3(0.84f, 0.87f, 0.92f) * (0.93f + 0.1f * nz); }   // (2.9.9.19 snow)
-            if (bt && city(x, z) && !open && !beach(x, z)) c = desert() ? V3(0.36f, 0.32f, 0.27f) : icy() ? V3(0.52f, 0.54f, 0.58f) : V3(0.21f, 0.21f, 0.225f);
+            // 5.0.2 (the user: "everywhere else nice and paved or grass"): the town keeps the island's own ground colour (grass,
+            // sand or snow) under it, not a grey wash that showed past the paving; the terrain shader lays paving, streets and kerbs
             float sw = open ? 0.0f : 1 - smooth(ROADW + 3, ROADW + 7, d); c = c * (1 - sw) + V3(0.27f, 0.265f, 0.26f) * sw;
             float rk = smooth(0.10f, 0.22f, slope) * (1 - sw); c = c * (1 - rk) + (desert() ? V3(0.55f, 0.30f, 0.18f) : icy() ? V3(0.42f, 0.45f, 0.52f) : V3(0.36f, 0.33f, 0.30f)) * rk;
             float sn = 1 - smooth(0.8f, 2.0f, hh); if (!shoreD.empty() && d > ROADW + 3) sn = std::max(sn, 1 - smooth(BEACH - 5, BEACH + 2, shoreD[j * GN + i]));   // (custom tracks: a beach along every shore)

@@ -4221,7 +4221,7 @@ def buildings_come_down():
     w = open(os.path.join(ROOT, "src", "world.h")).read(); c = open(os.path.join(ROOT, "src", "collapse.h")).read(); sh = open(os.path.join(ROOT, "src", "shaders.h")).read()
     check("l.ang += ang" in w and "l.hx = ax * hx" not in w, "a lot turns with its building (not the square round it)")
     check("float hideAt(vec3 p, vec4 b, float gy, float a)" in sh and "uHideA" in c and "l.hx + 1.0f" in c, "the flattening is turned with the lot and stops 1 m to its sides")
-    d = run("".join("event c%d collapse at %d 0 %d on time 1\n" % (i, x, z) for i, (x, z) in enumerate([(-144, -110), (-129, -93), (-12, 69), (-93, -39), (-66, 15), (-12, -66), (-120, -66)])))   # (3.6.10.71 buildings that stand there now)
+    d = run("".join("event c%d collapse at %d 0 %d on time 1\n" % (i, x, z) for i, (x, z) in enumerate([(-144, -110), (-129, -39), (-12, 69), (-129, 15), (-110, -39), (-12, -66), (-129, 42)])))   # (3.6.10.71 buildings that stand there now)
     check(d["fallen"] == 4, "four a race at most", d["fallen"])
     open(f, "w").write("event c collapse at 0 0 0 on time 1\n"); e = sim("--space", "--state", 3, "--events", f, seconds=6)
     check(e["lots"] == 0 and e["fallen"] == 0, "the space track has no town to bring down", (e["lots"], e["fallen"]))
@@ -4798,9 +4798,46 @@ def the_gauntlet_gives_a_way_back():
     d = _br("--br", "--brtrack", 0, "--gauntlet", 2, seconds=3); g = d["gauntlet"]
     check(g[0] == 1 and g[2] == 1 and g[6] >= 0 and g[7] >= 0 and g[8] == 1, "you and a bot straight in: a duel, you in it", g)
     d = _br("--br", "--brtrack", 0, "--gauntlet", 2, seconds=150); g = d["gauntlet"]
-    check(g[3] + g[4] >= 1 and g[6] < 0, "the duel ends: one back in (or timed out)", g)
+    check(g[3] + g[4] >= 1, "the duel ends: one back in (or timed out); 5.0.2 the next two from the queue may be at it now", g)
     d = _br("--br", "--brtrack", 0, seconds=420); g = d["gauntlet"]
     check(g[2] >= 2 and g[3] >= 1, "in a match: duels fought, winners back in", g)
+
+
+@test
+def race_barriers_keep_the_track_the_track():
+    """5.0.2 (the user: "there needs to be a barrier like this in the races so the track is the track", "widish from the
+    track so that its not too confined"): on every course of an island, full throttle and a hard swerve either way, and
+    the car is held about 12 m from the route (the fence a clean line 3.5 m past the kerb: "following the sausage curb
+    ... 1.5m or 2 cars widths parallel to the edge"), never out across the fields. Free roam has none."""
+    for c in (0, 1, 2):
+        for k in ("LEFT", "RIGHT"):
+            d = sim("--track", 0, "--state", 3, "--course", c, "--hold", "0.2:UP", "--hold", "9:" + k, seconds=19); b = d["barriers"]   # (boards, solid lengths, furthest from the route, where first past 23 m x, z, sample)
+            check(b[0] > 250 and b[1] > 200, "course %d: a fence both sides" % c, b)
+            check(b[2] < 17, "course %d, swerving %s: held by it" % (c, k.lower()), b)
+    d = sim("--track", 0, "--state", 3, "--mode", 1, seconds=2); check(d["explore"] == 1 and d["barriers"][0] == 0, "free roam: no fences", (d["explore"], d["barriers"]))
+
+
+@test
+def the_gauntlet_is_a_queue():
+    """5.0.2 (the user: "each player needs to queue in the gauntlet until they get a turn with their opponent. 2 finish,
+    1 deploy, 1 dead. next 2 get a turn"): downed with a duel on, you queue; when it ends the next two go in. Nobody is
+    turned away, and nobody is left standing under the island."""
+    gd = os.path.join(ROOT, "gauntlet")
+    if not os.path.isdir(gd) or not [f for f in os.listdir(gd) if f.lower().endswith(".bsp")]: return "SKIP: no maps in gauntlet/"
+    d = _br("--br", "--brtrack", 0, seconds=420); g, q = d["gauntlet"], d["gauntletQ"]   # (queue now, its longest, duels from it)
+    check(q[1] >= 3, "more than one waiting at once: a queue", q)
+    check(q[2] >= 4 and g[2] == q[2] and g[3] >= 4, "duel after duel from the queue, a winner back in from each", (g, q))
+    check(g[9] == 0, "nobody stuck under the island", g)
+
+
+@test
+def bots_spread_out_and_arm_before_they_fight():
+    """5.0.2 (the user: "they need to spread out over the map so they dont all kill each other by punching in the first
+    30 seconds"): the bots land far apart, bare fists don't pick fights, and most are still standing a minute in."""
+    d = _br("--br", "--brtrack", 1, seconds=60); sp = d["botSpread"]   # (mean metres to the nearest other's landing, downed by fists, downed early, steps fled)
+    check(sp[0] > 95, "landed far apart", sp)
+    check(sp[1] <= 2 and d["alive"] >= 22, "no punch-ups: almost everyone still in it after a minute", (sp, d["alive"]))
+    check(d["armed"] >= 15, "and armed by then", d["armed"])
 
 
 @test

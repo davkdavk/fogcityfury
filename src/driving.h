@@ -104,7 +104,8 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
     // middle turns the car a little, the way a clipped corner does
     float impact = 0; { V3 f2(sinf(c.yaw), 0, cosf(c.yaw));
         for (int k = 0; k < 3; k++) { float off = k == 0 ? 0 : k == 1 ? 1.35f : -1.3f; V3 q = np + f2 * off, q0 = q, v0 = c.vel;
-            if (W.collide(q, c.vel, k ? 0.95f : 1.15f, impact)) { np.x += q.x - q0.x; np.z += q.z - q0.z;
+            W.barSolid = !c.dead; const bool hitW = W.collide(q, c.vel, k ? 0.95f : 1.15f, impact); W.barSolid = false;   // (5.0.2 the race's fences: solid to cars only, and not to a wreck: it slides off the road as it always did, not left lying across it)
+            if (hitW) { np.x += q.x - q0.x; np.z += q.z - q0.z;
                 if (k) { V3 dv = c.vel - v0; c.yawRate += clampf((dv.x * f2.z - dv.z * f2.x) * off * 0.08f, -1.5f, 1.5f); } } } }
     if (impact > EXPLODE_SPEED && c.shield > 0) { shieldPop(c); impact = 12; }   // the shield takes it: a hard knock instead
     if (impact > EXPLODE_SPEED) { c.pos = np; explode(c); return; }
@@ -363,6 +364,10 @@ static Input autoInput(const Car& c) {
     if (autoCut >= 0 && &c == &player && autoCutInput(c, in, sp)) return in;
     float lat = 0; bool dg = dodge(i, (c.pos.x - W.ts[i].x) * W.ts[i].tz - (c.pos.z - W.ts[i].z) * W.ts[i].tx, 30 + sp * 1.4f, lat);   // steer round wrecks
     V3 tp; float ty; W.at(i + (dg ? 7 + sp * 0.28f : 12 + sp * 0.45f), lat, tp, ty);   // (while dodging it aims closer, so it moves across in time)
+    {   // 5.0.2 on a shortcut (knocked onto one, or taken): along it to where it rejoins, not straight back to the main road, now across a race fence
+        const float dm = hypotf(c.pos.x - W.ts[i].x, c.pos.z - W.ts[i].z); float bd = 1e9f; const World::Branch* bb = nullptr; int bj = 0;
+        for (const World::Branch& b : W.brs) for (int j = 0; j < (int)b.ts.size(); j += 2) { const float d = hypotf(c.pos.x - b.ts[j].x, c.pos.z - b.ts[j].z); if (d < bd) { bd = d; bb = &b; bj = j; } }
+        if (bb && bd < BRANCH_W + 4 && bd < dm - 2) { const int k = std::min((int)bb->ts.size() - 1, bj + (int)(12 + sp * 0.45f)); tp = V3(bb->ts[k].x, bb->ts[k].y, bb->ts[k].z); } }
     float err = fabsf(wrapPi(atan2f(tp.x - c.pos.x, tp.z - c.pos.z) - c.yaw));
     in.steer = clampf(wrapPi(atan2f(tp.x - c.pos.x, tp.z - c.pos.z) - c.yaw) * 2.6f, -1, 1);
     float mc = 0; for (int k = 8; k < 90; k += 6) mc = std::max(mc, W.ts[(i + k) % W.n].curv);

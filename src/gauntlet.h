@@ -19,13 +19,18 @@
 namespace gnt {
 static std::vector<std::string> maps; static bool looked = false, ready = false; static int mapNo = -1;
 static std::vector<V3> spawns, spots;   // the map's deathmatch starts; where its items lay (the guns go on two of these)
-static bool used[NSLOT] = {}; static int waiting = -1, duel[2] = { -1, -1 }; static float countT = 0, duelT = 0;
+static bool used[NSLOT] = {}; static std::vector<int> wq; static int duel[2] = { -1, -1 }; static float countT = 0, duelT = 0;   // (5.0.2 wq: the queue, first come first in; the next two go in when a duel is over)
+static int turns = 0, maxQ = 0; static bool qWatch = false;   // (tests: duels started from the queue; its longest. qWatch: you, queued, watching the duel on)
 static int duels = 0, redeploys = 0, outs = 0, pathed = 0, straight = 0, unreachable = 0;   // (tests; pathed / straight: bot steps the way was found on the mesh / not)
 static uint8_t lastG[net::BR_MAX] = {}; static int laidDuel = 0;   // (online: each place's gauntlet as the server said last; the duels whose guns are laid)
 static const float COUNT = 3, DUEL_MAX = 90, SUDDEN = 45; static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
 static int cliNow = 0, cliMap = -1; static void setCli(int n) { cliNow = n; } static void setMap(int n) { cliMap = n; }   // (--gauntletmap N: that map, of them sorted by name)   // (--gauntlet N, tests and shots: you straight in at the start; 2: a bot too, a duel)
-static bool in(int i) { return ready && i >= 0 && i < NSLOT && (i == waiting || i == duel[0] || i == duel[1]); }
+static bool queued(int i) { return std::find(wq.begin(), wq.end(), i) != wq.end(); }
+static bool in(int i) { return ready && i >= 0 && i < NSLOT && (queued(i) || i == duel[0] || i == duel[1]); }
 static bool live() { return duel[0] >= 0 && duel[1] >= 0; }
+static int waiting() { return wq.empty() ? -1 : wq[0]; }
+static bool parked(const Fighter& f) { return f.pos.y < q2::AT.y - 100; }
+static V3 parkAt(int i) { return q2::AT + V3((i % 5) * 4.0f, -300, (i / 5) * 4.0f); }   // (queued while a duel is on: kept out of it, out of sight under the map)
 static void findMaps() {
     if (looked) return; looked = true; maps.clear();
     std::vector<std::string> dirs = { "gauntlet" }; if (char* b = SDL_GetBasePath()) { dirs.push_back(std::string(b) + "gauntlet"); SDL_free(b); }
@@ -38,7 +43,7 @@ static V3 origin(const q2::Ent& e) { float q[3] = { 0, 0, 0 }; sscanf(q2::str(e,
 static V3 floorAt(V3 p) { float y = W.ctFloor(p.x, p.z, p.y + 0.5f); return V3(p.x, y > p.y - 4 ? y : p.y, p.z); }
 // a match begins (br::start): a map at random, read and its spots found. Not there, or not a duel map: no gauntlet
 static void begin() {
-    for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; waiting = duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
+    for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; wq.clear(); turns = maxQ = 0; qWatch = false; duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
     findMaps(); if (maps.empty()) return;
     mapNo = (int)(grng.f() * maps.size()) % (int)maps.size(); if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
     if (q2::dir.empty() && !getenv("FCF_Q2")) q2::dir = "gauntlet";   // (no Quake 2: the loader finds no textures there and makes stand-ins)
@@ -55,32 +60,41 @@ static void begin() {
         std::vector<V3> keep; for (const V3& p : spots) { int n = 0; for (const V3& s : spawns) n += nav::reachQ2(s, p); if (n * 2 >= (int)spawns.size()) keep.push_back(p); }
         unreachable = (int)(spots.size() - keep.size()); if (keep.size() >= 2) spots = keep; }
     ready = true;
+    if (cliNow == 3) { for (int v : { 1, 2, 0 }) { br::air_[v] = br::Air(); take(v); } return; }   // (3: two bots in a duel, you queued behind them)
     if (cliNow >= 1) { br::air_[0] = br::Air(); take(0); } if (cliNow >= 2) { br::air_[1] = br::Air(); take(1); }
 }
 static void put(Fighter& f, V3 p, float yaw) { f.pos = p; f.lastPos = p; f.vel = V3(); f.yaw = yaw; if (&f == &me) { footYaw = yaw; footPitch = 0.15f; camInit = false; } }
-// downed for the first time (br::killed): into the gauntlet. False: not this time (out as usual)
-static bool take(int v) {
-    if (!ready || v < 0 || v >= br::players || used[v]) return false;
-    if (waiting >= 0 && live()) return false;   // (a duel on and someone already waiting: no room; out)
-    Fighter& f = fighters[v]; used[v] = true;
-    if (v == 0 && br::myVeh >= 0 && br::myVeh < (int)br::vehs.size()) { br::Veh& c = br::vehs[br::myVeh]; if (c.kind == br::V_CAR) { c.p = player.pos; c.yaw = player.yaw; } c.rider = -1; br::myVeh = -1; br::hideCar(); }   // (downed at the wheel: out of the car first)
-    const char* nm = f.name; int paint = f.paint, kills = f.kills; bool bot = f.bot;
-    f = Fighter(); f.id = v; f.name = nm; f.paint = paint; f.kills = kills; f.bot = bot; f.on = true; f.alive = true; f.hp = 100; f.gun = G_FISTS; fillMags(f); f.strafe = (v % 2) ? 1.0f : -1.0f;
-    br::air_[v] = br::Air(); br::brain[v] = br::Brain();
-    const V3 s = spawns[(size_t)(grng.f() * spawns.size()) % spawns.size()]; put(f, s, grng.r(0, 6.28f));
-    if (waiting < 0) { waiting = v; if (v == 0) say("THE GAUNTLET  -  WAITING FOR SOMEONE TO FIGHT", SAY_COOL, 3); return true; }
-    // a duel: the two starts furthest apart; fists; two guns at two spots, each with its rounds
-    int a = waiting, b = v; waiting = -1; duel[0] = a; duel[1] = b; countT = COUNT; duelT = 0; duels++; sudden = false;
+static void clearGuns() { drops.erase(std::remove_if(drops.begin(), drops.end(), [](const Drop& d) { return d.p.y < q2::AT.y + 400; }), drops.end()); }   // (the last duel's leftovers: not for the next two)
+// a duel: the two starts furthest apart; fists; two guns at two spots, each with its rounds
+static void startDuel(int a, int b) {
+    duel[0] = a; duel[1] = b; countT = COUNT; duelT = 0; duels++; sudden = false; clearGuns();
     int s0 = 0, s1 = 1; float bd = -1; for (size_t i = 0; i < spawns.size(); i++) for (size_t j = i + 1; j < spawns.size(); j++) { float d = len(spawns[i] - spawns[j]); if (d > bd) { bd = d; s0 = (int)i; s1 = (int)j; } }
     for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; const V3 me2 = spawns[k ? s1 : s0], other = spawns[k ? s0 : s1]; put(g, me2, atan2f(other.x - me2.x, other.z - me2.z));
-        for (int q = 0; q < NGUNS; q++) g.ammo[q] = 0; g.gun = G_FISTS; g.hp = 100; g.armour = 0; fillMags(g); }
+        for (int q = 0; q < NGUNS; q++) g.ammo[q] = 0; g.gun = G_FISTS; g.hp = 100; g.armour = 0; fillMags(g); br::brain[duel[k]] = br::Brain(); }
     static const int POOL[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER };
     std::vector<int> idx(spots.size()); for (size_t i = 0; i < idx.size(); i++) idx[i] = (int)i;
     for (size_t i = idx.size(); i > 1; i--) std::swap(idx[i - 1], idx[(size_t)(grng.f() * i) % i]);
     for (int k = 0; k < 2 && k < (int)idx.size(); k++) { const V3 p = spots[idx[k]]; Drop d = { p, POOL[(int)(grng.f() * 6) % 6] }; d.rar = dropRar(d); drops.push_back(d);
         Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); }
-    if (a == 0 || b == 0) say("THE GAUNTLET  -  WIN AND YOU'RE BACK IN", SAY_WARN, 3);
-    return true;
+    if (a == 0 || b == 0) { say("THE GAUNTLET  -  YOUR TURN.  WIN AND YOU'RE BACK IN", SAY_WARN, 3); if (qWatch) { shdSpectate = false; qWatch = false; } footYaw = me.yaw; camInit = false; }
+}
+// the next two in the queue, when no duel is on
+static void next() {
+    wq.erase(std::remove_if(wq.begin(), wq.end(), [](int i) { return !fighters[i].alive; }), wq.end());
+    if (live() || wq.size() < 2) return; int a = wq[0], b = wq[1]; wq.erase(wq.begin(), wq.begin() + 2); turns++; startDuel(a, b);
+}
+// downed for the first time (br::killed): into the gauntlet. False: not this time (out as usual)
+static bool take(int v) {
+    if (!ready || v < 0 || v >= br::players || used[v]) return false;
+    Fighter& f = fighters[v]; used[v] = true;
+    if (v == 0 && br::myVeh >= 0 && br::myVeh < (int)br::vehs.size()) { br::Veh& c = br::vehs[br::myVeh]; if (c.kind == br::V_CAR) { c.p = player.pos; c.yaw = player.yaw; } c.rider = -1; br::myVeh = -1; br::hideCar(); }   // (downed at the wheel: out of the car first)
+    const char* nm = f.name; int paint = f.paint, kills = f.kills; bool bot = f.bot;
+    f = Fighter(); f.id = v; f.name = nm; f.paint = paint; f.kills = kills; f.bot = bot; f.on = true; f.alive = true; f.hp = 100; f.gun = G_FISTS; fillMags(f); f.strafe = (v % 2) ? 1.0f : -1.0f;
+    br::air_[v] = br::Air(); br::brain[v] = br::Brain();
+    const V3 s = spawns[(size_t)(grng.f() * spawns.size()) % spawns.size()]; put(f, live() ? parkAt(v) : s, grng.r(0, 6.28f));
+    wq.push_back(v); maxQ = std::max(maxQ, (int)wq.size());   // 5.0.2 (the user: "each player needs to queue in the gauntlet until they get a turn with their opponent. 2 finish, 1 deploy, 1 dead. next 2 get a turn")
+    if (v == 0) say(live() ? "THE GAUNTLET  -  IN THE QUEUE FOR A TURN" : "THE GAUNTLET  -  WAITING FOR SOMEONE TO FIGHT", SAY_COOL, 3);
+    next(); return true;
 }
 // the winner: back over the island on a canopy, somewhere on land inside the safe zone
 static void redeploy(int w) {
@@ -95,9 +109,9 @@ static void out(int v) { Fighter& f = fighters[v]; if (!f.alive) return; outs++;
 // Our own fighters (ours, and the bots if our game hosts) are moved in and out here as it says; the others are wherever
 // their games report them. Each game lays the duel's two guns the same way (seeded by the match and the duel's number)
 static void netSync(float dt) {
-    const int NP = brn::NP; waiting = duel[0] = duel[1] = -1; int dn = 0;
+    const int NP = brn::NP; wq.clear(); duel[0] = duel[1] = -1; int dn = 0;
     for (int s = 0; s < NP; s++) { const net::BrSlot& o = brn::st.p[s]; const int i = brn::localOfSlot(s); if (i < 0) continue;
-        if (o.gaunt == 1) waiting = i; else if (o.gaunt == 2) { duel[dn < 2 ? dn : 1] = i; dn++; } }
+        if (o.gaunt == 1) wq.push_back(i); else if (o.gaunt == 2) { duel[dn < 2 ? dn : 1] = i; dn++; } }
     for (int s = 0; s < NP; s++) {
         const net::BrSlot& o = brn::st.p[s]; const int i = brn::localOfSlot(s); const uint8_t g = o.gaunt, was = lastG[s]; lastG[s] = g; if (i < 0) continue;
         Fighter& f = fighters[i]; if (f.remote) continue;
@@ -113,21 +127,26 @@ static void netSync(float dt) {
         if (g == 0 && was != 0 && f.alive) { if (o.place == 0) redeploy(i); else out(i); }   // (won: back to the island; lost, or nobody came, or time: out. The server says which: a place means out)
     }
     if (brn::st.duelNo > laidDuel && dn >= 2) {   // a new duel's guns, the same in every game
-        laidDuel = brn::st.duelNo; Rng r; r.s = brn::st.seed * 2654435761u + laidDuel * 7919u + 3u; duels++;
+        laidDuel = brn::st.duelNo; clearGuns(); Rng r; r.s = brn::st.seed * 2654435761u + laidDuel * 7919u + 3u; duels++;
         static const int POOL[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER };
         std::vector<int> idx(spots.size()); for (size_t k = 0; k < idx.size(); k++) idx[k] = (int)k; for (size_t k = idx.size(); k > 1; k--) std::swap(idx[k - 1], idx[(size_t)(r.f() * k) % k]);
         for (int k = 0; k < 2 && k < (int)idx.size(); k++) { const V3 p = spots[idx[k]]; Drop d = { p, POOL[(int)(r.f() * 6) % 6] }; d.rar = R_COMMON; drops.push_back(d); Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); } }
     if (countT > 0) countT -= dt;   // (the countdown: frozen till it is over)
+    if (getenv("FCF_TRACE") && dn >= 2 && fmodf(T, 5.0f) < dt) for (int k = 0; k < 2; k++) { const Fighter& g = fighters[duel[k]]; fprintf(stderr, "net duel %d: %d remote %d hp %.0f gun %d best %d pos %.1f %.1f %.1f count %.1f drops %d\n", brn::st.duelNo, duel[k], (int)g.remote, g.hp, g.gun, bestGun(g), g.pos.x, g.pos.y, g.pos.z, countT, (int)std::count_if(drops.begin(), drops.end(), [](const Drop& d) { return d.p.y < q2::AT.y + 400; })); }
+    for (int i : wq) { Fighter& f = fighters[i]; if (f.remote) continue; if (dn >= 2) { f.pos = f.lastPos = parkAt(i); f.vel = V3(); } else if (parked(f)) put(f, spawns[(size_t)i % spawns.size()], 0); }   // (5.0.2 ours in the queue: kept out of a duel on; none on, back on the map's floor to wait)
+    maxQ = std::max(maxQ, (int)wq.size());
 }
 static void step(float dt) {
     if (!ready || !br::on || br::mode != 0) return;
     if (br::net) { netSync(dt); q2::inside = in(0); q2In = q2::inside; if (countT > 0 && live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (!g.remote) { g.vel = V3(); g.pos = g.lastPos; } } return; }   // (online: the server runs it)
     q2::inside = in(0); q2In = q2::inside;   // (you in the gauntlet: its light, its walls)
-    if (waiting >= 0) {   // nobody to fight before the island is down to one: out
+    next();
+    if (!live() && wq.size() == 1) {   // nobody to fight before the island is down to one: out
         int island = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i)) island++;
-        if (island <= 1 || !fighters[waiting].alive) { int w = waiting; waiting = -1; if (fighters[w].alive) out(w); }
+        if (island <= 1) { int w = wq[0]; wq.clear(); out(w); }
     }
-    if (!live()) return;
+    if (!live()) { for (int i : wq) if (parked(fighters[i])) put(fighters[i], spawns[(size_t)i % spawns.size()], 0); return; }   // (5.0.2 the one left in the queue: back on the floor to wait)
+    for (int i : wq) { Fighter& g = fighters[i]; g.pos = g.lastPos = parkAt(i); g.vel = V3(); }   // (5.0.2 the queue, a duel on: kept out of it)
     Fighter& A = fighters[duel[0]]; Fighter& B = fighters[duel[1]];
     if (countT > 0) { countT -= dt; for (Fighter* g : { &A, &B }) { g->vel = V3(); g->pos = g->lastPos; } if (countT <= 0 && in(0)) say("FIGHT!", SAY_WARN, 1.2f); return; }
     duelT += dt;
@@ -145,7 +164,7 @@ static void step(float dt) {
 // a bot in the gauntlet: no gun, to the nearest one lying there; armed, at its opponent (straight at them when not in
 // sight, circling when it is); waiting, it stands
 static FootIn think(Fighter& f, float dt) {
-    FootIn in; if (!live() || countT > 0 || !f.alive) return in;
+    FootIn in; if (!live() || countT > 0 || !f.alive || (f.id != duel[0] && f.id != duel[1])) return in;   // (queued: it waits its turn)
     const int o = duel[0] == f.id ? duel[1] : duel[0]; const Fighter& op = fighters[o]; br::Brain& b = br::brain[f.id];
     V3 eye = f.pos + V3(0, 1.45f, 0); const bool see = op.alive && canSee(eye, op.pos + V3(0, 1.1f, 0), true); const float td = flatDist(f.pos, op.pos);
     V3 go = op.pos;
@@ -164,9 +183,10 @@ static FootIn think(Fighter& f, float dt) {
 // the HUD: what is happening to you in it, or the duel you watch
 static void hud(float Wd, float Hd) {
     if (!ready || !br::on) return; char b[96]; V3 yel(1, 0.82f, 0.15f), white(1, 1, 1);
-    if (in(0) && waiting == 0) { ui.text(Wd / 2, 140, 3.4f, yel, "THE GAUNTLET", 1, 1, 0.12f); ui.text(Wd / 2, 186, 2.4f, white, "WAITING FOR THE NEXT ONE DOWNED.  WIN AND YOU'RE BACK IN", 1); return; }
+    if (in(0) && queued(0) && !live()) { ui.text(Wd / 2, 140, 3.4f, yel, "THE GAUNTLET", 1, 1, 0.12f); ui.text(Wd / 2, 186, 2.4f, white, "WAITING FOR THE NEXT ONE DOWNED.  WIN AND YOU'RE BACK IN", 1); return; }
     if (!live()) return;
-    const bool mine2 = in(0), watching = !me.alive && shdSpectate;
+    const bool mine2 = in(0) && !queued(0), watching = shdSpectate && (!me.alive || queued(0));
+    if (queued(0)) { int ahead = (int)(std::find(wq.begin(), wq.end(), 0) - wq.begin()); snprintf(b, sizeof b, ahead <= 1 ? "IN THE QUEUE:  YOUR TURN NEXT" : "IN THE QUEUE:  %d AHEAD OF YOU", ahead); ui.text(Wd / 2, 262, 2.2f, yel, b, 1); }
     if (!mine2 && !watching) return;
     snprintf(b, sizeof b, "THE GAUNTLET:  %s  V  %s", fighters[duel[0]].name, fighters[duel[1]].name); ui.text(Wd / 2, 140, 3.0f, yel, b, 1, 1, 0.12f);
     if (countT > 0) { snprintf(b, sizeof b, "%d", (int)ceilf(countT)); ui.text(Wd / 2, Hd / 2 - 80, 12, white, b, 1, 1, 0.14f); }
@@ -176,12 +196,14 @@ static void hud(float Wd, float Hd) {
 }
 // out of the match: watch the duel when there is one (the camera on its first fighter standing)
 static void spectate() {
-    if (!ready || !br::on || me.alive || !live()) return;
-    if (!shdSpectate || !in(shdWatch)) { shdSpectate = true; shdWatch = fighters[duel[0]].alive ? duel[0] : duel[1]; camInit = false; }
+    if (qWatch && (!queued(0) || !live() || !me.alive)) { qWatch = false; if (me.alive) { shdSpectate = false; camInit = false; } }   // (5.0.2 your turn, or nothing on to watch: back to you)
+    if (!ready || !br::on || !live() || (me.alive && !queued(0))) return;
+    if (me.alive && !qWatch) { qWatch = true; shdSpectate = false; }   // (queued: watch the duel on till your turn)
+    if (!shdSpectate || (shdWatch != duel[0] && shdWatch != duel[1])) { shdSpectate = true; shdWatch = fighters[duel[0]].alive ? duel[0] : duel[1]; camInit = false; }
 }
-static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; waiting = duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
+static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; wq.clear(); if (qWatch) { qWatch = false; shdSpectate = false; } duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting, duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); }
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); }
 }   // namespace gnt
 #else
 namespace gnt { static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }

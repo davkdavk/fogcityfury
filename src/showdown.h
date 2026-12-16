@@ -288,6 +288,7 @@ static float botCoverT = 0; static int botHealRuns = 0;   // (test metrics)
 static bool showdownStart(int racePlace) {   // called as you cross the line. The top five fight; finish lower and you watch them
     for (auto& b : bcov) b = BotCov(); botCoverT = 0; botHealRuns = 0; q3Reset();
     bool watch = racePlace > NFIGHT;
+    W.clearBarriers();   // (5.0.2 the race is over: its fences down for the fight in the ring)
     shdRoadT = shdOffT = 0; showdownOn = true; shdCut = true; shdPhase = SH_DRIVE; shdT = 0; shdRing = shdRingTgt = SH_RING0; shdWinner = -1; shdOverT = 0; shdRacePlace = racePlace; shdResult = false; wrongT = 0;
     shdPickSite(sdSite >= 0 ? sdSite : -1.0f);
     shdBuildField(); cfBuild(); nav::build(shdSite);
@@ -638,6 +639,7 @@ static void footFrame(float dt) {
         float dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = sqrtf(dx * dx + dz * dz); if (d < 0.75f && d > 0.001f) { float pn = (0.75f - d) * 0.5f / d; a.pos.x -= dx * pn; a.pos.z -= dz * pn; b.pos.x += dx * pn; b.pos.z += dz * pn; }
     }
     for (auto& f : fighters) f.claim = 0;
+    if (br::net) for (const auto& f : fighters) if (f.remote && f.alive && f.pos.y < -1500) for (auto& d : drops) if (d.back <= 0 && d.p.y < -1500 && flatDist(f.pos, d.p) < 1.3f && fabsf(f.pos.y - d.p.y) < 2) d.back = 1e9f;   // (5.0.2 and taken by the other one in the duel, in their game: gone here too)
     if (!showdownOn) for (auto& d : drops) if (d.back > 0) d.back = std::max(0.0f, d.back - dt);   // (the town's come back by themselves)
     // pick-ups: run over one to take it (a medkit or armour only if you need it; a gun only if you have the keys for it)
     for (auto& f : fighters) {
@@ -650,7 +652,7 @@ static void footFrame(float dt) {
                 continue;
             }
             if (netShd) { if (d.idx >= 0) f.claim |= (uint16_t)(1u << d.idx); continue; }   // online: ask the server for it
-            if (br::net) { if (d.idx >= 0) br::netClaim(f.id, d.idx); continue; }   // (Pub Dick's BG online: the same)
+            if (br::net && d.p.y > -1500) { if (d.idx >= 0) br::netClaim(f.id, d.idx); continue; }   // (Pub Dick's BG online: the same. 5.0.2 not the gauntlet's two guns: no number at the server, laid alike in each game, taken here)
             takeDrop(f, d); d.back = br::on ? 1e9f : showdownOn ? SH_RESPAWN * (d.kind == G_LAUNCHER ? 3 : 1) : 40.0f;   // the grenade launcher is slow to come back
         }
     }

@@ -20,6 +20,17 @@ by `server.cpp`), `src/gauntlet.h`.
   `gnt::think` steers by `nav::wayQ2` when the opponent is out of sight or the bot is after a gun. `--gauntletmap N`
   picks a map (sorted by name); the dump's `gauntletNav` is polys, pathed steps, straight steps, build ms, spots
   dropped, spots kept.
+  5.0.2: the gauntlet is a queue (`gnt::wq`, first downed first in). With a duel on, the next downed waits, parked
+  under the level (`parkAt`) and watching the duel (`qWatch`: the camera, and `earPos`, on a fighter in it); when it
+  ends, `next()` takes the two at the front. The server keeps the same queue (`brserver.cpp`: `gauntWaiting`,
+  `nextDuel`). Online, the duel's two guns are taken in each game (they have no number at the server), and a gun a
+  remote fighter stands on goes in this game too. The dump's `gauntletQ` is queued now, longest, duels from it,
+  you watching, you hearing it.
+- Bots (5.0.2): their drops are spread (each aims at the reachable crate furthest from the others' aims); they fight
+  only with a gun, or with fists against bare fists that hit them first, close; unarmed, someone in sight is kept
+  away from (`fleeT`); hurt and outgunned, they break off; a crate or pick-up another bot nearer is going for is left
+  to it (`claimed`). The dump's `botSpread` is the mean distance to the nearest other landing, downs by fists, downs
+  in the first 90 s, steps fled.
 - Server: `fogcityfury-server --royale|--domination [--players N] [--nobots] [--min N] [--lobby S] [--track N]
   [--fixedmode] [--nogauntlet]`, UDP 27019. Lobby votes: `BrMe::voteI`, `voteM`; tallied in `startMatch`.
 - Tests: Pub Dick's `tests/br_tests.py` and `br_net_tests.py` pass against this build (run from that repository with
