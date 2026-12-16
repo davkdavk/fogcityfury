@@ -811,10 +811,18 @@ void main(){
       // wide along the kerbs and round every building; grass on the rest of the lot
       float apron = uGroundOn > 0.5 ? texture(uAO, (vP.xz + 768.0)/1536.0).b : -9.0;
       float c47 = smoothstep(46.5, 47.5, vUV.y), c17 = smoothstep(16.5, 17.5, vUV.y), cx = max(c47, thr.x*c17), cz = max(c47, thr.y*c17);   // (each way's backstreets on their own: one test for the nearer made bow ties where two crossed)
-      float tsd = min(max(max(mix(-9.0, 3.5 - a.x, cx), mix(-9.0, 3.5 - a.y, cz)), 2.6 - ll), -apron); tsd = mix(tsd, -9.0, yard);
-      float road = smoothstep(-aw, aw, tsd), kb = smoothstep(-0.4 - aw, -0.4 + aw, tsd);
-      float path = max(max(smoothstep(-3.0 - aw, -3.0 + aw, tsd), smoothstep(-aw, aw, apron)), max(yard, 1.0 - uGroundOn));
-      vec3 lawn = vec3(0.15, 0.26, 0.085)*(0.75 + 0.5*n2)*(0.85 + 0.3*dt.r);
+      // 5.0.2 (the user: "it needs to look like a fuckin city with smaller roads/paths down the sides of the buildings, and
+      // everywhere else nice and paved or grass"). The backstreets (6 m now) and the service lane are tarmac only where
+      // buildings line them: one runs on while a building stands within 10 m and ends, rounded, just past the last one
+      // (apron: uAO's b, metres inside a building's apron; -9 from 11.5 m out), never across an empty lot or a field.
+      // A kerb along every street and a footpath along the kerbs; paving out 8.5 m round every building (one paved square
+      // where they stand together) with a low kerb at its edge; grass everywhere else
+      float tsd = min(max(max(mix(-9.0, 3.0 - a.x, cx), mix(-9.0, 3.0 - a.y, cz)), 2.6 - ll), -apron);
+      tsd = min(tsd, mix(9.0, (apron + 8.0)*6.0, uGroundOn)); tsd = mix(tsd, -9.0, yard);   // (steep: far from buildings it is well below the footpath's -3, so grass, not path)
+      float road = smoothstep(-aw, aw, tsd);
+      float kb = max(smoothstep(-0.4 - aw, -0.4 + aw, tsd), (smoothstep(-6.35 - aw, -6.35 + aw, apron) - smoothstep(-6.0 - aw, -6.0 + aw, apron))*uGroundOn*(1.0 - road));
+      float path = max(max(smoothstep(-3.0 - aw, -3.0 + aw, tsd), smoothstep(-6.0 - aw, -6.0 + aw, apron)), max(yard, 1.0 - uGroundOn));
+      vec3 lawn = alb;   // 5.0.2 the town's grass is the island's own ground, the same as the fields round it: no seam where the town ends, only the paving's and the streets' own kerbs
       tar *= 1.0 - 0.45*(1.0 - smoothstep(0.0, 0.9, tsd));   // the gutter, dark and damp
       vec3 cty = mix(mix(mix(lawn, pave, path), kerb, kb), tar, road);
       // Open strip from the kerb to the first buildings: grass verge, kerbstone and running-bond brick promenade.
@@ -848,7 +856,12 @@ void main(){
         if(kl > 1.0){ vec2 kd = vP.xz - ka - kb*clamp(dot(vP.xz - ka, kb)/kl, -0.4, 1.0); gl += 0.0; emis += cty*vec3(1.0,0.55,0.2)*exp(-dot(kd, kd)/20.0)*2.2*clamp(vUV.x, 0.0, 1.0); }
         emis += cty*vec3(0.85,0.92,1.0)*gl*4.0*clamp(vUV.x, 0.0, 1.0)*(1.0 - highOn());
       }
-    }
+    } else if(uGroundOn > 0.5){   // 5.0.2 a building out of town too: a footpath of paving 4 m round it, kerbed, on the island's own ground
+       float ap = texture(uAO, (vP.xz + 768.0)/1536.0).b, aw2 = fwidth(ap)*1.5 + 0.02;
+       if(ap > -5.0){ vec2 sl2 = abs(fract(vP.xz/1.5) - 0.5); float jn = smoothstep(0.46, 0.5, max(sl2.x, sl2.y))*clamp(1.0 - dist/110.0, 0.0, 1.0);
+         vec3 pv = vec3(0.27,0.262,0.25)*(0.80 + 0.4*n2)*(1.0 - 0.4*jn), kc = vec3(0.40,0.39,0.37);
+         float pp = smoothstep(-4.0 - aw2, -4.0 + aw2, ap), kk = smoothstep(-4.35 - aw2, -4.35 + aw2, ap) - pp;
+         alb = mix(mix(alb, kc, kk), pv*(1.0 - 0.30*uWet), pp); } }
   } else if(m==1){
     float u = abs(vUV.x), v = vUV.y, aa = fwidth(vUV.x)*1.2+0.01;
     vec2 dtl = texture(uDetail, vP.xz*0.16).rg;

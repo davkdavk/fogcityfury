@@ -218,6 +218,7 @@ struct World {
     // crosses them. crd: how far the nearest course; crdi: its sample ((100 + course) * 1000000 + index, -1 none)
     std::vector<float> crd; std::vector<int> crdi;
     float CRD(float x, float z) const { return crd.empty() ? 999.0f : sampleGrid(crd, x, z); }
+    float routeD(float x, float z) const { return curCourse > 0 ? CRD(x, z) : RD(x, z); }   // (5.0.2 how far from the route being raced: the course's own, on a gravel or rally course)
     std::vector<int> rdi;   // 2.9.9.3 each ground node's nearest road sample (route * 1000000 + index; route 0 the loop, b + 1 branch b; -1 none)
     // Custom tracks: metres from each point of the ground to the nearest water (up to 30), so the ground types agree
     // with the land as it was shaped: a beach of sand along every shore and lagoon, however high the bank, with no
@@ -679,7 +680,7 @@ struct World {
             hit = true;
         }
         if (!bars.empty()) { auto it = barGrid.find(barKey(p.x, p.z)); if (it != barGrid.end()) for (int k : it->second) { const Bar& b = bars[k];   // 5.0.2 a race's barriers
-            if (p.y > b.top || p.y + 1.7f < b.y0) continue; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, 0.18f, 0, 0); } }
+            if (p.y > b.top || p.y + 1.7f < b.y0) continue; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, 1.2f, 0, 0); } }   // (2.4 m deep: not passed through between two steps at full speed)
         for (auto& r : ramps) {
             float dx = p.x - r.x, dz = p.z - r.z, u = clampf(dx * r.sa + dz * r.ca, 0, r.len);
             float rh = r.base + r.rise * u / r.len; if (rh < p.y + 1.3f || p.y + 1.7f < rh - r.thick) continue;
@@ -690,10 +691,12 @@ struct World {
 
     // ---- 5.0.2 RACE BARRIERS (the user: "there needs to be a barrier like this in the races so the track is the track",
     // with a picture of Need for Speed Underground 2's glowing red chevrons; "widish from the track so that its not too
-    // confined"). In a race, a fence of black boards with red chevrons runs down both sides of the route, 14 m out from
+    // confined"; "can they be a green transparent style like NFS"). In a race, a fence of see-through glowing green panes with
+    // chevrons runs down both sides of the route, 14 m out from
     // its edge, the chevrons pointing the way the race goes. It is solid to cars. It stands across every other road,
-    // course, street or field that leads away, and leaves gaps where the route comes near itself or its own shortcuts,
-    // over water, on bridges and in tunnels (the ground there is not the road's), and where a building already stands.
+    // course, street or field that leads away, and leaves gaps only where the route comes near itself or its own
+    // shortcuts, and over water, by bridges and over tunnels (where the ground is not at the road's height). A building,
+    // tree or rock on its line moves it in (or out) a little, never leaves a gap.
     // Built for each race (setupCars), none in free roam, the battle royale or on the water and space tracks.
     struct Bar { float cx, cz, ca, sa, hx, y0, top; };
     std::vector<Bar> bars; std::unordered_map<int, std::vector<int>> barGrid; Mesh barM; int barPosts = 0;
@@ -717,10 +720,23 @@ struct World {
         // 5.0.2 (the user: "can they be a green transparent style like NFS"): see-through glowing green, added over the
         // scene: a faint pane, a bright rail top and bottom, bright chevrons
         MB mb; const V3 pane(0.0f, 0.05f, 0.025f), rail(0.05f, 0.55f, 0.22f), chev(0.10f, 0.95f, 0.38f);
+        // (the user: "the maligned chevrons need to be fixed"): one pane from each post to the next, along the fence's own line
+        // (not turned to the road's heading at each post), its foot on the ground at both ends; the chevrons even along it,
+        // pointing ahead (a to b: the way the race goes)
+        auto both = [&](V3 a2, V3 b2, V3 c2, V3 d2, V3 col) { mb.quad(a2, b2, c2, d2, col, 6); mb.quad(d2, c2, b2, a2, col, 6); };   // (both ways round: seen whichever way faces are culled)
+        auto fence = [&](V3 a, V3 b) {
+            V3 d = b - a; const float L = hypotf(d.x, d.z); if (L < 0.5f) return; const V3 dir(d.x / L, 0, d.z / L);
+            auto P = [&](float u, float h) { return V3(a.x + dir.x * u, a.y + (b.y - a.y) * (u / L) + h, a.z + dir.z * u); };
+            both(P(0, 0.15f), P(L, 0.15f), P(L, 1.65f), P(0, 1.65f), pane);
+            both(P(0, 1.57f), P(L, 1.57f), P(L, 1.65f), P(0, 1.65f), rail); both(P(0, 0.15f), P(L, 0.15f), P(L, 0.23f), P(0, 0.23f), rail);
+            const int nc = std::max(1, (int)floorf(L / 1.8f)); const float step = L / nc;
+            for (int c = 0; c < nc; c++) { const float u0 = step * (c + 0.5f) - 0.42f, u1 = u0 + 0.55f, t = 0.3f;
+                both(P(u0, 1.42f), P(u0 + t, 1.42f), P(u1 + t, 0.9f), P(u1, 0.9f), chev); both(P(u1, 0.9f), P(u1 + t, 0.9f), P(u0 + t, 0.38f), P(u0, 0.38f), chev); }
+        };
         auto run = [&](const std::vector<TS>& v, float halfW, bool loop) {
             const int m = (int)v.size(); if (m < 4) return; const float out = halfW + BAR_OUT;
             for (int side = -1; side <= 1; side += 2) {
-                bool prev = false; V3 pp, first; bool haveFirst = false, firstOk = false; float acc = BAR_GAP;
+                bool prev = false; V3 pp, first; bool haveFirst = false, firstOk = false; float acc = BAR_GAP, lastO = out;
                 for (int i = 0; i < m; i++) {
                     const TS& q = v[i]; const int j = (i + 1) % m; if (!loop && i + 1 >= m) break;
                     const float nx = q.tz * side, nz = -q.tx * side;
@@ -728,25 +744,17 @@ struct World {
                     float x = 0, z = 0, gy = 0; bool ok = false;
                     // where it should stand, or as near as is clear (nearer the road first: a building or a tree in the way
                     // must not leave a gap to drive through)
-                    if (!q.br && !q.tun) for (float o : { out, out - 2.5f, out - 5, out - 7.5f, out - 10, out + 2.5f, out + 5 }) { if (o < halfW + 4) continue;
+                    float tryO[8] = { out, out - 2.5f, out - 5, out - 7.5f, out - 10, out + 2.5f, out + 5, out }; tryO[7] = lastO;
+                    std::sort(tryO, tryO + 8, [&](float p1, float p2) { return fabsf(p1 - lastO) + 0.01f * fabsf(p1 - out) < fabsf(p2 - lastO) + 0.01f * fabsf(p2 - out); });   // (5.0.2 the one nearest the last post's first, then back toward where it should stand: a straight fence, not a zigzag)
+                    for (float o : tryO) { if (o < halfW + 4) continue;
                         x = q.x + nx * o; z = q.z + nz * o;   // (side +1: the right of the way the race goes)
                         if (!(fabsf(x) < HALF - 10 && fabsf(z) < HALF - 10 && HW(x, z) > 0.3f && !nearRoute(x, z, o - 2.5f) && !inBuilding(x, z))) continue;
                         gy = ground(x, z, q.y + 3); if (fabsf(gy - q.y) > 4 || clutter(x, z, gy)) continue;
-                        ok = true; break; }
-                    if (getenv("FCF_BARAT")) { float bx = 0, bz = 0; sscanf(getenv("FCF_BARAT"), "%f,%f", &bx, &bz); float x0 = q.x + nx * out, z0 = q.z + nz * out; if (hypotf(x0 - bx, z0 - bz) < 50) fprintf(stderr, "bar %d side %d (%.0f %.0f) ok %d br %d tun %d hw %.1f near %d bld %d gy %.1f qy %.1f clut %d\n", i, side, x0, z0, (int)ok, (int)q.br, (int)q.tun, HW(x0, z0), (int)nearRoute(x0, z0, out - 2.5f), (int)inBuilding(x0, z0), ground(x0, z0, q.y + 3), q.y, (int)clutter(x0, z0, ground(x0, z0, q.y + 3))); }
+                        ok = true; lastO = o + (out - o) * 0.15f; break; }   // (and drifts back out toward its line, a little a post)
                     if (!ok) { prev = false; haveFirst = true; continue; }
                     V3 p(x, gy, z); barPosts++;
-                    // the pane: 3.6 m along the road, 1.5 m tall, a hand's width off the ground; its chevrons on it, pointing ahead
-                    const V3 fw(q.tx, 0, q.tz), in(-nx, 0, -nz); const V3 f0 = p + in * 0.02f;
-                    auto P = [&](float u, float h) { return f0 + fw * u + V3(0, h, 0); };
-                    auto both = [&](V3 a2, V3 b2, V3 c2, V3 d2, V3 col) { mb.quad(a2, b2, c2, d2, col, 6); mb.quad(d2, c2, b2, a2, col, 6); };   // (both ways round: seen whichever way faces are culled)
-                    both(P(-1.8f, 0.15f), P(1.8f, 0.15f), P(1.8f, 1.65f), P(-1.8f, 1.65f), pane);
-                    both(P(-1.8f, 1.57f), P(1.8f, 1.57f), P(1.8f, 1.65f), P(-1.8f, 1.65f), rail); both(P(-1.8f, 0.15f), P(1.8f, 0.15f), P(1.8f, 0.23f), P(-1.8f, 0.23f), rail);
-                    for (int c = -1; c <= 1; c += 2) {   // two chevrons a pane: arms 0.3 m thick
-                        const float u0 = c * 0.85f - 0.45f, u1 = u0 + 0.55f, t = 0.3f;
-                        both(P(u0, 1.42f), P(u0 + t, 1.42f), P(u1 + t, 0.9f), P(u1, 0.9f), chev); both(P(u1, 0.9f), P(u1 + t, 0.9f), P(u0 + t, 0.38f), P(u0, 0.38f), chev); }
                     // solid: from this board to the last, if they were next to each other
-                    if (prev && hypotf(pp.x - p.x, pp.z - p.z) < 18) { V3 c = (pp + p) * 0.5f, d = p - pp; float L = hypotf(d.x, d.z); float a = atan2f(d.x, d.z);
+                    if (prev && hypotf(pp.x - p.x, pp.z - p.z) < 18) { fence(pp, p); V3 c = (pp + p) * 0.5f, d = p - pp; float L = hypotf(d.x, d.z); float a = atan2f(d.x, d.z);
                         Bar b{ c.x, c.z, cosf(a + 1.5707963f), sinf(a + 1.5707963f), L * 0.5f + 0.3f, std::min(pp.y, p.y) - 0.5f, std::max(pp.y, p.y) + 1.65f };
                         const int k = (int)bars.size(); bars.push_back(b);
                         for (float e = 0; e <= L; e += 4) { V3 q2 = pp + d * (L > 0 ? e / L : 0); auto& cl = barGrid[barKey(q2.x, q2.z)]; if (cl.empty() || cl.back() != k) cl.push_back(k); }
@@ -755,7 +763,7 @@ struct World {
                     haveFirst = true;
                 }
                 if (loop && prev && firstOk && hypotf(pp.x - first.x, pp.z - first.z) < 18) {   // (a loop: its last board joined to its first)
-                    V3 c = (pp + first) * 0.5f, d = first - pp; float L = hypotf(d.x, d.z), a = atan2f(d.x, d.z);
+                    fence(pp, first); V3 c = (pp + first) * 0.5f, d = first - pp; float L = hypotf(d.x, d.z), a = atan2f(d.x, d.z);
                     Bar b{ c.x, c.z, cosf(a + 1.5707963f), sinf(a + 1.5707963f), L * 0.5f + 0.3f, std::min(pp.y, first.y) - 0.5f, std::max(pp.y, first.y) + 1.65f };
                     const int k = (int)bars.size(); bars.push_back(b); for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) barGrid[barKey(c.x, c.z) + di * 4096 + dj].push_back(k); }
             }
@@ -3550,7 +3558,8 @@ struct World {
             V3 c = V3(0.20f, 0.36f, 0.12f) * (1 - nz) + V3(0.42f, 0.40f, 0.18f) * nz;
             if (desert()) { float dn = fbm(x * 0.006f + 3.1f, z * 0.006f, 3); c = V3(0.74f, 0.58f, 0.38f) * (1 - nz) + V3(0.62f, 0.45f, 0.28f) * nz; c = c * (0.9f + 0.2f * dn); }   // (2.9.9.17 sand)
             if (icy()) { c = V3(0.84f, 0.87f, 0.92f) * (0.93f + 0.1f * nz); }   // (2.9.9.19 snow)
-            if (bt && city(x, z) && !open && !beach(x, z)) c = desert() ? V3(0.36f, 0.32f, 0.27f) : icy() ? V3(0.52f, 0.54f, 0.58f) : V3(0.21f, 0.21f, 0.225f);
+            // 5.0.2 (the user: "everywhere else nice and paved or grass"): the town keeps the island's own ground colour (grass,
+            // sand or snow) under it, not a grey wash that showed past the paving; the terrain shader lays paving, streets and kerbs
             float sw = open ? 0.0f : 1 - smooth(ROADW + 3, ROADW + 7, d); c = c * (1 - sw) + V3(0.27f, 0.265f, 0.26f) * sw;
             float rk = smooth(0.10f, 0.22f, slope) * (1 - sw); c = c * (1 - rk) + (desert() ? V3(0.55f, 0.30f, 0.18f) : icy() ? V3(0.42f, 0.45f, 0.52f) : V3(0.36f, 0.33f, 0.30f)) * rk;
             float sn = 1 - smooth(0.8f, 2.0f, hh); if (!shoreD.empty() && d > ROADW + 3) sn = std::max(sn, 1 - smooth(BEACH - 5, BEACH + 2, shoreD[j * GN + i]));   // (custom tracks: a beach along every shore)
