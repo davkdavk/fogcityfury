@@ -78,6 +78,10 @@ inline const char* SDL_GetScancodeName(SDL_Scancode) { return "-"; }
 #include <cstdio>
 #include <vector>
 #include <algorithm>
+#ifdef FCF_GFX_VK
+#include "platform_vk.h"   // 5.1 the Vulkan window, device and swapchain (gfx_vk.h draws the frame; its hooks below)
+namespace gfx { static bool vkInit(); static void vkBeginFrame(int w, int h); static void vkEndFrame(); }
+#endif
 
 #ifdef FCF_GFX_XSDK
 #include "xsdk/gpu.h"
@@ -105,7 +109,30 @@ struct Display {
 
 static int glVersion = 0;      // 3.6.10.2 the OpenGL version made: 46, 45, 33 (desktop) or 30 (ES)
 static bool glForce33 = false; // --gl33: the old 3.3 path, to compare
-#ifndef FCF_GFX_XSDK
+#ifdef FCF_GFX_VK
+// 5.1 Vulkan (docs/VULKAN.md): an SDL_WINDOW_VULKAN window, no GL context. gles and msaa are not used (the scene has its
+// own multisampled target; the window is a swapchain the finished frame is copied into)
+inline bool openDisplay(Display& d, const char* title, int w, int h, bool windowed, bool, int) {
+    SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) return false;
+    d.window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
+    if (!d.window) { SDL_Quit(); return false; }
+    if (!vkp::open(d.window) || !::gfx::vkInit()) { SDL_SetError("no usable Vulkan 1.3 device (see the log)"); SDL_DestroyWindow(d.window); d.window = nullptr; return false; }
+    SDL_Vulkan_GetDrawableSize(d.window, &d.width, &d.height); d.open = true; return true;
+}
+inline void* window(const Display& d) { return d.window; }
+inline bool displayExtension(const char*) { return false; }   // (GL extension names: none here)
+inline void displaySize(const Display& d, int& w, int& h) {
+    SDL_DisplayMode dm; int idx = std::max(0, SDL_GetWindowDisplayIndex(d.window));
+    if (SDL_GetDesktopDisplayMode(idx, &dm) == 0) { w = dm.w; h = dm.h; } else { w = d.width; h = d.height; }
+}
+inline void setVsync(bool on) { if (vkp::d.vsync != on) { vkp::d.vsync = on; vkp::d.wantRecreate = true; } }
+inline void setFullscreen(Display& d, bool on) { if (d.window) SDL_SetWindowFullscreen(d.window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); }
+inline void setWindowSize(Display& d, int w, int h) { if (d.window) { SDL_SetWindowSize(d.window, w, h); SDL_SetWindowPosition(d.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED); } }
+inline void beginFrame(Display& d, int& w, int& h) { SDL_Vulkan_GetDrawableSize(d.window, &w, &h); d.width = w; d.height = h; d.beginStatus = 0; ::gfx::vkBeginFrame(w, h); }
+inline void endFrame(Display& d) { if (d.window) ::gfx::vkEndFrame(); ++d.frameCount; }
+inline void closeDisplay(Display& d) { vkp::close(); if (d.window) SDL_DestroyWindow(d.window); d.window = nullptr; d.open = false; SDL_Quit(); }
+#elif !defined(FCF_GFX_XSDK)
 inline bool openDisplay(Display& d, const char* title, int w, int h, bool windowed, bool gles, int msaa) {
     SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) return false;
