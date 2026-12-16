@@ -1,5 +1,6 @@
 // gfx_gl.h - gfx.h on OpenGL 3.3 core and OpenGL ES 3.0. See gfx.h for what each call promises.
 #pragma once
+#include "progkey.h"   // 5.1 the programs' keys (FCF_DUMP_PROGS, the Vulkan backend)
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
 #define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
@@ -219,6 +220,24 @@ static GLuint compile(GLenum type, const char* a, const char* b) {
     if (!ok) { char log[4096]; glGetShaderInfoLog(s, 4096, nullptr, log); fprintf(stderr, "SHADER ERROR:\n%s\n", log); fatal("This graphics driver rejected one of the game's shaders:", log); }
     return s;
 }
+// 5.1 FCF_DUMP_PROGS=DIR: each makeProg / makeProgTess / makeCompute writes DIR/<key>.json with the exact sources it was
+// given (tools/vk/gen_shaders.py makes src/vk_shaders.h from them). Without the variable it does nothing
+static void dumpProg(const char* name, const char* kind, const char* const* parts, int n) {
+    const char* dir = getenv("FCF_DUMP_PROGS"); if (!dir || !*dir) return;
+    uint64_t key = progKey(parts, n); char hex[17]; snprintf(hex, sizeof hex, "%016llx", (unsigned long long)key);
+    std::string path = std::string(dir) + "/" + hex + ".json"; FILE* f = fopen(path.c_str(), "wb"); if (!f) return;
+    auto str = [f](const char* s) {   // a JSON string
+        fputc('"', f);
+        for (const unsigned char* p = (const unsigned char*)s; *p; p++) {
+            if (*p == '"' || *p == '\\') { fputc('\\', f); fputc(*p, f); } else if (*p == '\n') fputs("\\n", f); else if (*p == '\t') fputs("\\t", f);
+            else if (*p < 0x20) fprintf(f, "\\u%04x", *p); else fputc(*p, f);
+        }
+        fputc('"', f);
+    };
+    fprintf(f, "{\"key\": \"%s\", \"name\": ", hex); str(name); fprintf(f, ", \"kind\": \"%s\", \"sources\": [", kind);
+    for (int i = 0; i < n; i++) { if (i) fputs(", ", f); str(parts[i]); }
+    fputs("]}\n", f); fclose(f);
+}
 #ifndef FCF_GLES
 // 3.6.10.3 OpenGL 4.x (gl4 true): a program with tessellation stages, a compute program, a mesh drawn as patches
 static bool gl4on = false;
@@ -229,10 +248,11 @@ static GLuint linkOf(std::initializer_list<GLuint> sh) {
     return id;
 }
 static Prog makeProgTess(const char* vs, const char* tcs, const char* tes, const char* fsCommon, const char* fs) {
+    { const char* parts[5] = { vs, tcs, tes, fsCommon, fs }; dumpProg("tess", "tess", parts, 5); }
     Prog p; p.id = linkOf({ compile(GL_VERTEX_SHADER, vs, ""), compile(GL_TESS_CONTROL_SHADER, tcs, ""), compile(GL_TESS_EVALUATION_SHADER, tes, ""), compile(GL_FRAGMENT_SHADER, fsCommon, fs) });
     return p;
 }
-static Prog makeCompute(const char* src) { Prog p; p.id = linkOf({ compile(GL_COMPUTE_SHADER, src, "") }); return p; }
+static Prog makeCompute(const char* src) { dumpProg("compute", "compute", &src, 1); Prog p; p.id = linkOf({ compile(GL_COMPUTE_SHADER, src, "") }); return p; }
 // 3.6.10.13 the picture and its depth so far, copied to textures (a multisampled target resolved as it goes)
 static void copyDepth(gfx::Target from, gfx::Target to, int w, int h) {   // 3.6.10.56 the scene's depth, for motion blur and depth of field
     glBindFramebuffer(GL_READ_FRAMEBUFFER, gfx::gl::fbo[from]); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, gfx::gl::fbo[to]);
@@ -245,7 +265,8 @@ static void copyTarget(gfx::Target from, gfx::Target to, int w, int h) {
 static void drawMeshPatches(gfx::Buf b, int ni) { if (ni <= 0) return; glBindVertexArray(gfx::gl::buf[b].vao); glPatchParameteri(GL_PATCH_VERTICES, 3); glDrawElements(GL_PATCHES, ni, GL_UNSIGNED_INT, nullptr); }
 #endif
 static Prog makeProg(const char* name, const char* vs, const char* fsCommon, const char* fs) {
-    (void)name; Prog p; p.id = glCreateProgram();
+    { const char* parts[3] = { vs, fsCommon, fs }; dumpProg(name, "prog", parts, 3); }
+    Prog p; p.id = glCreateProgram();
     GLuint v = compile(GL_VERTEX_SHADER, vs, ""), f = compile(GL_FRAGMENT_SHADER, fsCommon, fs);
     glAttachShader(p.id, v); glAttachShader(p.id, f); glLinkProgram(p.id);
     GLint ok; glGetProgramiv(p.id, GL_LINK_STATUS, &ok);
