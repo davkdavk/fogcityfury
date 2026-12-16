@@ -44,6 +44,12 @@ fogcityfury-gles: src/game.cpp $(wildcard src/*.h)
 fogcityfury-server: src/server.cpp src/brserver.cpp src/net.h
 	$(CXX) $(CXXFLAGS) -o $@ src/server.cpp
 
+# 5.1 the Vulkan renderer (docs/VULKAN.md): gfx_vk.h instead of gfx_gl.h, no GL at all. Its shaders are vk_shaders.h
+# (make vk-shaders), or until that is checked in a three-program stand-in (vk_shaders_stub.h). The ray tracer is off here
+vulkan: fogcityfury-vk
+fogcityfury-vk: src/game.cpp $(wildcard src/*.h)
+	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lvulkan -lm
+
 # the event editor: the same engine, opening straight into the event editor (src/evedit.h)
 fcfedit: src/game.cpp $(wildcard src/*.h)
 	$(CXX) $(CXXFLAGS) -DFCF_EVEDIT_APP $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm

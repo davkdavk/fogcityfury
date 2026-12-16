@@ -1039,7 +1039,9 @@ int main(int argc, char** argv) { interior::init();
     const int winMsaa = shot ? 0 : 4;
 #endif
     if (!plat::openDisplay(display, "Fog City Fury", w, h, windowed, useGles, winMsaa)) { fprintf(stderr, "Could not open the display: %s\n", plat::displayError()); return 1; }
-#ifndef FCF_GFX_XSDK
+#ifdef FCF_GFX_VK
+    fprintf(stderr, "vk: Vulkan %d.%d (%s)\n", (int)VK_API_VERSION_MAJOR(vkp::d.props.apiVersion), (int)VK_API_VERSION_MINOR(vkp::d.props.apiVersion), vkp::d.props.deviceName);   // (5.1 docs/VULKAN.md)
+#elif !defined(FCF_GFX_XSDK)
     { const char* ren = (const char*)glGetString(GL_RENDERER); fprintf(stderr, "gl: OpenGL %d.%d (%s)\n", plat::glVersion / 10, plat::glVersion % 10, ren ? ren : "?"); }
 #endif
 #ifdef FCF_GFX_XSDK
@@ -1047,7 +1049,7 @@ int main(int argc, char** argv) { interior::init();
     xsdk_log_write("boot: openDisplay complete (%d x %d)", display.width, display.height);
     bootColor(0xFFFF0000);   // red: openDisplay returned
 #endif
-#ifndef FCF_GFX_XSDK
+#if !defined(FCF_GFX_XSDK) && !defined(FCF_GFX_VK)
     if (!loadGL()) { plat::errorBox("Fog City Fury", "This graphics driver does not provide OpenGL 3.3."); return 1; }
 #endif
     plat::setVsync(vidVsync);
@@ -1072,7 +1074,9 @@ int main(int argc, char** argv) { interior::init();
     if (!shot) { bool ok = false; adev = plat::audioOpen(audioCB, ok); if (ok) plat::audioPause(adev, false); else adev = 0; }
     for (int i = 0; i < plat::padCount() && !pad; i++) if (plat::padIsController(i)) pad = plat::padOpen(i);
 
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK)
+#ifdef FCF_GFX_VK
+    gl4on = vkp::d.tess;   // (5.1 tessellation, depth copies and the volumetric fog on Vulkan too; not the water's compute: watersim.h)
+#elif !defined(FCF_GLES) && !defined(FCF_GFX_XSDK)
     gl4on = plat::glVersion >= 45 && loadGL4();   // (3.6.10.3 tessellation and compute for HIGH)
 #endif
     gfx::init();

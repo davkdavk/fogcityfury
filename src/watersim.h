@@ -9,7 +9,7 @@
 //     or a person moving through it (a wake).
 // The swell (the rolling waves, VS_WATER / seaY) is not part of this and is unchanged: the game's physics reads that.
 // The ripples are looks only. Drawn by pWaterT: tessellated near the camera, displaced by the swell and this.
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_GFX_VK)   // (5.1 Vulkan: off for now, its GL calls not ported)
 namespace wsim {
 static const int N = 512; static const float CELL = 0.5f;
 static gfx::Tex tex[3] = {}; static int org[3][2] = {}; static int cur = 1, prev = 0;
@@ -64,4 +64,7 @@ static void bindTo(Prog& p, int unit) {
 }  // namespace wsim
 #else
 namespace wsim { static int steps = 0, hits = 0; static bool cliOff = false, cliDrop = false, cliNoRefr = false; static float dropX = 0, dropZ = 0; static bool can() { return false; } static void splash(float, float, float, float) {} }
+#ifdef FCF_GFX_VK
+namespace wsim { static void step(V3, float, gfx::Tex, float) {} static void bindTo(Prog&, int) {} }   // (5.1 scene.h's desktop path names them; can() is false, so never called)
+#endif
 #endif
