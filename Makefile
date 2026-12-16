@@ -26,6 +26,14 @@ rt-shaders: src/rt/trace.comp src/rt/denoise.comp src/rt/spatial.comp src/rt/emb
 	python3 -I src/rt/embed.py src/rt_spirv.h SPV_TRACE=/tmp/fcf_trace.spv SPV_DENOISE=/tmp/fcf_denoise.spv SPV_SPATIAL=/tmp/fcf_spatial.spv
 	rm -f /tmp/fcf_trace.spv /tmp/fcf_denoise.spv /tmp/fcf_spatial.spv
 
+# 5.1 the Vulkan renderer's shaders (docs/VULKAN.md 2): every program the GL build makes, rewritten for Vulkan and compiled
+# to SPIR-V, into src/vk_shaders.h (checked in; needs Xvfb and glslangValidator). The GL build is made without the ray
+# tracer, as the Vulkan build is (FS_COMMON, and so the programs' keys, differ with FCF_RT)
+fogcityfury-glnort: src/game.cpp $(wildcard src/*.h)
+	$(CXX) $(CXXFLAGS) $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
+vk-shaders: fogcityfury-glnort tools/vk/gen_shaders.py
+	python3 -I tools/vk/gen_shaders.py src/vk_shaders.h --bin fogcityfury-glnort
+
 # the game in a web page (3.0): WebAssembly + WebGL2, built with Emscripten (emsdk). Puts web/fcf.js and web/fcf.wasm
 # beside web/index.html; copy those three to the site. See docs/WEB.md
 EMXX ?= em++
@@ -97,9 +105,9 @@ test-render: fogcityfury fogcityfury-server
 	python3 tests/run_tests.py --render
 
 clean:
-	rm -f web/fcf.js web/fcf.wasm fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles
+	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles
 
-.PHONY: all windows run test test-render clean web
+.PHONY: all windows run test test-render clean web vk-shaders
 
 # ARM Linux builds of the dedicated server (Raspberry Pi and other ARM boards), statically linked.
 #   sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf      (qemu-user-static to test them here)
