@@ -695,7 +695,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         // move: walls, cars, deep water and steps too high all stop you
         V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
-        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f) || g > f.pos.y + 0.8f) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }
+        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)
