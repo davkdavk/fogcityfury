@@ -631,6 +631,44 @@ static void readRGBA(int w, int h, unsigned char* out) {   // the screen, bottom
     vkCmdCopyImageToBuffer(cmd, s.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readBuf, 1, &c); barrierMem();
     flushWait(); void* m; vkMapMemory(dev(), readMem, 0, need, 0, &m); memcpy(out, m, need); vkUnmapMemory(dev(), readMem);
 }
+// 5.1 compute (the sea's ripple simulation, watersim.h): an R32F image a compute shader writes and the sea samples,
+// cleared to 0; and a dispatch of a compute program with its block, its samplers (by unit, as a draw) and its images by name
+static void texStorageR32F(Tex& t, int w, int h) {
+    using namespace vk; if (!t) t = newTex(); Img& im = tex[t]; rec(); endRendering(); dropImage(im);
+    im.gf = R16F; im.fmt = VK_FORMAT_R32_SFLOAT; im.kind = K_2D; im.depth = false; im.w = w; im.h = h; im.layers = 1; im.levels = 1; im.samples = 1; im.s = Sampler();
+    VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = im.fmt; ci.extent = { (uint32_t)w, (uint32_t)h, 1 };
+    ci.mipLevels = 1; ci.arrayLayers = 1; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+    ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    check(vkCreateImage(dev(), &ci, nullptr, &im.img), "vkCreateImage");
+    VkMemoryRequirements r; vkGetImageMemoryRequirements(dev(), im.img, &r);
+    VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    check(vkAllocateMemory(dev(), &ai, nullptr, &im.mem), "vkAllocateMemory"); vkBindImageMemory(dev(), im.img, im.mem, 0);
+    VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = im.img; vi.format = im.fmt; vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; check(vkCreateImageView(dev(), &vi, nullptr, &im.view), "vkCreateImageView");
+    barrierImg(im, VK_IMAGE_LAYOUT_GENERAL); VkClearColorValue z = {}; VkImageSubresourceRange rr = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    vkCmdClearColorImage(cmd, im.img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rr); barrierImg(im, VK_IMAGE_LAYOUT_GENERAL);
+}
+struct ImgArg { const char* name; Tex t; };
+static void dispatch(uint32_t prog, int gx, int gy, const ImgArg* imgs, int nImg) {
+    using namespace vk; if (!prog || prog >= progs.size() || !progs[prog].compute || !progs[prog].d) return; ProgObj& p = progs[prog]; const vksh::ProgDesc* d = p.d;
+    rec(); endRendering(); int ns = std::min<int>(d->nSmp, 64); Tex use[64];
+    for (int i = 0; i < ns; i++) { const vksh::Smp& sm = d->smp[i]; Tex t = 0;
+        if (sm.kind == vksh::S_IMAGE2D) { for (int k = 0; k < nImg; k++) if (!strcmp(imgs[k].name, sm.name)) t = imgs[k].t; if (!t || !tex[t].img) return; barrierImg(tex[t], VK_IMAGE_LAYOUT_GENERAL); }
+        else { int u = p.unit[i]; t = u >= 0 && u < NUNITS ? units[u] : 0; if (!t || !tex[t].img || tex[t].samples > 1) t = ph[sm.kind < 6 ? sm.kind : 0];
+            if (tex[t].layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) barrierImg(tex[t], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); }
+        use[i] = t; }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.cpipe); boundPipe = VK_NULL_HANDLE;
+    VkWriteDescriptorSet w[65]; VkDescriptorBufferInfo bi; VkDescriptorImageInfo ii[64]; int nw = 0;
+    if (d->blockSize) { Alloc a = ring(d->blockSize, uboAlign); memcpy(a.p, p.block.data(), d->blockSize); bi = { a.buf, a.off, d->blockSize };
+        w[nw] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[nw].dstBinding = 0; w[nw].descriptorCount = 1; w[nw].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; w[nw].pBufferInfo = &bi; nw++; }
+    for (int i = 0; i < ns; i++) { const vksh::Smp& sm = d->smp[i]; const Img& im = tex[use[i]]; const bool st = sm.kind == vksh::S_IMAGE2D;
+        ii[i] = { st ? VK_NULL_HANDLE : samplerFor(im, sm.kind == vksh::S_2D_SHADOW), im.view, st ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        w[nw] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[nw].dstBinding = sm.binding; w[nw].descriptorCount = 1;
+        w[nw].descriptorType = st ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[nw].pImageInfo = &ii[i]; nw++; }
+    if (nw) vkp::d.pushDescriptors(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.pl, 0, nw, w);
+    vkCmdDispatch(cmd, (uint32_t)gx, (uint32_t)gy, 1); barrierMem();
+}
 static void finish() { vk::flushWait(); }
 }   // namespace gfx
 
@@ -642,6 +680,7 @@ struct Prog {
     void f1(const char* n, float v) { put(n, vksh::T_FLOAT, &v, 4, 1); }
     void f2(const char* n, float a, float b) { float v[2] = { a, b }; put(n, vksh::T_VEC2, v, 8, 1); }
     uint32_t tgt() const { return gfx::vk::curProg ? (uint32_t)gfx::vk::curProg : id; }   // (as glUniform: the program in use takes it, whichever Prog it was set through, so the game draws the same on both)
+    void i2(const char* n, int a, int b) { int v[2] = { a, b }; put(n, vksh::T_IVEC2, v, 8, 1); }   // (5.1 the water sim's uShiftCur/uShiftPrev)
     void i1(const char* n, int v) {
         if (!id) return; auto& p = gfx::vk::progs[tgt()]; auto it = p.smp.find(n);
         if (it != p.smp.end()) { p.unit[it->second] = v; return; }
