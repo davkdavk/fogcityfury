@@ -88,6 +88,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.0 | Racing and battle royale | three courses an island, no guns in races, the campaign; the battle royale, the gauntlet, domination, one server, the lobby | done. Next: nothing more on this engine. FCF 2 is a new one (no 360) |
 | 5.0.1 | Gauntlet bots find their way | the Quake 2 arena's own walking mesh; guns only where they can be walked to | done |
 | 5.0.2 | Polish: barriers, town, queue, bots | race fences; the town's ground; the gauntlet queue; smarter bots; domination on foot | done |
+| 5.0.3 | Ray tracing lighter on AMD; F3 frame timer | traced lights and fog light picked in one pass, no per-pixel table | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

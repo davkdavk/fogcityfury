@@ -2,6 +2,24 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.0.2
+
+- **Race barriers.** Glowing green see-through fences with chevrons pointing the way the race goes run down both
+  sides of every race in one clean line, two car widths (3.5 m) out from the kerbs, so the track is the track. They're
+  solid and cut off every road, street and field that leads away. Where the road forks, the two inner fences meet in
+  a point. Free roam and the battle royale have none.
+- **The town looks like a town.** Narrow lanes run down the sides of the buildings and stop just past the last one.
+  Every building stands on its own paving with a kerb, and everything else is the island's own grass. The stray
+  asphalt patches, grey wash and lawn squares are gone, on every island.
+- **The gauntlet is a queue.** Downed while a duel is on, you queue and watch it. When it ends, one fighter goes
+  back in and one is out, and the next two in the queue fight. Nobody is turned away. Online duels can now pick up
+  their guns, so they end properly instead of running to the time limit.
+- **Smarter bots.** Bots land spread out over the island, loot before they fight, don't start fist fights, break
+  off when they're hurt and outgunned, and don't all chase the same crate. Most are still standing a minute in.
+- **Domination** is on foot: no cars, and you come back on your feet at a flag your side holds or at your start.
+- **Fixes:** gauntlet explosions are no longer heard or felt in the city (and you hear the duel you're watching);
+  "STUCK? PRESS R" no longer shows at full speed on gravel and rally courses; the minimap fits the course you're on.
+
 ## What's new in 5.0.1
 
 - **Gauntlet bots know their way round.** The duel's arena gets its own walking map, made from the Quake 2 map's own

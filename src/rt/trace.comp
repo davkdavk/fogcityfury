@@ -110,11 +110,12 @@ float traceFog(vec3 ro, vec3 rd, float len, vec2 r, uint seed) {
     for (int s = 0; s < N; s++, t += dt) {
         vec3 p = ro + rd * t;
         if (!night) { acc += blocked(p, pc.sun.xyz, pc.prm.x) ? 0.0 : 1.0; den += 1.0; continue; }
-        float w[64]; float tot = 0.0; vec3 to; float dist; uint nl = pc.frm.y;
-        for (uint i = 0u; i < nl; i++) { w[i] = fogGlow(pc.frm.z + i, p, to, dist); tot += w[i]; }
+        // 5.0.2 one light picked, as likely as its glow, in one pass with no table (weighted reservoir sampling): a 64-float
+        // table a step spilled to scratch memory on AMD (the user: "full ray tracing is slowish on my 7800XT")
+        float tot = 0.0; vec3 to; float dist; uint nl = pc.frm.y, pick = 0u, h = hashU(seed + uint(s) * 104729u);
+        for (uint i = 0u; i < nl; i++) { float wi = fogGlow(pc.frm.z + i, p, to, dist); if (wi <= 0.0) continue; tot += wi;
+            h = hashU(h + i); if (float(h & 0xFFFFFFu) / 16777216.0 * tot < wi) pick = i; }
         if (tot <= 1e-5) continue;
-        float u = float(hashU(seed + uint(s) * 104729u) & 0xFFFFFFu) / 16777216.0 * tot; uint pick = 0u;
-        for (uint i = 0u; i < nl; i++) { pick = i; u -= w[i]; if (u <= 0.0) break; }
         fogGlow(pc.frm.z + pick, p, to, dist);
         den += tot; if (!blocked(p, to, max(dist - 0.6, 0.05))) acc += tot;
     }
@@ -139,16 +140,18 @@ uint hashU(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca6
 // weighted back, the average is the true sum with no bias, and as many shadow rays as two lights however many there are
 vec3 traceLights(vec3 o, vec3 n, uint seed) {
     uint nl = pc.frm.y; if (nl == 0u) return vec3(0.0);
-    float w[64]; float tot = 0.0; vec3 to; float dist;
-    for (uint i = 0u; i < nl; i++) { w[i] = lum(lightAt(pc.frm.z + i, o, n, to, dist)); tot += w[i]; }
+    // 5.0.2 both picks in one pass with no table (weighted reservoir sampling, two reservoirs): a 64-float table spilled
+    // to scratch memory on AMD (the user: "full ray tracing is slowish on my 7800XT")
+    float tot = 0.0; vec3 to; float dist; uint p0 = 0u, p1 = 0u; float w0 = 0.0, w1 = 0.0; uint h0 = hashU(seed), h1 = hashU(seed + 7919u);
+    for (uint i = 0u; i < nl; i++) { float wi = lum(lightAt(pc.frm.z + i, o, n, to, dist)); if (wi <= 0.0) continue; tot += wi;
+        h0 = hashU(h0 + i); if (float(h0 & 0xFFFFFFu) / 16777216.0 * tot < wi) { p0 = i; w0 = wi; }
+        h1 = hashU(h1 + i); if (float(h1 & 0xFFFFFFu) / 16777216.0 * tot < wi) { p1 = i; w1 = wi; } }
     if (tot <= 1e-5) return vec3(0.0);
     vec3 sum = vec3(0.0);
     for (int k = 0; k < 2; k++) {
-        float u = float(hashU(seed + uint(k) * 7919u) & 0xFFFFFFu) / 16777216.0 * tot; uint pick = 0u;
-        for (uint i = 0u; i < nl; i++) { pick = i; u -= w[i]; if (u <= 0.0) break; }
-        if (w[pick] <= 0.0) continue;
+        uint pick = k == 0 ? p0 : p1; float wp = k == 0 ? w0 : w1; if (wp <= 0.0) continue;
         vec3 c = lightAt(pc.frm.z + pick, o, n, to, dist);
-        if (!blocked(o, to, max(dist - 0.6, 0.05))) sum += c * (tot / w[pick]);   // (it stops short of the lamp's own head)
+        if (!blocked(o, to, max(dist - 0.6, 0.05))) sum += c * (tot / wp);   // (it stops short of the lamp's own head)
     }
     return sum * 0.5;
 }

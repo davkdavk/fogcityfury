@@ -1039,6 +1039,7 @@ static void handleKey(SDL_Keycode k, int sc) {
     if (state == TITLE && typeCode(k)) return;
     if (k == SDLK_F11) { vidFull = !vidFull; applyVideo(); saveCfg(); return; }
     if (k == SDLK_F12) { capWant = true; return; }   // (3.7.6 a capture)
+    if (k == SDLK_F3) { perfOn = !perfOn; return; }   // (5.0.2 the frame timer: hud.h drawPerf)
     if (state == OPTS && optCapture) {   // waiting for the key to bind; Esc backs out
         if (k != SDLK_ESCAPE && k != SDLK_F1 && sc > 0) { setBind(optRow, optCol, sc); saveCfg(); tone(520, 0.12f, 0.4f, 2); } optCapture = false; return;
     }

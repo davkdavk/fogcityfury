@@ -586,6 +586,15 @@ static void drawHUD() {
 }
 
 static Rng camRng;   // the camera's shake: its own dice, so drawing a frame never changes the race's (fcfedit's preview tape replays it exactly)
+// 5.0.2 F3 (the user: "full ray tracing is slowish on my 7800XT"): frames a second and their milliseconds (wall time,
+// smoothed), and with ray tracing on its preset, the size it traces at and the GPU's milliseconds for it
+static bool perfOn = false;
+static void drawPerf() {
+    static double last = 0; static float ema = 16.7f; const double t = plat::nowSec(); if (last > 0) ema = ema * 0.93f + (float)((t - last) * 1000) * 0.07f; last = t;
+    if (!perfOn) return; char b[160];
+    snprintf(b, sizeof b, "%.0f FPS  %.1f MS", 1000.0f / std::max(ema, 0.1f), ema); ui.text(uiW / 2, 676, 2.2f, V3(0.6f, 1, 0.6f), b, 1);
+    if (rt::active()) { snprintf(b, sizeof b, "RAY TRACING %s  %d X %d  GPU %.1f MS", RT_PRESET_NAME[rt::preset()], rt::traceW(), rt::traceH(), rt::gpuMs()); ui.text(uiW / 2, 698, 2.2f, V3(0.6f, 1, 0.6f), b, 1); }
+}
 static void render(int fbw, int fbh) {
     PROF("render (all)"); struct EndMarks { ~EndMarks() { prof::mark(nullptr); } } endMarks;   // (3.6.3 a section started here ends here)
 #ifdef FCF_GFX_XSDK
@@ -804,6 +813,6 @@ static void render(int fbw, int fbh) {
     }
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
-    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
+    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
 }
 

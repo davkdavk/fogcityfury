@@ -597,6 +597,8 @@ inline bool available() { return detail::S.ok; }
 inline const char* status() { return detail::S.ok ? detail::S.gpu : detail::S.why; }
 inline int autoPreset() { return detail::S.ok && detail::S.discrete ? 1 : 0; }   // Low on a discrete card (6650 XT is the floor); Off on integrated
 inline int preset() { return detail::S.ok ? detail::S.preset : 0; }
+inline int traceW() { return detail::S.ok && detail::S.preset > 0 ? detail::S.w : 0; }   // (5.0.2 the F3 overlay: the size it traces at)
+inline int traceH() { return detail::S.ok && detail::S.preset > 0 ? detail::S.h : 0; }
 inline void setPreset(int p) { if (detail::S.ok) { p = p < 0 ? 0 : p > 3 ? 3 : p; if (p != detail::S.preset) detail::S.reset = true; detail::S.preset = p; } }
 inline bool active() { return detail::S.ok && detail::S.preset > 0; }
 inline void invalidate() { detail::S.reset = true; }

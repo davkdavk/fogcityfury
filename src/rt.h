@@ -22,6 +22,8 @@ inline bool available() { return false; }                // this machine can tra
 inline const char* status() { return "NOT IN THIS BUILD"; }
 inline int autoPreset() { return 0; }                    // what a first launch should pick
 inline int preset() { return 0; }
+inline int traceW() { return 0; }
+inline int traceH() { return 0; }
 inline void setPreset(int) {}
 inline bool active() { return false; }                   // available and not Off
 inline void beginInstances() {}                          // the draws between these two are what rays can hit
