@@ -4876,6 +4876,18 @@ def gauntlet_ladders_and_lifts_work():
     check(nv[2] <= nv[1] // 20 and g[2] >= 2, "bots still find their way, duels fought", (nv, g))
 
 
+
+@test
+def quake2_stairs_are_steps_not_falls():
+    """5.0.7 (the user: "When climbing the stairs, the footstep sound sounds like a machine gun"): a Quake 2 stair is
+    0.5 m, past the old 0.35 m step down, so each one was a fall and a landing thud. Now down a flight on q2duel2 you stay
+    on your feet: no landings, and footsteps at a walk's pace (never faster than one each 0.16 s)."""
+    if not os.path.exists(os.path.join(ROOT, "gauntlet", "q2duel2.bsp")): return "SKIP: no q2duel2.bsp in gauntlet/"
+    for z, yaw in ((15, 3.14), (9, 0)):   # down the flight, then up it
+        d = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--q2", "gauntlet", "--q2map", "q2duel2", "--q2at", -17.5, z, yaw, "--hold", "0.5:UP", seconds=4)
+        check(d["fLands"] == 0, "no landing thuds on the stairs", d["fLands"])
+        check(4 <= sum(d["footSteps"]) <= 16, "footsteps at a walk", d["footSteps"])
+
 @test
 def battle_royale_bots_find_their_way_round_buildings():
     """5.0.5 (the user: "ai is getting stuck in buildings still. they need to be way smarter"): off the walking mesh a bot

@@ -92,13 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0.6
+## What's new in 5.0.7
 
-- **Battle royale bots drive the cars they get into.** Since 5.0, a bot that got into a car just sat there: the car
-  never moved and the bot never got out. Now it drives towards where it was going, or the circle, and gets out when
-  it's close, stuck, under fire, or after 45 seconds.
-- **No falling through Quake 2 maps.** On a gauntlet map you can't step into a spot with no floor under it at all,
-  such as a gap in a wall the collision missed.
+- **Stairs sound like stairs.** A Quake 2 stair is 0.5 m. That was more than the old 0.35 m step down, so going down a
+  flight was a fall and a landing thud on every stair, which sounded like a machine gun. Now you step down stairs on
+  your feet. Footsteps also never play faster than one every 0.16 s.
 
 ## For developers and AI models
 
