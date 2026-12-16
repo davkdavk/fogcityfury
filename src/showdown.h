@@ -288,6 +288,7 @@ static float botCoverT = 0; static int botHealRuns = 0;   // (test metrics)
 static bool showdownStart(int racePlace) {   // called as you cross the line. The top five fight; finish lower and you watch them
     for (auto& b : bcov) b = BotCov(); botCoverT = 0; botHealRuns = 0; q3Reset();
     bool watch = racePlace > NFIGHT;
+    W.clearBarriers();   // (5.0.2 the race is over: its fences down for the fight in the ring)
     shdRoadT = shdOffT = 0; showdownOn = true; shdCut = true; shdPhase = SH_DRIVE; shdT = 0; shdRing = shdRingTgt = SH_RING0; shdWinner = -1; shdOverT = 0; shdRacePlace = racePlace; shdResult = false; wrongT = 0;
     shdPickSite(sdSite >= 0 ? sdSite : -1.0f);
     shdBuildField(); cfBuild(); nav::build(shdSite);

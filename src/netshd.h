@@ -84,6 +84,7 @@ static bool netLocalFighter(int i) { return nfoot[i].slot >= 0 && !fighters[i].r
 static void netShdEnter() {
     const net::Showdown& m = nc.sd;
     footReset(); netShd = true; netShdCount++; netSlot = nc.sdSlotOf(nc.id); shdSpectate = netSlot < 0; carHidden = shdSpectate;
+    W.clearBarriers();   // (5.0.2 the race is over: its fences down for the fight in the ring)
     showdownOn = true; shdCut = true; shdPhase = SH_DRIVE; shdT = m.stageT; shdRing = shdRingTgt = netRingWas = m.ring; netClosing = 0;
     shdWinner = -1; shdOverT = 0; shdRacePlace = netSlot + 1; wrongT = 0; state = RACE; countdown = 0; introT = 0; rockets.clear();
     int li = 0; for (int k = 0; k < net::SD_FIGHT; k++) netLocal[k] = -1;

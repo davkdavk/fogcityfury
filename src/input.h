@@ -16,6 +16,7 @@ static bool roamAfterOk() {
 static void detailChanged();   // (foot.h: the guns' meshes built again for the new detail)
 static void roamAfter() {
     V3 at = player.pos; float yaw = player.yaw;
+    W.clearBarriers();   // (5.0.2 roaming on after the race: its fences down)
     footReset(); exploreMode = true; rampage = false; trialMode = false; raceLaps = 99; countdown = 0; introT = 0; timeUp = false; place = 1; wrongT = 0;
     if (player.dead) respawn(player); else { player.pos = at; player.yaw = yaw; } player.vel = V3(); player.vf = 0; player.hp = 100; player.shield = 0;
     rockets.clear(); miniReset(); sayClear(); state = RACE; roamAfters++;
