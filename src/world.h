@@ -679,7 +679,7 @@ struct World {
             float vn = vel.x * nx + vel.z * nz; if (vn < 0) { impact = std::max(impact, -vn); vel.x -= nx * vn * 1.2f; vel.z -= nz * vn * 1.2f; vel.x *= 0.985f; vel.z *= 0.985f; }
             hit = true;
         }
-        if (!bars.empty()) { auto it = barGrid.find(barKey(p.x, p.z)); if (it != barGrid.end()) for (int k : it->second) { const Bar& b = bars[k];   // 5.0.2 a race's barriers
+        if (barSolid && !bars.empty()) { auto it = barGrid.find(barKey(p.x, p.z)); if (it != barGrid.end()) for (int k : it->second) { const Bar& b = bars[k];   // 5.0.2 a race's barriers
             if (p.y > b.top || p.y + 1.7f < b.y0) continue; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, 1.2f, 0, 0); } }   // (2.4 m deep: not passed through between two steps at full speed)
         for (auto& r : ramps) {
             float dx = p.x - r.x, dz = p.z - r.z, u = clampf(dx * r.sa + dz * r.ca, 0, r.len);
@@ -699,18 +699,25 @@ struct World {
     // tree or rock on its line moves it in (or out) a little, never leaves a gap.
     // Built for each race (setupCars), none in free roam, the battle royale or on the water and space tracks.
     struct Bar { float cx, cz, ca, sa, hx, y0, top; };
+    bool barSolid = false;   // (set round a car's own collision only: a rocket, a bullet, someone on foot or a crate passes the fences)
     std::vector<Bar> bars; std::unordered_map<int, std::vector<int>> barGrid; Mesh barM; int barPosts = 0, joins = 0, strays = 0;
     static int barKey(float x, float z) { return (int)floorf((x + HALF) / 16) * 4096 + (int)floorf((z + HALF) / 16); }
     static constexpr float BAR_OUT = 3.5f, BAR_GAP = 4.0f;   // (5.0.2 the user: "a clean line of chevron next to the track following the sausage curb and other track edges 1.5m or 2 cars widths parallel to the edge": metres past the kerb's edge; a post every 4 m)
     void clearBarriers() { bars.clear(); barGrid.clear(); barPosts = joins = strays = 0; barM.n = 0; }
     void buildBarriers() {
-        clearBarriers(); if (ts.size() < 8 || space || (def && def->water) || flat) return;
+        clearBarriers(); if (ts.size() < 8 || space || (def && def->water) || flat || getenv("FCF_NOBARRIERS")) return;   // (FCF_NOBARRIERS: tests, to compare)
         // the route: the loop raced, and (on the main road) its shortcuts, hashed by 16 m cell
-        struct RP { float x, z, tx, tz; }; std::vector<RP> rp; std::unordered_map<int, std::vector<int>> rg;
-        auto addRoute = [&](const std::vector<TS>& v) { for (const TS& q : v) { rg[barKey(q.x, q.z)].push_back((int)rp.size()); rp.push_back({ q.x, q.z, q.tx, q.tz }); } };
+        struct RP { float x, z, tx, tz; int run, i; }; std::vector<RP> rp; std::unordered_map<int, std::vector<int>> rg; int nRun = 0;
+        auto addRoute = [&](const std::vector<TS>& v) { int i = 0; for (const TS& q : v) { rg[barKey(q.x, q.z)].push_back((int)rp.size()); rp.push_back({ q.x, q.z, q.tx, q.tz, nRun, i++ }); } nRun++; };
         addRoute(ts); for (const Branch& b : brs) addRoute(b.ts);
         auto nearRoute = [&](float x, float z, float r) { const int c0 = barKey(x, z); for (int di = -2; di <= 2; di++) for (int dj = -2; dj <= 2; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
             for (int k : it->second) { float dx = rp[k].x - x, dz = rp[k].z - z; if (dx * dx + dz * dz < r * r) return true; } } return false; };
+        // near another stretch of the race (not this one's own samples within 80 of it: a fork's other road, the loop passing
+        // back by, a shortcut)
+        auto nearOther = [&](float x, float z, float r, int run, int idx, int m, bool loop) { const int c0 = barKey(x, z); const int cr = (int)ceilf(r / 16) + 1;
+            for (int di = -cr; di <= cr; di++) for (int dj = -cr; dj <= cr; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
+                for (int k : it->second) { const RP& q = rp[k]; if (q.run == run) { int d = abs(q.i - idx); if (loop) d = std::min(d, m - d); if (d < 80) continue; }
+                    const float dx = q.x - x, dz = q.z - z; if (dx * dx + dz * dz < r * r) return true; } } return false; };
         auto inBuilding = [&](float x, float z) { for (int bi : cell(x, z)) { const Box& b = boxes[bi]; float dx = x - b.cx, dz = z - b.cz, lx = dx * b.ca - dz * b.sa, lz = dx * b.sa + dz * b.ca; if (fabsf(lx) < b.hx + 1.5f && fabsf(lz) < b.hz + 1.5f) return true; } return false; };
         // (the user: "make sure they arent through trees, etc"): no board within 3 m of anything solid standing there (a
         // trunk, rock, lamp post, sign, wall: the triangle collider), on or by a ramp
@@ -735,7 +742,7 @@ struct World {
         // the posts, run by run (a run: posts each within 18 m of the last), then the runs' ends joined where they meet (the
         // two inner fences at a fork into one point; a break round a tree), short runs dropped, and each joined pair a pane
         struct Run { std::vector<V3> p; bool closed = false; }; std::vector<Run> runs;
-        auto run = [&](const std::vector<TS>& v, float halfW, bool loop) {
+        auto run = [&](const std::vector<TS>& v, float halfW, bool loop, int runId) {
             const int m = (int)v.size(); if (m < 4) return; const float out = halfW + 0.7f + BAR_OUT;   // (the kerb's outer edge, 0.7 m past the half-width, then BAR_OUT)
             for (int side = -1; side <= 1; side += 2) {
                 const size_t r0 = runs.size(); bool prev = false; V3 pp; float acc = BAR_GAP;
@@ -748,7 +755,7 @@ struct World {
                     // bridge or tunnel (the ground not at the road's height), another stretch of the race, a building or a tree
                     // trunk is (a gap there: the trunk or the wall stands in it)
                     const float x = q.x + nx * out, z = q.z + nz * out;   // (side +1: the right of the way the race goes)
-                    bool ok = fabsf(x) < HALF - 10 && fabsf(z) < HALF - 10 && HW(x, z) > 0.3f && !nearRoute(x, z, out - 2.5f) && !inBuilding(x, z);
+                    bool ok = fabsf(x) < HALF - 10 && fabsf(z) < HALF - 10 && HW(x, z) > 0.3f && !nearRoute(x, z, out - 2.5f) && !nearOther(x, z, out + 7, runId, i, m, loop) && !inBuilding(x, z);   // (5.0.2 a fork's inner fences start only once the roads are well apart, their point deep in the wedge: the racing line that cuts across into a shortcut stays open)
                     const float gy = ok ? ground(x, z, q.y + 3) : 0; if (ok && (fabsf(gy - q.y) > 3 || trunk(x, z, gy))) ok = false;
                     if (!ok) { prev = false; continue; }
                     V3 p(x, gy, z); barPosts++;
@@ -761,7 +768,7 @@ struct World {
                 }
             }
         };
-        run(ts, ROADW, true); for (const Branch& b : brs) run(b.ts, BRANCH_W, false);
+        run(ts, ROADW, true, 0); { int k = 1; for (const Branch& b : brs) run(b.ts, BRANCH_W, false, k++); }
         // the ends joined: nearest pairs first, up to 30 m apart, if the line between crosses no road raced (a fork's two
         // inner fences meet in a point set back from it)
         auto crossesRoute = [&](V3 a, V3 b) { const float L = hypotf(b.x - a.x, b.z - a.z); for (float e = 0; e <= L; e += 2) { const float t = L > 0 ? e / L : 0, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;

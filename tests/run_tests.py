@@ -4221,7 +4221,7 @@ def buildings_come_down():
     w = open(os.path.join(ROOT, "src", "world.h")).read(); c = open(os.path.join(ROOT, "src", "collapse.h")).read(); sh = open(os.path.join(ROOT, "src", "shaders.h")).read()
     check("l.ang += ang" in w and "l.hx = ax * hx" not in w, "a lot turns with its building (not the square round it)")
     check("float hideAt(vec3 p, vec4 b, float gy, float a)" in sh and "uHideA" in c and "l.hx + 1.0f" in c, "the flattening is turned with the lot and stops 1 m to its sides")
-    d = run("".join("event c%d collapse at %d 0 %d on time 1\n" % (i, x, z) for i, (x, z) in enumerate([(-144, -110), (-129, -93), (-12, 69), (-93, -39), (-66, 15), (-12, -66), (-120, -66)])))   # (3.6.10.71 buildings that stand there now)
+    d = run("".join("event c%d collapse at %d 0 %d on time 1\n" % (i, x, z) for i, (x, z) in enumerate([(-144, -110), (-129, -39), (-12, 69), (-129, 15), (-110, -39), (-12, -66), (-129, 42)])))   # (3.6.10.71 buildings that stand there now)
     check(d["fallen"] == 4, "four a race at most", d["fallen"])
     open(f, "w").write("event c collapse at 0 0 0 on time 1\n"); e = sim("--space", "--state", 3, "--events", f, seconds=6)
     check(e["lots"] == 0 and e["fallen"] == 0, "the space track has no town to bring down", (e["lots"], e["fallen"]))
