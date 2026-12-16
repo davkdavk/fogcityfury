@@ -95,9 +95,9 @@ in the options.
 ## What's new in 5.0.2
 
 - **Race barriers.** Glowing green see-through fences with chevrons pointing the way the race goes run down both
-  sides of every race, set well back (14 m past the road's edge), so the track is the track without feeling boxed in.
-  They're solid, cut off every road, street and field that leads away, and step round trees, rocks and buildings
-  without leaving a gap. Free roam and the battle royale have none.
+  sides of every race in one clean line, two car widths (3.5 m) out from the kerbs, so the track is the track. They're
+  solid and cut off every road, street and field that leads away. Where the road forks, the two inner fences meet in
+  a point. Free roam and the battle royale have none.
 - **The town looks like a town.** Narrow lanes run down the sides of the buildings and stop just past the last one.
   Every building stands on its own paving with a kerb, and everything else is the island's own grass. The stray
   asphalt patches, grey wash and lawn squares are gone, on every island.
