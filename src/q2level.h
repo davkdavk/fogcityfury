@@ -22,6 +22,7 @@ static std::vector<Mover> movers; static int opened = 0, pressed = 0;   // (test
 // its water: the map's own water, slime and lava, each a convex volume (its planes, in Quake's units)
 struct Brush { std::vector<float> pl; };   // (nx ny nz d, per plane: inside where every n.p <= d)
 static std::vector<Brush> waters;
+static std::vector<Brush> ladders; static std::vector<std::pair<V3, V3>> ladBox;   // 5.0.5 its ladders (contents 0x20000000), and each one's box in our metres
 // 3.9.10 its light at your feet: the floors' triangles with their light's place in the atlas, and the atlas kept, to light you by
 struct LTri { V3 a, b, c; float u[3], v[3]; };
 static std::vector<LTri> lfloor; static std::vector<uint8_t> lmCPU; static V3 lightNow(1, 1, 1);
@@ -139,7 +140,7 @@ static void standIn(const std::string& name, uint8_t* dst, int TW) {
         p[0] = (uint8_t)clampf(c.x * 255, 0, 255); p[1] = (uint8_t)clampf(c.y * 255, 0, 255); p[2] = (uint8_t)clampf(c.z * 255, 0, 255); p[3] = 255; }
 }
 static bool load() {
-    tried = true; movers.clear(); waters.clear(); lfloor.clear(); loadGen = W.gen;
+    tried = true; movers.clear(); waters.clear(); ladders.clear(); ladBox.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
     std::string mn = mapName; for (const char* x : { ".bsp", ".BSP" }) if (mn.size() > 4 && mn.substr(mn.size() - 4) == x) mn = mn.substr(0, mn.size() - 4);
@@ -199,9 +200,22 @@ static bool load() {
     // the water's volumes: the map's brushes whose contents are water, slime or lava
     { const uint32_t nB = L[14].len / 12, nBS = L[15].len / 4, nP = L[1].len / 20;
       for (uint32_t i = 0; i < nB; i++) { uint32_t fs = le32(B + L[14].off + i * 12), ns = le32(B + L[14].off + i * 12 + 4), ct = le32(B + L[14].off + i * 12 + 8);
-          if (!(ct & (8 | 16 | 32)) || ns > 64) continue; Brush br;
+          const bool lad = (ct & 0x20000000u) != 0; if ((!(ct & (8 | 16 | 32)) && !lad) || ns > 64) continue; Brush br;
           for (uint32_t k = 0; k < ns && fs + k < nBS; k++) { uint32_t pi = U16(L[15].off + (fs + k) * 4); if (pi >= nP) continue; size_t po = L[1].off + (size_t)pi * 20; br.pl.insert(br.pl.end(), { F(po), F(po + 4), F(po + 8), F(po + 12) }); }
-          if (!br.pl.empty()) waters.push_back(br); } }
+          if (br.pl.empty()) continue;
+          if (!lad) { waters.push_back(br); continue; }
+          // 5.0.5 a ladder: its box from its axis-aligned planes (a ladder brush is a box), in our metres
+          float lo[3] = { -1e9f, -1e9f, -1e9f }, hi[3] = { 1e9f, 1e9f, 1e9f };
+          for (size_t k = 0; k + 3 < br.pl.size(); k += 4) for (int ax = 0; ax < 3; ax++) { if (br.pl[k + ax] > 0.99f) hi[ax] = std::min(hi[ax], br.pl[k + 3]); else if (br.pl[k + ax] < -0.99f) lo[ax] = std::max(lo[ax], -br.pl[k + 3]); }
+          if (lo[0] < -1e8f || hi[0] > 1e8f || lo[1] < -1e8f || hi[1] > 1e8f || lo[2] < -1e8f || hi[2] > 1e8f) continue;
+          auto toW = [&](float qx, float qy, float qz) { return AT + V3(qx, qz, -qy) * S; };
+          V3 a2 = toW(lo[0], lo[1], lo[2]), b2 = toW(hi[0], hi[1], hi[2]);
+          ladders.push_back(br); ladBox.push_back({ V3(std::min(a2.x, b2.x), std::min(a2.y, b2.y), std::min(a2.z, b2.z)), V3(std::max(a2.x, b2.x), std::max(a2.y, b2.y), std::max(a2.z, b2.z)) }); } }
+    for (bool more = true; more; ) { more = false;   // 5.0.5 a ladder built of several brushes (rungs, rails, a stack of short ones, rungs with gaps between): one box
+        for (size_t i = 0; i < ladBox.size() && !more; i++) for (size_t j = i + 1; j < ladBox.size(); j++) { auto& A = ladBox[i]; const auto& Bx = ladBox[j]; const float t = 0.3f;
+            if (A.first.x > Bx.second.x + t || Bx.first.x > A.second.x + t || A.first.y > Bx.second.y + 0.8f || Bx.first.y > A.second.y + 0.8f || A.first.z > Bx.second.z + t || Bx.first.z > A.second.z + t) continue;
+            A.first = V3(std::min(A.first.x, Bx.first.x), std::min(A.first.y, Bx.first.y), std::min(A.first.z, Bx.first.z)); A.second = V3(std::max(A.second.x, Bx.second.x), std::max(A.second.y, Bx.second.y), std::max(A.second.z, Bx.second.z));
+            ladBox.erase(ladBox.begin() + j); more = true; break; } }
     const int LW = 1024; std::vector<uint8_t> lm((size_t)LW * LW * 4, 255); int sx = 2, sy = 0, shelf = 0;   // (texel 0,0: white, for faces without light)
     MB m, wm; faces = 0;
     for (size_t mi = 0; mi < models.size(); mi++) for (uint32_t fi = models[mi].first; fi < models[mi].first + models[mi].second && fi < nF; fi++) {
@@ -298,17 +312,32 @@ static bool waterAt(V3 w) {   // (3.9.10 inside one of its water volumes)
     for (const Brush& br : waters) { bool in = true; for (size_t k = 0; k + 3 < br.pl.size() && in; k += 4) if (br.pl[k] * q[0] + br.pl[k + 1] * q[1] + br.pl[k + 2] * q[2] > br.pl[k + 3]) in = false; if (in) return true; }
     return false;
 }
+// 5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet") a ladder within reach of someone standing at p (their
+// body, 0.5 m round it): its index, else -1; top: how high it goes
+static float liftPos(int i) { int n = 0; for (const Mover& m : movers) if (m.kind == 2 && n++ == i) return m.pos; return 0; }   // (5.0.5 0 at the top, 1 at the bottom)
+static bool liftBox(int i, V3* lo, V3* hi, V3* move) { if (!loaded) return false; int n = 0; for (const Mover& m : movers) if (m.kind == 2 && n++ == i) { *lo = m.lo; *hi = m.hi; *move = m.move; return true; } return false; }   // (5.0.5 the i-th lift, up as it stands at the top; move: to the bottom)
+static bool ladderBox(int i, V3* lo, V3* hi) { if (!loaded || i < 0 || i >= (int)ladBox.size()) return false; *lo = ladBox[i].first; *hi = ladBox[i].second; return true; }   // (5.0.5 nav.h's links)
+static int ladderAt(V3 p, float* top, V3* mid) {
+    if (!loaded) return -1;
+    for (int i = 0; i < (int)ladBox.size(); i++) { const V3& lo = ladBox[i].first, & hi = ladBox[i].second;
+        if (p.x > lo.x - 0.55f && p.x < hi.x + 0.55f && p.z > lo.z - 0.55f && p.z < hi.z + 0.55f && p.y + 1.6f > lo.y && p.y < hi.y + 0.3f) { if (top) *top = hi.y; if (mid) *mid = (lo + hi) * 0.5f; return i; } }
+    return -1;
+}
 static float cool = 0; static bool rearmed = true;
 // ---- 3.9.10 its moving parts, as Quake 2 runs them
 static void openMover(Mover& m) {
     if (m.kind == 2) return; if (m.state == 0 || m.state == 3) { m.state = 1; if (m.kind == 0) opened++; tone(m.kind == 1 ? 520 : 140, m.kind == 1 ? 0.08f : 0.35f, 0.35f, m.kind == 1 ? 2 : 1, m.kind == 1 ? 0 : -40); }
 }
 static void fire(const std::string& t) { if (t.empty()) return; for (auto& m : movers) if (m.targetname == t && m.kind != 3) openMover(m); }
-static bool playerIn(V3 lo, V3 hi, float pad) { V3 f = me.pos; return f.x > lo.x - pad && f.x < hi.x + pad && f.z > lo.z - pad && f.z < hi.z + pad && f.y + 1.8f > lo.y - pad && f.y < hi.y + pad; }
+// 5.0.5 who can open a door, press a button or ride a lift: you in free roam; in the gauntlet, everyone standing in the level
+// (the bots too, and the other one online)
+static std::vector<V3> who;
+static bool playerIn(V3 lo, V3 hi, float pad) { for (const V3& f : who) if (f.x > lo.x - pad && f.x < hi.x + pad && f.z > lo.z - pad && f.z < hi.z + pad && f.y + 1.8f > lo.y - pad && f.y < hi.y + pad) return true; return false; }
+static bool standingOn(V3 lo, V3 hi) { for (const V3& f : who) if (f.x > lo.x && f.x < hi.x && f.z > lo.z && f.z < hi.z && fabsf(f.y - hi.y) < 0.35f) return true; return false; }
 static void stepMovers(float dt) {
     for (auto& m : movers) {
         V3 off = m.move * m.pos, lo = m.lo + off, hi = m.hi + off; m.msgCool = std::max(0.0f, m.msgCool - dt);
-        bool onTop = me.pos.x > lo.x && me.pos.x < hi.x && me.pos.z > lo.z && me.pos.z < hi.z && fabsf(me.pos.y - hi.y) < 0.35f;
+        bool onTop = standingOn(lo, hi);
         if (m.kind == 0) {   // a door: opens as you come to it (one with a name only when it is told to; touched, it says why not)
             if (m.targetname.empty() && playerIn(lo, hi, 1.5f)) openMover(m);
             else if (!m.targetname.empty() && m.state == 0 && !m.message.empty() && m.msgCool <= 0 && playerIn(lo, hi, 0.45f)) { say(m.message.c_str(), SAY_INFO, 2.0f); m.msgCool = 3; }
@@ -327,7 +356,11 @@ static void stepMovers(float dt) {
     }
 }
 static void step(float dt) {
-    if (br::on) return;   // (5.0 the gauntlet runs the level: no portals, gauntlet.h moves people in and out)
+    who.clear();
+    if (br::on) {   // (5.0 the gauntlet runs the level: no portals, gauntlet.h moves people in and out. 5.0.5 but its doors and lifts work, for whoever is in it)
+        if (!loaded) return; for (const Fighter& f : fighters) if (f.on && f.alive && f.pos.y < AT.y + 400) who.push_back(f.pos);
+        if (!who.empty()) stepMovers(dt); return; }
+    if (me.on) who.push_back(me.pos);
     cool = std::max(0.0f, cool - dt);
     if (loaded && W.gen != loadGen) { loaded = false; bool was = inside; load(); if (!loaded) inside = false; (void)was; }   // (the town built again: its solids with it)
     if (loaded && inside) { stepMovers(dt); stepLight(dt); }

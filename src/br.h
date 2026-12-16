@@ -33,8 +33,11 @@ static_assert(NSLOT == 25, "a name for each fighter");
 struct Air { int ph = P_GROUND; float t = 0, jumpS = 0, chuteK = 0; V3 aim; bool prevJump = true; };
 static Air air_[NSLOT];
 struct Brain { int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, lootT = 0, stuckT = 0, sideT = 0, wanderT = 0, seenT = -99; V3 last, wander, lastSeen;
+    V3 anchor, steerDir, pinAt; float pinT = 0, anchorT = 0, steerAt = -99; int steerSide = 1;   // (steer*: 5.0.5 its way round what is in the way, off the walking mesh)
+      // (5.0.5 where it last was 4 m from: a bot on its way somewhere more than 6 m off that has not got 4 m in 8 s is wedged)
+    V3 skipAt[4]; float skipUntil[4] = { -99, -99, -99, -99 }; int skipN = 0;   // (5.0.5 places it could not get to a crate: none near them for a while)
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
-    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
+    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
 struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; };   // tier 0 a crate, 1 a better one; supply: a supply drop (falling: still on its way down)
 static std::vector<Crate> crates;
@@ -45,7 +48,7 @@ static std::vector<Feed> feed;
 // you); every second each flag you hold scores a point; the first side to DOM_WIN wins. No fog. Downed, you come back
 // after DOM_BACK seconds on a canopy over a flag your side holds (else your side's end), armed
 static int mode = 0;   // 0 the battle royale, 1 domination
-static int botDrives = 0;   // (5.0 bots that got in a car: tests)
+static int botDrives = 0; static float botDriven = 0;   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went)
 static const int DOM_WIN = 300; static const float DOM_BACK = 6, CAP_R = 12, CAP_TIME = 15, SCORE_EVERY = 4, DOM_R = 240;   // (a flag from theirs to yours: 15 s, down then up; a point a flag every 4 s; the ring's radius)
 struct Flag { V3 p; int owner = -1; float prog = 0; };   // prog: -1 (RED's) .. 1 (BLUE's)
 static Flag flags[3]; static int score[2] = {}, domWinner = -1, domCaps = 0, domBacks = 0; static float scoreT = 0, backAt[NSLOT];
@@ -354,11 +357,81 @@ static void stepAir(Fighter& f, const FootIn& in, float dt) {
 }
 
 // ---- the bots ----
+static int wedged = 0, steered = 0, fielded = 0, unpinned = 0; static std::vector<V3> wedgedAt;   // (5.0.5 tests: bots stuck in one place 8 s while wanting to go)
 static V3 toward(const Fighter& f, V3 p) { V3 d(p.x - f.pos.x, 0, p.z - f.pos.z); float L = len(d); return L > 0.01f ? d * (1 / L) : V3(); }
+// 5.0.5 (the user: "ai is getting stuck in buildings still. they need to be way smarter") off the walking mesh a bot no
+// longer walks straight at a wall: it looks a couple of metres ahead along the way it wants, and failing that along ways
+// turned further and further to one side (the side it has been going round by, first), and takes the first that is
+// clear: no building, no deep water, no step too high. Along a wall that hugs it, round a corner it turns back to the goal
+static bool stepClear(V3 from, V3 dir, float dist) {
+    if (W.ctRay(from + V3(0, 0.9f, 0), dir, dist) < dist || W.ctRay(from + V3(0, 1.3f, 0), dir, dist) < dist) return false;   // (rocks, trunks, walls and fences: the triangle collider, above a step that can be climbed)
+    V3 last = from; for (float t = std::min(0.8f, dist); t <= dist + 0.01f; t += 0.9f) { V3 q = from + dir * t;
+        if (W.HW(q.x, q.z) < -0.8f || solidAt(V3(q.x, last.y + 1.0f, q.z), true) || solidAt(V3(q.x, last.y + 1.6f, q.z), true)) return false;
+        const float g = footGround(q, last.y + 0.8f); if (g > last.y + 0.8f || g < last.y - 5) return false; last = V3(q.x, g, q.z); }
+    return true; }
+static V3 steer(Fighter& f, V3 want) {
+    Brain& b = brain[f.id]; if (len(want) < 0.5f) return want; if (T - b.steerAt < 0.15f && dot(b.steerDir, want) > -0.2f) return b.steerDir;
+    b.steerAt = T; const float a0 = atan2f(want.x, want.z);
+    for (int k = 0; k <= 8; k++) for (int sd = 0; sd < (k == 0 || k == 8 ? 1 : 2); sd++) { const int side = sd == 0 ? b.steerSide : -b.steerSide; const float a = a0 + side * k * 0.3927f; V3 d(sinf(a), 0, cosf(a));
+        if (!stepClear(f.pos, d, 2.2f)) continue; if (k > 0) { b.steerSide = side; steered++; } b.steerDir = d; return d; }
+    b.steerDir = want; return want; }
+// 5.0.5 the way to the next circle from anywhere on the island: 2 m cells (an alley between two buildings is one), each holding how many steps it is to the circle
+// going round buildings, rocks, walls, deep water and steps over 0.8 m (showdown.h's ring field, the whole island). Built
+// when first asked after the circle is picked. Bots running for the circle follow it, so none is left against the far side
+// of a building or in a yard with one way out
+static const int BF_N = 768; static const float BF_CELL = 2.0f;
+static std::vector<uint16_t> bfDist; static V3 bfFor(1e9f, 0, 1e9f); static float bfMs = 0; static int bfBuilds = 0;
+static inline bool bfCellOf(V3 p, int& i, int& j) { i = (int)floorf((p.x + HALF) / BF_CELL); j = (int)floorf((p.z + HALF) / BF_CELL); return i >= 0 && j >= 0 && i < BF_N && j < BF_N; }
+static inline V3 bfCentre(int i, int j) { return V3(-HALF + (i + 0.5f) * BF_CELL, 0, -HALF + (j + 0.5f) * BF_CELL); }
+static std::vector<float> bfG; static std::vector<uint8_t> bfOk; static std::vector<int> bfQ; static size_t bfHead = 0; static int bfStage = 0, bfRow = 0; static float bfStepT = -1; static double bfT0 = 0;
+static void bfBuild() {   // (started here, finished a slice a frame by bfStep: no hitch when the circle is picked)
+    bfT0 = plat::nowSec(); bfFor = nextC; bfBuilds++; const int N = BF_N * BF_N; bfDist.assign(N, 0xFFFF); bfG.assign(N, 0); bfOk.assign(N, 0); bfQ.clear(); bfQ.reserve(N); bfHead = 0; bfRow = 0; bfStage = 1;
+}
+static void bfStep() {
+    if (bfStage == 0 || bfStepT == T) return; bfStepT = T; const int N = BF_N * BF_N;
+    if (bfStage == 1) {   // the ground and what stands on it, 128 rows a frame
+        const int r0 = bfRow, r1 = std::min(BF_N, bfRow + 128); bfRow = r1;
+        jobs::parallelFor(r1 - r0, 8, [&](int ja, int jb) { for (int j = r0 + ja; j < r0 + jb; j++) for (int i = 0; i < BF_N; i++) {
+            const V3 c = bfCentre(i, j); const float h = W.H(c.x, c.z), y = W.ground(c.x, c.z, std::max(h, 0.0f) + 0.6f); const int k = j * BF_N + i;
+            bfG[k] = y; bfOk[k] = W.HW(c.x, c.z) >= -0.8f && fabsf(c.x) < HALF - 6 && fabsf(c.z) < HALF - 6 && !solidAt(V3(c.x, y + 1.0f, c.z), false) && !solidAt(V3(c.x, y + 0.5f, c.z), false); } });
+        if (bfRow >= BF_N) { bfRow = 0; bfStage = 2; } return; }
+    if (bfStage == 2) {   // on a rock: its top; in one: not a cell (96 rows a frame)
+        for (int r = 0; r < 96 && bfRow < BF_N; r++, bfRow++) for (int i = 0; i < BF_N; i++) { const int k = bfRow * BF_N + i; if (!bfOk[k]) continue; const V3 c = bfCentre(i, bfRow);
+            const float cy = W.ctFloor(c.x, c.z, bfG[k] + 0.8f); if (cy > bfG[k] + 0.8f) bfOk[k] = 0; else if (cy > bfG[k]) bfG[k] = cy; }
+        if (bfRow < BF_N) return; const float seedR = std::max(8.0f, nextR * 0.5f);
+        for (int k = 0; k < N; k++) if (bfOk[k] && flatDist(bfCentre(k % BF_N, k / BF_N), nextC) < seedR) { bfDist[k] = 0; bfQ.push_back(k); }
+        bfStage = 3; return; }
+    static const int DI[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DJ[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+    for (int budget = 0; budget < 20000 && bfHead < bfQ.size(); budget++, bfHead++) { const int c = bfQ[bfHead], ci = c % BF_N, cj = c / BF_N;   // outward from the circle: n joins if a runner can go from n into c
+        for (int d = 0; d < 8; d++) { const int ni = ci + DI[d], nj = cj + DJ[d]; if (ni < 0 || nj < 0 || ni >= BF_N || nj >= BF_N) continue; const int n = nj * BF_N + ni;
+            if (!bfOk[n] || bfDist[n] != 0xFFFF || bfG[c] - bfG[n] > 0.75f * (d < 4 ? 1.0f : 1.41f)) continue;
+            if (d >= 4 && (!bfOk[cj * BF_N + ni] || !bfOk[nj * BF_N + ci])) continue;   // (no cutting a corner past a wall)
+            const V3 a = bfCentre(ni, nj), b2 = bfCentre(ci, cj), m = (a + b2) * 0.5f; const float my = std::max(bfG[c], bfG[n]);
+            if (solidAt(V3(m.x, my + 1.0f, m.z), false)) continue;   // (a thin wall between two clear cells)
+            V3 dd = b2 - a; const float L = len(dd); if (W.ctRay(V3(a.x, bfG[n] + 1.0f, a.z), dd * (1 / L), L) < L) continue;   // (a rock face, a fence)
+            bfDist[n] = (uint16_t)(bfDist[c] + 1); bfQ.push_back(n); } }
+    if (bfHead >= bfQ.size()) { bfStage = 0; bfMs = (float)((plat::nowSec() - bfT0) * 1000.0); std::vector<float>().swap(bfG); std::vector<uint8_t>().swap(bfOk); std::vector<int>().swap(bfQ); }
+}
+static bool bfWay(Fighter& f, V3& dir) {
+    if (flatDist(bfFor, nextC) > 0.5f) bfBuild(); bfStep(); if (bfStage != 0) return false;   // (till it is done: round things as before)
+    int i, j; if (!bfCellOf(f.pos, i, j)) return false; const uint16_t here = bfDist[j * BF_N + i]; if (here == 0) return false;   // (in a cell that is not one, a wall through its middle: any near it that is)
+    struct Cand { uint16_t v; float x, z; }; Cand cs[24]; int nc = 0;   // (the cells two out nearer the circle, nearest first; the first that can be walked to straight from here)
+    for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) { const int ni = i + di, nj = j + dj; if ((!di && !dj) || ni < 0 || nj < 0 || ni >= BF_N || nj >= BF_N) continue;
+        const uint16_t v = bfDist[nj * BF_N + ni]; if (v >= here) continue; const V3 c = bfCentre(ni, nj); cs[nc++] = { v, c.x, c.z }; }
+    std::sort(cs, cs + nc, [&](const Cand& a, const Cand& b2) { return a.v != b2.v ? a.v < b2.v : (a.x - f.pos.x) * (a.x - f.pos.x) + (a.z - f.pos.z) * (a.z - f.pos.z) < (b2.x - f.pos.x) * (b2.x - f.pos.x) + (b2.z - f.pos.z) * (b2.z - f.pos.z); });
+    for (int k = 0; k < nc; k++) { V3 d(cs[k].x - f.pos.x, 0, cs[k].z - f.pos.z); const float L = len(d); if (L < 0.05f) continue; d = d * (1 / L);
+        if (k < nc - 1 && !stepClear(f.pos, d, L)) continue; dir = d; fielded++; return true; }
+    return false; }
+// to the circle: by the walking mesh where it is, else by the field, else straight (round what is in the way)
+static V3 goCircle(Fighter& f, V3 p) {
+    brain[f.id].goal = p; brain[f.id].goalT = T; V3 d;
+    if (nav::ok && flatDist(f.pos, nav::site) < nav::HALF_SIZE - 4 && flatDist(p, nav::site) < nav::HALF_SIZE - 4 && nav::way(f.id, f.pos, p, d)) return d;
+    if (bfWay(f, d)) return d; return steer(f, toward(f, p)); }
 static V3 goTo(Fighter& f, V3 p) {
     brain[f.id].goal = p; brain[f.id].goalT = T;
     V3 d; if (nav::ok && flatDist(f.pos, nav::site) < nav::HALF_SIZE - 4 && flatDist(p, nav::site) < nav::HALF_SIZE - 4 && nav::way(f.id, f.pos, p, d)) return d;
-    return toward(f, p);
+    { Brain& b = brain[f.id]; if (b.anchorT > 3 && bfWay(f, d)) return d; }   // (5.0.5 getting nowhere: out the way the circle's field goes, which leads out of any yard)
+    return steer(f, toward(f, p));
 }
 static bool walkable(V3 from, V3 to) { return !solidAt(to + V3(0, 1.0f, 0), true) && W.HW(to.x, to.z) > -0.8f && flatDist(to, zoneC) < zoneR - 2 && fabsf(W.ground(to.x, to.z, from.y + 0.8f) - from.y) < 1.0f; }
 // the Quake bots' circle-strafe (showdown.h q3AttackMove), here kept to open ground inside the fog
@@ -396,7 +469,7 @@ static bool stocked(const Fighter& f) { int g = bestGun(f); return g > G_PISTOL 
 // turns, stops at anything solid). Out again near the goal, when someone is shooting at it or in sight close by, when
 // stuck, or at the water's edge. Offline (the host's game online) only; everyone draws the car (BrFoot::veh)
 static bool botWantsCar(const Fighter& f, const Brain& b) { return f.bot && !f.remote && f.alive && f.on && !air(f.id) && T - b.goalT < 0.5f && flatDist(f.pos, b.goal) > 170 && b.noCarT <= 0 && (b.tg < 0 || T - b.seenT > 4); }
-static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
+static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
 static void botCarOut(Fighter& f) {
     Brain& b = brain[f.id]; int k = b.veh; b.veh = -1; b.noCarT = 12; if (k < 0 || k >= (int)vehs.size()) { f.on = true; return; }
     Veh& v = vehs[k]; if (v.rider == f.id) v.rider = -1; V3 side(cosf(v.yaw), 0, -sinf(v.yaw)); V3 out = v.p + side * 2.3f; if (solidAt(out + V3(0, 1, 0), false)) out = v.p - side * 2.3f;
@@ -407,7 +480,9 @@ static FootIn botCar(Fighter& f, float dt) {   // the step of a bot that is driv
     FootIn in; Brain& b = brain[f.id]; Veh& v = vehs[b.veh];
     const bool threat = (f.hitBy >= 0 && f.hitByT < 2) || (b.tg >= 0 && T - b.seenT < 0.5f && flatDist(f.pos, fighters[b.tg].pos) < 45);
     const float dg = flatDist(v.p, b.goal);
-    if (!f.alive || v.wrecked || threat || dg < 28 || b.carStuck > 2.0f || T - b.goalT > 3) { botCarOut(f); return in; }
+    if (flatDist(b.goal, nextC) > nextR && flatDist(v.p, nextC) > nextR * 0.8f) b.goal = nextC;   // 5.0.5 (the user: "Bots just sit in cars and don't drive") it drives on to where it got in for, or to the circle
+    b.goalT = T; b.driveT += dt;
+    if (!f.alive || v.wrecked || threat || dg < 28 || b.carStuck > 2.0f || b.driveT > 45) { botCarOut(f); return in; }
     float want = atan2f(b.goal.x - v.p.x, b.goal.z - v.p.z), turn = wrapPi(want - v.yaw); v.yaw = wrapPi(v.yaw + clampf(turn, -1.5f * dt, 1.5f * dt));
     float top = clampf(dg * 0.35f, 9, 26) * (fabsf(turn) > 0.8f ? 0.45f : 1.0f); b.carSpd += clampf(top - b.carSpd, -14 * dt, 7 * dt);
     V3 fw(sinf(v.yaw), 0, cosf(v.yaw)), np = v.p + fw * (b.carSpd * dt);
@@ -431,11 +506,12 @@ static FootIn think(Fighter& f, float dt) {
             V3 d = toward(f, v.p); in.mx = d.x; in.mz = d.z; in.sprint = true; f.wantMove = true; } }
     if (b.jumpT > 0) in.jump = true;
     // getting no nearer the crate it is going for (pressed against something, or it is out of reach): leave it for 20 s
-    if (b.crate >= 0 && b.crate < (int)crates.size() && f.alive && !air(f.id) && b.tg < 0) {
-        float d = flatDist(f.pos, crates[b.crate].p) + fabsf(f.pos.y - crates[b.crate].p.y);
-        if (b.progFor != b.crate) { b.progFor = b.crate; b.progBest = d; b.progT = 0; }
+    const bool forCrate = b.crate >= 0 && b.crate < (int)crates.size(), forDrop = !forCrate && b.drop >= 0 && b.drop < (int)drops.size();   // (5.0.5 and a pick-up the same: one behind a wall was a bot stood at the wall)
+    if ((forCrate || forDrop) && f.alive && !air(f.id) && b.tg < 0) { const V3 at = forCrate ? crates[b.crate].p : drops[b.drop].p; const int key = forCrate ? b.crate : 100000 + b.drop;
+        float d = flatDist(f.pos, at) + fabsf(f.pos.y - at.y);
+        if (b.progFor != key) { b.progFor = key; b.progBest = d; b.progT = 0; }
         else if (d < b.progBest - 1.5f) { b.progBest = d; b.progT = 0; }
-        else if ((b.progT += dt) > 4) { b.skipCrate = b.crate; b.skipT = 20; b.crate = b.drop = -1; b.lootT = 0; b.progFor = -1; b.jumpT = 0.25f;
+        else if ((b.progT += dt) > 4) { if (forCrate) { b.skipCrate = b.crate; b.skipT = 20; } b.skipAt[b.skipN % 4] = at; b.skipUntil[b.skipN % 4] = T + 45; b.skipN++; b.crate = b.drop = -1; b.lootT = 0; b.progFor = -1; b.jumpT = 0.25f;
             float an = grng.r(0, 6.2832f); b.wander = f.pos + V3(cosf(an), 0, sinf(an)) * 25.0f; b.wanderT = 3; }
     } else b.progFor = -1;
     return in;
@@ -460,6 +536,12 @@ static FootIn thinkCore(Fighter& f, float dt) {
             if (++b.stuckN >= 3) { if (b.crate >= 0) { b.skipCrate = b.crate; b.skipT = 12; } b.crate = b.drop = -1; b.lootT = 0; b.stuckN = 0; float an = grng.r(0, 6.2832f); b.wander = f.pos + V3(cosf(an), 0, sinf(an)) * 25.0f; b.wanderT = 3; }
         } else b.stuckN = 0;
         b.last = f.pos; b.stuckT = 0; }
+    if (flatDist(f.pos, b.pinAt) > 0.15f || !f.wantMove) { b.pinAt = f.pos; b.pinT = 0; }   // 5.0.5 caught in something (a rock, a tree, a gap it fell into) and not moving at all for its trying: out, to the nearest clear spot
+    else if ((b.pinT += dt) > 2.5f) { b.pinT = 0; for (float r = 1.0f; r <= 6.0f; r += 1.0f) { bool done = false; for (int k = 0; k < 12 && !done; k++) { const float a = k * 0.5236f; V3 q = f.pos + V3(sinf(a), 0, cosf(a)) * r; const float g = footGround(q, f.pos.y + 1.0f);
+            if (g < f.pos.y - 3 || g > f.pos.y + 1.0f || W.HW(q.x, q.z) < -0.8f || solidAt(V3(q.x, g + 1.0f, q.z), true) || solidAt(V3(q.x, g + 0.4f, q.z), true) || W.ctRay(V3(q.x, g + 0.3f, q.z), V3(0, 1, 0), 1.6f) < 1.6f) continue;
+            int ci, cj; if (bfStage == 0 && !bfDist.empty() && bfCellOf(q, ci, cj) && bfDist[cj * BF_N + ci] == 0xFFFF) continue;
+            f.pos = V3(q.x, g, q.z); f.lastPos = f.pos; f.vel = V3(); unpinned++; done = true; } if (done) break; } b.pinAt = f.pos; }
+    if (flatDist(f.pos, b.anchor) > 4 || !f.wantMove || T - b.goalT > 0.5f || flatDist(f.pos, b.goal) < 6) { b.anchor = f.pos; b.anchorT = 0; } else if ((b.anchorT += dt) > 8) { wedged++; b.anchor = f.pos; b.anchorT = 0; if (wedgedAt.size() < 40) wedgedAt.push_back(f.pos); }
     b.sideT = std::max(0.0f, b.sideT - dt);
     // who to fight: whoever is shooting at it, else the nearest in sight (looked for a few times a second, not every step)
     b.scanT -= dt;
@@ -492,7 +574,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     float dNow = flatDist(f.pos, zoneC), dNext = flatDist(f.pos, nextC); const Phase& PH = PHASES[std::min(phase, NPHASE - 1)];
     bool soon = shrinking || PH.wait - phaseT < 30, outside = dNow > zoneR - 4, needMove = mode == 0 ? (outside || (soon && dNext > nextR - 8)) : outside;
     V3 mv;
-    if (needMove && !(see && td < 22 && !outside)) { mv = goTo(f, outside && !shrinking ? zoneC : nextC); in.sprint = true; }   // the fog comes first
+    if (needMove && !(see && td < 22 && !outside)) { mv = goCircle(f, outside && !shrinking ? zoneC : nextC); in.sprint = true; }   // the fog comes first
     else if (see) mv = attackMove(f, q, tg, td, in, dt);
     else if (flee && flatDist(f.pos, fighters[tg].pos) < 45) {   // 5.0.2 away from them: toward the loot it wants if that is away, else straight off (kept on land, in the zone)
         V3 away = toward(f, fighters[tg].pos) * -1.0f, goal = f.pos + away * 20;
@@ -508,15 +590,16 @@ static FootIn thinkCore(Fighter& f, float dt) {
             b.lootT = 1.0f + 0.1f * (f.id % 4); b.crate = b.drop = -1; float bs = 0; bool armed = bestGun(f) != G_FISTS;
             for (size_t i = 0; i < crates.size(); i++) { const Crate& c = crates[i]; if (c.openT >= 0 || c.falling) continue; float d = flatDist(f.pos, c.p); if (d > 160 || flatDist(c.p, nextC) > std::max(nextR, zoneR * 0.7f)) continue;
                 if ((int)i == b.skipCrate && b.skipT > 0) continue;   // (the one it could not reach)
+                { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(c.p, b.skipAt[k]) < 14) near = true; if (near) continue; }   // (5.0.5 nor any by it: the same building's)
                 if (claimed(f.id, (int)i, -1, d)) continue;   // (5.0.2 another bot nearer it is already on its way: another)
                 float sc = (c.supply ? 9.0f : armed ? 2.0f : 6.0f) * 14 - d; if (sc > bs) { bs = sc; b.crate = (int)i; } }
-            for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
+            for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(drops[i].p, b.skipAt[k]) < 14) near = true; if (near) continue; } float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
         }
         if (b.crate >= 0 && b.crate < (int)crates.size() && crates[b.crate].openT < 0) { mv = goTo(f, crates[b.crate].p); in.sprint = flatDist(f.pos, crates[b.crate].p) > 12; }
         else if (b.drop >= 0 && b.drop < (int)drops.size() && drops[b.drop].back <= 0) { mv = goTo(f, drops[b.drop].p); }
         else {
             b.wanderT -= dt;
-            if (b.wanderT <= 0 || flatDist(f.pos, b.wander) < 3) { b.wanderT = grng.r(12, 25); for (int k = 0; k < 20; k++) { float ang = grng.r(0, 6.2832f), r = sqrtf(grng.f()) * std::max(5.0f, nextR * 0.7f); V3 p = nextC + V3(cosf(ang) * r, 0, sinf(ang) * r); if (land(p)) { b.wander = p; break; } } }
+            if (b.wanderT <= 0 || flatDist(f.pos, b.wander) < 3 || b.anchorT > 6) { b.wanderT = grng.r(12, 25); for (int k = 0; k < 20; k++) { float ang = grng.r(0, 6.2832f), r = sqrtf(grng.f()) * std::max(5.0f, nextR * 0.7f); V3 p = nextC + V3(cosf(ang) * r, 0, sinf(ang) * r); if (land(p)) { b.wander = p; break; } } }
             mv = goTo(f, b.wander);
         }
     }
@@ -534,7 +617,7 @@ static void stop() { gnt::end(); if (myVeh >= 0 && !me.on) me.on = true; myVeh =
 // (online, netbr.h: the server's island, weather and seed; players is already its count)
 static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     static const int POOL[4] = { 0, 1, 5, 4 };   // day tracks with towns: Hilltop Heights, Bayside Breaker, Lagoon Loop, Harbour Deep
-    net = seed != 0; netSeed = seed; mode = 0;
+    net = seed != 0; netSeed = seed; mode = 0; wedged = steered = fielded = unpinned = 0; botDriven = 0; wedgedAt.clear(); bfFor = V3(1e9f, 0, 1e9f); bfStage = 0;
     track = t >= 0 ? t : POOL[(int)(grng.f() * 4) % 4];
     selMode = 0; exploreMode = false; rampage = trialMode = champOn = false; netRace = false;
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)
@@ -631,6 +714,8 @@ static void step(float dt) {
         float d = std::min(adv, 0.25f); adv -= d; matchT += d; planeS += PLANE_V * d;   // (the plane flies on out of sight)
         if (stage != S_OVER && mode == 0) stepZone(d);   // (the winner is not burned while they cheer)
     }
+    for (int i = 0; i < players; i++) { Fighter& f = fighters[i]; const Brain& b = brain[i];   // 5.0.5 a bot at the wheel drives: the foot loop (showdown.h) passes over anyone not on foot, so its car never moved and it never got out
+        if (f.bot && !f.remote && !f.on && b.veh >= 0 && b.veh < (int)vehs.size() && vehs[b.veh].rider == i && vehs[b.veh].kind == V_CAR) { const int k = b.veh; const V3 p0 = vehs[k].p; botCar(f, dt); botDriven += flatDist(p0, vehs[k].p); } }
     if (stage == S_PLANE) { bool any = false; for (int i = 0; i < players; i++) if (air_[i].ph == P_PLANE) any = true; if (!any) stage = S_FIGHT; }
     stepVehicles(); gnt::step(dt); gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
@@ -870,9 +955,9 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
                "\"shopAmmo\":%d,\"meX\":%.1f,\"meY\":%.1f,\"meZ\":%.1f,\"myPh\":%d,\"track\":%d,\"navOk\":%d,\"lootLaid\":%d,\"bodyDrops\":%d,\"myArmour\":%.0f,\"vehCars\":%d,\"vehSkis\":%d,\"vehRides\":%d,\"myVeh\":%d,\"carSpeed\":%.1f,\"skiRiding\":%d,\"skiSpeed\":%.1f,\"vehMoved\":%.1f",
             (int)on, stage, (int)state, players, alive(), jumped, landedN, armed, (int)crates.size(), cratesOpened, (int)drops.size(), phase, zoneR, nextR, fogDeaths, supplies, winner, me.place, me.kills, me.hp, matchT, waterSaves,
             shopAmmo, me.pos.x, me.pos.y, me.pos.z, air_[0].ph, track, (int)nav::ok, lootLaid, bodyDrops, me.armour, vehCars, vehSkis, vehRides, myVeh, fabsf(player.vf), (int)jet::isRiding(), fabsf(jet::vf), myVeh >= 0 && myVeh < (int)vehs.size() ? flatDist(vehs[myVeh].p, vehStart) : 0.0f);
-    fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
+    fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
-      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled); }   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
+      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled); } fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

@@ -18,6 +18,7 @@
 #ifndef FCF_GFX_XSDK
 namespace gnt {
 static std::vector<std::string> maps; static bool looked = false, ready = false; static int mapNo = -1;
+static int rescues = 0;   // (5.0.5 tests: fighters put back after falling out of the map)
 static std::vector<V3> spawns, spots;   // the map's deathmatch starts; where its items lay (the guns go on two of these)
 static bool used[NSLOT] = {}; static std::vector<int> wq; static int duel[2] = { -1, -1 }; static float countT = 0, duelT = 0;   // (5.0.2 wq: the queue, first come first in; the next two go in when a duel is over)
 static int turns = 0, maxQ = 0; static bool qWatch = false;   // (tests: duels started from the queue; its longest. qWatch: you, queued, watching the duel on)
@@ -141,6 +142,8 @@ static void step(float dt) {
     if (br::net) { netSync(dt); q2::inside = in(0); q2In = q2::inside; if (countT > 0 && live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (!g.remote) { g.vel = V3(); g.pos = g.lastPos; } } return; }   // (online: the server runs it)
     q2::inside = in(0); q2In = q2::inside;   // (you in the gauntlet: its light, its walls)
     next();
+    if (live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (g.remote || !g.alive) continue; float lo = 1e9f; for (const V3& p : spawns) lo = std::min(lo, p.y);   // 5.0.5 out through the floor (a wall missed): back at the nearest start, not falling for ever
+        if (lo < 1e8f && g.pos.y < lo - 30) { V3 b = spawns[0]; for (const V3& p : spawns) if (len(p - g.pos) < len(b - g.pos)) b = p; g.pos = b; g.vel = V3(); g.air = false; g.lastPos = b; rescues++; } }
     if (!live() && wq.size() == 1) {   // nobody to fight before the island is down to one: out
         int island = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i)) island++;
         if (island <= 1) { int w = wq[0]; wq.clear(); out(w); }
@@ -174,6 +177,7 @@ static FootIn think(Fighter& f, float dt) {
     V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); float L = len(d); if (L > 0.01f) d = d * (1 / L);
     if (see && f.gun != G_FISTS && td < 14) d = V3(d.z, 0, -d.x) * f.strafe;   // (in range: round them)
     else if (!see || bestGun(f) == G_FISTS) { V3 nd; if (nav::wayQ2(f.id, f.pos, go, nd)) { if (len(nd) > 0.01f) d = nd; pathed++; } else straight++; }   // 5.0.1 not in sight, or after a gun: the way there through the map's rooms (its own mesh), not straight into a wall
+    if (f.id >= 0 && f.id < 32 && qClimb[f.id] != 0) b.stuckT = 0;   // (5.0.5 on a ladder or waiting for a lift: not stuck)
     b.stuckT += dt; if (b.stuckT > 0.7f) { if (flatDist(f.pos, b.last) < 0.4f) { f.strafe = -f.strafe; b.jumpT = 0.3f; b.sideT = 0.8f; } b.last = f.pos; b.stuckT = 0; }
     b.sideT = std::max(0.0f, b.sideT - dt); b.jumpT = std::max(0.0f, b.jumpT - dt); if (b.sideT > 0) d = norm(d + V3(d.z, 0, -d.x) * (f.strafe * 1.4f));
     in.mx = d.x; in.mz = d.z; in.sprint = !see; in.jump = b.jumpT > 0; f.wantMove = true;
@@ -203,7 +207,8 @@ static void spectate() {
 }
 static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; wq.clear(); if (qWatch) { qWatch = false; shdSpectate = false; } duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); }
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }
+      fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else
 namespace gnt { static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }

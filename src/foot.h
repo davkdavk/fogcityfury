@@ -8,6 +8,8 @@ static const float FOOT_RUN = 5.2f, FOOT_SPRINT = 7.8f, FOOT_AIM = 3.4f, FOOT_RO
 static bool q2In = false;   // 4.6 you are in the Quake 2 level now (q2level.h)
 static bool q2Have = false;   // 3.9.9 a Quake 2 level is loaded (q2level.h): it lies far under the town, where the town's ground, water and buildings aren't
 static bool q2Deep(V3 p) { return q2Have && p.y < -1600; }
+static float q2BotClimb = 0; static int q2BotLifts = 0;   // (5.0.5 tests: metres the bots have climbed the level's ladders)
+namespace q2 { static int ladderAt(V3 p, float* top, V3* mid); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static float liftPos(int i); }   // (5.0.5 q2level.h: a Quake 2 ladder within reach)
 static bool (*q2WaterFn)(V3) = nullptr;   // (3.9.10 the level's water at a point, q2level.h)
 static const float BOT_SPREAD = 2.3f, BOT_REACT = 0.45f;                    // how much worse than the gun a bot shoots; seconds before it fires at a new target
 static const char* DRIVER[NAI] = { "VEGA", "MOSS", "KATO", "REYES", "DUKE", "NOVAK", "IBARRA", "QUINN", "OKORO" };
@@ -146,7 +148,8 @@ static float fGround(const Fighter& f, V3 p, float curY) { return f.mini ? W.gro
 // 3.9.12 the collision probe (--colprobe): short level rays at knee and chest height from points round you; where one meets
 // a drawn triangle of the props but nothing solid stops a body before it, that's something walked through. Grouped by
 // the phase of the build that made the triangle; a few of each with where they are and their colour
-static int navWantLad[32] = {}; static int botLadders = 0;   // (3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)); bots that took one)
+static const int Q2_LAD = 10000, Q2_LIFT = 20000;   // (5.0.5 nav.h: a link's id from Q2_LAD up is one of the Quake 2 level's ladders, its box id + Q2_LAD; from Q2_LIFT up one of its lifts)
+static int navWantLad[32] = {}; static int qClimb[32] = {}; static V3 navLadEnd[32], qEnd[32]; static float qClimbT[32] = {}; static int qLift[32] = {}; static int botLadders = 0;   // (3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)); bots that took one. 5.0.5 qClimb, qEnd, qClimbT: a bot on a Quake 2 ladder, which way, to where (navLadEnd, from nav.h), how long)
 static bool colProbeOn = false; static int colProbeRes[4] = {};   // (rays, met something drawn, walked through something solid-looking, the fullest cell)
 static void colProbe() {
     const MB& m = W.keptProps; if (m.idx.empty()) { fprintf(stderr, "colprobe: no props kept\n"); return; }
@@ -552,6 +555,7 @@ static int footSurface(const Fighter& f, bool wading) {
 }
 static void footstep(Fighter& f, bool wading, int foot) {
     int k = footSurface(f, wading); bool you = &f == &me && !f.bot; float d = len(f.pos - earPos());
+    if (T - f.stepSndT < 0.16f) return; f.stepSndT = T;   // 5.0.7 (the user: "the footstep sound sounds like a machine gun" on stairs) never faster than a fast run's feet
     if (you) ffeel.steps[k]++;
     float v = (you ? 0.55f : 0.40f) * (f.crouch ? 0.45f : 1.0f) * (f.sprinting ? 1.25f : 1.0f) * clampf(f.run / FOOT_RUN, 0.45f, 1.3f);
     if (you || d < 24) { if (!gsfx::smp[gsfx::S_STEP].empty()) placedSfx(gsfx::S_STEP + k * 2 + (foot & 1), f.pos, v); else if (you) tone(wading ? 500.0f : 900.0f, 0.03f, f.crouch ? 0.05f : 0.10f, 1); }
@@ -578,6 +582,13 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (!canMove) in = FootIn();
     if (f.mini) in.jump = in.crouch = false;   // (a mini Warden has its jetpack)
     V3 mv(in.mx, 0, in.mz); float ml = len(mv); if (ml > 1) { mv = mv * (1 / ml); ml = 1; }
+    if (f.bot && f.id >= 0 && f.id < 32 && qClimb[f.id] == 0 && navWantLad[f.id] > Q2_LIFT) { qClimb[f.id] = 2; qEnd[f.id] = navLadEnd[f.id]; qClimbT[f.id] = 0; qLift[f.id] = navWantLad[f.id] - Q2_LIFT - 1; }   // 5.0.5 a bot whose way goes up a Quake 2 lift: onto it, wait to be carried up, off at the top
+    if (f.bot && f.id >= 0 && f.id < 32 && qClimb[f.id] == 2) { const int id = f.id; V3 lo, hi, lm, go = qEnd[id]; qClimbT[id] += dt;
+        if ((flatDist(f.pos, qEnd[id]) < 0.5f && fabsf(f.pos.y - qEnd[id].y) < 0.6f) || qClimbT[id] > 12 || !q2Deep(f.pos) || !q2::liftBox(qLift[id], &lo, &hi, &lm)) { if (flatDist(f.pos, qEnd[id]) < 0.5f && fabsf(f.pos.y - qEnd[id].y) < 0.6f) q2BotLifts++; qClimb[id] = 0; }
+        else if (f.pos.y < qEnd[id].y - 0.4f) { go = V3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);   // (not up yet: to the middle of it, once it is down for you; till then, wait beside it)
+            if (q2::liftPos(qLift[id]) < 0.97f && f.pos.y < hi.y + lm.y * q2::liftPos(qLift[id]) - 0.5f) go = f.pos; }
+        V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); const float dl = len(d); mv = dl > 0.3f ? d * (1 / dl) : V3(); ml = dl > 0.3f ? 1.0f : 0.0f; }
+    if (f.bot && f.id >= 0 && f.id < 32 && (qClimb[f.id] == 1 || qClimb[f.id] == -1)) { V3 d(qEnd[f.id].x - f.pos.x, 0, qEnd[f.id].z - f.pos.z); const float dl = len(d); if (dl > 0.05f) { mv = d * (1 / dl); ml = 1; } }   // 5.0.5 a bot on a Quake 2 ladder keeps on to where it comes out
     // 2.8 the buttons: a press is the moment it goes down. A jump pressed a little early still happens when it can
     bool crouchHit = in.crouch && !f.prevCrouch; f.jumpBuf = in.jump && !f.prevJump ? 0.12f : std::max(0.0f, f.jumpBuf - dt); f.prevJump = in.jump; f.prevCrouch = in.crouch;
     bool mantling = f.mantleT >= 0;
@@ -587,7 +598,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // 3.9.4 a ladder (world.h skyways): walk into one at its foot, or off the roof's edge at its top, and you are on it.
     // Pushing at the wall climbs, pulling away goes down; at the top you haul yourself over onto the roof, at the foot you
     // step off; a jump pushes you off it. Yours only (the bots keep to the ground)
-    if (&f == &me && !f.bot && std::isfinite(footAtX)) { f.pos = V3(footAtX, std::isfinite(footAtY) ? footGround(V3(footAtX, 0, footAtZ), footAtY + 0.5f) : W.ground(footAtX, footAtZ, 1e9f), footAtZ);   // (4.0 --footy Y: on the floor near that height, not the roof)
+    if (&f == &me && !f.bot && std::isfinite(footAtX) && !(std::isfinite(footAtY) && footAtY < -1500 && !q2Deep(f.pos))) {   /* (5.0.5 a --footy down in the Quake 2 level: once you are in it) */ f.pos = V3(footAtX, std::isfinite(footAtY) ? footGround(V3(footAtX, footAtY, footAtZ), footAtY + 0.5f) : W.ground(footAtX, footAtZ, 1e9f), footAtZ);   // (4.0 --footy Y: on the floor near that height, not the roof)
      f.yaw = footAtYaw; footYaw = footAtYaw; f.vel = V3(); footAtX = NAN; }
     f.ladderCD = std::max(0.0f, f.ladderCD - dt);
     if (f.ladder < 0 && f.bot && !f.mini && !mantling && f.ladderCD <= 0 && f.id >= 0 && f.id < 32 && navWantLad[f.id] != 0) {   // 3.9.15 a bot whose way goes up or down a ladder takes it
@@ -685,15 +696,25 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         // move: walls, cars, deep water and steps too high all stop you
         V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
-        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f) || g > f.pos.y + 0.8f) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }
+        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)
-        if (!wasAir && !vyJet && vy <= 0 && y > g + 0.02f && y - g < 0.35f) { if (y - g > slopeOK) f.stepOff += y - g; y = g; }   // (running down a slope or off a kerb: stay on your feet)
-        if (f.swim) { float want = in.jump ? 2.4f : in.crouch ? -1.8f : 0.6f; vy += (want - vy) * (1 - expf(-5 * dt)); y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); } }   // (3.9.10 swimming: floating up to the surface, faster with jump held; crouch dives)
+        if (!wasAir && !vyJet && vy <= 0 && y > g + 0.02f && y - g < 0.6f) { if (y - g > slopeOK) f.stepOff += y - g; y = g; }   // (running down a slope, off a kerb or down a stair: stay on your feet. 5.0.7 to 0.6 m, so a Quake 2 stair, 0.5, is a step, not a fall and a thud each one)
+        V3 ladMid; int qLad = q2Deep(f.pos) && !f.mini ? q2::ladderAt(f.pos, nullptr, &ladMid) : -1;   // 5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet") on a Quake 2 ladder, as Quake 2 has it:
+        float toLad = 0; if (qLad >= 0 && ml > 0.3f) { V3 d(ladMid.x - f.pos.x, 0, ladMid.z - f.pos.z); const float dl = len(d); if (dl > 1e-3f) toLad = dot(mv * (1 / ml), d * (1 / dl)); }
+        int qb = 0; if (f.bot && f.id >= 0 && f.id < 32) { const int id = f.id, w = navWantLad[id];   // 5.0.5 a bot takes one when its way goes up or down it, and keeps on until it is off it at the other end
+            if (qClimb[id] == 0 && qLad >= 0 && abs(w) > Q2_LAD && abs(w) < Q2_LIFT) { qClimb[id] = w > 0 ? 1 : -1; qEnd[id] = navLadEnd[id]; qClimbT[id] = 0; }
+            if (qClimb[id] == 1 || qClimb[id] == -1) { qClimbT[id] += dt; if (qClimbT[id] > 5 || flatDist(f.pos, qEnd[id]) < 0.4f || (qClimb[id] > 0 && qLad < 0 && qClimbT[id] > 0.2f) || (qClimb[id] < 0 && (qLad < 0 || f.pos.y < g + 0.05f) && qClimbT[id] > 0.2f)) qClimb[id] = 0; }
+            qb = qClimb[id] == 2 ? 0 : qClimb[id]; }
+        if (qLad >= 0 && (f.bot ? qb != 0 && !(qb < 0 && f.pos.y < g + 0.05f) : toLad > 0.3f || (f.vel.y > -0.5f && !in.jump && toLad > -0.3f && f.pos.y > g + 0.3f))) {   // pushing into it climbs, pulling away climbs down, still holds on; a jump lets go
+            vy = f.bot ? (qb > 0 ? 3.2f : -2.6f) : toLad > 0.3f ? 3.2f : toLad < -0.3f ? -2.6f : 0.0f; y += vy * dt; if (y < g) { y = g; vy = 0; } float top = 0; q2::ladderAt(f.pos, &top, nullptr);
+            if (y > top + 0.2f) y = top + 0.2f;   // (at its top: over onto the floor beside it as you keep pushing)
+            if (vy != 0 && fmodf(y, 0.6f) < fabsf(vy) * dt) sfx(f.pos, 900, 0.05f, 0.12f, 1, -200); fmv.climbs += fabsf(vy) * dt; if (f.bot) q2BotClimb += fabsf(vy) * dt; f.airT = 0; }   // (a rung under a hand)
+        else if (f.swim) { float want = in.jump ? 2.4f : in.crouch ? -1.8f : 0.6f; vy += (want - vy) * (1 - expf(-5 * dt)); y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); } }   // (3.9.10 swimming: floating up to the surface, faster with jump held; crouch dives)
         else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }
         else { if (!wasAir && g - y > slopeOK) f.stepOff -= g - y; y = g; vy = 0; }
-        f.pos = V3(np.x, y, np.z); f.vel = V3(hv.x, vy, hv.z); f.air = !f.swim && y > g + 0.02f;
+        f.pos = V3(np.x, y, np.z); f.vel = V3(hv.x, vy, hv.z); f.air = !f.swim && qLad < 0 && y > g + 0.02f;
         sp = sqrtf(hv.x * hv.x + hv.z * hv.z);
     }
     if (f.air) { f.airT += dt; f.coyote = std::max(0.0f, f.coyote - dt); if (&f == &me && fmv.jumps) { fmv.peak = std::max(fmv.peak, f.pos.y - fmv.jumpFrom); fmv.airT = f.airT; } }
