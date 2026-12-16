@@ -4874,6 +4874,19 @@ def gauntlet_ladders_and_lifts_work():
     check(lv[6] == 0, "nobody fell out of the map", lv)
     check(nv[2] <= nv[1] // 20 and g[2] >= 2, "bots still find their way, duels fought", (nv, g))
 
+
+@test
+def battle_royale_bots_find_their_way_round_buildings():
+    """5.0.5 (the user: "ai is getting stuck in buildings still. they need to be way smarter"): off the walking mesh a bot
+    feels ahead and goes round what is in its way; running for the circle (or getting nowhere) it follows a field of the
+    whole island in 2 m cells, built a slice a frame, that goes round buildings, rocks, walls and water; it leaves loot it
+    cannot get nearer, and everything by it; and one caught fast in something is let out. Counted: bots on their way
+    somewhere more than 6 m off that have not got 4 m in 8 s (it was 57 and 83 here before)."""
+    for t, sd in ((0, 1), (4, 1)):
+        d = _br("--br", "--brtrack", t, "--seed", sd, seconds=300); w = d["botWedged"]
+        check(w[3] >= 2 and w[2] > 1000, "track %d: the field built and followed" % t, w[:6])
+        check(w[0] <= 30, "track %d: bots stuck in one place 8 s" % t, w[:6])
+
 @test
 def the_title_offers_racing_or_battle_royale():
     """5.0: ENTER on the title is RACING (the campaign map); RIGHT then ENTER the battle royale's menu, ENTER again a match."""
