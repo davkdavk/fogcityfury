@@ -699,24 +699,23 @@ struct World {
     // tree or rock on its line moves it in (or out) a little, never leaves a gap.
     // Built for each race (setupCars), none in free roam, the battle royale or on the water and space tracks.
     struct Bar { float cx, cz, ca, sa, hx, y0, top; };
-    std::vector<Bar> bars; std::unordered_map<int, std::vector<int>> barGrid; Mesh barM; int barPosts = 0;
+    std::vector<Bar> bars; std::unordered_map<int, std::vector<int>> barGrid; Mesh barM; int barPosts = 0, joins = 0, strays = 0;
     static int barKey(float x, float z) { return (int)floorf((x + HALF) / 16) * 4096 + (int)floorf((z + HALF) / 16); }
-    static constexpr float BAR_OUT = 14.0f, BAR_GAP = 4.0f;   // (metres past the road's edge; a board every 4 m)
-    void clearBarriers() { bars.clear(); barGrid.clear(); barPosts = 0; barM.n = 0; }
+    static constexpr float BAR_OUT = 3.5f, BAR_GAP = 4.0f;   // (5.0.2 the user: "a clean line of chevron next to the track following the sausage curb and other track edges 1.5m or 2 cars widths parallel to the edge": metres past the kerb's edge; a post every 4 m)
+    void clearBarriers() { bars.clear(); barGrid.clear(); barPosts = joins = strays = 0; barM.n = 0; }
     void buildBarriers() {
         clearBarriers(); if (ts.size() < 8 || space || (def && def->water) || flat) return;
         // the route: the loop raced, and (on the main road) its shortcuts, hashed by 16 m cell
-        struct RP { float x, z; }; std::vector<RP> rp; std::unordered_map<int, std::vector<int>> rg;
-        auto addRoute = [&](const std::vector<TS>& v) { for (const TS& q : v) { rg[barKey(q.x, q.z)].push_back((int)rp.size()); rp.push_back({ q.x, q.z }); } };
+        struct RP { float x, z, tx, tz; }; std::vector<RP> rp; std::unordered_map<int, std::vector<int>> rg;
+        auto addRoute = [&](const std::vector<TS>& v) { for (const TS& q : v) { rg[barKey(q.x, q.z)].push_back((int)rp.size()); rp.push_back({ q.x, q.z, q.tx, q.tz }); } };
         addRoute(ts); for (const Branch& b : brs) addRoute(b.ts);
         auto nearRoute = [&](float x, float z, float r) { const int c0 = barKey(x, z); for (int di = -2; di <= 2; di++) for (int dj = -2; dj <= 2; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
             for (int k : it->second) { float dx = rp[k].x - x, dz = rp[k].z - z; if (dx * dx + dz * dz < r * r) return true; } } return false; };
         auto inBuilding = [&](float x, float z) { for (int bi : cell(x, z)) { const Box& b = boxes[bi]; float dx = x - b.cx, dz = z - b.cz, lx = dx * b.ca - dz * b.sa, lz = dx * b.sa + dz * b.ca; if (fabsf(lx) < b.hx + 1.5f && fabsf(lz) < b.hz + 1.5f) return true; } return false; };
         // (the user: "make sure they arent through trees, etc"): no board within 3 m of anything solid standing there (a
         // trunk, rock, lamp post, sign, wall: the triangle collider), on or by a ramp
-        auto clutter = [&](float x, float z, float gy) { bool hit = false; ctNear(x - 3.2f, z - 3.2f, x + 3.2f, z + 3.2f, [&](const CTri& q) { if (hit || q.y1 < gy + 0.3f || q.y0 > gy + 3.5f) return;
-                float cx = (q.a.x + q.b.x + q.c.x) / 3, cz = (q.a.z + q.b.z + q.c.z) / 3; if (hypotf(cx - x, cz - z) < 3.2f) hit = true; });
-            if (hit) return true; for (const Ramp& r : ramps) { float dx = x - r.x, dz = z - r.z, u = dx * r.sa + dz * r.ca, v = dx * r.ca - dz * r.sa; if (u > -3 && u < r.len + 3 && fabsf(v) < r.hw + 3) return true; } return false; };   // (on or by a ramp: its own footprint)
+        auto trunk = [&](float x, float z, float gy) { bool hit = false; ctNear(x - 1.5f, z - 1.5f, x + 1.5f, z + 1.5f, [&](const CTri& q) { if (hit || q.y1 < gy + 0.3f || q.y0 > gy + 2.0f) return;
+                float cx = (q.a.x + q.b.x + q.c.x) / 3, cz = (q.a.z + q.b.z + q.c.z) / 3; if (hypotf(cx - x, cz - z) < 1.2f) hit = true; }); return hit; };   // (something solid standing right on the line)
         // 5.0.2 (the user: "can they be a green transparent style like NFS"): see-through glowing green, added over the
         // scene: a faint pane, a bright rail top and bottom, bright chevrons
         MB mb; const V3 pane(0.0f, 0.05f, 0.025f), rail(0.05f, 0.55f, 0.22f), chev(0.10f, 0.95f, 0.38f);
@@ -733,42 +732,66 @@ struct World {
             for (int c = 0; c < nc; c++) { const float u0 = step * (c + 0.5f) - 0.42f, u1 = u0 + 0.55f, t = 0.3f;
                 both(P(u0, 1.42f), P(u0 + t, 1.42f), P(u1 + t, 0.9f), P(u1, 0.9f), chev); both(P(u1, 0.9f), P(u1 + t, 0.9f), P(u0 + t, 0.38f), P(u0, 0.38f), chev); }
         };
+        // the posts, run by run (a run: posts each within 18 m of the last), then the runs' ends joined where they meet (the
+        // two inner fences at a fork into one point; a break round a tree), short runs dropped, and each joined pair a pane
+        struct Run { std::vector<V3> p; bool closed = false; }; std::vector<Run> runs;
         auto run = [&](const std::vector<TS>& v, float halfW, bool loop) {
-            const int m = (int)v.size(); if (m < 4) return; const float out = halfW + BAR_OUT;
+            const int m = (int)v.size(); if (m < 4) return; const float out = halfW + 0.7f + BAR_OUT;   // (the kerb's outer edge, 0.7 m past the half-width, then BAR_OUT)
             for (int side = -1; side <= 1; side += 2) {
-                bool prev = false; V3 pp, first; bool haveFirst = false, firstOk = false; float acc = BAR_GAP, lastO = out;
+                const size_t r0 = runs.size(); bool prev = false; V3 pp; float acc = BAR_GAP;
                 for (int i = 0; i < m; i++) {
                     const TS& q = v[i]; const int j = (i + 1) % m; if (!loop && i + 1 >= m) break;
                     const float nx = q.tz * side, nz = -q.tx * side;
-                    { const TS& r = v[j]; acc += hypotf((r.x + r.tz * side * out) - (q.x + nx * out), (r.z - r.tx * side * out) - (q.z + nz * out)); } if (acc < BAR_GAP) continue; acc = 0;   // (spaced along the barrier's own line: as close round the outside of a bend)
-                    float x = 0, z = 0, gy = 0; bool ok = false;
-                    // where it should stand, or as near as is clear (nearer the road first: a building or a tree in the way
-                    // must not leave a gap to drive through)
-                    float tryO[8] = { out, out - 2.5f, out - 5, out - 7.5f, out - 10, out + 2.5f, out + 5, out }; tryO[7] = lastO;
-                    std::sort(tryO, tryO + 8, [&](float p1, float p2) { return fabsf(p1 - lastO) + 0.01f * fabsf(p1 - out) < fabsf(p2 - lastO) + 0.01f * fabsf(p2 - out); });   // (5.0.2 the one nearest the last post's first, then back toward where it should stand: a straight fence, not a zigzag)
-                    for (float o : tryO) { if (o < halfW + 4) continue;
-                        x = q.x + nx * o; z = q.z + nz * o;   // (side +1: the right of the way the race goes)
-                        if (!(fabsf(x) < HALF - 10 && fabsf(z) < HALF - 10 && HW(x, z) > 0.3f && !nearRoute(x, z, o - 2.5f) && !inBuilding(x, z))) continue;
-                        gy = ground(x, z, q.y + 3); if (fabsf(gy - q.y) > 4 || clutter(x, z, gy)) continue;
-                        ok = true; lastO = o + (out - o) * 0.15f; break; }   // (and drifts back out toward its line, a little a post)
-                    if (!ok) { prev = false; haveFirst = true; continue; }
+                    { const TS& r = v[j]; acc += hypotf((r.x + r.tz * side * out) - (q.x + nx * out), (r.z - r.tx * side * out) - (q.z + nz * out)); }   // (spaced along the barrier's own line: as close round the outside of a bend)
+                    if (acc < BAR_GAP) continue; acc = 0;
+                    // where it stands: always the same distance out, a clean line parallel to the edge. Not where the water, a
+                    // bridge or tunnel (the ground not at the road's height), another stretch of the race, a building or a tree
+                    // trunk is (a gap there: the trunk or the wall stands in it)
+                    const float x = q.x + nx * out, z = q.z + nz * out;   // (side +1: the right of the way the race goes)
+                    bool ok = fabsf(x) < HALF - 10 && fabsf(z) < HALF - 10 && HW(x, z) > 0.3f && !nearRoute(x, z, out - 2.5f) && !inBuilding(x, z);
+                    const float gy = ok ? ground(x, z, q.y + 3) : 0; if (ok && (fabsf(gy - q.y) > 3 || trunk(x, z, gy))) ok = false;
+                    if (!ok) { prev = false; continue; }
                     V3 p(x, gy, z); barPosts++;
-                    // solid: from this board to the last, if they were next to each other
-                    if (prev && hypotf(pp.x - p.x, pp.z - p.z) < 18) { fence(pp, p); V3 c = (pp + p) * 0.5f, d = p - pp; float L = hypotf(d.x, d.z); float a = atan2f(d.x, d.z);
-                        Bar b{ c.x, c.z, cosf(a + 1.5707963f), sinf(a + 1.5707963f), L * 0.5f + 0.3f, std::min(pp.y, p.y) - 0.5f, std::max(pp.y, p.y) + 1.65f };
-                        const int k = (int)bars.size(); bars.push_back(b);
-                        for (float e = 0; e <= L; e += 4) { V3 q2 = pp + d * (L > 0 ? e / L : 0); auto& cl = barGrid[barKey(q2.x, q2.z)]; if (cl.empty() || cl.back() != k) cl.push_back(k); }
-                        for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) { auto& cl = barGrid[barKey(c.x, c.z) + di * 4096 + dj]; if (std::find(cl.begin(), cl.end(), k) == cl.end()) cl.push_back(k); } }
-                    prev = true; pp = p; if (!haveFirst) { first = p; firstOk = true; }
-                    haveFirst = true;
+                    if (!(prev && hypotf(pp.x - p.x, pp.z - p.z) < 18)) runs.push_back(Run());
+                    runs.back().p.push_back(p); prev = true; pp = p;
                 }
-                if (loop && prev && firstOk && hypotf(pp.x - first.x, pp.z - first.z) < 18) {   // (a loop: its last board joined to its first)
-                    fence(pp, first); V3 c = (pp + first) * 0.5f, d = first - pp; float L = hypotf(d.x, d.z), a = atan2f(d.x, d.z);
-                    Bar b{ c.x, c.z, cosf(a + 1.5707963f), sinf(a + 1.5707963f), L * 0.5f + 0.3f, std::min(pp.y, first.y) - 0.5f, std::max(pp.y, first.y) + 1.65f };
-                    const int k = (int)bars.size(); bars.push_back(b); for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) barGrid[barKey(c.x, c.z) + di * 4096 + dj].push_back(k); }
+                if (loop && runs.size() > r0) {   // (a loop: its last run joined to its first, or itself closed)
+                    Run& L = runs.back(); Run& F = runs[r0]; const V3 e = L.p.back(), f = F.p.front();
+                    if (hypotf(e.x - f.x, e.z - f.z) < 18) { if (runs.size() - 1 == r0) L.closed = true; else { L.p.insert(L.p.end(), F.p.begin(), F.p.end()); F.p.clear(); } }
+                }
             }
         };
         run(ts, ROADW, true); for (const Branch& b : brs) run(b.ts, BRANCH_W, false);
+        // the ends joined: nearest pairs first, up to 30 m apart, if the line between crosses no road raced (a fork's two
+        // inner fences meet in a point set back from it)
+        auto crossesRoute = [&](V3 a, V3 b) { const float L = hypotf(b.x - a.x, b.z - a.z); for (float e = 0; e <= L; e += 2) { const float t = L > 0 ? e / L : 0, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+            if (nearRoute(x, z, BRANCH_W + 3) || inBuilding(x, z) || HW(x, z) <= 0.3f) return true; } return false; };   // (nor through a building, nor over water)
+        for (int pass = 0; pass < 64; pass++) {
+            float best = 24; int bi = -1, bj = -1, be = 0, bf = 0;
+            for (int i = 0; i < (int)runs.size(); i++) { if (runs[i].p.empty() || runs[i].closed) continue;
+                for (int j = i + 1; j < (int)runs.size(); j++) { if (runs[j].p.empty() || runs[j].closed) continue;
+                    for (int e = 0; e < 2; e++) for (int f = 0; f < 2; f++) { const V3 a = e ? runs[i].p.back() : runs[i].p.front(), b = f ? runs[j].p.back() : runs[j].p.front(); const float d = hypotf(a.x - b.x, a.z - b.z);
+                        if (d < best && !crossesRoute(a, b)) { best = d; bi = i; bj = j; be = e; bf = f; } } } }
+            if (bi < 0) break;
+            std::vector<V3>& A = runs[bi].p; std::vector<V3>& B = runs[bj].p;
+            if (!be) std::reverse(A.begin(), A.end()); if (bf) std::reverse(B.begin(), B.end());   // (A ends at the join, B starts at it)
+            A.insert(A.end(), B.begin(), B.end()); B.clear(); joins++;
+        }
+        // the race's way at a point (for which way the chevrons point)
+        auto wayAt = [&](float x, float z) { V3 w(0, 0, 1); float bd = 1e9f; const int c0 = barKey(x, z); for (int di = -3; di <= 3; di++) for (int dj = -3; dj <= 3; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
+            for (int k : it->second) { const float dx = rp[k].x - x, dz = rp[k].z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; w = V3(rp[k].tx, 0, rp[k].tz); } } } return w; };
+        auto seg = [&](V3 a, V3 b) {
+            const V3 w = wayAt((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f); if ((b.x - a.x) * w.x + (b.z - a.z) * w.z < 0) fence(b, a); else fence(a, b);
+            V3 c = (a + b) * 0.5f, d = b - a; float L = hypotf(d.x, d.z), an = atan2f(d.x, d.z);
+            Bar bb{ c.x, c.z, cosf(an + 1.5707963f), sinf(an + 1.5707963f), L * 0.5f + 0.3f, std::min(a.y, b.y) - 0.5f, std::max(a.y, b.y) + 1.65f };
+            const int k = (int)bars.size(); bars.push_back(bb);
+            for (float e = 0; e <= L; e += 4) { V3 q2 = a + d * (L > 0 ? e / L : 0); auto& cl = barGrid[barKey(q2.x, q2.z)]; if (cl.empty() || cl.back() != k) cl.push_back(k); }
+            for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) { auto& cl = barGrid[barKey(c.x, c.z) + di * 4096 + dj]; if (std::find(cl.begin(), cl.end(), k) == cl.end()) cl.push_back(k); }
+        };
+        for (const Run& r : runs) {   // (a run under 40 m long: a stray bit, left out)
+            float len = 0; for (size_t i = 1; i < r.p.size(); i++) len += hypotf(r.p[i].x - r.p[i - 1].x, r.p[i].z - r.p[i - 1].z);
+            if (len < 30 && !r.closed) { if (!r.p.empty()) strays++; continue; }
+            for (size_t i = 1; i < r.p.size(); i++) seg(r.p[i - 1], r.p[i]); if (r.closed && r.p.size() > 2) seg(r.p.back(), r.p.front()); }
         barM.n = (int)mb.idx.size(); if (!g_noGL && barM.n) gfx::mesh(barM.buf, mb.v.data(), (int)mb.v.size(), mb.idx.data(), barM.n);   // (not to the ray tracer: a glow, not a wall that throws shadows)
     }
 

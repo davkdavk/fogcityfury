@@ -4807,13 +4807,13 @@ def the_gauntlet_gives_a_way_back():
 def race_barriers_keep_the_track_the_track():
     """5.0.2 (the user: "there needs to be a barrier like this in the races so the track is the track", "widish from the
     track so that its not too confined"): on every course of an island, full throttle and a hard swerve either way, and
-    the car is held about 22 m from the route (the fence 14 m past its edge, moved in or out a little round trees and
-    buildings), never out across the fields. Free roam has none."""
+    the car is held about 12 m from the route (the fence a clean line 3.5 m past the kerb: "following the sausage curb
+    ... 1.5m or 2 cars widths parallel to the edge"), never out across the fields. Free roam has none."""
     for c in (0, 1, 2):
         for k in ("LEFT", "RIGHT"):
             d = sim("--track", 0, "--state", 3, "--course", c, "--hold", "0.2:UP", "--hold", "9:" + k, seconds=19); b = d["barriers"]   # (boards, solid lengths, furthest from the route, where first past 23 m x, z, sample)
             check(b[0] > 250 and b[1] > 200, "course %d: a fence both sides" % c, b)
-            check(b[2] < 30, "course %d, swerving %s: held by it" % (c, k.lower()), b)
+            check(b[2] < 17, "course %d, swerving %s: held by it" % (c, k.lower()), b)
     d = sim("--track", 0, "--state", 3, "--mode", 1, seconds=2); check(d["explore"] == 1 and d["barriers"][0] == 0, "free roam: no fences", (d["explore"], d["barriers"]))
 
 
