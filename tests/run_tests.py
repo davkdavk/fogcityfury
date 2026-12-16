@@ -4855,6 +4855,25 @@ def gauntlet_bots_find_their_way_round_the_map():
         check(g[2] >= 2 and g[3] >= 1, "map %d: duels fought, winners back in" % m, g)
 
 
+
+@test
+def gauntlet_ladders_and_lifts_work():
+    """5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet"): the map's ladders (contents 0x20000000, a
+    stack of rungs one ladder) are climbed, pushing into them, as Quake 2 has it; its lifts run in the gauntlet for
+    whoever is in it; the walking mesh links each ladder's foot to its top and each lift's bottom to its top, and the
+    duel's bots take them (on until they are off the other end, waiting beside a lift that is not down for them). Nobody
+    falls out of the map for ever. On q2duel2 (map 1, sorted): one ladder, one lift."""
+    gd = os.path.join(ROOT, "gauntlet")
+    maps = sorted(f for f in os.listdir(gd) if f.lower().endswith(".bsp")) if os.path.isdir(gd) else []
+    if not [f for f in maps if f.lower() == "q2duel2.bsp"]: return "SKIP: no q2duel2.bsp in gauntlet/"
+    m = [f.lower() for f in maps].index("q2duel2.bsp")
+    d = _br("--br", "--brtrack", 0, "--gauntletmap", m, seconds=240); g, nv, lv = d["gauntlet"], d["gauntletNav"], d["gauntletLevel"]
+    check(lv[0] >= 1 and lv[1] == 1, "its ladder and its lift read", lv)
+    check(lv[4] == 2, "a link up the ladder and one up the lift", lv)
+    check(lv[5] > 2, "bots climbed the ladder", lv)
+    check(lv[6] == 0, "nobody fell out of the map", lv)
+    check(nv[2] <= nv[1] // 20 and g[2] >= 2, "bots still find their way, duels fought", (nv, g))
+
 @test
 def the_title_offers_racing_or_battle_royale():
     """5.0: ENTER on the title is RACING (the campaign map); RIGHT then ENTER the battle royale's menu, ENTER again a match."""
