@@ -37,7 +37,7 @@ struct Brain { int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, l
       // (5.0.5 where it last was 4 m from: a bot on its way somewhere more than 6 m off that has not got 4 m in 8 s is wedged)
     V3 skipAt[4]; float skipUntil[4] = { -99, -99, -99, -99 }; int skipN = 0;   // (5.0.5 places it could not get to a crate: none near them for a while)
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
-    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
+    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
 struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; };   // tier 0 a crate, 1 a better one; supply: a supply drop (falling: still on its way down)
 static std::vector<Crate> crates;
@@ -48,7 +48,7 @@ static std::vector<Feed> feed;
 // you); every second each flag you hold scores a point; the first side to DOM_WIN wins. No fog. Downed, you come back
 // after DOM_BACK seconds on a canopy over a flag your side holds (else your side's end), armed
 static int mode = 0;   // 0 the battle royale, 1 domination
-static int botDrives = 0;   // (5.0 bots that got in a car: tests)
+static int botDrives = 0; static float botDriven = 0;   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went)
 static const int DOM_WIN = 300; static const float DOM_BACK = 6, CAP_R = 12, CAP_TIME = 15, SCORE_EVERY = 4, DOM_R = 240;   // (a flag from theirs to yours: 15 s, down then up; a point a flag every 4 s; the ring's radius)
 struct Flag { V3 p; int owner = -1; float prog = 0; };   // prog: -1 (RED's) .. 1 (BLUE's)
 static Flag flags[3]; static int score[2] = {}, domWinner = -1, domCaps = 0, domBacks = 0; static float scoreT = 0, backAt[NSLOT];
@@ -469,7 +469,7 @@ static bool stocked(const Fighter& f) { int g = bestGun(f); return g > G_PISTOL 
 // turns, stops at anything solid). Out again near the goal, when someone is shooting at it or in sight close by, when
 // stuck, or at the water's edge. Offline (the host's game online) only; everyone draws the car (BrFoot::veh)
 static bool botWantsCar(const Fighter& f, const Brain& b) { return f.bot && !f.remote && f.alive && f.on && !air(f.id) && T - b.goalT < 0.5f && flatDist(f.pos, b.goal) > 170 && b.noCarT <= 0 && (b.tg < 0 || T - b.seenT > 4); }
-static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
+static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
 static void botCarOut(Fighter& f) {
     Brain& b = brain[f.id]; int k = b.veh; b.veh = -1; b.noCarT = 12; if (k < 0 || k >= (int)vehs.size()) { f.on = true; return; }
     Veh& v = vehs[k]; if (v.rider == f.id) v.rider = -1; V3 side(cosf(v.yaw), 0, -sinf(v.yaw)); V3 out = v.p + side * 2.3f; if (solidAt(out + V3(0, 1, 0), false)) out = v.p - side * 2.3f;
@@ -480,7 +480,9 @@ static FootIn botCar(Fighter& f, float dt) {   // the step of a bot that is driv
     FootIn in; Brain& b = brain[f.id]; Veh& v = vehs[b.veh];
     const bool threat = (f.hitBy >= 0 && f.hitByT < 2) || (b.tg >= 0 && T - b.seenT < 0.5f && flatDist(f.pos, fighters[b.tg].pos) < 45);
     const float dg = flatDist(v.p, b.goal);
-    if (!f.alive || v.wrecked || threat || dg < 28 || b.carStuck > 2.0f || T - b.goalT > 3) { botCarOut(f); return in; }
+    if (flatDist(b.goal, nextC) > nextR && flatDist(v.p, nextC) > nextR * 0.8f) b.goal = nextC;   // 5.0.5 (the user: "Bots just sit in cars and don't drive") it drives on to where it got in for, or to the circle
+    b.goalT = T; b.driveT += dt;
+    if (!f.alive || v.wrecked || threat || dg < 28 || b.carStuck > 2.0f || b.driveT > 45) { botCarOut(f); return in; }
     float want = atan2f(b.goal.x - v.p.x, b.goal.z - v.p.z), turn = wrapPi(want - v.yaw); v.yaw = wrapPi(v.yaw + clampf(turn, -1.5f * dt, 1.5f * dt));
     float top = clampf(dg * 0.35f, 9, 26) * (fabsf(turn) > 0.8f ? 0.45f : 1.0f); b.carSpd += clampf(top - b.carSpd, -14 * dt, 7 * dt);
     V3 fw(sinf(v.yaw), 0, cosf(v.yaw)), np = v.p + fw * (b.carSpd * dt);
@@ -615,7 +617,7 @@ static void stop() { gnt::end(); if (myVeh >= 0 && !me.on) me.on = true; myVeh =
 // (online, netbr.h: the server's island, weather and seed; players is already its count)
 static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     static const int POOL[4] = { 0, 1, 5, 4 };   // day tracks with towns: Hilltop Heights, Bayside Breaker, Lagoon Loop, Harbour Deep
-    net = seed != 0; netSeed = seed; mode = 0; wedged = steered = fielded = unpinned = 0; wedgedAt.clear(); bfFor = V3(1e9f, 0, 1e9f); bfStage = 0;
+    net = seed != 0; netSeed = seed; mode = 0; wedged = steered = fielded = unpinned = 0; botDriven = 0; wedgedAt.clear(); bfFor = V3(1e9f, 0, 1e9f); bfStage = 0;
     track = t >= 0 ? t : POOL[(int)(grng.f() * 4) % 4];
     selMode = 0; exploreMode = false; rampage = trialMode = champOn = false; netRace = false;
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)
@@ -712,6 +714,8 @@ static void step(float dt) {
         float d = std::min(adv, 0.25f); adv -= d; matchT += d; planeS += PLANE_V * d;   // (the plane flies on out of sight)
         if (stage != S_OVER && mode == 0) stepZone(d);   // (the winner is not burned while they cheer)
     }
+    for (int i = 0; i < players; i++) { Fighter& f = fighters[i]; const Brain& b = brain[i];   // 5.0.5 a bot at the wheel drives: the foot loop (showdown.h) passes over anyone not on foot, so its car never moved and it never got out
+        if (f.bot && !f.remote && !f.on && b.veh >= 0 && b.veh < (int)vehs.size() && vehs[b.veh].rider == i && vehs[b.veh].kind == V_CAR) { const int k = b.veh; const V3 p0 = vehs[k].p; botCar(f, dt); botDriven += flatDist(p0, vehs[k].p); } }
     if (stage == S_PLANE) { bool any = false; for (int i = 0; i < players; i++) if (air_[i].ph == P_PLANE) any = true; if (!any) stage = S_FIGHT; }
     stepVehicles(); gnt::step(dt); gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
@@ -951,7 +955,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
                "\"shopAmmo\":%d,\"meX\":%.1f,\"meY\":%.1f,\"meZ\":%.1f,\"myPh\":%d,\"track\":%d,\"navOk\":%d,\"lootLaid\":%d,\"bodyDrops\":%d,\"myArmour\":%.0f,\"vehCars\":%d,\"vehSkis\":%d,\"vehRides\":%d,\"myVeh\":%d,\"carSpeed\":%.1f,\"skiRiding\":%d,\"skiSpeed\":%.1f,\"vehMoved\":%.1f",
             (int)on, stage, (int)state, players, alive(), jumped, landedN, armed, (int)crates.size(), cratesOpened, (int)drops.size(), phase, zoneR, nextR, fogDeaths, supplies, winner, me.place, me.kills, me.hp, matchT, waterSaves,
             shopAmmo, me.pos.x, me.pos.y, me.pos.z, air_[0].ph, track, (int)nav::ok, lootLaid, bodyDrops, me.armour, vehCars, vehSkis, vehRides, myVeh, fabsf(player.vf), (int)jet::isRiding(), fabsf(jet::vf), myVeh >= 0 && myVeh < (int)vehs.size() ? flatDist(vehs[myVeh].p, vehStart) : 0.0f);
-    fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
+    fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
       fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled); } fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);

@@ -4771,12 +4771,13 @@ def _br(*args, seconds=60):
 @test
 def the_battle_royale_plays_out():
     """5.0 (br.h, from Pub Dick's BG): 25 in the plane, everyone jumps, loot, the fog, and it ends with one standing.
-    The shops hold rounds; bots take cars."""
+    The shops hold rounds; bots take cars and drive them."""
     d = _br("--br", "--brtrack", 0, seconds=30)
     check(d["players"] == 25 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50, "25 places, loot laid, rounds in the shops", (d["players"], d["shopAmmo"], d["lootLaid"]))
     d = _br("--br", "--brtrack", 0, seconds=420)
     check(d["jumped"] == 25 and d["alive"] <= 6, "everyone out of the plane; most of them down by seven minutes", (d["jumped"], d["alive"]))
     check(d["botDrives"] >= 1, "bots took cars", d["botDrives"])
+    check(d["botDriven"] > 100, "5.0.5 (the user: \"Bots just sit in cars and don't drive\"): and drove them, metres driven", d["botDriven"])
 
 
 @test

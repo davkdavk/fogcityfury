@@ -2,6 +2,19 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.0.5
+
+- **Ladders and lifts work in the gauntlet.** The Quake 2 map's ladders are climbed by pushing into them, as in
+  Quake 2: pull away to climb down, jump to let go. Its lifts, doors and buttons now run during the battle royale for
+  whoever is in the level. Duel bots take ladders and lifts on their way round the map. They finish a climb once
+  started, and wait beside a lift until it comes down for them.
+- **Nobody falls out of a gauntlet map for ever.** A duelist who goes through the floor is put back at the nearest start.
+- **Battle royale bots no longer get stuck on buildings.** Off the walking mesh a bot feels ahead and goes round what
+  is in its way. Running for the circle, or getting nowhere, it follows a map of the whole island in 2 m cells that
+  goes round buildings, rocks, walls and water. The map is built a slice a frame, so there's no hitch. Bots give up
+  on loot they can't get nearer to, along with anything beside it, and a bot caught fast in something is let out.
+  Bots stuck in one place for 8 s dropped from 57-83 a match to 0-17.
+
 ## What's new in 5.0.4
 
 - **Faster ray tracing at night, at full resolution.** The light through the fog now finds the few lamps that can

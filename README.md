@@ -92,18 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0.5
+## What's new in 5.0.6
 
-- **Ladders and lifts work in the gauntlet.** The Quake 2 map's ladders are climbed by pushing into them, as in
-  Quake 2: pull away to climb down, jump to let go. Its lifts, doors and buttons now run during the battle royale for
-  whoever is in the level. Duel bots take ladders and lifts on their way round the map. They finish a climb once
-  started, and wait beside a lift until it comes down for them.
-- **Nobody falls out of a gauntlet map for ever.** A duelist who goes through the floor is put back at the nearest start.
-- **Battle royale bots no longer get stuck on buildings.** Off the walking mesh a bot feels ahead and goes round what
-  is in its way. Running for the circle, or getting nowhere, it follows a map of the whole island in 2 m cells that
-  goes round buildings, rocks, walls and water. The map is built a slice a frame, so there's no hitch. Bots give up
-  on loot they can't get nearer to, along with anything beside it, and a bot caught fast in something is let out.
-  Bots stuck in one place for 8 s dropped from 57-83 a match to 0-17.
+- **Battle royale bots drive the cars they get into.** Since 5.0, a bot that got into a car just sat there: the car
+  never moved and the bot never got out. Now it drives towards where it was going, or the circle, and gets out when
+  it's close, stuck, under fire, or after 45 seconds.
+- **No falling through Quake 2 maps.** On a gauntlet map you can't step into a spot with no floor under it at all,
+  such as a gap in a wall the collision missed.
 
 ## For developers and AI models
 
