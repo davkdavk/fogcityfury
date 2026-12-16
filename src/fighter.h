@@ -62,7 +62,7 @@ struct Fighter {
     int mag[NGUNS] = { 0, MAG[G_PISTOL].size }, rar[NGUNS] = {}, prevGun = -1, lastGun = -1, reloads = 0; float reloadT = 0, reloadLen = 0, swapT = 0, gunCd[NGUNS] = {}, dip = 0;   // dip: how far the gun hand is down (reload), eased
     int target = -1;                         // 0..NFIGHT-1 another fighter, 8+k the racer ai[k], -1 nobody
     // motion and animation
-    float rollT = 0, rollCD = 0, rollYaw = 0, hurtT = 0, kick = 0, aim = 0, aimHold = 0, stride = 0, moveAng = 0, run = 0, deadT = 0, cheer = 0, stepPh = 0;
+    float rollT = 0, rollCD = 0, rollYaw = 0, hurtT = 0, kick = 0, aim = 0, aimHold = 0, stride = 0, moveAng = 0, run = 0, deadT = 0, cheer = 0, stepPh = 0, stepSndT = -9;   // (stepSndT: 5.0.7 its last footstep sound)
     // 3.6.10.64 the feel: yawV the body's turning speed (turns ease in and out), bank its lean into a turn, stepOff how far the drawn body
     // is still below (or above) a kerb it has just stepped up (or down), accF its forward acceleration (leaning into a start, back from a
     // stop), plantT a hard reversal's plant, idleT how long it has stood still

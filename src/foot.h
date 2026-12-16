@@ -555,6 +555,7 @@ static int footSurface(const Fighter& f, bool wading) {
 }
 static void footstep(Fighter& f, bool wading, int foot) {
     int k = footSurface(f, wading); bool you = &f == &me && !f.bot; float d = len(f.pos - earPos());
+    if (T - f.stepSndT < 0.16f) return; f.stepSndT = T;   // 5.0.7 (the user: "the footstep sound sounds like a machine gun" on stairs) never faster than a fast run's feet
     if (you) ffeel.steps[k]++;
     float v = (you ? 0.55f : 0.40f) * (f.crouch ? 0.45f : 1.0f) * (f.sprinting ? 1.25f : 1.0f) * clampf(f.run / FOOT_RUN, 0.45f, 1.3f);
     if (you || d < 24) { if (!gsfx::smp[gsfx::S_STEP].empty()) placedSfx(gsfx::S_STEP + k * 2 + (foot & 1), f.pos, v); else if (you) tone(wading ? 500.0f : 900.0f, 0.03f, f.crouch ? 0.05f : 0.10f, 1); }
@@ -699,7 +700,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)
-        if (!wasAir && !vyJet && vy <= 0 && y > g + 0.02f && y - g < 0.35f) { if (y - g > slopeOK) f.stepOff += y - g; y = g; }   // (running down a slope or off a kerb: stay on your feet)
+        if (!wasAir && !vyJet && vy <= 0 && y > g + 0.02f && y - g < 0.6f) { if (y - g > slopeOK) f.stepOff += y - g; y = g; }   // (running down a slope, off a kerb or down a stair: stay on your feet. 5.0.7 to 0.6 m, so a Quake 2 stair, 0.5, is a step, not a fall and a thud each one)
         V3 ladMid; int qLad = q2Deep(f.pos) && !f.mini ? q2::ladderAt(f.pos, nullptr, &ladMid) : -1;   // 5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet") on a Quake 2 ladder, as Quake 2 has it:
         float toLad = 0; if (qLad >= 0 && ml > 0.3f) { V3 d(ladMid.x - f.pos.x, 0, ladMid.z - f.pos.z); const float dl = len(d); if (dl > 1e-3f) toLad = dot(mv * (1 / ml), d * (1 / dl)); }
         int qb = 0; if (f.bot && f.id >= 0 && f.id < 32) { const int id = f.id, w = navWantLad[id];   // 5.0.5 a bot takes one when its way goes up or down it, and keeps on until it is off it at the other end

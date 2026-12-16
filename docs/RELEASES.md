@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.0.6
+
+- **Battle royale bots drive the cars they get into.** Since 5.0, a bot that got into a car just sat there: the car
+  never moved and the bot never got out. Now it drives towards where it was going, or the circle, and gets out when
+  it's close, stuck, under fire, or after 45 seconds.
+- **No falling through Quake 2 maps.** On a gauntlet map you can't step into a spot with no floor under it at all,
+  such as a gap in a wall the collision missed.
+
 ## What's new in 5.0.5
 
 - **Ladders and lifts work in the gauntlet.** The Quake 2 map's ladders are climbed by pushing into them, as in
