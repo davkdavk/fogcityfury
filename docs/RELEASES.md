@@ -2,6 +2,16 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.0.1
+
+- **Gauntlet bots know their way round.** The duel's arena gets its own walking map, made from the Quake 2 map's own
+  rooms, corridors and stairs when it loads. Bots now go round walls, up stairs and through doorways to the guns and to
+  you, instead of walking straight into the nearest wall. Most duels now end well before sudden death.
+- **Guns only where you can walk to them.** The two guns are laid only at item spots you can reach on foot, not on
+  ledges, crates or lifts.
+- Quake 2 monsters in free roam use the same map (built from the level alone), and it no longer replaces the battle
+  royale bots' map of the island while a duel is on.
+
 ## What's new in 5.0
 
 The last version on this engine. The title now asks one thing: **RACING** or **BATTLE ROYALE**.

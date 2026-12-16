@@ -92,15 +92,23 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0.1
+## What's new in 5.0.2
 
-- **Gauntlet bots know their way round.** The duel's arena gets its own walking map, made from the Quake 2 map's own
-  rooms, corridors and stairs when it loads. Bots now go round walls, up stairs and through doorways to the guns and to
-  you, instead of walking straight into the nearest wall. Most duels now end well before sudden death.
-- **Guns only where you can walk to them.** The two guns are laid only at item spots you can reach on foot, not on
-  ledges, crates or lifts.
-- Quake 2 monsters in free roam use the same map (built from the level alone), and it no longer replaces the battle
-  royale bots' map of the island while a duel is on.
+- **Race barriers.** Glowing green see-through fences with chevrons pointing the way the race goes run down both
+  sides of every race, set well back (14 m past the road's edge), so the track is the track without feeling boxed in.
+  They're solid, cut off every road, street and field that leads away, and step round trees, rocks and buildings
+  without leaving a gap. Free roam and the battle royale have none.
+- **The town looks like a town.** Narrow lanes run down the sides of the buildings and stop just past the last one.
+  Every building stands on its own paving with a kerb, and everything else is the island's own grass. The stray
+  asphalt patches, grey wash and lawn squares are gone, on every island.
+- **The gauntlet is a queue.** Downed while a duel is on, you queue and watch it. When it ends, one fighter goes
+  back in and one is out, and the next two in the queue fight. Nobody is turned away. Online duels can now pick up
+  their guns, so they end properly instead of running to the time limit.
+- **Smarter bots.** Bots land spread out over the island, loot before they fight, don't start fist fights, break
+  off when they're hurt and outgunned, and don't all chase the same crate. Most are still standing a minute in.
+- **Domination** is on foot: no cars, and you come back on your feet at a flag your side holds or at your start.
+- **Fixes:** gauntlet explosions are no longer heard or felt in the city (and you hear the duel you're watching);
+  "STUCK? PRESS R" no longer shows at full speed on gravel and rally courses; the minimap fits the course you're on.
 
 ## For developers and AI models
 
