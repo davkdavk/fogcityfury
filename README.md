@@ -92,16 +92,18 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0.4
+## What's new in 5.0.5
 
-- **Faster ray tracing at night, at full resolution.** The light through the fog now finds the few lamps that can
-  reach each pixel's line of sight once, instead of weighing every lamp at every step, and takes four steps instead
-  of six. It still averages over frames, so it looks as smooth.
-- **F3 shows CPU time too**, so you can see whether the processor or the graphics card is holding a frame back.
-- **Servers: four racing lobbies and four battle royale lobbies.** `deploy/lobbies.sh` now starts lobbies 1-4 as
-  racing ("THADAV.COM RACING 1" ...) and 5-8 as battle royale with domination by vote ("THADAV.COM ROYALE 1" ...).
-  `FCF_BR` sets how many are battle royale. The server's `--help` lists the battle royale flags, and a battle royale
-  server no longer stops on a racing flag.
+- **Ladders and lifts work in the gauntlet.** The Quake 2 map's ladders are climbed by pushing into them, as in
+  Quake 2: pull away to climb down, jump to let go. Its lifts, doors and buttons now run during the battle royale for
+  whoever is in the level. Duel bots take ladders and lifts on their way round the map. They finish a climb once
+  started, and wait beside a lift until it comes down for them.
+- **Nobody falls out of a gauntlet map for ever.** A duelist who goes through the floor is put back at the nearest start.
+- **Battle royale bots no longer get stuck on buildings.** Off the walking mesh a bot feels ahead and goes round what
+  is in its way. Running for the circle, or getting nowhere, it follows a map of the whole island in 2 m cells that
+  goes round buildings, rocks, walls and water. The map is built a slice a frame, so there's no hitch. Bots give up
+  on loot they can't get nearer to, along with anything beside it, and a bot caught fast in something is let out.
+  Bots stuck in one place for 8 s dropped from 57-83 a match to 0-17.
 
 ## For developers and AI models
 

@@ -4,6 +4,7 @@
 // way from where they are to any spot: the next corner to make for, round buildings, walls, parked cars' lots and
 // water. Paths are kept per walker and looked up again a few times a second.
 #pragma once
+namespace q2 { static bool ladderBox(int i, V3* lo, V3* hi); static bool liftBox(int i, V3* lo, V3* hi, V3* move); }   // (5.0.5 q2level.h)
 namespace nav {
 static const float CS = 0.6f, CH = 0.2f, HALF_SIZE = 132.0f, AGENT_R = 0.45f, AGENT_H = 1.9f, CLIMB = 0.8f;
 static dtNavMesh* mesh = nullptr; static dtNavMeshQuery* query = nullptr; static V3 site(1e9f, 0, 1e9f); static bool ok = false;
@@ -59,6 +60,22 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
     for (int li = 0; li < (int)W.ladders.size(); li++) { const Ladder& L = W.ladders[li]; if (L.x < x0 + 2 || L.x > x1 - 2 || L.z < z0 + 2 || L.z > z1 - 2) continue;
         float a[6] = { L.x + L.nx * 0.5f, L.y0, L.z + L.nz * 0.5f, L.x - L.nx * 1.4f, L.y1, L.z - L.nz * 1.4f }; for (float f : a) lv.push_back(f); lid.push_back(li); }
     }   // (the island's)
+    if (q2) { int nb = 0; V3 lo2, hi2; std::vector<V3> done;   // 5.0.5 the level's ladders: a way up each, from the floor at its open side to the ledge at its top (both ways: foot.h takes a walker over the top and down)
+        while (q2::ladderBox(nb++, &lo2, &hi2)) { const int li = nb - 1; if (hi2.y - lo2.y < 2.0f) continue; V3 m = (lo2 + hi2) * 0.5f; bool dup = false; for (const V3& d : done) if (flatDist(d, m) < 1.5f && fabsf(d.y - m.y) < 2) dup = true; if (dup) continue;
+            float bestF = 1e9f, fy = 0, ty = 0; V3 fp, tp; bool got = false;   // (which way it faces: the side with the floor at its foot, the ledge opposite)
+            for (int s = 0; s < 4; s++) { const bool ax = s < 2; const float sg = (s & 1) ? 1.0f : -1.0f, half = ax ? (hi2.x - lo2.x) / 2 : (hi2.z - lo2.z) / 2; V3 f0 = m, t0 = m;
+                if (ax) { f0.x += sg * (half + 0.8f); t0.x -= sg * (half + 0.9f); } else { f0.z += sg * (half + 0.8f); t0.z -= sg * (half + 0.9f); }
+                float a = W.ctFloor(f0.x, f0.z, lo2.y + 1.0f), b = W.ctFloor(t0.x, t0.z, hi2.y + 1.2f); float e = fabsf(a - lo2.y) + fabsf(b - hi2.y);
+                if (a > lo2.y - 1.55f && a < lo2.y + 1.0f && fabsf(b - hi2.y) < 1.5f && e < bestF) { bestF = e; fy = a; ty = b; fp = f0; tp = t0; got = true; } }
+            if (!got) continue; done.push_back(m);
+            float a[6] = { fp.x, fy, fp.z, tp.x, ty, tp.z }; for (float f : a) lv.push_back(f); lid.push_back(Q2_LAD + li); }
+        for (int i = 0; ; i++) { V3 lo3, hi3, mv3; if (!q2::liftBox(i, &lo3, &hi3, &mv3)) break; if (-mv3.y < 1.5f) continue;   // and its lifts: on at the bottom, off at the top (up only)
+            const V3 m((lo3.x + hi3.x) / 2, 0, (lo3.z + hi3.z) / 2); const float hx = (hi3.x - lo3.x) / 2, hz = (hi3.z - lo3.z) / 2, yU = hi3.y, yD = hi3.y + mv3.y; float best = 1e9f; float a[6]; bool got = false;
+            const V3 dirs[4] = { V3(1, 0, 0), V3(-1, 0, 0), V3(0, 0, 1), V3(0, 0, -1) };
+            for (const V3& u : dirs) for (const V3& v : dirs) { const float ru = (u.x != 0 ? hx : hz), rv = (v.x != 0 ? hx : hz); V3 f0 = m + u * (ru + 0.6f), t0 = m + v * (rv + 0.8f);
+                float fa = W.ctFloor(f0.x, f0.z, yD + 0.5f), tb = W.ctFloor(t0.x, t0.z, yU + 0.5f); if (fabsf(fa - yD) > 0.6f || fabsf(tb - yU) > 0.6f) continue;
+                float e = fabsf(fa - yD) + fabsf(tb - yU); if (e < best) { best = e; const float b[6] = { f0.x, fa, f0.z, t0.x, tb, t0.z }; for (int q = 0; q < 6; q++) a[q] = b[q]; got = true; } }
+            if (got) { for (float f : a) lv.push_back(f); lid.push_back(Q2_LIFT + i); } } }
     if (lo > hi) { clear(); site = c; return false; }
     float bmin[3] = { c.x - HS, lo - 3.0f, c.z - HS }, bmax[3] = { c.x + HS, hi + 4.0f, c.z + HS };
     const int N = (int)(2 * HS / cS), wh = (int)ceilf(AGENT_H / cH), wc = (int)floorf(CLIMB / cH), wr = (int)ceilf(AGENT_R / cS);
@@ -89,7 +106,7 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
             std::vector<float> ov; std::vector<float> orad; std::vector<unsigned char> odir, oarea; std::vector<unsigned short> ofl; std::vector<unsigned int> oid;
             for (size_t k = 0; k < lid.size(); k++) { const float* a = &lv[k * 6]; float ex0 = bmin[0] + tx * T * cS, ex1 = ex0 + T * cS, ez0 = bmin[2] + tz * T * cS, ez1 = ez0 + T * cS;
                 if (a[0] < ex0 || a[0] >= ex1 || a[2] < ez0 || a[2] >= ez1) continue;
-                for (int q = 0; q < 6; q++) ov.push_back(a[q]); orad.push_back(1.0f); odir.push_back(DT_OFFMESH_CON_BIDIR); oarea.push_back(0); ofl.push_back(2); oid.push_back((unsigned)lid[k]); }
+                for (int q = 0; q < 6; q++) ov.push_back(a[q]); orad.push_back(lid[k] >= Q2_LIFT ? 0.6f : 1.0f); odir.push_back(lid[k] >= Q2_LIFT ? 0 : DT_OFFMESH_CON_BIDIR); oarea.push_back(0); ofl.push_back(2); oid.push_back((unsigned)lid[k]); }
             dtNavMeshCreateParams p; memset(&p, 0, sizeof p);
             p.verts = pm->verts; p.vertCount = pm->nverts; p.polys = pm->polys; p.polyAreas = pm->areas; p.polyFlags = pm->flags; p.polyCount = pm->npolys; p.nvp = pm->nvp;
             p.walkableHeight = AGENT_H; p.walkableRadius = AGENT_R; p.walkableClimb = CLIMB; rcVcopy(p.bmin, pm->bmin); rcVcopy(p.bmax, pm->bmax); p.cs = cS; p.ch = cH; p.buildBvTree = true;
@@ -139,7 +156,7 @@ static bool way(int id, V3 p, V3 goal, V3& dir, float* left = nullptr) {
     if (!ok || id < 0 || id >= 32) return false; Walk& w = walks[id];
     if (!w.good || T - w.t > 0.35f || flatDist(w.goal, goal) > 1.2f) { w.goal = goal; w.t = T; if (!corners(p, goal, w)) return false; }
     while (w.at < w.n - 1 && hypotf(w.c[w.at * 3] - p.x, w.c[w.at * 3 + 2] - p.z) < 0.7f && fabsf(w.c[w.at * 3 + 1] - p.y) < 1.6f) w.at++;
-    navWantLad[id] = 0; if (w.at < w.n && w.at > 0 && w.lad[w.at - 1] >= 0 && fabsf(w.c[w.at * 3 + 1] - p.y) > 1.2f) navWantLad[id] = (w.lad[w.at - 1] + 1) * (w.c[w.at * 3 + 1] > p.y ? 1 : -1);   // (3.9.15 the corner passed was a ladder's foot or top: up it, or down)
+    navWantLad[id] = 0; if (w.at < w.n && w.at > 0 && w.lad[w.at - 1] >= 0 && fabsf(w.c[w.at * 3 + 1] - p.y) > 1.2f) { navWantLad[id] = (w.lad[w.at - 1] + 1) * (w.c[w.at * 3 + 1] > p.y ? 1 : -1); navLadEnd[id] = V3(w.c[w.at * 3], w.c[w.at * 3 + 1], w.c[w.at * 3 + 2]); }   // (3.9.15 the corner passed was a ladder's foot or top: up it, or down)
     V3 c(w.c[w.at * 3], 0, w.c[w.at * 3 + 2]), d(c.x - p.x, 0, c.z - p.z); float L = len(d);
     if (left) { float s = L; for (int i = w.at; i < w.n - 1; i++) s += hypotf(w.c[i * 3 + 3] - w.c[i * 3], w.c[i * 3 + 5] - w.c[i * 3 + 2]); *left = s; }
     if (L < 0.05f) { dir = V3(); return true; } dir = d * (1 / L); return true;
@@ -168,10 +185,10 @@ static bool clearWalk(V3 a, V3 b) {
 // built from its own faces when it is read, kept beside the island's (the battle royale's bots need that one while the
 // gauntlet's duel goes on under them). Its calls swap it in for theirs and back.
 struct State { dtNavMesh* mesh = nullptr; dtNavMeshQuery* query = nullptr; V3 site = V3(1e9f, 0, 1e9f); bool ok = false; int polys = 0; Walk walks[32]; };
-static State qs; static int q2Polys = 0, q2Builds = 0; static float q2Ms = 0;
+static State qs; static int q2Links = 0; static int q2Polys = 0, q2Builds = 0; static float q2Ms = 0;
 static void swapQ() { std::swap(mesh, qs.mesh); std::swap(query, qs.query); std::swap(site, qs.site); std::swap(ok, qs.ok); std::swap(polys, qs.polys); for (int i = 0; i < 32; i++) std::swap(walks[i], qs.walks[i]); }
 static unsigned q2Gen = ~0u;
-static bool buildQ2(unsigned gen) { if (gen == q2Gen && qs.ok) return true; q2Gen = gen; swapQ(); const float ms = buildMs; bool r = build(V3(), false, true); q2Polys = r ? polys : 0; q2Ms = buildMs; buildMs = ms; q2Builds++; swapQ(); return r; }
+static bool buildQ2(unsigned gen) { if (gen == q2Gen && qs.ok) return true; q2Gen = gen; swapQ(); const float ms = buildMs; const int ll = ladderLinks; bool r = build(V3(), false, true); q2Polys = r ? polys : 0; q2Links = r ? ladderLinks : 0; ladderLinks = ll; q2Ms = buildMs; buildMs = ms; q2Builds++; swapQ(); return r; }
 static bool okQ2() { return qs.ok; }
 static bool wayQ2(int id, V3 p, V3 goal, V3& dir, float* left = nullptr) { if (!qs.ok) return false; swapQ(); bool r = way(id, p, goal, dir, left); swapQ(); return r; }
 // can someone at a walk from a to b (b on the mesh, and the way all the way there)?
