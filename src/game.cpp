@@ -1279,6 +1279,7 @@ int main(int argc, char** argv) { interior::init();
     bool runtimeLogging = false;
 #endif
     while (!quit) {
+        frameT0 = plat::nowSec();   // (5.0.4 the F3 timer's CPU)
 #ifdef __EMSCRIPTEN__
         // 3.0 the browser: hand the frame back to the page (ASYNCIFY keeps this loop as it is), paced to 60 a second
         { static double next = 0; double t = emscripten_get_now(), w = next - t; emscripten_sleep(w > 1 ? (unsigned)w : 0); next = std::max(t, next) + 1000.0 / 60.0; }
