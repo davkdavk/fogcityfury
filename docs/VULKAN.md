@@ -39,7 +39,9 @@ The rewrite, per program (all its stages together):
 - Every sampler gets `layout(set = 0, binding = 1 + k)`, k its index in the program's sampler list (order of first
   appearance across the stages). Types: sampler2D, samplerCube, sampler2DShadow, sampler2DArray, usampler2D...
 - `in`/`out` get `layout(location = N)`: vertex inputs by the layout's attribute numbers (gfx.h: L_MESH 0-4, L_PART
-  0-3, L_UI 0-2); varyings matched by name between stages, numbered in order of appearance.
+  0-3, L_UI 0-2); varyings matched by name between stages, numbered in order of appearance. A fragment stage's
+  outputs: those `main` writes itself first (GL's linker drops an output only a function `main` never calls writes,
+  FS_COMMON's `oCol` beside FS_VOLFOG's `oF`, and gives the written one location 0).
 - `gl_VertexID` -> `gl_VertexIndex`. The depth remap above appended to the last vertex-processing stage's `main`.
 - Compute shaders: images and buffers get bindings the same way (block binding 0, then samplers, then images).
 
@@ -75,7 +77,8 @@ that the game uses on desktop: `makeProg`, `makeProgTess`, `makeCompute`, `copyD
 
 - Vulkan 1.3 core: dynamic rendering, synchronization2. Push descriptors (`VK_KHR_push_descriptor`): each draw pushes
   binding 0 (the uniform block: this draw's copy, from a per-frame ring buffer) and the samplers.
-- `Prog::f1/m4/...` write into the program's CPU copy of U at the member's offset (unknown names ignored, as GL);
+- `Prog::f1/m4/...` write into the CPU copy of U of the program in use (as glUniform does, whichever `Prog` they are
+  called through; the one called through when none is in use), at the member's offset (unknown names ignored, as GL);
   `i1` on a sampler's name sets which texture unit that binding reads; `i1` on an int member writes it.
   `has(name)` is true for a member or a sampler.
 - `bind(unit, tex)` records the texture on a unit (16 units). A draw binds, for each of the program's samplers,
@@ -87,6 +90,8 @@ that the game uses on desktop: `makeProg`, `makeProgTess`, `makeCompute`, `copyD
 - Buffers: `data(b, ..., stream=true)` takes space in a per-frame ring (3 frames in flight), so a buffer rewritten
   every frame never stalls. Static meshes are device-local, uploaded through a staging buffer.
 - `readRGBA`, `finish`, `maxSamples`, `maxAniso` as gfx.h says.
+- Tessellation: the domain origin is GL's (`VK_TESSELLATION_DOMAIN_ORIGIN_LOWER_LEFT`); Vulkan's default turns the
+  tessellator's triangles round, and with culling on the car's inside is what shows.
 - Platform: `plat::` opens an SDL window with `SDL_WINDOW_VULKAN`, makes the instance, device and swapchain
   (FIFO when vsync is on, else MAILBOX or IMMEDIATE), `beginFrame/endFrame` acquire and present.
 - The ray tracer (`rt_vk.h`) is moved onto this device afterwards (no GL interop): not part of the first stage.

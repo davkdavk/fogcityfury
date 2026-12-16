@@ -310,6 +310,7 @@ static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int sam
     if (vl < 3) { vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &vb; vi.vertexAttributeDescriptionCount = na; vi.pVertexAttributeDescriptions = va; }
     VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO }; ia.topology = patches ? VK_PRIMITIVE_TOPOLOGY_PATCH_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineTessellationStateCreateInfo ts = { VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO }; ts.patchControlPoints = 3;
+    VkPipelineTessellationDomainOriginStateCreateInfo tdo = { VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_DOMAIN_ORIGIN_STATE_CREATE_INFO }; tdo.domainOrigin = VK_TESSELLATION_DOMAIN_ORIGIN_LOWER_LEFT; ts.pNext = &tdo;   // (GL's: Vulkan's upper-left origin turns the tessellator's triangles the other way round, and the culling then kept the car's inside)
     VkPipelineViewportStateCreateInfo vps = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vps.viewportCount = 1; vps.scissorCount = 1;
     VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.polygonMode = VK_POLYGON_MODE_FILL;
     rs.frontFace = VK_FRONT_FACE_CLOCKWISE; rs.lineWidth = 1;   // (OpenGL's counter-clockwise, seen through the unflipped y: docs/VULKAN.md section 1)
@@ -640,8 +641,9 @@ struct Prog {
     bool has(const char* n) { if (!id) return false; auto& p = gfx::vk::progs[id]; std::string s = base(n); return p.uni.count(s) || p.smp.count(s); }
     void f1(const char* n, float v) { put(n, vksh::T_FLOAT, &v, 4, 1); }
     void f2(const char* n, float a, float b) { float v[2] = { a, b }; put(n, vksh::T_VEC2, v, 8, 1); }
+    uint32_t tgt() const { return gfx::vk::curProg ? (uint32_t)gfx::vk::curProg : id; }   // (as glUniform: the program in use takes it, whichever Prog it was set through, so the game draws the same on both)
     void i1(const char* n, int v) {
-        if (!id) return; auto& p = gfx::vk::progs[id]; auto it = p.smp.find(n);
+        if (!id) return; auto& p = gfx::vk::progs[tgt()]; auto it = p.smp.find(n);
         if (it != p.smp.end()) { p.unit[it->second] = v; return; }
         put(n, vksh::T_INT, &v, 4, 1);
     }
@@ -653,7 +655,7 @@ private:
     static std::string base(const char* n) { const char* b = strchr(n, '['); return b ? std::string(n, b - n) : std::string(n); }
     // name, or name[i]: count elements of size bytes at the member's offset (+ i strides); the wrong type is ignored, as GL
     void put(const char* n, uint8_t type, const void* v, int size, int count) {
-        if (!id) return; auto& p = gfx::vk::progs[id]; if (!p.d) return;
+        if (!id) return; auto& p = gfx::vk::progs[tgt()]; if (!p.d) return;
         const char* br = strchr(n, '['); int idx = br ? atoi(br + 1) : 0;
         auto it = p.uni.find(br ? std::string(n, br - n) : std::string(n)); if (it == p.uni.end()) return;
         const vksh::Uni& u = p.d->uni[it->second]; if (u.type != type || idx < 0 || idx >= u.count) return;

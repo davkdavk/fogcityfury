@@ -205,10 +205,17 @@ def rewrite(d):
                     vins[n] = (typ, int(lm.group(1)))
                     continue
                 if lay and "location" in lay: continue
-                if k == "frag" and io == "out": locs[(si, n)] = nxt; nxt += 1; continue
+                if k == "frag" and io == "out":   # (outputs main itself writes first: FS_COMMON's oCol, written only in a function FS_VOLFOG's main never calls, goes after FS_VOLFOG's oF, as GL's linker, dropping oCol, gave oF location 0)
+                    if not re.search(r"\b%s\b" % re.escape(n), main_body("".join(t for kk, t in items if kk == "text"))): locs[(si, n)] = 1000 + nxt; nxt += 1; continue
+                    locs[(si, n)] = nxt; nxt += 1; continue
                 if k == "comp": continue
                 if io == "out":
                     locs[(si, n)] = nxt; nxt += UTYPES.get(typ, (0, 0, 0, 1))[3] * max(1, arrlen(suf) if k != "tesc" else 1)
+    for si, (k, items) in enumerate(parsed):   # frag outputs: the written ones 0, 1, ...; the unwritten after them
+        if k != "frag": continue
+        outs = sorted([(l, n) for (s2, n), l in locs.items() if s2 == si])
+        used = [n for l, n in outs if l < 1000]; unused = [n for l, n in outs if l >= 1000]
+        for i, n in enumerate(used + unused): locs[(si, n)] = i
     for si, (k, items) in enumerate(parsed):
         if si == 0: continue
         extra = max([v + 1 for (s2, _), v in locs.items() if s2 == si - 1] + [0])
@@ -326,6 +333,16 @@ def write_header(path, progs):
     L.append("static const ProgDesc PROGS[] = {"); L += rows; L.append("};")
     L.append("static const int NPROGS = %d;" % len(progs)); L.append("}   // namespace vksh"); L.append("")
     open(path, "w").write("\n".join(L))
+
+def main_body(src):
+    """the text of void main(){...} in a stage's source, or the whole source if it has none"""
+    m = re.search(r"\bvoid\s+main\s*\(\s*(void)?\s*\)\s*\{", src)
+    if not m: return src
+    i, depth = m.end(), 1
+    while i < len(src) and depth:
+        depth += {"{": 1, "}": -1}.get(src[i], 0); i += 1
+    return src[m.end():i]
+
 
 def main():
     global BIN
