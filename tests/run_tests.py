@@ -4804,6 +4804,20 @@ def the_gauntlet_gives_a_way_back():
 
 
 @test
+def race_barriers_keep_the_track_the_track():
+    """5.0.2 (the user: "there needs to be a barrier like this in the races so the track is the track", "widish from the
+    track so that its not too confined"): on every course of an island, full throttle and a hard swerve either way, and
+    the car is held about 22 m from the route (the fence 14 m past its edge, moved in or out a little round trees and
+    buildings), never out across the fields. Free roam has none."""
+    for c in (0, 1, 2):
+        for k in ("LEFT", "RIGHT"):
+            d = sim("--track", 0, "--state", 3, "--course", c, "--hold", "0.2:UP", "--hold", "9:" + k, seconds=19); b = d["barriers"]   # (boards, solid lengths, furthest from the route, where first past 23 m x, z, sample)
+            check(b[0] > 250 and b[1] > 200, "course %d: a fence both sides" % c, b)
+            check(b[2] < 30, "course %d, swerving %s: held by it" % (c, k.lower()), b)
+    d = sim("--track", 0, "--state", 3, "--mode", 1, seconds=2); check(d["explore"] == 1 and d["barriers"][0] == 0, "free roam: no fences", (d["explore"], d["barriers"]))
+
+
+@test
 def the_gauntlet_is_a_queue():
     """5.0.2 (the user: "each player needs to queue in the gauntlet until they get a turn with their opponent. 2 finish,
     1 deploy, 1 dead. next 2 get a turn"): downed with a duel on, you queue; when it ends the next two go in. Nobody is
