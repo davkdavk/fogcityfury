@@ -259,6 +259,8 @@ int main(int argc, char** argv) {
         else if (a == "--seed" && more) cfgSeed = (uint32_t)strtoul(argv[++i], nullptr, 10);
         else if (a == "--quiet") quiet = true;
         else if (a == "--royale") cfgMode = cfgBase = 0; else if (a == "--domination") cfgMode = cfgBase = 1; else if (a == "--fixedmode") cfgFixedMode = true; else if (a == "--nogauntlet") cfgGauntlet = false;
+        else if ((a == "--tracks" || a == "--events" || a == "--laps" || a == "--weather") && more) ++i;   // (5.0.4 a racing lobby's flags, given to every lobby by a script: no use here, not an error that stops it)
+        else if (a == "--fixed-track" || a == "--no-showdown") {}
         else if (a == "--help" || a == "-h") { usage(); return 0; }
         else { printf("unknown option %s\n", a.c_str()); usage(); return 1; }
     }

@@ -92,13 +92,16 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0.3
+## What's new in 5.0.4
 
-- **Ray tracing is lighter on AMD cards.** The traced lamp, neon and headlight light and the light through the fog
-  no longer keep a big per-pixel table of every light (which AMD cards push out to slow memory). They pick their
-  lights in one pass instead, with the same result, so High should run noticeably faster on cards like the RX 7800 XT.
-- **F3 shows a frame timer:** frames a second and milliseconds, and with ray tracing on, the preset, the size it
-  traces at and how long the GPU spends on it.
+- **Faster ray tracing at night, at full resolution.** The light through the fog now finds the few lamps that can
+  reach each pixel's line of sight once, instead of weighing every lamp at every step, and takes four steps instead
+  of six. It still averages over frames, so it looks as smooth.
+- **F3 shows CPU time too**, so you can see whether the processor or the graphics card is holding a frame back.
+- **Servers: four racing lobbies and four battle royale lobbies.** `deploy/lobbies.sh` now starts lobbies 1-4 as
+  racing ("THADAV.COM RACING 1" ...) and 5-8 as battle royale with domination by vote ("THADAV.COM ROYALE 1" ...).
+  `FCF_BR` sets how many are battle royale. The server's `--help` lists the battle royale flags, and a battle royale
+  server no longer stops on a racing flag.
 
 ## For developers and AI models
 

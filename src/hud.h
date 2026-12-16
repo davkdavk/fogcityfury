@@ -588,11 +588,12 @@ static void drawHUD() {
 static Rng camRng;   // the camera's shake: its own dice, so drawing a frame never changes the race's (fcfedit's preview tape replays it exactly)
 // 5.0.2 F3 (the user: "full ray tracing is slowish on my 7800XT"): frames a second and their milliseconds (wall time,
 // smoothed), and with ray tracing on its preset, the size it traces at and the GPU's milliseconds for it
-static bool perfOn = false;
-static void drawPerf() {
-    static double last = 0; static float ema = 16.7f; const double t = plat::nowSec(); if (last > 0) ema = ema * 0.93f + (float)((t - last) * 1000) * 0.07f; last = t;
+static bool perfOn = false; static double frameT0 = 0;   // (frameT0: when this frame's loop began, game.cpp)
+static void drawPerf() {   // (CPU: the game thread from the frame's start to here, the HUD, near the end of its drawing: the game's update and the draws sent, not waiting for the screen)
+    static double last = 0; static float ema = 16.7f, cpu = 8; const double t = plat::nowSec(); if (last > 0) ema = ema * 0.93f + (float)((t - last) * 1000) * 0.07f; last = t;
+    if (frameT0 > 0) cpu = cpu * 0.93f + (float)((t - frameT0) * 1000) * 0.07f;
     if (!perfOn) return; char b[160];
-    snprintf(b, sizeof b, "%.0f FPS  %.1f MS", 1000.0f / std::max(ema, 0.1f), ema); ui.text(uiW / 2, 676, 2.2f, V3(0.6f, 1, 0.6f), b, 1);
+    snprintf(b, sizeof b, "%.0f FPS  %.1f MS  CPU %.1f MS", 1000.0f / std::max(ema, 0.1f), ema, cpu); ui.text(uiW / 2, 676, 2.2f, V3(0.6f, 1, 0.6f), b, 1);
     if (rt::active()) { snprintf(b, sizeof b, "RAY TRACING %s  %d X %d  GPU %.1f MS", RT_PRESET_NAME[rt::preset()], rt::traceW(), rt::traceH(), rt::gpuMs()); ui.text(uiW / 2, 698, 2.2f, V3(0.6f, 1, 0.6f), b, 1); }
 }
 static void render(int fbw, int fbh) {

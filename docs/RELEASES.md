@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.0.3
+
+- **Ray tracing is lighter on AMD cards.** The traced lamp, neon and headlight light and the light through the fog
+  no longer keep a big per-pixel table of every light (which AMD cards push out to slow memory). They pick their
+  lights in one pass instead, with the same result, so High should run noticeably faster on cards like the RX 7800 XT.
+- **F3 shows a frame timer:** frames a second and milliseconds, and with ray tracing on, the preset, the size it
+  traces at and how long the GPU spends on it.
+
 ## What's new in 5.0.2
 
 - **Race barriers.** Glowing green see-through fences with chevrons pointing the way the race goes run down both

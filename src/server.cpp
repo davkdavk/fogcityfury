@@ -488,6 +488,8 @@ int main(int argc, char** argv) {
                    "                   [--weather 0-3|random] [--lobby SECONDS] [--finish-timeout 45] [--timeout 5] [--quiet]\n"
                    "  --weather N        0 clear, 1 rain, 2 fog, 3 storm; 'random' picks a new one for each race\n"
                    "  --name NAME        what this server is called in the game's server list\n"
+                   "  --royale           a battle royale server (domination by vote, the gauntlet); --domination: start on domination\n"
+                   "                     (with them: --fixedmode no voting the mode, --nogauntlet, --players N, --nobots; --royale --help)\n"
                    "  --lobby S          start S seconds after the first player is ready (default 0: wait until everyone is ready)\n"
                    "  --finish-timeout S end the race S seconds after the winner finishes\n"
                    "  --fixed-track      stay on the same track instead of rotating\n"
