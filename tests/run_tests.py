@@ -2349,19 +2349,20 @@ def render_the_track_select_builds_in_the_background():
 @test
 def vk_shaders_cover_every_program():
     """5.1 the Vulkan renderer looks each program up by its key (docs/VULKAN.md 2): src/vk_shaders.h (`make vk-shaders`)
-    has every program the GL build makes. Checked on one quick run (track 0, HIGH) of the GL build without the ray
-    tracer (as the Vulkan build is: FS_COMMON, and so the keys, differ with FCF_RT), its programs dumped by FCF_DUMP_PROGS."""
+    has every program the GL build makes. Checked on one quick run (track 0, HIGH) of the GL build with the ray tracer
+    (as the Vulkan build is: FS_COMMON, and so the keys, differ with FCF_RT), its programs dumped by FCF_DUMP_PROGS: the
+    ray tracer's G-buffer program among them (made in a dump even where this machine cannot trace)."""
     hdr = os.path.join(ROOT, "src", "vk_shaders.h")
     check(os.path.exists(hdr), "src/vk_shaders.h exists")
     if not os.path.exists(hdr): return
     keys = set(re.findall(r"\{ 0x([0-9a-f]{16})ull, \"", open(hdr).read()))
     check(len(keys) > 0, "it lists programs", len(keys))
     if not shutil.which("xvfb-run"): check(False, "xvfb-run is installed"); return
-    m = subprocess.run(["make", "fogcityfury-glnort"], cwd=ROOT, capture_output=True, text=True)
-    check(m.returncode == 0, "the GL build without the ray tracer builds (make fogcityfury-glnort)", m.stderr[-300:])
+    m = subprocess.run(["make", "fogcityfury-glrt"], cwd=ROOT, capture_output=True, text=True)
+    check(m.returncode == 0, "the GL build with the ray tracer builds (make fogcityfury-glrt)", m.stderr[-300:])
     if m.returncode: return
     d = tempfile.mkdtemp(); out = os.path.join(d, "s.bmp")
-    p = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 320x180x24", os.path.join(ROOT, "fogcityfury-glnort"), "--nosave", "--shot", out, "--size", "320", "180",
+    p = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 320x180x24", os.path.join(ROOT, "fogcityfury-glrt"), "--nosave", "--shot", out, "--size", "320", "180",
                         "--frames", "2", "--track", "0", "--detail", "1", "--state", "3"], env=dict(os.environ, FCF_DUMP_PROGS=d), capture_output=True, text=True, timeout=600)
     check(p.returncode == 0, "the GL build ran", p.stderr[-300:])
     dumped = {}
@@ -2369,6 +2370,7 @@ def vk_shaders_cover_every_program():
         j = json.load(open(f)); dumped[j["key"]] = j["name"]
     shutil.rmtree(d, ignore_errors=True)
     check(len(dumped) >= 15, "the run made the game's programs", sorted(dumped.values()))
+    check("gbuf" in dumped.values(), "the ray tracer's G-buffer program among them", sorted(dumped.values()))
     missing = sorted("%s %s" % (n, k) for k, n in dumped.items() if k not in keys)
     check(not missing, "every program made is in vk_shaders.h (else: make vk-shaders)", missing)
 

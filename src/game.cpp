@@ -1126,6 +1126,7 @@ int main(int argc, char** argv) { interior::init();
     // 3.6.10.73 ray-traced lighting: Vulkan opened now (the GL context exists, no mesh is uploaded yet); any failure leaves
     // the shadow map, with the reason in the log and the options' help line
     if (!g_noGL && rt::init()) { rt::setPreset(cliRt >= 0 ? cliRt : rtWant >= 0 ? rtWant : rt::autoPreset()); pGbuf = makeProg("gbuf", VS_MESH, "", FS_GBUF); }
+    else if (!g_noGL && getenv("FCF_DUMP_PROGS")) pGbuf = makeProg("gbuf", VS_MESH, "", FS_GBUF);   // (5.1 dumped for the Vulkan build's shaders even where this machine cannot trace: make vk-shaders)
 #endif
     FCF_MAKE_PROG(pUI, "ui", VS_UI, "", FS_UI_FULL);
     FCF_MAKE_PROG(pMark, "mark", VS_PART, FS_COMMON, FS_MARK);

@@ -67,6 +67,9 @@ automatic), so older cfg files still load.
 
 `--shot ...` JSON gains `rt` (preset in use), `rtAvail`, `rtMs` (GPU time of the RT work, from timestamps) and `rtFrames`.
 
+The Vulkan renderer (`make vulkan`, docs/VULKAN.md 3a) runs the same tracer on its own device, with no interop: the
+G-buffer and the results are its images, and the trace goes into its frame's command buffer.
+
 Windows, phones, the web and the 360 are built without it (the stubs in `rt.h`) and keep the shadow map. The Win32 handle
 paths are in `rt_vk.h`; a Windows build needs the Vulkan headers for MinGW.
 

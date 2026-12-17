@@ -27,6 +27,7 @@ struct Dev {
     bool vsync = true, wantRecreate = false;
     PFN_vkCmdPushDescriptorSetKHR pushDescriptors = nullptr;
     bool tess = false, aniso = false;
+    bool rt = false; const char* rtWhy = "NOT STARTED";   // 5.1 the ray tracer's extensions and features on (rt_vk.h, on this device), else why not
 };
 static Dev d;
 static int validationMessages = 0;
@@ -130,9 +131,33 @@ static bool open(SDL_Window* win) {
     f2.features.shaderStorageImageWriteWithoutFormat = d.feats.shaderStorageImageWriteWithoutFormat;
     f2.features.fragmentStoresAndAtomics = d.feats.fragmentStoresAndAtomics;
     const float prio = 1; VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = d.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
-    const char* dx[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME };
-    VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &f2; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qi; dci.enabledExtensionCount = 2; dci.ppEnabledExtensionNames = dx;
-    if (vkCreateDevice(d.phys, &dci, nullptr, &d.device) != VK_SUCCESS) { fprintf(stderr, "vk: could not make the device on %s\n", d.props.deviceName); return false; }
+    std::vector<const char*> dx = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME };
+    // 5.1 the ray tracer (rt_vk.h) runs on this device: its extensions and features turned on where the GPU has them all
+    VkPhysicalDeviceRayQueryFeaturesKHR rq = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR asf = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &rq };
+    VkPhysicalDeviceVulkan12Features v12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &asf };
+    const char* rtx[] = { VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME };
+    bool rtExt = true; for (const char* e : rtx) rtExt = rtExt && hasExt(d.phys, e);
+    const char* noRt = getenv("FCF_NO_RT");
+    if (noRt) d.rtWhy = "TURNED OFF BY FCF_NO_RT";
+    else if (!rtExt) d.rtWhy = "THIS GPU HAS NO VULKAN RAY QUERIES";
+    else {
+        VkPhysicalDeviceFeatures2 q2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &v12 }; vkGetPhysicalDeviceFeatures2(d.phys, &q2);
+        if (!rq.rayQuery || !asf.accelerationStructure || !v12.bufferDeviceAddress) d.rtWhy = "THIS GPU HAS NO VULKAN RAY QUERIES";
+        else {   // (only what rt_vk.h needs on: the rest of what was read back cleared)
+            rq = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR }; rq.rayQuery = VK_TRUE;
+            asf = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &rq }; asf.accelerationStructure = VK_TRUE;
+            v12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &asf }; v12.bufferDeviceAddress = VK_TRUE;
+            f13.pNext = &v12; for (const char* e : rtx) dx.push_back(e); d.rt = true; d.rtWhy = "";
+        }
+    }
+    VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &f2; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qi; dci.enabledExtensionCount = (uint32_t)dx.size(); dci.ppEnabledExtensionNames = dx.data();
+    VkResult dr = vkCreateDevice(d.phys, &dci, nullptr, &d.device);
+    if (dr != VK_SUCCESS && d.rt) {   // (a driver that lists them and still refuses them: the device without, and the shadow map)
+        fprintf(stderr, "vk: the device with ray queries was refused (%d): made without\n", (int)dr); f13.pNext = nullptr; dx.resize(2); d.rt = false; d.rtWhy = "THE DEVICE REFUSED RAY QUERIES";
+        dci.enabledExtensionCount = 2; dci.ppEnabledExtensionNames = dx.data(); dr = vkCreateDevice(d.phys, &dci, nullptr, &d.device);
+    }
+    if (dr != VK_SUCCESS) { fprintf(stderr, "vk: could not make the device on %s\n", d.props.deviceName); return false; }
     vkGetDeviceQueue(d.device, d.family, 0, &d.queue);
     d.pushDescriptors = (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(d.device, "vkCmdPushDescriptorSetKHR");
     int w = 0, h = 0; SDL_Vulkan_GetDrawableSize(win, &w, &h);

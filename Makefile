@@ -27,12 +27,13 @@ rt-shaders: src/rt/trace.comp src/rt/denoise.comp src/rt/spatial.comp src/rt/emb
 	rm -f /tmp/fcf_trace.spv /tmp/fcf_denoise.spv /tmp/fcf_spatial.spv
 
 # 5.1 the Vulkan renderer's shaders (docs/VULKAN.md 2): every program the GL build makes, rewritten for Vulkan and compiled
-# to SPIR-V, into src/vk_shaders.h (checked in; needs Xvfb and glslangValidator). The GL build is made without the ray
-# tracer, as the Vulkan build is (FS_COMMON, and so the programs' keys, differ with FCF_RT)
-fogcityfury-glnort: src/game.cpp $(wildcard src/*.h)
-	$(CXX) $(CXXFLAGS) $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
-vk-shaders: fogcityfury-glnort tools/vk/gen_shaders.py
-	python3 -I tools/vk/gen_shaders.py src/vk_shaders.h --bin fogcityfury-glnort
+# to SPIR-V, into src/vk_shaders.h (checked in; needs Xvfb and glslangValidator). The GL build is made with the ray tracer
+# always (-DFCF_RT, whatever RT says), as the Vulkan build is: FS_COMMON, and so the programs' keys, differ with FCF_RT. Its
+# G-buffer program is made in a dump (FCF_DUMP_PROGS) even where this machine cannot trace
+fogcityfury-glrt: src/game.cpp $(wildcard src/*.h) $(wildcard src/rt/*.comp)
+	$(CXX) $(CXXFLAGS) -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
+vk-shaders: fogcityfury-glrt tools/vk/gen_shaders.py
+	python3 -I tools/vk/gen_shaders.py src/vk_shaders.h --bin fogcityfury-glrt
 
 # the game in a web page (3.0): WebAssembly + WebGL2, built with Emscripten (emsdk). Puts web/fcf.js and web/fcf.wasm
 # beside web/index.html; copy those three to the site. See docs/WEB.md
@@ -53,10 +54,11 @@ fogcityfury-server: src/server.cpp src/brserver.cpp src/net.h
 	$(CXX) $(CXXFLAGS) -o $@ src/server.cpp
 
 # 5.1 the Vulkan renderer (docs/VULKAN.md): gfx_vk.h instead of gfx_gl.h, no GL at all. Its shaders are vk_shaders.h
-# (make vk-shaders), or until that is checked in a three-program stand-in (vk_shaders_stub.h). The ray tracer is off here
+# (make vk-shaders), or until that is checked in a three-program stand-in (vk_shaders_stub.h). The ray tracer is always in
+# (-DFCF_RT: it runs on the renderer's own device where the GPU has ray queries; the shaders' keys need it)
 vulkan: fogcityfury-vk
-fogcityfury-vk: src/game.cpp $(wildcard src/*.h)
-	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lvulkan -lm
+fogcityfury-vk: src/game.cpp $(wildcard src/*.h) $(wildcard src/rt/*.comp)
+	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lvulkan -lm
 
 # the event editor: the same engine, opening straight into the event editor (src/evedit.h)
 fcfedit: src/game.cpp $(wildcard src/*.h)
@@ -111,7 +113,7 @@ test-render: fogcityfury fogcityfury-server
 	python3 tests/run_tests.py --render
 
 clean:
-	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles
+	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-glrt fogcityfury-vk fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles
 
 .PHONY: all windows run test test-render clean web vk-shaders
 
