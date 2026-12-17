@@ -2,8 +2,7 @@
 // Built with -DFCF_GFX_VK. platform.h's plat:: display calls use what is here; gfx_vk.h draws with this device and
 // hands each finished frame to present() (its endFrame blits the screen image into the swapchain image).
 #pragma once
-#include <SDL2/SDL_vulkan.h>
-#include <vulkan/vulkan.h>
+#include "vk_loader.h"   // (the API's functions, loaded at run time through SDL: no -lvulkan, the same on Windows)
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -84,6 +83,7 @@ static bool makeSwapchain(int w, int h) {
 // the instance (with the validation layer when FCF_VK_VALIDATE=1), a Vulkan 1.3 device that can present to the window
 // (a discrete GPU first; FCF_VK_DEVICE=<part of its name> picks one), its queue, and the swapchain
 static bool open(SDL_Window* win) {
+    if (!vkl::loadGlobal()) return false;
     unsigned ne = 0; if (!SDL_Vulkan_GetInstanceExtensions(win, &ne, nullptr)) { fprintf(stderr, "vk: %s\n", SDL_GetError()); return false; }
     std::vector<const char*> exts(ne); SDL_Vulkan_GetInstanceExtensions(win, &ne, exts.data());
     const char* val = getenv("FCF_VK_VALIDATE"); bool validate = val && *val && *val != '0';
@@ -97,8 +97,9 @@ static bool open(SDL_Window* win) {
     VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ici.pApplicationInfo = &app;
     ici.enabledExtensionCount = (uint32_t)exts.size(); ici.ppEnabledExtensionNames = exts.data(); ici.enabledLayerCount = (uint32_t)layers.size(); ici.ppEnabledLayerNames = layers.data();
     if (vkCreateInstance(&ici, nullptr, &d.instance) != VK_SUCCESS) { fprintf(stderr, "vk: no Vulkan 1.3 instance\n"); return false; }
+    if (!vkl::loadInstance(d.instance)) return false;
     if (validate) {
-        auto mk = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(d.instance, "vkCreateDebugUtilsMessengerEXT");
+        auto mk = vkCreateDebugUtilsMessengerEXT;
         VkDebugUtilsMessengerCreateInfoEXT mi = { VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT };
         mi.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
         mi.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
@@ -133,8 +134,9 @@ static bool open(SDL_Window* win) {
     const char* dx[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME };
     VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &f2; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qi; dci.enabledExtensionCount = 2; dci.ppEnabledExtensionNames = dx;
     if (vkCreateDevice(d.phys, &dci, nullptr, &d.device) != VK_SUCCESS) { fprintf(stderr, "vk: could not make the device on %s\n", d.props.deviceName); return false; }
+    if (!vkl::loadDevice(d.device)) return false;
     vkGetDeviceQueue(d.device, d.family, 0, &d.queue);
-    d.pushDescriptors = (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(d.device, "vkCmdPushDescriptorSetKHR");
+    d.pushDescriptors = vkCmdPushDescriptorSetKHR;
     int w = 0, h = 0; SDL_Vulkan_GetDrawableSize(win, &w, &h);
     return makeSwapchain(w, h);
 }
@@ -154,7 +156,7 @@ static void present(int image) {
 }
 static void close() {
     if (d.device) vkDeviceWaitIdle(d.device);
-    if (d.messenger) { auto k = (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(d.instance, "vkDestroyDebugUtilsMessengerEXT"); if (k) k(d.instance, d.messenger, nullptr); d.messenger = VK_NULL_HANDLE; }
+    if (d.messenger) { auto k = vkDestroyDebugUtilsMessengerEXT; if (k) k(d.instance, d.messenger, nullptr); d.messenger = VK_NULL_HANDLE; }
     if (validationMessages) fprintf(stderr, "vk: %d validation messages\n", validationMessages);
 }
 }   // namespace vkp

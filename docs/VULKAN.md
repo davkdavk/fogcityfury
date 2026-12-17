@@ -95,6 +95,15 @@ that the game uses on desktop: `makeProg`, `makeProgTess`, `makeCompute`, `copyD
 - Platform: `plat::` opens an SDL window with `SDL_WINDOW_VULKAN`, makes the instance, device and swapchain
   (FIFO when vsync is on, else MAILBOX or IMMEDIATE), `beginFrame/endFrame` acquire and present.
 - The ray tracer (`rt_vk.h`) is moved onto this device afterwards (no GL interop): not part of the first stage.
+- The API's functions (5.1, for Windows): `src/vk_loader.h`, a small volk. Nothing links the loader: `VK_NO_PROTOTYPES`,
+  and every function is a static pointer of its own name, filled at run time. SDL opens the loader
+  (`SDL_Vulkan_LoadLibrary`: libvulkan.so.1 / vulkan-1.dll; `SDL_VULKAN_LIBRARY` names another) before the window is
+  made; `vkl::loadGlobal`, `loadInstance` (after `vkCreateInstance`) and `loadDevice` (after `vkCreateDevice`, from
+  `vkGetDeviceProcAddr`) fill the lists `FCF_VK_GLOBAL`, `FCF_VK_INSTANCE`, `FCF_VK_DEVICE` (required: a missing one
+  is named and the device refused) and the `_OPT` ones (may be null). A function not in the lists does not compile:
+  add it to its level's list. So `make vulkan` needs only the headers (libvulkan-dev), and `make windows-vk` cross-
+  compiles `fogcityfury-vk.exe` with MinGW (which has no vulkan-1 import library), released as
+  `FogCityFury-Vulkan-Windows.exe`. Without a loader the game says so in a message box and exits.
 
 ## 4. Done when
 
