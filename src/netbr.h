@@ -203,6 +203,7 @@ static void netHud();
 static void netClaim(int i, int crate) { if (i >= 0 && i < NSLOT) brn::claim[i] = crate; }
 static int netSlotOf(int i) { return brn::slotOfLocal(i); }
 static void netJSON(FILE* o) {
+    fprintf(o, ",\"screen\":%d", (int)state);   // (5.1.6 the screen: 7 the lobby, 0 the title)
     fprintf(o, ",\"online\":1,\"connected\":%d,\"netId\":%d,\"mySlot\":%d,\"hosting\":%d,\"srvStage\":%d,\"srvAlive\":%d,\"srvPlayers\":%d,\"srvPeople\":%d,\"seed\":%u,\"matches\":%d,"
                "\"grantsMine\":%d,\"claimsSent\":%d,\"remoteMoves\":%d,\"hostedFrames\":%d,\"maxPeople\":%d,\"overSeen\":%d,\"dmgIn\":%.1f,\"srvWinner\":%d,\"winnerLocal\":%d,\"netError\":\"%s\"",
             (int)brn::connected, brn::id, brn::mySlot, (int)brn::hosting, brn::got ? (int)brn::st.stage : -1, brn::got ? (int)brn::st.alive : -1, brn::got ? (int)brn::st.players : -1,

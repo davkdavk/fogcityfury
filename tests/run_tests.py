@@ -838,7 +838,8 @@ def net_server_sends_its_event_file():
 
 @test
 def a_battle_royale_lobby_joined_as_a_racing_one_takes_you_in():
-    """5.1.6 (the user: "fix the BR lobbies jumping out back to the main screen straight away"): a lobby picked from the
+    """5.1.6 (the user: "fix the BR lobbies jumping out back to the main screen straight away" / "it flashes the lobby
+    screen then jumps back to the main menu"): a lobby picked from the
     server list before its answer has come is not known to be a battle royale, so the game joined it as a racing server
     and never got into a match. Now the first battle royale packet hands the join over to the battle royale's side:
     joined with --connect (the racing way), the game is in the lobby, then the match, on foot."""
@@ -851,6 +852,16 @@ def a_battle_royale_lobby_joined_as_a_racing_one_takes_you_in():
     finally:
         srv.terminate(); srv.communicate(timeout=5)
     check(r["state"] == 3 and r["meOn"] == 1, "in the match, on foot", (r["state"], r["meOn"], r.get("netError")))
+    # and joined the battle royale's way: the lobby stays up (it went back to the title at once: the racing side, off,
+    # was taken for a dropped connection)
+    srv = subprocess.Popen([SERVER, "--royale", "--port", str(port), "--lobby", "60", "--quiet"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        time.sleep(0.25)
+        p = subprocess.run([BIN, "--sim", "--nosave", "--brconnect", "127.0.0.1:%d" % port, "--name", "eve", "--seconds", "6"], capture_output=True, text=True, timeout=120)
+        r = json.loads(p.stdout.strip().splitlines()[-1])
+    finally:
+        srv.terminate(); srv.communicate(timeout=5)
+    check(r["connected"] == 1 and r["screen"] == 7, "still in the lobby after 6 s", (r["connected"], r["screen"], r["netError"]))
 
 @test
 def dolphins_roam_the_sea_and_leap_where_told():
