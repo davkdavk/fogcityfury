@@ -54,6 +54,7 @@ static std::vector<BufObj> buf(1);
 static std::vector<TargetObj> tgt(1);
 static std::vector<ProgObj> progs(1);
 static Frame frames[NFRAMES]; static int slot = 0; static bool recording = false; static uint64_t epoch = 1;
+static VkQueryPool tsPool = VK_NULL_HANDLE; static bool tsOpen = false, tsDone[NFRAMES] = {}; static float gpuFrameMs = 0, frameWaitMs = 0;   // (5.1.3 F3: a frame's commands' time on the GPU, two timestamps a slot; frameWaitMs: this frame's wait for its slot, the GPU or the screen, so F3's CPU leaves it out)
 static VkCommandBuffer cmd = VK_NULL_HANDLE;
 static Tex screenCol = 0, screenDep = 0; static VkFormat depthFmt = VK_FORMAT_D32_SFLOAT;
 static Tex ph[6] = {};   // placeholders by vksh::SKind
@@ -106,10 +107,13 @@ static void beginCmd() {
     check(vkResetCommandPool(dev(), f.pool, 0), "vkResetCommandPool");
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(f.cmd, &bi), "vkBeginCommandBuffer"); cmd = f.cmd; recording = true; boundPipe = VK_NULL_HANDLE; dynDirty = true;
+    if (tsPool) { vkCmdResetQueryPool(cmd, tsPool, slot * 2, 2); vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, tsPool, slot * 2); tsOpen = true; }
 }
 static void rec() {   // (the slot's last use done: its trash freed, its ring reused, its command buffer begun)
     if (recording) return;
-    Frame& f = frames[slot]; vkWaitForFences(dev(), 1, &f.fence, VK_TRUE, UINT64_MAX); vkResetFences(dev(), 1, &f.fence);
+    Frame& f = frames[slot]; const uint64_t w0 = SDL_GetPerformanceCounter(); vkWaitForFences(dev(), 1, &f.fence, VK_TRUE, UINT64_MAX); vkResetFences(dev(), 1, &f.fence);
+    frameWaitMs += (float)((SDL_GetPerformanceCounter() - w0) * 1000.0 / SDL_GetPerformanceFrequency());
+    if (tsPool && tsDone[slot]) { uint64_t t[2] = {}; if (vkGetQueryPoolResults(dev(), tsPool, slot * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && t[1] > t[0]) gpuFrameMs = gpuFrameMs * 0.9f + (float)((t[1] - t[0]) * (double)vkp::d.props.limits.timestampPeriod / 1e6) * 0.1f; tsDone[slot] = false; }
     runTrash(f); resetRing(f); epoch++; pendingStaging = 0; beginCmd();
 }
 struct Alloc { VkBuffer buf; VkDeviceSize off; uint8_t* p; };
@@ -427,7 +431,8 @@ static void makeScreen(int w, int h) {
     Img& d = tex[screenDep]; makeImage(d, DEPTH24, K_RB, w, h, 1, 1, 1);
 }
 static void submit(VkSemaphore wait, VkSemaphore signal) {
-    endRendering(); check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer"); recording = false;
+    endRendering(); if (tsOpen) { vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool, slot * 2 + 1); tsOpen = false; tsDone[slot] = true; }
+    check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer"); recording = false;
     VkCommandBufferSubmitInfo cs = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cs.commandBuffer = cmd;
     VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO };
     ws.semaphore = wait; ws.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; ss.semaphore = signal; ss.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -455,6 +460,7 @@ static bool vkInit() {
     }
     VkPipelineCacheCreateInfo ci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; vkCreatePipelineCache(dev(), &ci, nullptr, &pcache);
     uboAlign = std::max<VkDeviceSize>(16, vkp::d.props.limits.minUniformBufferOffsetAlignment);
+    if (vkp::d.props.limits.timestampComputeAndGraphics) { VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qi.queryType = VK_QUERY_TYPE_TIMESTAMP; qi.queryCount = NFRAMES * 2; if (vkCreateQueryPool(dev(), &qi, nullptr, &tsPool) != VK_SUCCESS) tsPool = VK_NULL_HANDLE; }
     const VkFormatFeatureFlags dw = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     depthFmt = fmtCan(VK_FORMAT_X8_D24_UNORM_PACK32, dw) ? VK_FORMAT_X8_D24_UNORM_PACK32 : VK_FORMAT_D32_SFLOAT;   // (24 bits as GL's, so offset()'s units mean the same)
     makeScreen((int)vkp::d.swapExtent.width, (int)vkp::d.swapExtent.height);

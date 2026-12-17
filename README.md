@@ -92,14 +92,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.2
+## What's new in 5.1.3
 
-- **Ray tracing in the Vulkan builds.** `FogCityFury-Vulkan-Linux` and `FogCityFury-Vulkan-Windows.exe` now have
-  the ray-traced lighting (Low, Medium, High), running on the renderer's own Vulkan device. The OpenGL build's ray
-  tracer had to hand its pictures across to OpenGL every frame; here there is one device and nothing to hand over.
-  On a software Vulkan device the ray-traced High frame matches the OpenGL build's to within 0.04 per channel.
-- Your GPU needs Vulkan ray queries (RX 6000 and later, RTX 20 and later); without them the presets say so and the
-  game plays with ray tracing off.
+- **F3 tells the truth on Vulkan.** The Vulkan builds' F3 line now shows the whole frame's GPU time (timestamps
+  round the frame's commands), and its CPU time no longer counts the wait for the GPU or the screen. Before, with
+  vsync on, the CPU figure was the vsync wait (61 FPS, CPU 16.2 ms) and the GPU figure was the ray tracing alone;
+  the ray-tracing line now says RT GPU.
 
 ## For developers and AI models
 

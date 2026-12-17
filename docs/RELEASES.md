@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.2
+
+- **Ray tracing in the Vulkan builds.** `FogCityFury-Vulkan-Linux` and `FogCityFury-Vulkan-Windows.exe` now have
+  the ray-traced lighting (Low, Medium, High), running on the renderer's own Vulkan device. The OpenGL build's ray
+  tracer had to hand its pictures across to OpenGL every frame; here there is one device and nothing to hand over.
+  On a software Vulkan device the ray-traced High frame matches the OpenGL build's to within 0.04 per channel.
+- Your GPU needs Vulkan ray queries (RX 6000 and later, RTX 20 and later); without them the presets say so and the
+  game plays with ray tracing off.
+
 ## What's new in 5.1.1
 
 - **The Vulkan renderer on Windows.** The release now has `FogCityFury-Vulkan-Windows.exe` beside

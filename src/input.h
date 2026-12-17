@@ -931,6 +931,9 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"rt\":%d,", rt::active() ? rt::preset() : 0);   // 3.6.10.73 the ray-tracing preset in use
     fprintf(o, "\"rtAvail\":%d,", (int)rt::available());
     fprintf(o, "\"rtMs\":%.3f,", rt::gpuMs());
+#ifdef FCF_GFX_VK
+    fprintf(o, "\"vkGpuMs\":%.3f,\"vkTs\":%d,", gfx::vk::gpuFrameMs, gfx::vk::tsPool ? 1 : 0);   // (5.1.3 the whole frame on the GPU, F3)
+#endif
     fprintf(o, "\"rtFrames\":%d,\"rtResets\":%d,", rtFrames, rt::resets());   // (3.9.7 rtResets: frames whose denoised history was thrown away)
 #ifndef FCF_GFX_XSDK
     fprintf(o, "\"q2\":[%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f],", (int)q2::loaded, q2::faces, q2::tris, q2::texs, q2::entered, q2::left, (int)q2::inside, q2::start.x, q2::start.y, q2::start.z);
