@@ -93,6 +93,8 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.0.5 | Gauntlet ladders and lifts; battle royale bots round buildings | ladder climbing and nav links; lifts in the battle royale; island flow field, steering, unpinning | done |
 | 5.0.6 | Bots drive cars; no falling through gauntlet maps | driving bots stepped; no floorless steps in a Quake 2 level | done |
 | 5.0.7 | Stairs without the machine-gun footsteps | step down 0.6 m; footstep rate limit | done |
+| 5.1.0 | Vulkan renderer (Linux, experimental) | gfx_vk.h, generated SPIR-V shaders, compute water sim; matches GL on lavapipe | done |
+| 5.1.x | Ray tracing on the Vulkan renderer; Windows Vulkan build | rt on the shared device (no GL interop); loader opened at run time for MinGW | next |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

@@ -27,12 +27,13 @@ jobs:
           python3 tools/bake_models.py /tmp/fcf-private/models/jetski.zip
           rm -rf /tmp/fcf-private
       - run: sudo apt-get update && sudo apt-get install -y g++ make pkg-config libsdl2-dev libgl1-mesa-dev libvulkan-dev   # (3.7 libvulkan-dev: the Vulkan headers, so the Linux build has ray-traced lighting; only the headers, the loader is opened at run time)
-      - run: make fogcityfury fogcityfury-server fcfedit
+      - run: make fogcityfury fogcityfury-vk fogcityfury-server fcfedit   # (5.1 fogcityfury-vk: the game drawn with Vulkan, beside the OpenGL one)
       - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
             fogcityfury
+            fogcityfury-vk
             fogcityfury-server
             fcfedit
 
@@ -133,6 +134,7 @@ jobs:
           set -e
           mkdir -p release
           cp artifacts/linux/fogcityfury              release/FogCityFury-Linux
+          cp artifacts/linux/fogcityfury-vk           release/FogCityFury-Vulkan-Linux   # (5.1 the Vulkan renderer, no ray tracing yet)
           cp artifacts/linux/fogcityfury-server       release/FogCityFury-Server-Linux
           cp artifacts/windows/fogcityfury.exe        release/FogCityFury-Windows.exe
           cp artifacts/windows/fogcityfury-server.exe release/FogCityFury-Server-Windows.exe

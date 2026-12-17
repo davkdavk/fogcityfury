@@ -92,11 +92,16 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.0.7
+## What's new in 5.1.0
 
-- **Stairs sound like stairs.** A Quake 2 stair is 0.5 m. That was more than the old 0.35 m step down, so going down a
-  flight was a fall and a landing thud on every stair, which sounded like a machine gun. Now you step down stairs on
-  your feet. Footsteps also never play faster than one every 0.16 s.
+- **A Vulkan renderer (Linux, experimental).** The release now has `FogCityFury-Vulkan-Linux` beside the OpenGL
+  build. It draws the same game through Vulkan 1.3: every shader is compiled ahead of time (`src/vk_shaders.h`,
+  made by `make vk-shaders`), and the sea's ripple simulation runs as a Vulkan compute shader. On a software Vulkan
+  device its pictures match the OpenGL build's frame for frame (tracks 0-6, night, medium detail, the title, the
+  Quake 2 gauntlet level, the battle royale).
+- **Not in it yet:** ray-traced lighting (the Vulkan build plays with ray tracing off; it moves onto this renderer
+  next), and a Windows build. Compare its frame rate against the OpenGL build with ray tracing off.
+- Build it yourself with `make vulkan` (needs the Vulkan headers and loader: `libvulkan-dev`). See docs/VULKAN.md.
 
 ## For developers and AI models
 
