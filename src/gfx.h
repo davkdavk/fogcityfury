@@ -88,5 +88,7 @@ namespace gfx {
 // workers (the world's cells); every other backend draws them in order. Same picture either way.
 #ifndef FCF_GFX_VK
 static void drawMeshRanges(Buf b, const Range* r, int n) { for (int i = 0; i < n; i++) drawMeshRange(b, r[i].first, r[i].count); }
+static void gpuMark(const char*) {}
+static void gpuPassPrint() {}
 #endif
 }

@@ -1285,7 +1285,7 @@ int main(int argc, char** argv) { interior::init();
             uint64_t t0 = plat::ticks(); stepFixed(); plat::beginFrame(display, fw, fh); render(fw, fh); cpu += plat::ticks() - t0;
             plat::endFrame(display); prof::frameDone();
         }
-        prof::print(cpu * 1000.0 / plat::tickFreq() / profFrames); printf("threads %d\n", jobs::threads());
+        prof::print(cpu * 1000.0 / plat::tickFreq() / profFrames); gfx::gpuPassPrint(); printf("threads %d\n", jobs::threads());
         return 0;
     }
     if (!simMode && !grngSeeded) grng.s = (uint32_t)plat::ticks() * 2654435761u + 1u;

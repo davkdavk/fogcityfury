@@ -134,8 +134,9 @@ float traceFog(vec3 ro, vec3 rd, float len, vec2 r, uint seed) {
 // headlights, carBeam), so switching tracing on changes the shadows, not the brightness
 vec3 lightAt(uint i, vec3 p, vec3 n, out vec3 to, out float dist) {
     vec4 a = lt[i * 3u], b = lt[i * 3u + 1u], c = lt[i * 3u + 2u];
-    vec3 L = a.xyz - p; float d2 = max(dot(L, L), 1e-3), d = sqrt(d2); to = L / d; dist = d;
-    if (d > a.w) return vec3(0.0);
+    vec3 L = a.xyz - p; float d2 = max(dot(L, L), 1e-3);
+    if (d2 > a.w * a.w) return vec3(0.0);   // (5.1.5 out of range: skip the sqrt and the falloff — most lights, for any pixel)
+    float d = sqrt(d2); to = L / d; dist = d;
     if (b.w < 0.5) return b.rgb * (90.0 * smoothstep(0.05, 0.55, to.y) / (d2 + 4.0) * max(dot(n, to), 0.0));                       // a street lamp
     if (b.w < 1.5) return b.rgb * (smoothstep(c.w, 0.97, dot(-to, c.xyz)) * 22.0 / (1.0 + 0.012 * d2) * max(dot(n, to), 0.15));   // a headlight
     return b.rgb * (6.0 / (d2 + 1.0) * max(dot(n, to), 0.0));                                                                    // neon

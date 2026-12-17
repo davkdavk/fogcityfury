@@ -819,7 +819,7 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 5, acq);
 #endif
 
-    VkDeviceSize off = 0; for (Blas* b : fresh) { VkDeviceSize u = buildBlas(c, *b, off, false); if (!u) { abandon(c); stop(); return; } off += u; }
+    VkDeviceSize off = 0; gfx::gpuMark("rt build"); for (Blas* b : fresh) { VkDeviceSize u = buildBlas(c, *b, off, false); if (!u) { abandon(c); stop(); return; } off += u; }
     for (Blas* b : refits) { VkDeviceSize u = refitBlas(c, *b, off, fi, false); if (!u) { abandon(c); stop(); return; } off += u; }
     VkMemoryBarrier asb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER }; asb.srcAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR; asb.dstAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     if (!fresh.empty() || !refits.empty()) vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, 0, 1, &asb, 0, nullptr, 0, nullptr);
@@ -853,6 +853,7 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     V3 sn = norm(sun); tp.sun[0] = sn.x; tp.sun[1] = sn.y; tp.sun[2] = sn.z;
     uint32_t gx = (uint32_t)(S.w + 7) / 8, gy = (uint32_t)(S.h + 7) / 8;
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, S.pT); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, S.plT, 0, 1, &S.dsT, 0, nullptr);
+    gfx::gpuMark("rt trace");
     vkCmdPushConstants(c, S.plT, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof tp, &tp); vkCmdDispatch(c, gx, gy, 1);
     VkMemoryBarrier cb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER }; cb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT; cb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &cb, 0, nullptr, 0, nullptr);
@@ -861,13 +862,16 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     struct { float prevVP[16], cam[4], prm[4]; } dp; memcpy(dp.prevVP, S.prevVP.m, sizeof dp.prevVP);
     dp.cam[0] = cam.x; dp.cam[1] = cam.y; dp.cam[2] = cam.z; dp.cam[3] = S.reset ? 1.0f : 0.0f; dp.prm[0] = 0.12f; dp.prm[1] = 32; dp.prm[2] = 0; dp.prm[3] = S.spatial > 0 ? 1.0f : 0.0f;   // (4.2 w: the spatial pass will add the bounce)
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, S.pD); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, S.plD, 0, 1, &S.dsD[S.parity], 0, nullptr);
+    gfx::gpuMark("rt denoise");
     vkCmdPushConstants(c, S.plD, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof dp, &dp); vkCmdDispatch(c, gx, gy, 1);
     // 3.9.14 then across the picture: each pixel averaged with its neighbours on the same surface (spatial.comp)
     if (S.spatial > 0) {
         vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &cb, 0, nullptr, 0, nullptr);
-        dp.prm[0] = S.spatial; dp.prm[1] = 4; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, S.pS);
+        dp.prm[0] = S.spatial; dp.prm[1] = 4; dp.prm[2] = (P.feat & 2) ? 1.0f : 0.0f; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, S.pS);   // (5.1.5 z: the bounce is traced (High only); Medium skips the bounce taps)
+        gfx::gpuMark("rt spatial");
         vkCmdPushConstants(c, S.plD, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof dp, &dp); vkCmdDispatch(c, gx, gy, 1);
     }
+    gfx::gpuMark("rt end");
 
     // keep this frame's positions for next frame's reprojection
     cb.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT; cb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
