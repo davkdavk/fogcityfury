@@ -92,16 +92,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.0
+## What's new in 5.1.1
 
-- **A Vulkan renderer (Linux, experimental).** The release now has `FogCityFury-Vulkan-Linux` beside the OpenGL
-  build. It draws the same game through Vulkan 1.3: every shader is compiled ahead of time (`src/vk_shaders.h`,
-  made by `make vk-shaders`), and the sea's ripple simulation runs as a Vulkan compute shader. On a software Vulkan
-  device its pictures match the OpenGL build's frame for frame (tracks 0-6, night, medium detail, the title, the
-  Quake 2 gauntlet level, the battle royale).
-- **Not in it yet:** ray-traced lighting (the Vulkan build plays with ray tracing off; it moves onto this renderer
-  next), and a Windows build. Compare its frame rate against the OpenGL build with ray tracing off.
-- Build it yourself with `make vulkan` (needs the Vulkan headers and loader: `libvulkan-dev`). See docs/VULKAN.md.
+- **The Vulkan renderer on Windows.** The release now has `FogCityFury-Vulkan-Windows.exe` beside
+  `FogCityFury-Vulkan-Linux`. Both open the Vulkan loader your graphics driver installs when they start, so they
+  need no extra files. Without a Vulkan 1.3 driver the game says so and points you to the OpenGL build.
+- Still no ray tracing in the Vulkan builds: compare their frame rate against the OpenGL build with ray tracing off.
 
 ## For developers and AI models
 
