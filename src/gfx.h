@@ -3,6 +3,7 @@
 // The game never calls OpenGL (or anything else) directly: it calls these. A backend implements them:
 //   gfx_gl.h    OpenGL 3.3 core / OpenGL ES 3.0 (desktop, Android, ARM boards). The default.
 //   gfx_xsdk.h  the Xbox 360 (xsdk: Xenos GPU, shaders compiled ahead of time by xsc). Built with -DFCF_GFX_XSDK.
+//   gfx_vk.h    Vulkan 1.3 (desktop; shaders precompiled into vk_shaders.h). Built with -DFCF_GFX_VK (docs/VULKAN.md).
 //
 // What a backend must provide, and what the game relies on:
 //
@@ -75,6 +76,8 @@ typedef uint32_t Tex, Buf, Target;
 
 #ifdef FCF_GFX_XSDK
 #include "gfx_xsdk.h"
+#elif defined(FCF_GFX_VK)
+#include "gfx_vk.h"
 #else
 #include "gfx_gl.h"
 #endif
