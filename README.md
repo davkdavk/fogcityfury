@@ -92,12 +92,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.1
+## What's new in 5.1.2
 
-- **The Vulkan renderer on Windows.** The release now has `FogCityFury-Vulkan-Windows.exe` beside
-  `FogCityFury-Vulkan-Linux`. Both open the Vulkan loader your graphics driver installs when they start, so they
-  need no extra files. Without a Vulkan 1.3 driver the game says so and points you to the OpenGL build.
-- Still no ray tracing in the Vulkan builds: compare their frame rate against the OpenGL build with ray tracing off.
+- **Ray tracing in the Vulkan builds.** `FogCityFury-Vulkan-Linux` and `FogCityFury-Vulkan-Windows.exe` now have
+  the ray-traced lighting (Low, Medium, High), running on the renderer's own Vulkan device. The OpenGL build's ray
+  tracer had to hand its pictures across to OpenGL every frame; here there is one device and nothing to hand over.
+  On a software Vulkan device the ray-traced High frame matches the OpenGL build's to within 0.04 per channel.
+- Your GPU needs Vulkan ray queries (RX 6000 and later, RTX 20 and later); without them the presets say so and the
+  game plays with ray tracing off.
 
 ## For developers and AI models
 

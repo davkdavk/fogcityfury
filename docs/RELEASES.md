@@ -2,6 +2,13 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.1
+
+- **The Vulkan renderer on Windows.** The release now has `FogCityFury-Vulkan-Windows.exe` beside
+  `FogCityFury-Vulkan-Linux`. Both open the Vulkan loader your graphics driver installs when they start, so they
+  need no extra files. Without a Vulkan 1.3 driver the game says so and points you to the OpenGL build.
+- Still no ray tracing in the Vulkan builds: compare their frame rate against the OpenGL build with ray tracing off.
+
 ## What's new in 5.1.0
 
 - **A Vulkan renderer (Linux, experimental).** The release now has `FogCityFury-Vulkan-Linux` beside the OpenGL

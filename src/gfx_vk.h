@@ -35,7 +35,7 @@ struct BufObj {
     VkBuffer vb = VK_NULL_HANDLE, ib = VK_NULL_HANDLE; VkDeviceMemory vm = VK_NULL_HANDLE, im = VK_NULL_HANDLE; VkDeviceSize vOff = 0;
     bool stream = false; uint64_t epoch = 0; std::vector<uint8_t> shadow;   // (stream: this epoch's copy in the ring at vOff; shadow to copy again in a later one)
 };
-struct TargetObj { Tex color = 0; int face = -1; Tex depth = 0; };
+struct TargetObj { Tex color = 0; int face = -1; Tex depth = 0; Tex color2 = 0; };   // (color2: 5.1 a second colour drawn at once, location 1: the ray tracer's G-buffer)
 struct Chunk { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; uint8_t* map = nullptr; VkDeviceSize size = 0; };
 struct Frame {
     VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer cmd = VK_NULL_HANDLE; VkFence fence = VK_NULL_HANDLE; VkSemaphore acquire = VK_NULL_HANDLE;
@@ -289,11 +289,11 @@ static int makeProgObj(const char* what, const char* const* parts, int n) {
     }
     progs.push_back(std::move(p)); return (int)progs.size() - 1;
 }
-static int colorIdx(VkFormat f) { return f == VK_FORMAT_R8G8B8A8_UNORM ? 1 : f == VK_FORMAT_R16G16B16A16_SFLOAT ? 2 : f == VK_FORMAT_R8_UNORM ? 3 : f == VK_FORMAT_R16_SFLOAT ? 4 : 0; }
-static const VkFormat COLORS[5] = { VK_FORMAT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8_UNORM, VK_FORMAT_R16_SFLOAT };
-// vl: the vertex layout (3: none, drawFull); key: program 16 bits, layout 2, blend 3, colour format 3, depth 1, samples 5, patches 1
-static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int samples, bool patches) {
-    uint64_t key = (uint64_t)prog | (uint64_t)vl << 16 | (uint64_t)blendM << 18 | (uint64_t)colorIdx(cf) << 21 | (uint64_t)hasDepth << 24 | (uint64_t)samples << 25 | (uint64_t)patches << 30;
+static int colorIdx(VkFormat f) { return f == VK_FORMAT_R8G8B8A8_UNORM ? 1 : f == VK_FORMAT_R16G16B16A16_SFLOAT ? 2 : f == VK_FORMAT_R8_UNORM ? 3 : f == VK_FORMAT_R16_SFLOAT ? 4 : f == VK_FORMAT_R32G32B32A32_SFLOAT ? 5 : 0; }
+static const VkFormat COLORS[6] = { VK_FORMAT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8_UNORM, VK_FORMAT_R16_SFLOAT, VK_FORMAT_R32G32B32A32_SFLOAT };   // (5: the ray tracer's positions)
+// vl: the vertex layout (3: none, drawFull). key: program 16 bits, layout 2, blend 3, colour format 3, depth 1, samples 5, patches 1, second colour's format 3
+static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int samples, bool patches, VkFormat cf2 = VK_FORMAT_UNDEFINED) {
+    uint64_t key = (uint64_t)prog | (uint64_t)vl << 16 | (uint64_t)blendM << 18 | (uint64_t)colorIdx(cf) << 21 | (uint64_t)hasDepth << 24 | (uint64_t)samples << 25 | (uint64_t)patches << 30 | (uint64_t)colorIdx(cf2) << 31;
     auto it = pipes.find(key); if (it != pipes.end()) return it->second;
     ProgObj& p = progs[prog];
     VkPipelineShaderStageCreateInfo st[4]; int ns = 0;
@@ -316,17 +316,18 @@ static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int sam
     rs.frontFace = VK_FRONT_FACE_CLOCKWISE; rs.lineWidth = 1;   // (OpenGL's counter-clockwise, seen through the unflipped y: docs/VULKAN.md section 1)
     VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = (VkSampleCountFlagBits)samples;
     VkPipelineDepthStencilStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO }; ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 0xF;
+    VkPipelineColorBlendAttachmentState ba[2] = {}; ba[0].colorWriteMask = 0xF;
     if (blendM != B_OFF) {
-        ba.blendEnable = VK_TRUE; ba.colorBlendOp = ba.alphaBlendOp = VK_BLEND_OP_ADD;
-        ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = blendM == B_ALPHA ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
-        ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = blendM == B_ADD ? VK_BLEND_FACTOR_ONE : blendM == B_FOG ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        ba[0].blendEnable = VK_TRUE; ba[0].colorBlendOp = ba[0].alphaBlendOp = VK_BLEND_OP_ADD;
+        ba[0].srcColorBlendFactor = ba[0].srcAlphaBlendFactor = blendM == B_ALPHA ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
+        ba[0].dstColorBlendFactor = ba[0].dstAlphaBlendFactor = blendM == B_ADD ? VK_BLEND_FACTOR_ONE : blendM == B_FOG ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     }
-    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; cb.attachmentCount = cf ? 1 : 0; cb.pAttachments = &ba;
+    ba[1] = ba[0]; const VkFormat cfs[2] = { cf, cf2 }; const uint32_t nc = cf ? (cf2 ? 2 : 1) : 0;   // (as GL: one blend for every colour drawn)
+    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; cb.attachmentCount = nc; cb.pAttachments = ba;
     const VkDynamicState DYN[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_BIAS, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE,
         VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE };
     VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dy.dynamicStateCount = 7; dy.pDynamicStates = DYN;
-    VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; ri.colorAttachmentCount = cf ? 1 : 0; ri.pColorAttachmentFormats = &cf;
+    VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; ri.colorAttachmentCount = nc; ri.pColorAttachmentFormats = cfs;
     ri.depthAttachmentFormat = hasDepth ? depthFmt : VK_FORMAT_UNDEFINED;
     VkGraphicsPipelineCreateInfo ci = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; ci.pNext = &ri; ci.stageCount = ns; ci.pStages = st;
     ci.pVertexInputState = &vi; ci.pInputAssemblyState = &ia; ci.pTessellationState = patches ? &ts : nullptr; ci.pViewportState = &vps; ci.pRasterizationState = &rs;
@@ -335,6 +336,7 @@ static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int sam
 }
 
 // ---- targets and rendering ----
+static Tex color2Of(Target t) { Tex c2 = t ? tgt[t].color2 : 0; return c2 && tex[c2].img ? c2 : 0; }
 static void attachments(Target t, Tex& c, int& face, Tex& d) {
     if (t == 0) { c = screenCol; face = 0; d = screenDep; return; }
     c = tgt[t].color; face = std::max(0, tgt[t].face); d = tgt[t].depth;
@@ -344,11 +346,12 @@ static void beginRendering(bool clearC, bool clearD) {
     rec(); endRendering(); Tex c, d; int face; attachments(cur, c, face, d);
     if (!c && !d) return;
     int w = c ? tex[c].w : tex[d].w, h = c ? tex[c].h : tex[d].h; if (c && d) { w = std::min(w, tex[d].w); h = std::min(h, tex[d].h); }
-    VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }, da = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
-    if (c) {
-        barrierImg(tex[c], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);   // (always: orders this pass after whatever wrote it before)
-        ca.imageView = tex[c].att[std::min(face, (int)tex[c].att.size() - 1)]; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        ca.loadOp = clearC ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingAttachmentInfo ca[2] = { { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }, { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO } }, da = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+    Tex c2 = c ? color2Of(cur) : 0; int nc = c ? (c2 ? 2 : 1) : 0;
+    for (int k = 0; k < nc; k++) {
+        Img& ci = tex[k ? c2 : c]; barrierImg(ci, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);   // (always: orders this pass after whatever wrote it before)
+        ca[k].imageView = ci.att[k ? 0 : std::min(face, (int)ci.att.size() - 1)]; ca[k].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ca[k].loadOp = clearC ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD; ca[k].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     }
     if (d) {
         barrierImg(tex[d], VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
@@ -356,12 +359,12 @@ static void beginRendering(bool clearC, bool clearD) {
         da.loadOp = clearD ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD; da.storeOp = VK_ATTACHMENT_STORE_OP_STORE; da.clearValue.depthStencil = { 1.0f, 0 };
     }
     VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea = { { 0, 0 }, { (uint32_t)w, (uint32_t)h } }; ri.layerCount = 1;
-    ri.colorAttachmentCount = c ? 1 : 0; ri.pColorAttachments = &ca; ri.pDepthAttachment = d ? &da : nullptr;
+    ri.colorAttachmentCount = (uint32_t)nc; ri.pColorAttachments = ca; ri.pDepthAttachment = d ? &da : nullptr;
     vkCmdBeginRendering(cmd, &ri); rendering = true;
     VkViewport vp = { 0, 0, (float)vpW, (float)vpH, 0, 1 }; vkCmdSetViewport(cmd, 0, 1, &vp);
     VkRect2D sc = { { 0, 0 }, { (uint32_t)w, (uint32_t)h } }; vkCmdSetScissor(cmd, 0, 1, &sc); dynDirty = true;
 }
-static bool isAttachment(Tex t) { if (!t) return false; Tex c, d; int f; attachments(cur, c, f, d); return t == c || t == d; }
+static bool isAttachment(Tex t) { if (!t) return false; Tex c, d; int f; attachments(cur, c, f, d); return t == c || t == d || (c && t == color2Of(cur)); }
 
 // before a draw: the program's samplers' images readable (which may end this pass), the pass begun, the pipeline and
 // descriptors bound. False: nothing to draw with
@@ -384,7 +387,8 @@ static bool prepare(int vl, bool patches) {
     if (!rendering) beginRendering(false, false);
     if (!rendering) return false;
     Tex c, dp; int face; attachments(cur, c, face, dp);
-    VkPipeline pp = pipeline(curProg, vl, c ? tex[c].fmt : VK_FORMAT_UNDEFINED, dp != 0, c ? tex[c].samples : tex[dp].samples, patches);
+    Tex c2 = c ? color2Of(cur) : 0;
+    VkPipeline pp = pipeline(curProg, vl, c ? tex[c].fmt : VK_FORMAT_UNDEFINED, dp != 0, c ? tex[c].samples : tex[dp].samples, patches, c2 ? tex[c2].fmt : VK_FORMAT_UNDEFINED);
     if (pp != boundPipe) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pp); boundPipe = pp; }
     if (dynDirty) {
         vkCmdSetCullMode(cmd, cullOn ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
@@ -526,6 +530,8 @@ static void target(Target& t, Tex color, int face, Tex depth) {
     using namespace vk; if (!t) { tgt.push_back(TargetObj()); t = (Target)(tgt.size() - 1); }
     endRendering(); tgt[t] = { color, face, depth }; cur = t;   // (as GL: the target is now the one drawn into)
 }
+// 5.1 two colours drawn at once (the fragment shader's locations 0 and 1) and a depth: the ray tracer's G-buffer (rt_vk.h)
+static void target2(Target& t, Tex color, Tex color2, Tex depth) { target(t, color, -1, depth); vk::tgt[t].color2 = color2; }
 static void use(Target t, int w, int h) {
     using namespace vk;
     if (t != cur) endRendering();
@@ -535,8 +541,9 @@ static void use(Target t, int w, int h) {
 static void clear(bool color, bool depth) {
     using namespace vk; rec(); Tex c, d; int f; attachments(cur, c, f, d);
     if (!rendering) { beginRendering(color, depth); return; }
-    VkClearAttachment a[2]; uint32_t n = 0;
+    VkClearAttachment a[3]; uint32_t n = 0;
     if (color && c) { a[n] = {}; a[n].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; a[n].colorAttachment = 0; n++; }
+    if (color && c && color2Of(cur)) { a[n] = {}; a[n].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; a[n].colorAttachment = 1; n++; }
     if (depth && d) { a[n] = {}; a[n].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; a[n].clearValue.depthStencil = { 1, 0 }; n++; }
     int w = c ? tex[c].w : d ? tex[d].w : 0, h = c ? tex[c].h : d ? tex[d].h : 0; if (c && d) { w = std::min(w, tex[d].w); h = std::min(h, tex[d].h); }
     VkClearRect r = { { { 0, 0 }, { (uint32_t)w, (uint32_t)h } }, 0, 1 }; if (n) vkCmdClearAttachments(cmd, n, a, 1, &r);
@@ -633,12 +640,15 @@ static void readRGBA(int w, int h, unsigned char* out) {   // the screen, bottom
 }
 // 5.1 compute (the sea's ripple simulation, watersim.h): an R32F image a compute shader writes and the sea samples,
 // cleared to 0; and a dispatch of a compute program with its block, its samplers (by unit, as a draw) and its images by name
-static void texStorageR32F(Tex& t, int w, int h) {
-    using namespace vk; if (!t) t = newTex(); Img& im = tex[t]; rec(); endRendering(); dropImage(im);
-    im.gf = R16F; im.fmt = VK_FORMAT_R32_SFLOAT; im.kind = K_2D; im.depth = false; im.w = w; im.h = h; im.layers = 1; im.levels = 1; im.samples = 1; im.s = Sampler();
+namespace vk {
+// a 2D image of one level that compute shaders write (storage) and draws sample, in `fmt`; attach: drawn into as well
+// (5.1 the ripple simulation's; the ray tracer's G-buffer and results, rt_vk.h). Its layout as made: UNDEFINED
+static void storageImage(Tex& t, VkFormat fmt, int w, int h, bool attach) {
+    if (!t) t = newTex(); Img& im = tex[t]; rec(); endRendering(); dropImage(im);
+    im.gf = R16F; im.fmt = fmt; im.kind = K_2D; im.depth = false; im.w = w; im.h = h; im.layers = 1; im.levels = 1; im.samples = 1; im.s = Sampler();
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = im.fmt; ci.extent = { (uint32_t)w, (uint32_t)h, 1 };
     ci.mipLevels = 1; ci.arrayLayers = 1; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+    ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | (attach ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0);
     ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     check(vkCreateImage(dev(), &ci, nullptr, &im.img), "vkCreateImage");
     VkMemoryRequirements r; vkGetImageMemoryRequirements(dev(), im.img, &r);
@@ -646,6 +656,12 @@ static void texStorageR32F(Tex& t, int w, int h) {
     check(vkAllocateMemory(dev(), &ai, nullptr, &im.mem), "vkAllocateMemory"); vkBindImageMemory(dev(), im.img, im.mem, 0);
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = im.img; vi.format = im.fmt; vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; check(vkCreateImageView(dev(), &vi, nullptr, &im.view), "vkCreateImageView");
+    if (attach) { im.att.resize(1); check(vkCreateImageView(dev(), &vi, nullptr, &im.att[0]), "vkCreateImageView"); }
+    im.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+}
+}   // namespace vk
+static void texStorageR32F(Tex& t, int w, int h) {
+    using namespace vk; storageImage(t, VK_FORMAT_R32_SFLOAT, w, h, false); Img& im = tex[t];
     barrierImg(im, VK_IMAGE_LAYOUT_GENERAL); VkClearColorValue z = {}; VkImageSubresourceRange rr = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     vkCmdClearColorImage(cmd, im.img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rr); barrierImg(im, VK_IMAGE_LAYOUT_GENERAL);
 }

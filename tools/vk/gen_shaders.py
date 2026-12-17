@@ -2,8 +2,9 @@
 """gen_shaders.py [OUT.h] [--bin GLBUILD] [--dumps DIR] [--keep DIR] - 5.1 the Vulkan renderer's shaders (docs/VULKAN.md section 2).
 
 1. Runs the GL build headless (Xvfb on DISPLAY=:78, started if missing) with FCF_DUMP_PROGS over enough runs to see
-   every program the game makes (or reads the dumps already in --dumps DIR). The GL build must be made without the ray
-   tracer (RT=0, `make fogcityfury-glnort`), as the Vulkan build is: FS_COMMON differs with FCF_RT, and so do the keys.
+   every program the game makes (or reads the dumps already in --dumps DIR). The GL build must be made with the ray
+   tracer (-DFCF_RT, `make fogcityfury-glrt`), as the Vulkan build is: FS_COMMON differs with FCF_RT, and so do the keys.
+   A dump makes the ray tracer's G-buffer program (gbuf) even where this machine cannot trace.
 2. Rewrites each program for Vulkan: the stages are preprocessed as the GL 4.5 path compiles them (#version 450,
    FCF_GLAPI, FCF_GL4, FCF_VULKAN), every loose non-sampler uniform goes into one std140 block U (set 0, binding 0),
    samplers to bindings 1 + k, then images; in/out get locations; gl_VertexID -> gl_VertexIndex; the depth remap is
@@ -14,7 +15,7 @@
 import glob, json, os, re, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "fogcityfury-glnort")
+BIN = os.path.join(ROOT, "fogcityfury-glrt")
 DISPLAY = ":78"
 HEAD = "#version 450\n#define FCF_GLAPI 1\n#define FCF_GL4 1\n#define FCF_VULKAN 1\n"
 REMAP = "gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;"
@@ -32,7 +33,7 @@ def runs(qdir):
     return [shot + a for a in r]
 
 def collect(dumps):
-    if not os.path.exists(BIN): sys.exit("gen_shaders: build %s first (make fogcityfury-glnort)" % BIN)
+    if not os.path.exists(BIN): sys.exit("gen_shaders: build %s first (make fogcityfury-glrt)" % BIN)
     xv = None
     if not os.path.exists("/tmp/.X11-unix/X" + DISPLAY[1:]):   # (an X server on :78 already: used as it is)
         xv = subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", "1280x720x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(2)

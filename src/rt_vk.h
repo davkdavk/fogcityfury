@@ -9,12 +9,18 @@
 //      Vulkan builds any new BLAS, rebuilds the TLAS from this frame's instances, runs trace.comp and denoise.comp,
 //      and hands the visibility image back. GL binds it to unit RT_UNIT_VIS (8) and the positions to RT_UNIT_POS (4).
 //   4. the main pass samples them in shadow() (shaders.h).
+// 5.1 In the Vulkan build (-DFCF_GFX_VK, docs/VULKAN.md) there is no GL: the same tracer runs on the renderer's own device
+// (platform_vk.h turns its extensions on), its images are the renderer's (gfx_vk.h storageImage), the G-buffer is a
+// target of two colours the renderer draws, and builds and dispatches go into the frame's command buffer (gfx::vk::cmd)
+// between the G-buffer and the main pass, so the queue keeps them in order: no hand-over, no waiting, no CPU copy.
 #pragma once
+#ifndef FCF_GFX_VK
 #ifndef VK_NO_PROTOTYPES
 #define VK_NO_PROTOTYPES
 #endif
 #ifdef _WIN32
 #define VK_USE_PLATFORM_WIN32_KHR
+#endif
 #endif
 #include <vulkan/vulkan.h>
 #include <unordered_map>
@@ -46,7 +52,9 @@ namespace detail {
     X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkGetQueryPoolResults) X(vkGetBufferDeviceAddress) \
     X(vkCreateAccelerationStructureKHR) X(vkDestroyAccelerationStructureKHR) X(vkGetAccelerationStructureBuildSizesKHR) \
     X(vkCmdBuildAccelerationStructuresKHR) X(vkGetAccelerationStructureDeviceAddressKHR)
-#ifdef _WIN32
+#if defined(FCF_GFX_VK)
+static const int RT_NF = gfx::vk::NFRAMES;   // (5.1 the renderer's frames in flight: what the CPU writes a frame (instances, lights, a body's pose) one copy each)
+#elif defined(_WIN32)
 #define RT_VK_EXPORT(X) X(vkGetMemoryWin32HandleKHR)
 #define RT_VK_SEMEXPORT(X) X(vkGetSemaphoreWin32HandleKHR)
 static const char* RT_EXT_MEM = VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME, * RT_EXT_SEM = VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME;
@@ -61,11 +69,17 @@ static const VkExternalMemoryHandleTypeFlagBits RT_MEM_HANDLE = VK_EXTERNAL_MEMO
 static const VkExternalSemaphoreHandleTypeFlagBits RT_SEM_HANDLE = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT;
 static const char* RT_GL_MEM = "GL_EXT_memory_object_fd", * RT_GL_SEM = "GL_EXT_semaphore_fd";
 #endif
+#ifndef FCF_GFX_VK
+static const int RT_NF = 2;   // (the frames in flight: the trace's own command buffers)
+#endif
+#ifndef FCF_GFX_VK   // (5.1 the Vulkan build calls vk_loader.h's, the renderer's: its FCF_VK_DEVICE and FCF_VK_DEVICE_RT lists)
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
 #define X(n) static PFN_##n n = nullptr;
 RT_VK_GLOBAL(X) RT_VK_INSTANCE(X) RT_VK_DEVICE(X) RT_VK_EXPORT(X) RT_VK_SEMEXPORT(X)
 #undef X
+#endif
 
+#ifndef FCF_GFX_VK
 // GL_EXT_memory_object / GL_EXT_semaphore. Declared here because older glext.h headers (MinGW) lack them.
 #define RT_GL_UUID_SIZE 16
 #define RT_GL_TEXTURE_TILING 0x9580
@@ -93,13 +107,18 @@ struct GLfn {
     void (APIENTRY* DrawBuffers)(GLsizei, const GLenum*);
 };
 static GLfn gl = {};
+#endif
 
 // ---------------------------------------------------------------- state
+#ifdef FCF_GFX_VK
+struct Img { VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE; gfx::Tex tex = 0; };   // (5.1 the renderer's image: img and view copied from it when made; mem its)
+#else
 struct Img { VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE; GLuint tex = 0, memObj = 0; };
+#endif
 struct Buf { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkDeviceSize size = 0; void* map = nullptr; VkDeviceAddress addr = 0; };
 struct Blas { std::vector<float> pos; std::vector<uint32_t> idx; Buf in, store; VkAccelerationStructureKHR as = VK_NULL_HANDLE; VkDeviceAddress addr = 0;
                std::vector<uint32_t> mat; uint32_t matOff = 0;
-               bool dyn = false, refit = false; Buf dynIn[2]; uint32_t dnv = 0, dni = 0; };   // (3.9.7 dyn: posed every frame (a body): built to be refitted in place, refit: new positions to refit it to, dynIn: their buffers, one a frame in flight)   // (3.7 mat: two words a triangle, its colour and normal, for the bounce light; matOff: where they start in S.mats)
+               bool dyn = false, refit = false; Buf dynIn[RT_NF]; uint32_t dnv = 0, dni = 0; };   // (3.9.7 dyn: posed every frame (a body): built to be refitted in place, refit: new positions to refit it to, dynIn: their buffers, one a frame in flight)   // (3.7 mat: two words a triangle, its colour and normal, for the bounce light; matOff: where they start in S.mats)
 struct Inst { const void* key; float m[12]; };
 struct Preset { float scale, tMax, aoDist, sunTan; int feat; float skyDist; };   // (3.7.2 feat 8: the sky's light looks skyDist m for what is overhead; 16: light through the fog)
 //   // (3.7 feat: 1 the lamps', neon's and headlights' light traced, 2 the bounce; 3.7.1 4 refraction through the sea)
@@ -115,12 +134,19 @@ static struct State {
     void* lib = nullptr; bool discrete = false;
     VkInstance inst = VK_NULL_HANDLE; VkPhysicalDevice pd = VK_NULL_HANDLE; VkDevice dev = VK_NULL_HANDLE; VkQueue q = VK_NULL_HANDLE; uint32_t qf = 0;
     VkPhysicalDeviceMemoryProperties memProps = {}; VkDeviceSize scratchAlign = 256; float tsPeriod = 0; bool timestamps = false;
+#ifndef FCF_GFX_VK
     bool glSem = false; VkSemaphore semGL = VK_NULL_HANDLE, semVK = VK_NULL_HANDLE; GLuint glSemGL = 0, glSemVK = 0;
-    VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer cmd[2] = {}; VkFence fence[2] = {}; Buf instBuf[2]; bool slotUsed[2] = {};
+#endif
+    VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer cmd[RT_NF] = {}; VkFence fence[RT_NF] = {}; Buf instBuf[RT_NF]; bool slotUsed[RT_NF] = {};   // (5.1 the Vulkan build: no pool, command buffers or fences of its own; instBuf one a renderer's frame in flight)
     VkQueryPool qpool = VK_NULL_HANDLE;
     VkDescriptorSetLayout dslT = VK_NULL_HANDLE, dslD = VK_NULL_HANDLE; VkPipelineLayout plT = VK_NULL_HANDLE, plD = VK_NULL_HANDLE;
     VkPipeline pT = VK_NULL_HANDLE, pD = VK_NULL_HANDLE, pS = VK_NULL_HANDLE; float spatial = 1.0f; VkDescriptorPool dpool = VK_NULL_HANDLE; VkDescriptorSet dsT = VK_NULL_HANDLE, dsD[2] = {};
-    Img gPos, gNrm, vis, raw, hist[2], prevPos; GLuint fbo = 0, depthRb = 0; int w = 0, h = 0;
+    Img gPos, gNrm, vis, raw, hist[2], prevPos; int w = 0, h = 0;
+#ifdef FCF_GFX_VK
+    gfx::Target fbo = 0; gfx::Tex depthRb = 0;   // (5.1 the G-buffer: a target of the renderer's, gPos and gNrm its two colours)
+#else
+    GLuint fbo = 0, depthRb = 0;
+#endif
     Img rawB, histB[2];   // 4.2 the bounce on its own: traced a quarter of the pixels a frame (rawB), kept long (histB)
     Img lit, rawL, histL[2];   // 3.7 the traced lamps', neon's and headlights' light plus the bounce (rgb): shared with GL as lit
     bool night = false;   // 3.7.2 the fog's light: the lamps' and beams' (night) or the sun's
@@ -156,8 +182,19 @@ static bool makeBuf(Buf& b, VkDeviceSize size, VkBufferUsageFlags usage, bool ho
     VkBufferDeviceAddressInfo da = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; da.buffer = b.buf; b.addr = vkGetBufferDeviceAddress(S.dev, &da);
     return true;
 }
+#ifdef FCF_GFX_VK
+// 5.1 let go once the renderer's frames in flight are done, and the frame being recorded too (it may hold this frame's
+// builds and trace): gfx_vk.h's trash, run when this frame's slot comes round again
+static void freeBuf(Buf& b) {
+    if (b.buf || b.mem) { VkDevice dv = S.dev; VkBuffer bb = b.buf; VkDeviceMemory mm = b.mem; gfx::vk::rec(); gfx::vk::later([dv, bb, mm] { if (bb) vkDestroyBuffer(dv, bb, nullptr); if (mm) vkFreeMemory(dv, mm, nullptr); }); }
+    b = Buf();
+}
+static void dropAS(VkAccelerationStructureKHR& a) { if (a) { VkDevice dv = S.dev; VkAccelerationStructureKHR x = a; gfx::vk::rec(); gfx::vk::later([dv, x] { vkDestroyAccelerationStructureKHR(dv, x, nullptr); }); } a = VK_NULL_HANDLE; }
+#else
 static void freeBuf(Buf& b) { if (b.buf) vkDestroyBuffer(S.dev, b.buf, nullptr); if (b.mem) vkFreeMemory(S.dev, b.mem, nullptr); b = Buf(); }
-static void freeBlas(Blas& b) { if (b.as) vkDestroyAccelerationStructureKHR(S.dev, b.as, nullptr); b.as = VK_NULL_HANDLE; b.addr = 0; freeBuf(b.in); freeBuf(b.store); freeBuf(b.dynIn[0]); freeBuf(b.dynIn[1]); b.refit = false; }
+static void dropAS(VkAccelerationStructureKHR& a) { if (a) vkDestroyAccelerationStructureKHR(S.dev, a, nullptr); a = VK_NULL_HANDLE; }
+#endif
+static void freeBlas(Blas& b) { dropAS(b.as); b.addr = 0; freeBuf(b.in); freeBuf(b.store); for (Buf& d : b.dynIn) freeBuf(d); b.refit = false; }
 static VkDeviceSize alignUp(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) / a * a; }
 static bool ensureScratch(VkDeviceSize need) {
     need += S.scratchAlign;
@@ -168,6 +205,15 @@ static bool ensureScratch(VkDeviceSize need) {
 static VkDeviceAddress scratchAddr() { return alignUp(S.scratch.addr, S.scratchAlign); }
 
 // ---------------------------------------------------------------- images
+#ifdef FCF_GFX_VK
+// 5.1 one of the renderer's images (gfx_vk.h storageImage: storage, sampled, copied; attach: drawn into, the G-buffer's),
+// sampled NEAREST as the GL path's. Made again in the same Tex when the size changes
+static bool makeImg(Img& m, VkFormat fmt, bool attach) {
+    gfx::vk::storageImage(m.tex, fmt, S.w, S.h, attach); gfx::vk::Img& im = gfx::vk::tex[m.tex]; im.s.linear = false;
+    m.img = im.img; m.view = im.view; return m.img != VK_NULL_HANDLE;
+}
+static void freeImg(Img& m) { if (m.tex && gfx::vk::tex[m.tex].img) { gfx::vk::rec(); gfx::vk::endRendering(); gfx::vk::dropImage(gfx::vk::tex[m.tex]); } m.img = VK_NULL_HANDLE; m.view = VK_NULL_HANDLE; }   // (the Tex kept, to be made again; dropImage frees it after the frames in flight)
+#else
 static bool makeImg(Img& m, VkFormat fmt, GLenum glFmt, bool shared) {
     VkExternalMemoryImageCreateInfo ext = { VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO }; ext.handleTypes = RT_MEM_HANDLE;
     VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, shared ? &ext : nullptr }; ii.imageType = VK_IMAGE_TYPE_2D; ii.format = fmt;
@@ -223,6 +269,7 @@ template <class F> static bool oneShot(F f) {
     VKCHECK(vkQueueSubmit(S.q, 1, &si, VK_NULL_HANDLE)); vkDeviceWaitIdle(S.dev);
     return true;   // the buffer goes back with the pool
 }
+#endif
 static VkImageMemoryBarrier imgBarrier(VkImage img, VkAccessFlags src, VkAccessFlags dst, VkImageLayout from, uint32_t srcQ, uint32_t dstQ) {
     VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }; b.srcAccessMask = src; b.dstAccessMask = dst; b.oldLayout = from; b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
     b.srcQueueFamilyIndex = srcQ; b.dstQueueFamilyIndex = dstQ; b.image = img; b.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; return b;
@@ -245,6 +292,34 @@ static void writeDescriptors() {
     vkUpdateDescriptorSets(S.dev, n, w, 0, nullptr);
 }
 
+#ifdef FCF_GFX_VK
+static void freeTargets() {
+    for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.raw, &S.hist[0], &S.hist[1], &S.prevPos, &S.lit, &S.rawL, &S.histL[0], &S.histL[1], &S.refr, &S.rawB, &S.histB[0], &S.histB[1] }) freeImg(*m);
+    if (S.depthRb && gfx::vk::tex[S.depthRb].img) { gfx::vk::rec(); gfx::vk::endRendering(); gfx::vk::dropImage(gfx::vk::tex[S.depthRb]); }
+    S.w = S.h = 0;   // (the target and the Tex handles kept: made again at the new size)
+}
+// 5.1 (re)make every per-pixel image at w x h, as the GL path's below: the renderer's images, cleared in this frame's
+// command buffer, all in GENERAL from here on (the G-buffer's become colour attachments while it is drawn, and what the
+// main pass samples read-only while it does: gfx_vk.h keeps each image's layout)
+static bool makeTargets(int w, int h) {
+    vkDeviceWaitIdle(S.dev);   // (the descriptor sets are written again: no frame in flight may be using them)
+    freeTargets(); S.w = w; S.h = h;
+    const VkFormat F32 = VK_FORMAT_R32G32B32A32_SFLOAT, F16 = VK_FORMAT_R16G16B16A16_SFLOAT;
+    if (!makeImg(S.gPos, F32, true) || !makeImg(S.gNrm, F16, true) || !makeImg(S.vis, F16, false) || !makeImg(S.raw, F16, false) ||
+        !makeImg(S.hist[0], F16, false) || !makeImg(S.hist[1], F16, false) || !makeImg(S.prevPos, F32, false) || !makeImg(S.lit, F16, false) ||
+        !makeImg(S.rawL, F16, false) || !makeImg(S.histL[0], F16, false) || !makeImg(S.histL[1], F16, false) || !makeImg(S.refr, F32, false) ||
+        !makeImg(S.rawB, F16, false) || !makeImg(S.histB[0], F16, false) || !makeImg(S.histB[1], F16, false)) return fail("COULD NOT MAKE THE RAY TRACER'S IMAGES");
+    gfx::renderbuffer(S.depthRb, gfx::DEPTH24, w, h, 0); gfx::target2(S.fbo, S.gPos.tex, S.gNrm.tex, S.depthRb);
+    gfx::vk::rec(); gfx::vk::endRendering(); VkCommandBuffer c = gfx::vk::cmd;
+    for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.raw, &S.hist[0], &S.hist[1], &S.prevPos, &S.lit, &S.rawL, &S.histL[0], &S.histL[1], &S.refr, &S.rawB, &S.histB[0], &S.histB[1] }) gfx::vk::barrierImg(gfx::vk::tex[m->tex], VK_IMAGE_LAYOUT_GENERAL);
+    VkClearColorValue one = { { 1, 1, 0, 1 } }, zero = { { 0, 0, 0, 0 } }, none = { { 0, 0, 0, -1 } }; VkImageSubresourceRange r = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    vkCmdClearColorImage(c, S.vis.img, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &r); vkCmdClearColorImage(c, S.refr.img, VK_IMAGE_LAYOUT_GENERAL, &none, 1, &r);   // (3.7.1 -1: nothing seen through the sea)
+    for (Img* m : { &S.gPos, &S.gNrm, &S.raw, &S.hist[0], &S.hist[1], &S.prevPos, &S.lit, &S.rawL, &S.histL[0], &S.histL[1], &S.rawB, &S.histB[0], &S.histB[1] }) vkCmdClearColorImage(c, m->img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &r);
+    gfx::vk::barrierMem();   // (the clears before whatever comes next)
+    writeDescriptors(); S.reset = true;
+    return true;
+}
+#else
 static void freeTargets() {
     if (S.fbo) { glDeleteFramebuffers(1, &S.fbo); S.fbo = 0; } if (S.depthRb) { glDeleteRenderbuffers(1, &S.depthRb); S.depthRb = 0; }
     for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.raw, &S.hist[0], &S.hist[1], &S.prevPos, &S.lit, &S.rawL, &S.histL[0], &S.histL[1], &S.refr, &S.rawB, &S.histB[0], &S.histB[1] }) freeImg(*m);
@@ -283,12 +358,13 @@ static bool makeTargets(int w, int h) {
     writeDescriptors(); S.reset = true;
     return true;
 }
+#endif
 
 // ---------------------------------------------------------------- acceleration structures
 static bool makeTlas(uint32_t cap) {
     vkDeviceWaitIdle(S.dev);
-    if (S.tlas) vkDestroyAccelerationStructureKHR(S.dev, S.tlas, nullptr); S.tlas = VK_NULL_HANDLE; freeBuf(S.tlasBuf);
-    for (int i = 0; i < 2; i++) { freeBuf(S.instBuf[i]); if (!makeBuf(S.instBuf[i], sizeof(VkAccelerationStructureInstanceKHR) * cap, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true)) return false; }
+    dropAS(S.tlas); freeBuf(S.tlasBuf);
+    for (int i = 0; i < RT_NF; i++) { freeBuf(S.instBuf[i]); if (!makeBuf(S.instBuf[i], sizeof(VkAccelerationStructureInstanceKHR) * cap, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true)) return false; }
     VkAccelerationStructureGeometryKHR g = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR }; g.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
     g.geometry.instances = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR }; g.geometry.instances.arrayOfPointers = VK_FALSE;
     VkAccelerationStructureBuildGeometryInfoKHR bi = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR }; bi.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
@@ -388,9 +464,32 @@ static void onDraw(const void* key) {
 
 // ---------------------------------------------------------------- setup
 static bool hasExt(const std::vector<VkExtensionProperties>& e, const char* n) { for (auto& x : e) if (!strcmp(x.extensionName, n)) return true; return false; }
+#ifdef FCF_GFX_VK
+// 5.1 the renderer's device (platform_vk.h made it with the ray tracer's extensions and features where the GPU has them):
+// its entry points are vk_loader.h's (the acceleration structures' loaded with the device when vkp::d.rt), which GPU,
+// what it can do
+static bool startOnRenderer() {
+    if (!vkp::d.rt) return fail("%s", vkp::d.rtWhy);
+    S.inst = vkp::d.instance; S.pd = vkp::d.phys; S.dev = vkp::d.device; S.q = vkp::d.queue; S.qf = vkp::d.family;
+    VkPhysicalDeviceAccelerationStructurePropertiesKHR asp = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
+    VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &asp }; vkGetPhysicalDeviceProperties2(S.pd, &p2);
+    S.scratchAlign = std::max<VkDeviceSize>(asp.minAccelerationStructureScratchOffsetAlignment, 1); S.discrete = p2.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+    snprintf(S.gpu, sizeof S.gpu, "%s", p2.properties.deviceName); vkGetPhysicalDeviceMemoryProperties(S.pd, &S.memProps);
+    uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(S.pd, &nq, nullptr); std::vector<VkQueueFamilyProperties> qs(nq); vkGetPhysicalDeviceQueueFamilyProperties(S.pd, &nq, qs.data());
+    S.timestamps = S.qf < nq && qs[S.qf].timestampValidBits > 0 && p2.properties.limits.timestampComputeAndGraphics; S.tsPeriod = p2.properties.limits.timestampPeriod;
+    // the images: written by the compute shaders, sampled by the main pass; the G-buffer's drawn into
+    const VkFormatFeatureFlags st = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+    for (VkFormat f : { VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT }) if (!gfx::vk::fmtCan(f, st | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)) return fail("THE GPU CANNOT WRITE A FLOAT IMAGE FROM A SHADER");
+    return true;
+}
+#else
 template <class T> static bool loadGL(T& p, const char* n) { p = (T)SDL_GL_GetProcAddress(n); return p != nullptr; }
+#endif
 
 static bool start() {
+#ifdef FCF_GFX_VK
+    if (!startOnRenderer()) return false;
+#else
     // GL side: can this driver take Vulkan memory, and which GPU is it on?
     if (!SDL_GL_ExtensionSupported("GL_EXT_memory_object") || !SDL_GL_ExtensionSupported(RT_GL_MEM)) return fail("THE OPENGL DRIVER CANNOT SHARE MEMORY WITH VULKAN");
     bool ok = loadGL(gl.CreateMemoryObjects, "glCreateMemoryObjectsEXT") && loadGL(gl.DeleteMemoryObjects, "glDeleteMemoryObjectsEXT") &&
@@ -528,8 +627,9 @@ static bool start() {
     VKCHECK(vkCreateCommandPool(S.dev, &pci, nullptr, &S.pool));
     VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ca.commandPool = S.pool; ca.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ca.commandBufferCount = 2;
     VKCHECK(vkAllocateCommandBuffers(S.dev, &ca, S.cmd));
-    for (int i = 0; i < 2; i++) { VkFenceCreateInfo fc = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fc.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKCHECK(vkCreateFence(S.dev, &fc, nullptr, &S.fence[i])); }
-    if (S.timestamps) { VkQueryPoolCreateInfo qp = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qp.queryType = VK_QUERY_TYPE_TIMESTAMP; qp.queryCount = 4; VKCHECK(vkCreateQueryPool(S.dev, &qp, nullptr, &S.qpool)); }
+    for (int i = 0; i < RT_NF; i++) { VkFenceCreateInfo fc = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fc.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKCHECK(vkCreateFence(S.dev, &fc, nullptr, &S.fence[i])); }
+#endif
+    if (S.timestamps) { VkQueryPoolCreateInfo qp = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qp.queryType = VK_QUERY_TYPE_TIMESTAMP; qp.queryCount = 2 * RT_NF; VKCHECK(vkCreateQueryPool(S.dev, &qp, nullptr, &S.qpool)); }
 
     // pipelines
     // (3.7 the trace: 4 the light image, 5 the lights, 6 the triangles' looks; the denoise: 6-9 the light image's. 3.7.1 the trace's 7: through the sea)
@@ -555,22 +655,37 @@ static bool start() {
     VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = S.dpool; da.descriptorSetCount = 3; da.pSetLayouts = lays;
     VKCHECK(vkAllocateDescriptorSets(S.dev, &da, sets)); S.dsT = sets[0]; S.dsD[0] = sets[1]; S.dsD[1] = sets[2];
     if (!makeTlas(256)) return false;
-    if (!makeBuf(S.lights, 2 * RT_LBLOCK * 48, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true) || !makeBuf(S.mats, 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true)) return false;   // (3.7 two frames' lights; the looks, grown when meshes come)
+    if (!makeBuf(S.lights, RT_NF * RT_LBLOCK * 48, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true) || !makeBuf(S.mats, 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true)) return false;   // (3.7 a block of lights a frame in flight; the looks, grown when meshes come)
     if (const char* e = getenv("FCF_RT_SPATIAL")) S.spatial = (float)atof(e);   // (3.9.14 0: the spatial pass off, to compare)
+#ifdef FCF_GFX_VK
+    fprintf(stderr, "RT: ray queries on %s (%s, on the renderer's device)\n", S.gpu, S.discrete ? "discrete" : "integrated or software");
+#else
     fprintf(stderr, "RT: ray queries on %s (%s, %s)\n", S.gpu, S.discrete ? "discrete" : "integrated or software", S.glSem ? "GPU-side hand-over" : "CPU-side hand-over: slower");
+#endif
     return true;
 }
 
 static void stop() {
+#ifdef FCF_GFX_VK
+    // 5.1 the device is the renderer's: it stays. What is ours goes once the frames in flight are done, and the frame being
+    // recorded (a failure mid-trace leaves its builds in it): everything through gfx_vk.h's trash
+    if (S.dev) {
+        freeTargets(); for (auto& kv : S.blas) freeBlas(kv.second); S.blas.clear();
+        dropAS(S.tlas); freeBuf(S.lights); freeBuf(S.mats); freeBuf(S.tlasBuf); freeBuf(S.scratch); for (Buf& b : S.instBuf) freeBuf(b);
+        VkDevice dv = S.dev; VkPipeline ps[3] = { S.pT, S.pD, S.pS }; VkPipelineLayout pl[2] = { S.plT, S.plD }; VkDescriptorSetLayout dl[2] = { S.dslT, S.dslD }; VkDescriptorPool dp = S.dpool; VkQueryPool qp = S.qpool;
+        gfx::vk::rec(); gfx::vk::later([=] { for (VkPipeline p : ps) if (p) vkDestroyPipeline(dv, p, nullptr); for (VkPipelineLayout l : pl) if (l) vkDestroyPipelineLayout(dv, l, nullptr);
+            for (VkDescriptorSetLayout l : dl) if (l) vkDestroyDescriptorSetLayout(dv, l, nullptr); if (dp) vkDestroyDescriptorPool(dv, dp, nullptr); if (qp) vkDestroyQueryPool(dv, qp, nullptr); });
+    }
+#else
     if (S.dev) vkDeviceWaitIdle(S.dev);
     if (S.dev) {
         freeTargets(); for (auto& kv : S.blas) freeBlas(kv.second); S.blas.clear();
-        if (S.tlas) vkDestroyAccelerationStructureKHR(S.dev, S.tlas, nullptr); freeBuf(S.lights); freeBuf(S.mats); freeBuf(S.tlasBuf); freeBuf(S.scratch); freeBuf(S.instBuf[0]); freeBuf(S.instBuf[1]);
+        dropAS(S.tlas); freeBuf(S.lights); freeBuf(S.mats); freeBuf(S.tlasBuf); freeBuf(S.scratch); for (Buf& b : S.instBuf) freeBuf(b);
         if (S.pT) vkDestroyPipeline(S.dev, S.pT, nullptr); if (S.pD) vkDestroyPipeline(S.dev, S.pD, nullptr); if (S.pS) vkDestroyPipeline(S.dev, S.pS, nullptr);
         if (S.plT) vkDestroyPipelineLayout(S.dev, S.plT, nullptr); if (S.plD) vkDestroyPipelineLayout(S.dev, S.plD, nullptr);
         if (S.dslT) vkDestroyDescriptorSetLayout(S.dev, S.dslT, nullptr); if (S.dslD) vkDestroyDescriptorSetLayout(S.dev, S.dslD, nullptr);
         if (S.dpool) vkDestroyDescriptorPool(S.dev, S.dpool, nullptr); if (S.qpool) vkDestroyQueryPool(S.dev, S.qpool, nullptr);
-        for (int i = 0; i < 2; i++) if (S.fence[i]) vkDestroyFence(S.dev, S.fence[i], nullptr);
+        for (int i = 0; i < RT_NF; i++) if (S.fence[i]) vkDestroyFence(S.dev, S.fence[i], nullptr);
         if (S.pool) vkDestroyCommandPool(S.dev, S.pool, nullptr);
         if (S.semGL) vkDestroySemaphore(S.dev, S.semGL, nullptr); if (S.semVK) vkDestroySemaphore(S.dev, S.semVK, nullptr);
         if (S.glSemGL) gl.DeleteSemaphores(1, &S.glSemGL); if (S.glSemVK) gl.DeleteSemaphores(1, &S.glSemVK);
@@ -578,6 +693,7 @@ static void stop() {
     }
     if (S.inst) vkDestroyInstance(S.inst, nullptr);
     if (S.lib) SDL_UnloadObject(S.lib);
+#endif
     char why[200]; memcpy(why, S.why, sizeof why); S = State(); S.tried = true; memcpy(S.why, why, sizeof why);
     g_rtUpload = nullptr; g_rtDraw = nullptr; g_rtFree = nullptr; g_rtRec = false;
 }
@@ -613,8 +729,12 @@ inline bool beginGbuffer(int rw, int rh) {
     if (!active()) return false;
     float sc = PRESETS[S.preset].scale; int w = std::max(8, (int)lroundf(rw * sc)), h = std::max(8, (int)lroundf(rh * sc));
     if ((w != S.w || h != S.h) && !makeTargets(w, h)) { stop(); return false; }   // a failure here turns ray tracing off for the session
+#ifdef FCF_GFX_VK
+    gfx::use(S.fbo, w, h); gfx::clear(true, true);   // (5.1 the renderer clears colours to 0, as below: no surface there)
+#else
     glBindFramebuffer(GL_FRAMEBUFFER, S.fbo); glViewport(0, 0, w, h);
     GLfloat cc[4]; glGetFloatv(GL_COLOR_CLEAR_VALUE, cc); glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); glClearColor(cc[0], cc[1], cc[2], cc[3]);
+#endif
     return true;
 }
 
@@ -625,21 +745,37 @@ inline void setSky(V3 sunCol, V3 sky) { using namespace detail; S.sunCol[0] = su
 inline int features() { using namespace detail; return active() ? PRESETS[S.preset].feat & (S.seaOn ? ~0 : ~4) : 0; }   // 1 the lights traced, 2 the bounce, 4 the sea's refraction
 // 3.7.1 the sea's level this frame (the tide), or no sea; and the image of what is seen through it (GL texture, 0: none)
 inline void setNight(bool n) { detail::S.night = n; }   // 3.7.2
+#ifdef FCF_GFX_VK
+inline bool bindLit(int unit) { using namespace detail; if (!active() || !S.lit.img) return false; gfx::bind(unit, S.lit.tex); return true; }   // (5.1 the renderer's image)
+#else
 inline bool bindLit(int unit) { using namespace detail; if (!active() || !S.lit.tex) return false;
     GLint u = 0; glGetIntegerv(GL_ACTIVE_TEXTURE, &u); glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, S.lit.tex); glActiveTexture((GLenum)u); return true; }
+#endif
 inline void setHide(const float* h, int n) { using namespace detail; memcpy(S.hide, h, sizeof S.hide); S.nHide = n; }   // 3.7.1
 inline void setSea(bool on, float level) { detail::S.seaOn = on; detail::S.sea = level; }
+#ifdef FCF_GFX_VK
+inline bool bindRefr(int unit) { using namespace detail; if (!active() || !S.refr.img) return false; gfx::bind(unit, S.refr.tex); return true; }   // (5.1 the renderer's image)
+#else
 inline bool bindRefr(int unit) { using namespace detail; if (!active() || !S.refr.tex) return false;   // (a GL name, not a gfx:: handle: bound here)
     GLint u = 0; glGetIntegerv(GL_ACTIVE_TEXTURE, &u); glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, S.refr.tex); glActiveTexture((GLenum)u); return true; }
+#endif
 inline void trace(const M4& VP, V3 cam, V3 sun) {
     using namespace detail;
     if (!active() || !S.w) return;
     const Preset& P = PRESETS[S.preset];
+#ifdef FCF_GFX_VK
+    // 5.1 into the renderer's command buffer, after the G-buffer's pass: the queue orders it after the G-buffer and before
+    // the main pass. This frame's slot is the renderer's (its last use done: rec() waited for it)
+    gfx::vk::rec(); gfx::vk::endRendering(); int fi = gfx::vk::slot; VkCommandBuffer c = gfx::vk::cmd;
+    auto abandon = [](VkCommandBuffer) {};   // (a failure part-way: what is recorded stays in the frame; stop() frees after it)
+#else
     GLuint texs[5] = { S.gPos.tex, S.gNrm.tex, S.vis.tex, S.lit.tex, S.refr.tex }; GLenum lays[5] = { RT_GL_LAYOUT_GENERAL, RT_GL_LAYOUT_GENERAL, RT_GL_LAYOUT_GENERAL, RT_GL_LAYOUT_GENERAL, RT_GL_LAYOUT_GENERAL };
     if (S.glSem) { gl.SignalSemaphore(S.glSemGL, 0, nullptr, 5, texs, lays); glFlush(); } else glFinish();
 
     int fi = S.fi; VkCommandBuffer c = S.cmd[fi];
+    auto abandon = [](VkCommandBuffer cb) { vkEndCommandBuffer(cb); };
     vkWaitForFences(S.dev, 1, &S.fence[fi], VK_TRUE, UINT64_MAX);
+#endif
     if (S.timestamps && S.slotUsed[fi]) {
         uint64_t ts[2]; if (vkGetQueryPoolResults(S.dev, S.qpool, fi * 2, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) S.ms = S.ms * 0.9f + (float)((ts[1] - ts[0]) * S.tsPeriod * 1e-6) * 0.1f;
     }
@@ -663,17 +799,28 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     if (ni > S.tlasCap) { uint32_t cap = S.tlasCap; while (cap < ni) cap *= 2; if (!makeTlas(cap)) { stop(); return; } }
     if ((!fresh.empty() || !refits.empty()) && !ensureScratch(scratchNeed)) { stop(); return; }
 
+    VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER }; mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT; mb.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+#ifdef FCF_GFX_VK
+    if (S.timestamps) vkCmdResetQueryPool(c, S.qpool, fi * 2, 2);
+    // every image to GENERAL (the G-buffer's were drawn into, what the main pass sampled was read-only): gfx_vk.h's whole-
+    // image barriers, all that came before against all after; and everything earlier frames did to the TLAS, scratch and history
+    for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.raw, &S.hist[0], &S.hist[1], &S.prevPos, &S.lit, &S.rawL, &S.histL[0], &S.histL[1], &S.refr, &S.rawB, &S.histB[0], &S.histB[1] }) {
+        gfx::vk::Img& im = gfx::vk::tex[m->tex]; if (im.layout != VK_IMAGE_LAYOUT_GENERAL) gfx::vk::barrierImg(im, VK_IMAGE_LAYOUT_GENERAL); }
+    vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
+    if (S.timestamps) vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, S.qpool, fi * 2);   // (after the barrier: the frame's draws before it not counted)
+    VkImageMemoryBarrier acq[5]; int k = 0;
+#else
     vkResetFences(S.dev, 1, &S.fence[fi]);
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; vkBeginCommandBuffer(c, &bi);
     if (S.timestamps) { vkCmdResetQueryPool(c, S.qpool, fi * 2, 2); vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, S.qpool, fi * 2); }
     // take the shared images back from GL; and wait for everything the previous frame did to the TLAS, scratch and history
     VkImageMemoryBarrier acq[5]; int k = 0;
     for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.lit, &S.refr }) acq[k++] = imgBarrier(m->img, 0, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_EXTERNAL, S.qf);
-    VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER }; mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT; mb.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
     vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 5, acq);
+#endif
 
-    VkDeviceSize off = 0; for (Blas* b : fresh) { VkDeviceSize u = buildBlas(c, *b, off, false); if (!u) { vkEndCommandBuffer(c); stop(); return; } off += u; }
-    for (Blas* b : refits) { VkDeviceSize u = refitBlas(c, *b, off, fi, false); if (!u) { vkEndCommandBuffer(c); stop(); return; } off += u; }
+    VkDeviceSize off = 0; for (Blas* b : fresh) { VkDeviceSize u = buildBlas(c, *b, off, false); if (!u) { abandon(c); stop(); return; } off += u; }
+    for (Blas* b : refits) { VkDeviceSize u = refitBlas(c, *b, off, fi, false); if (!u) { abandon(c); stop(); return; } off += u; }
     VkMemoryBarrier asb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER }; asb.srcAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR; asb.dstAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     if (!fresh.empty() || !refits.empty()) vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, 0, 1, &asb, 0, nullptr, 0, nullptr);
 
@@ -728,6 +875,14 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     VkImageCopy ic = {}; ic.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; ic.dstSubresource = ic.srcSubresource; ic.extent = { (uint32_t)S.w, (uint32_t)S.h, 1 };
     vkCmdCopyImage(c, S.gPos.img, VK_IMAGE_LAYOUT_GENERAL, S.prevPos.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
 
+#ifdef FCF_GFX_VK
+    // what the main pass samples, read-only from here (whole-image barriers: the trace's writes and the copy before any read);
+    // on the units it reads them from, as the GL path's below
+    if (S.timestamps) vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, S.qpool, fi * 2 + 1);
+    for (Img* m : { &S.vis, &S.gPos, &S.lit, &S.refr }) gfx::vk::barrierImg(gfx::vk::tex[m->tex], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    S.slotUsed[fi] = true; (void)acq; (void)k;
+    gfx::bind(RT_UNIT_VIS, S.vis.tex); gfx::bind(RT_UNIT_POS, S.gPos.tex); gfx::bind(RT_UNIT_LIT, S.lit.tex);
+#else
     // give the shared images back to GL
     k = 0; for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.lit, &S.refr }) acq[k++] = imgBarrier(m->img, VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT, 0, VK_IMAGE_LAYOUT_GENERAL, S.qf, VK_QUEUE_FAMILY_EXTERNAL);
     vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 5, acq);
@@ -746,7 +901,8 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     glActiveTexture(GL_TEXTURE0 + RT_UNIT_VIS); glBindTexture(GL_TEXTURE_2D, S.vis.tex); glActiveTexture(GL_TEXTURE0 + RT_UNIT_POS); glBindTexture(GL_TEXTURE_2D, S.gPos.tex);
     glActiveTexture(GL_TEXTURE0 + RT_UNIT_LIT); glBindTexture(GL_TEXTURE_2D, S.lit.tex);   // (3.7)
     glActiveTexture((GLenum)unit);
-    if (S.reset) S.resets++; S.prevVP = VP; S.reset = false; S.parity ^= 1; S.fi ^= 1; S.frame++;
+#endif
+    if (S.reset) S.resets++; S.prevVP = VP; S.reset = false; S.parity ^= 1; S.fi = (S.fi + 1) % RT_NF; S.frame++;
 }
 
 } // namespace rt

@@ -34,10 +34,17 @@
     X(vkCmdClearDepthStencilImage) X(vkCmdCopyBuffer) X(vkCmdCopyBufferToImage) X(vkCmdCopyImage) X(vkCmdCopyImageToBuffer) \
     X(vkCmdBlitImage) X(vkCmdResolveImage) \
     X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) \
-    X(vkCmdPushDescriptorSetKHR)
+    X(vkCmdPushDescriptorSetKHR) \
+    X(vkCmdPipelineBarrier) X(vkGetBufferDeviceAddress) X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkGetQueryPoolResults) \
+    X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) \
+    X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkCmdPushConstants)   // (5.1 the last two lines: the ray tracer's, rt_vk.h; core 1.3)
+// 5.1 the ray tracer's extensions (VK_KHR_acceleration_structure; platform_vk.h turns them on where the GPU has them, vkp::d.rt):
+// loaded only then, by loadDeviceRT
+#define FCF_VK_DEVICE_RT(X) X(vkCreateAccelerationStructureKHR) X(vkDestroyAccelerationStructureKHR) X(vkGetAccelerationStructureBuildSizesKHR) \
+    X(vkCmdBuildAccelerationStructuresKHR) X(vkGetAccelerationStructureDeviceAddressKHR)
 
 #define X(n) static PFN_##n n = nullptr;
-X(vkGetInstanceProcAddr) FCF_VK_GLOBAL(X) FCF_VK_GLOBAL_OPT(X) FCF_VK_INSTANCE(X) FCF_VK_INSTANCE_OPT(X) FCF_VK_DEVICE(X)
+X(vkGetInstanceProcAddr) FCF_VK_GLOBAL(X) FCF_VK_GLOBAL_OPT(X) FCF_VK_INSTANCE(X) FCF_VK_INSTANCE_OPT(X) FCF_VK_DEVICE(X) FCF_VK_DEVICE_RT(X)
 #undef X
 
 namespace vkl {
@@ -71,6 +78,13 @@ static bool loadDevice(VkDevice dev) {
     bool ok = true;
 #define X(n) n = (PFN_##n)vkGetDeviceProcAddr(dev, #n); if (!n) { fprintf(stderr, "vk: the device lacks %s\n", #n); ok = false; }
     FCF_VK_DEVICE(X)
+#undef X
+    return ok;
+}
+static bool loadDeviceRT(VkDevice dev) {   // (5.1 after a device made with the ray tracer's extensions)
+    bool ok = true;
+#define X(n) n = (PFN_##n)vkGetDeviceProcAddr(dev, #n); if (!n) { fprintf(stderr, "vk: the device lacks %s\n", #n); ok = false; }
+    FCF_VK_DEVICE_RT(X)
 #undef X
     return ok;
 }
