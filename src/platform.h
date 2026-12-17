@@ -115,6 +115,7 @@ static bool glForce33 = false; // --gl33: the old 3.3 path, to compare
 inline bool openDisplay(Display& d, const char* title, int w, int h, bool windowed, bool, int) {
     SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) return false;
+    if (!vkl::loadGlobal()) { SDL_Quit(); SDL_SetError("no Vulkan loader (vulkan-1.dll / libvulkan.so.1: the graphics driver installs it)"); return false; }   // (the error after SDL_Quit, which clears it)
     d.window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
     if (!d.window) { SDL_Quit(); return false; }
     if (!vkp::open(d.window) || !::gfx::vkInit()) { SDL_SetError("no usable Vulkan 1.3 device (see the log)"); SDL_DestroyWindow(d.window); d.window = nullptr; return false; }

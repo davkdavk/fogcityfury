@@ -1038,7 +1038,11 @@ int main(int argc, char** argv) { interior::init();
 #else
     const int winMsaa = shot ? 0 : 4;
 #endif
-    if (!plat::openDisplay(display, "Fog City Fury", w, h, windowed, useGles, winMsaa)) { fprintf(stderr, "Could not open the display: %s\n", plat::displayError()); return 1; }
+    if (!plat::openDisplay(display, "Fog City Fury", w, h, windowed, useGles, winMsaa)) { fprintf(stderr, "Could not open the display: %s\n", plat::displayError());
+#ifdef FCF_GFX_VK
+        if (!shot) { char m[400]; snprintf(m, sizeof m, "This is the Vulkan build: it needs a Vulkan 1.3 graphics driver.\n%s\n\nThe OpenGL build (FogCityFury-Windows.exe / FogCityFury-Linux) runs without one.", plat::displayError()); plat::errorBox("Fog City Fury", m); }   // (5.1 Windows: -mwindows has no console to read stderr in)
+#endif
+        return 1; }
 #ifdef FCF_GFX_VK
     fprintf(stderr, "vk: Vulkan %d.%d (%s)\n", (int)VK_API_VERSION_MAJOR(vkp::d.props.apiVersion), (int)VK_API_VERSION_MINOR(vkp::d.props.apiVersion), vkp::d.props.deviceName);   // (5.1 docs/VULKAN.md)
 #elif !defined(FCF_GFX_XSDK)

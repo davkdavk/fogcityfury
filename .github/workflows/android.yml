@@ -61,12 +61,13 @@ jobs:
             https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-mingw.tar.gz
           tar xzf third_party/sdl2-mingw.tar.gz -C third_party
       - name: Cross-compile
-        run: make windows SDL2_MINGW="$PWD/third_party/SDL2-2.30.9/x86_64-w64-mingw32"
+        run: make windows windows-vk SDL2_MINGW="$PWD/third_party/SDL2-2.30.9/x86_64-w64-mingw32"   # (5.1 windows-vk: fogcityfury-vk.exe, the Vulkan renderer; vulkan-1.dll opened at run time)
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
             fogcityfury.exe
+            fogcityfury-vk.exe
             fogcityfury-server.exe
             fcfedit.exe
 
@@ -137,6 +138,7 @@ jobs:
           cp artifacts/linux/fogcityfury-vk           release/FogCityFury-Vulkan-Linux   # (5.1 the Vulkan renderer, no ray tracing yet)
           cp artifacts/linux/fogcityfury-server       release/FogCityFury-Server-Linux
           cp artifacts/windows/fogcityfury.exe        release/FogCityFury-Windows.exe
+          cp artifacts/windows/fogcityfury-vk.exe     release/FogCityFury-Vulkan-Windows.exe   # (5.1 the Vulkan renderer on Windows)
           cp artifacts/windows/fogcityfury-server.exe release/FogCityFury-Server-Windows.exe
           cp artifacts/linux/fcfedit                  release/FCFEdit-Linux          # (2.9.9.13 the editor: since 2.9.9.12 the game has none)
           cp artifacts/windows/fcfedit.exe            release/FCFEdit-Windows.exe
