@@ -3533,6 +3533,7 @@ struct World {
         lmark("scatter"); if (!space && !flat && !noScatter) scatter();   // 3.6.10.49 rocks, plants and wreckage
         lmark("grass");
  #ifdef FCF_XENOS_CULL
+#ifndef FCF_VK_CULL
         // grass for the cell renderer (the Xbox 360): sparse, bigger tufts, only in the band beside the road where they are
         // seen from the car, as part of the small props (drawn within 300 m, culled by cell). About 20,000 tufts a track
         { const int rows = (int)(2 * HALF / 24); std::vector<MB> gm(rows);   // (3.1 a row of squares a job, each into its own mesh; joined on in order)
@@ -3542,6 +3543,7 @@ struct World {
                   m.cellTag = worldCell(gx + 12, gz + 12); grassSquare(m, gx, gz, 24, 2.4f, 1.5f, 0, ROADW + 8 + 26);
               } } });
           std::vector<const MB*> src; for (MB& m : gm) src.push_back(&m); joinMeshes(smallMb, src); }
+#endif
         propTris = (int)((mb.idx.size() + smallMb.idx.size()) / 3);
         arrangeProps(mb, false); arrangeProps(smallMb, true);
  #endif

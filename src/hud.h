@@ -693,7 +693,11 @@ static void render(int fbw, int fbh) {
         pDepth.use(); pDepth.m4("uVP", lightVP); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
 #ifdef FCF_XENOS_CULL
         // chunked: the terrain buffer holds every level of detail; its finest level is one block (World::terrainLod0)
+        if (g_rtRec && g_rtDraw && W.terrain.rtKey) g_rtDraw((const void*)(uintptr_t)W.terrain.rtKey);   // (the range draw bypasses Mesh::draw: the terrain's ray-tracing instance by hand)
         gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();
+#ifdef FCF_VK_CULL
+        W.shopIn.draw(); drawFacade(focus, 170.0f);   // (the PC's shops' shadows and the ray tracer's rooms, kept under culling)
+#endif
 #else
         W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
 #endif
@@ -711,7 +715,12 @@ static void render(int fbw, int fbh) {
             lightVPFar = mul(ortho(-FAR_R, FAR_R, -FAR_R, FAR_R, 1, 1700), lookAt(fc + W.def->sun * 800, fc, V3(0, 1, 0)));
             gfx::use(farFBO, 2048, 2048); gfx::clear(false, true); gfx::offset(2.0f, 4.0f);
             pDepth.use(); pDepth.m4("uVP", lightVPFar); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
-            W.terrain.draw(); W.props.draw(); if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);
+#ifdef FCF_XENOS_CULL
+            gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();   // (the finest ground block, not every LOD stacked)
+#else
+            W.terrain.draw(); W.props.draw();
+#endif
+            if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);
             gfx::offset(0, 0); gfx::bind(3, farTex);
         }
 #endif
@@ -767,7 +776,12 @@ static void render(int fbw, int fbh) {
     if (!debugTop && rt::beginGbuffer(rw, rh)) { PROF("ray tracing");
         M4 VPg = mul(P, V); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true);
         pGbuf.use(); pGbuf.m4("uVP", VPg); pGbuf.m4("uModel", ident()); pGbuf.v3("uCamPos", eye); fall::setHide(pGbuf);
-        W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(eye, 280.0f); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
+#ifdef FCF_XENOS_CULL
+        gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();   // (the finest ground block, not every LOD stacked)
+#else
+        W.terrain.draw(); W.props.draw();
+#endif
+        W.shopIn.draw(); drawFacade(eye, 280.0f); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
         drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
         { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
         rtFeed(eye); rt::trace(VPg, eye, W.def->sun); rtFrameOn = rt::active(); rtFogOK = rtFrameOn; rtScrW = (float)rw; rtScrH = (float)rh; if (rtFrameOn) rtFrames++;

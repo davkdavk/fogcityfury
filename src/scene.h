@@ -494,10 +494,30 @@ static void drawWorldMerged(bool terrain, bool props, V3 cam) {
     }
 }
 #endif
+#ifdef FCF_VK_CULL
+// 5.1.4 the Vulkan renderer: the visible cells' ranges in buffer order (neighbours join into one draw), handed to the
+// backend to record on the job workers. The small props at every distance (the PC draws them so; no 300 m cap), and
+// every cell at full detail (no LOD): the picture is the PC's, only the cells outside the view are skipped.
+static void drawWorldBulk(bool terrain, bool props, V3 cam, int* terrainSubmitted = nullptr, int* propsSubmitted = nullptr) {
+    static std::vector<VisibleCell> v; v = visibleWorldCells;
+    std::sort(v.begin(), v.end(), [](const VisibleCell& a, const VisibleCell& b) { return a.id < b.id; });
+    static std::vector<gfx::Range> tr, pr, sm; tr.clear(); pr.clear(); sm.clear();
+    for (const VisibleCell& vis : v) {
+        const WorldCell& c = W.worldCells[vis.id];
+        if (terrain) { const MeshRange& r = c.terrain[vis.lod]; if (r.count) { tr.push_back({ r.first, r.count }); if (terrainSubmitted) *terrainSubmitted += r.count; } }
+        if (props) {
+            const MeshRange& r = c.props; if (r.count) { pr.push_back({ r.first, r.count }); if (propsSubmitted) *propsSubmitted += r.count; }
+            const MeshRange& s = c.small; if (s.count) { sm.push_back({ s.first, s.count }); if (propsSubmitted) *propsSubmitted += s.count; }
+        }
+    }
+    if (terrain && !tr.empty()) gfx::drawMeshRanges(W.terrain.buf, tr.data(), (int)tr.size());
+    if (props) { if (!pr.empty()) gfx::drawMeshRanges(W.props.buf, pr.data(), (int)pr.size()); if (!sm.empty()) gfx::drawMeshRanges(W.smallProps.buf, sm.data(), (int)sm.size()); }
+}
+#endif
 #endif
 // ---- grass (PC and Android): tufts on the grassland round the camera, built a 16 m square at a time as you move and
 // kept while near (the Xbox 360's cell renderer has its own, built with the track: see World::build) ----
-#ifndef FCF_XENOS_CULL
+#if !defined(FCF_XENOS_CULL) || defined(FCF_VK_CULL)
 namespace grass {
 // Rings of squares around the camera. Near: thick tufts of curved blades. Further out: thinner, bigger, flat-bladed
 // tufts, to about 190 m (60 m on phones). Blades also take the ground's own colour towards the far edge. The grass program shrinks blades into the ground with distance (uGrassFade), so the near ring
@@ -533,7 +553,7 @@ static void draw(V3 cam) {
 }
 }
 #endif
-#ifndef FCF_XENOS_CULL
+#if !defined(FCF_XENOS_CULL) || defined(FCF_VK_CULL)
 static int grassTufts() { return grass::tufts; }
 #else
 static int grassTufts() { return 0; }
@@ -570,7 +590,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
     if (mainPass) q2draw(VP, cam);   // 3.9.9 a Quake 2 level, if you are in it (q2level.h): drawn its own way
     if (DRAW_MASK & (DM_TERRAIN|DM_PROPS)) {
         traceDraw("terrain+props");
-#if defined(FCF_GFX_XSDK) || defined(FCF_CHUNKS)
+#if defined(FCF_GFX_XSDK) || defined(FCF_CHUNKS) || defined(FCF_VK_CULL)
 #ifdef FCF_GFX_XSDK   // (no depth prepass on phones: their tiled GPUs sort hidden pixels out themselves)
         traceDraw("terrain+props depth prepass");
         gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); gfx::colorWrite(false);
@@ -599,7 +619,9 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         }
 #else
         setCommon(pWorld, VP, cam, hdr);
-#ifdef FCF_CHUNKS
+#ifdef FCF_VK_CULL
+        drawWorldBulk((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam, &terrainIndices, &propIndices);
+#elif defined(FCF_CHUNKS)
         drawWorldMerged((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam); (void)terrainIndices; (void)propIndices;
 #else
         drawWorldCells((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam, &terrainIndices, &propIndices);
@@ -607,6 +629,11 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if ((DRAW_MASK & DM_PROPS) && World::SHOPS) {   // 3.8.5 phones and the web: the shops' rooms and the real windows' (the façade's squares near you), their glass over them
             W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : 150.0f);
             if (W.shopGlass.n && !getenv("FCF_NOGLASS")) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); } }
+#ifdef FCF_VK_CULL
+        // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
+        if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((DRAW_MASK & DM_PROPS) && W.barM.n) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ADD); gfx::depthWrite(false); gfx::drawMesh(W.barM.buf, W.barM.n); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
+#endif
 #endif
 #ifdef FCF_GFX_XSDK   // the cull log (once a second): the 360 only
         static float nextCullLog = 0;

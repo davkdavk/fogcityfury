@@ -92,12 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.3
+## What's new in 5.1.4
 
-- **F3 tells the truth on Vulkan.** The Vulkan builds' F3 line now shows the whole frame's GPU time (timestamps
-  round the frame's commands), and its CPU time no longer counts the wait for the GPU or the screen. Before, with
-  vsync on, the CPU figure was the vsync wait (61 FPS, CPU 16.2 ms) and the GPU figure was the ray tracing alone;
-  the ray-tracing line now says RT GPU.
+- **The Vulkan renderer culls the world.** The world is drawn in cells (as the Xbox 360 and phones already do): the
+  cells outside the view are skipped, and neighbouring cells joined into one draw. The picture is unchanged — every
+  cell at full detail, the PC's grass, the shop windows, the race barriers and the ray-traced lighting all kept —
+  only the work the camera cannot see is dropped. On a fast card the win is modest (the frame is pixel-bound); on a
+  weak one it is large. The OpenGL, Android and Xbox 360 builds are unchanged.
 
 ## For developers and AI models
 

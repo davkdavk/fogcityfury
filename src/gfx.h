@@ -72,6 +72,7 @@ enum Layout : uint8_t { L_MESH, L_PART, L_UI };
 enum Blend : uint8_t { B_OFF, B_ALPHA, B_PREMUL, B_ADD, B_FOG };   // (3.6.10.66 B_FOG: src + dst*src.a, the volumetric fog laid over the scene; GL only)
 struct Sampler { bool linear = true, mips = false, repeat = false, compare = false; };
 typedef uint32_t Tex, Buf, Target;
+struct Range { int first, count; };   // (5.1.4 a run of indexed triangles; drawMeshRanges draws many in one call)
 }
 
 #ifdef FCF_GFX_XSDK
@@ -81,3 +82,11 @@ typedef uint32_t Tex, Buf, Target;
 #else
 #include "gfx_gl.h"
 #endif
+
+namespace gfx {
+// 5.1.4 many ranges of one mesh in one call. The Vulkan backend records them into secondary command buffers on the job
+// workers (the world's cells); every other backend draws them in order. Same picture either way.
+#ifndef FCF_GFX_VK
+static void drawMeshRanges(Buf b, const Range* r, int n) { for (int i = 0; i < n; i++) drawMeshRange(b, r[i].first, r[i].count); }
+#endif
+}

@@ -15,6 +15,16 @@
 #define FCF_XENOS_LOD
 #endif
 #endif
+// 5.1.4 the Vulkan renderer culls the world by cell too (the 360's and the phones' cell renderer), but keeps the PC's
+// picture: no LOD (every cell at full detail), the PC's grass tufts (not the cell renderer's sparse roadside ones), and
+// the small props at every distance. The cells' runs are recorded into secondary command buffers on the job workers.
+// -DFCF_NO_CHUNKS turns the culling off (the whole world drawn, as before).
+#if defined(FCF_GFX_VK) && !defined(FCF_NO_CHUNKS)
+#ifndef FCF_XENOS_CULL
+#define FCF_XENOS_CULL
+#endif
+#define FCF_VK_CULL 1
+#endif
 #include <ctime>   // (3.7.6 the captures' time stamps: the Windows cross-compiler has them nowhere else)
 #include "base.h"
 #include "shaders.h"

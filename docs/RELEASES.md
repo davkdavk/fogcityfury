@@ -2,6 +2,13 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.3
+
+- **F3 tells the truth on Vulkan.** The Vulkan builds' F3 line now shows the whole frame's GPU time (timestamps
+  round the frame's commands), and its CPU time no longer counts the wait for the GPU or the screen. Before, with
+  vsync on, the CPU figure was the vsync wait (61 FPS, CPU 16.2 ms) and the GPU figure was the ray tracing alone;
+  the ray-tracing line now says RT GPU.
+
 ## What's new in 5.1.2
 
 - **Ray tracing in the Vulkan builds.** `FogCityFury-Vulkan-Linux` and `FogCityFury-Vulkan-Windows.exe` now have

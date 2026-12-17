@@ -68,6 +68,17 @@ static int curProg = 0; static Tex units[NUNITS] = {};
 static VkPipeline boundPipe = VK_NULL_HANDLE; static bool dynDirty = true;
 static VkBuffer readBuf = VK_NULL_HANDLE; static VkDeviceMemory readMem = VK_NULL_HANDLE; static VkDeviceSize readSize = 0;
 
+// 5.1.4 a draw's bound state captured so it can be recorded into any command buffer (the world's cells go into secondary
+// buffers on the job workers). The descriptor infos live in the struct so the writes' pointers stay valid off the stack.
+struct BoundState {
+    VkPipeline pipe = VK_NULL_HANDLE; VkPipelineLayout pl = VK_NULL_HANDLE;
+    VkDescriptorBufferInfo bi{}; VkDescriptorImageInfo ii[64]; VkWriteDescriptorSet w[65]; int nw = 0;
+    bool cull = false, dtest = false, dwrite = false, biasEn = false; float offF = 0, offU = 0;
+    VkViewport vp{}; VkRect2D sc{};
+    VkFormat cf[2] = {}; int nc = 0; VkFormat df = VK_FORMAT_UNDEFINED; VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
+    VkBuffer vb = VK_NULL_HANDLE; VkDeviceSize voff = 0; VkBuffer ib = VK_NULL_HANDLE;
+};
+
 static VkDevice dev() { return vkp::d.device; }
 static void check(VkResult r, const char* what) { if (r != VK_SUCCESS) { char b[160]; snprintf(b, sizeof b, "%s failed (VkResult %d)", what, (int)r); fatal("Vulkan error:", b); } }
 static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
@@ -114,7 +125,8 @@ static void rec() {   // (the slot's last use done: its trash freed, its ring re
     Frame& f = frames[slot]; const uint64_t w0 = SDL_GetPerformanceCounter(); vkWaitForFences(dev(), 1, &f.fence, VK_TRUE, UINT64_MAX); vkResetFences(dev(), 1, &f.fence);
     frameWaitMs += (float)((SDL_GetPerformanceCounter() - w0) * 1000.0 / SDL_GetPerformanceFrequency());
     if (tsPool && tsDone[slot]) { uint64_t t[2] = {}; if (vkGetQueryPoolResults(dev(), tsPool, slot * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && t[1] > t[0]) gpuFrameMs = gpuFrameMs * 0.9f + (float)((t[1] - t[0]) * (double)vkp::d.props.limits.timestampPeriod / 1e6) * 0.1f; tsDone[slot] = false; }
-    runTrash(f); resetRing(f); epoch++; pendingStaging = 0; beginCmd();
+    runTrash(f); resetRing(f); epoch++; pendingStaging = 0;
+    beginCmd();
 }
 struct Alloc { VkBuffer buf; VkDeviceSize off; uint8_t* p; };
 static Alloc ring(VkDeviceSize size, VkDeviceSize align) {
@@ -371,8 +383,9 @@ static void beginRendering(bool clearC, bool clearD) {
 static bool isAttachment(Tex t) { if (!t) return false; Tex c, d; int f; attachments(cur, c, f, d); return t == c || t == d || (c && t == color2Of(cur)); }
 
 // before a draw: the program's samplers' images readable (which may end this pass), the pass begun, the pipeline and
-// descriptors bound. False: nothing to draw with
-static bool prepare(int vl, bool patches) {
+// descriptors bound. False: nothing to draw with. cap: capture the bound state instead of recording it on the frame's
+// buffer (the barriers, the pass and the uniform copy still happen here; the binds go into the secondary buffers).
+static bool prepare(int vl, bool patches, BoundState* cap = nullptr) {
     if (!curProg || !progs[curProg].d || progs[curProg].compute) return false;
     rec(); ProgObj& p = progs[curProg]; const vksh::ProgDesc* d = p.d;
     Tex use[64]; int ns = std::min<int>(d->nSmp, 64);
@@ -393,12 +406,15 @@ static bool prepare(int vl, bool patches) {
     Tex c, dp; int face; attachments(cur, c, face, dp);
     Tex c2 = c ? color2Of(cur) : 0;
     VkPipeline pp = pipeline(curProg, vl, c ? tex[c].fmt : VK_FORMAT_UNDEFINED, dp != 0, c ? tex[c].samples : tex[dp].samples, patches, c2 ? tex[c2].fmt : VK_FORMAT_UNDEFINED);
-    if (pp != boundPipe) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pp); boundPipe = pp; }
-    if (dynDirty) {
-        vkCmdSetCullMode(cmd, cullOn ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
-        vkCmdSetDepthTestEnable(cmd, dTest && dp); vkCmdSetDepthWriteEnable(cmd, dTest && dWrite && dp);   // (GL writes no depth with the test off)
-        bool off = offF != 0 || offU != 0; vkCmdSetDepthBiasEnable(cmd, off); vkCmdSetDepthBias(cmd, offU, 0, offF);
-        dynDirty = false;
+    bool dtest = dTest && dp, dwrite = dTest && dWrite && dp, off = offF != 0 || offU != 0;
+    if (!cap) {
+        if (pp != boundPipe) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pp); boundPipe = pp; }
+        if (dynDirty) {
+            vkCmdSetCullMode(cmd, cullOn ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+            vkCmdSetDepthTestEnable(cmd, dtest); vkCmdSetDepthWriteEnable(cmd, dwrite);   // (GL writes no depth with the test off)
+            vkCmdSetDepthBiasEnable(cmd, off); vkCmdSetDepthBias(cmd, offU, 0, offF);
+            dynDirty = false;
+        }
     }
     VkWriteDescriptorSet w[65]; VkDescriptorBufferInfo bi; VkDescriptorImageInfo ii[64]; int nw = 0;
     if (d->blockSize) {
@@ -412,8 +428,30 @@ static bool prepare(int vl, bool patches) {
         w[nw] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[nw].dstBinding = d->smp[i].binding; w[nw].descriptorCount = 1;
         w[nw].descriptorType = k == vksh::S_IMAGE2D ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[nw].pImageInfo = &ii[i]; nw++;
     }
-    if (nw) vkp::d.pushDescriptors(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pl, 0, nw, w);
+    if (cap) {
+        cap->pipe = pp; cap->pl = p.pl; cap->bi = bi; cap->nw = nw;
+        for (int i = 0; i < ns; i++) cap->ii[i] = ii[i];
+        for (int j = 0; j < nw; j++) { cap->w[j] = w[j]; if (w[j].pBufferInfo) cap->w[j].pBufferInfo = &cap->bi; if (w[j].pImageInfo) cap->w[j].pImageInfo = &cap->ii[(int)(w[j].pImageInfo - ii)]; }
+        cap->cull = cullOn; cap->dtest = dtest; cap->dwrite = dwrite; cap->biasEn = off; cap->offF = offF; cap->offU = offU;
+        cap->vp = { 0, 0, (float)vpW, (float)vpH, 0, 1 };
+        int ww = c ? tex[c].w : tex[dp].w, hh = c ? tex[c].h : tex[dp].h; if (c && dp) { ww = std::min(ww, tex[dp].w); hh = std::min(hh, tex[dp].h); }
+        cap->sc = { { 0, 0 }, { (uint32_t)ww, (uint32_t)hh } };
+        cap->cf[0] = c ? tex[c].fmt : VK_FORMAT_UNDEFINED; cap->cf[1] = c2 ? tex[c2].fmt : VK_FORMAT_UNDEFINED; cap->nc = c ? (c2 ? 2 : 1) : 0;
+        cap->df = dp ? depthFmt : VK_FORMAT_UNDEFINED; cap->samples = (VkSampleCountFlagBits)(c ? tex[c].samples : tex[dp].samples);
+    } else if (nw) vkp::d.pushDescriptors(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pl, 0, nw, w);
     return true;
+}
+// record a captured bind and a run of indexed draws into any command buffer (the frame's, or a secondary's)
+static void recordBound(VkCommandBuffer cb, const BoundState& s, const Range* r, int n) {
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s.pipe);
+    vkCmdSetViewport(cb, 0, 1, &s.vp); vkCmdSetScissor(cb, 0, 1, &s.sc);
+    vkCmdSetCullMode(cb, s.cull ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+    vkCmdSetDepthTestEnable(cb, s.dtest); vkCmdSetDepthWriteEnable(cb, s.dwrite);
+    vkCmdSetDepthBiasEnable(cb, s.biasEn); vkCmdSetDepthBias(cb, s.offU, 0, s.offF);
+    if (s.nw) vkp::d.pushDescriptors(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s.pl, 0, s.nw, s.w);
+    vkCmdBindVertexBuffers(cb, 0, 1, &s.vb, &s.voff);
+    vkCmdBindIndexBuffer(cb, s.ib, 0, VK_INDEX_TYPE_UINT32);
+    for (int i = 0; i < n; i++) if (r[i].count > 0) vkCmdDrawIndexed(cb, (uint32_t)r[i].count, 1, (uint32_t)r[i].first, 0, 0);
 }
 static void bindVerts(BufObj& b) {
     if (b.stream && b.epoch != epoch && !b.shadow.empty()) {   // (drawn again in a later frame: the ring's copy is gone, so from the kept one)
@@ -626,6 +664,19 @@ static void drawMeshRange(Buf b, int first, int ni) {
     if (!prepare(L_MESH, false)) return; bindVerts(buf[b]); vkCmdBindIndexBuffer(cmd, buf[b].ib, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(cmd, (uint32_t)ni, 1, (uint32_t)first, 0, 0);
 }
 static void drawMesh(Buf b, int ni) { drawMeshRange(b, 0, ni); }
+// 5.1.4 many ranges of one mesh (the world's visible cells): neighbouring runs joined into one draw, then recorded with a
+// single bind. Culling skips the cells outside the view and the merge cuts the draw count; both leave the picture the same.
+static void drawMeshRanges(Buf b, const Range* r, int n) {
+    using namespace vk; if (n <= 0 || !buf[b].ib) return;
+    static std::vector<Range> merged; merged.clear();
+    for (int i = 0; i < n; i++) { if (r[i].count <= 0) continue;
+        if (!merged.empty() && merged.back().first + merged.back().count == r[i].first) merged.back().count += r[i].count; else merged.push_back(r[i]); }
+    int nm = (int)merged.size(); if (!nm) return;
+    BoundState cap; if (!prepare(L_MESH, false, &cap)) return;
+    bindVerts(buf[b]); cap.vb = buf[b].vb; cap.voff = buf[b].vOff; cap.ib = buf[b].ib;
+    recordBound(cmd, cap, merged.data(), nm);
+    dynDirty = true; boundPipe = VK_NULL_HANDLE;
+}
 static void drawFull() { if (vk::prepare(3, false)) vkCmdDraw(vk::cmd, 3, 1, 0, 0); }
 
 // ---- state (depth test, write, cull and offset are dynamic state; blend is in the pipeline's key) ----
