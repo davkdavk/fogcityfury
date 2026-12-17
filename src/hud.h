@@ -684,7 +684,7 @@ static void render(int fbw, int fbh) {
 #endif
     {
     // ---- shadow map ----
-    if (xsdkPasses >= 2) { PROF("shadow map");
+    if (xsdkPasses >= 2) { PROF("shadow map"); gfx::gpuMark("shadow map");
         V3 focus = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; float R = debugTop ? 520 : footView() ? 46 : 105;   // on foot the shadow map is drawn tighter: a person needs finer shadows than a car
         lightVP = mul(ortho(-R, R, -R, R, 1, 900), lookAt(focus + W.def->sun * 400, focus, V3(0, 1, 0)));
         gfx::use(shadowFBO, SHADOW, SHADOW); gfx::clear(false, true);
@@ -709,7 +709,7 @@ static void render(int fbw, int fbh) {
         // 3.7.1 the far map: the land and everything on it (not the cars: too small to see at that range), 840 m across, its
         // middle 230 m ahead of where you look, so it reaches well past the near map's edge and a little behind you
         farOn = farFBO && !debugTop && !g_noFar && detailHigh();
-        if (farOn) { PROF("far shadow map");
+        if (farOn) { PROF("far shadow map"); gfx::gpuMark("far shadow");
             V3 fl = camTgt - eye; fl.y = 0; float fll = len(fl); fl = fll > 1e-3f ? fl * (1 / fll) : V3(0, 0, 1);
             V3 fc = eye + fl * (FAR_R * 0.55f); fc.y = 0;
             lightVPFar = mul(ortho(-FAR_R, FAR_R, -FAR_R, FAR_R, 1, 1700), lookAt(fc + W.def->sun * 800, fc, V3(0, 1, 0)));
@@ -728,7 +728,7 @@ static void render(int fbw, int fbh) {
     // ---- dynamic environment cubemap around the player's car (2 faces per frame) ----
     static const V3 dirs[6] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} }, ups[6] = { {0,-1,0},{0,-1,0},{0,0,1},{0,0,-1},{0,-1,0},{0,-1,0} };
     V3 cc = player.pos + V3(0, 1.0f, 0); M4 CP = perspective(M_PI / 2, 1, 0.3f, 3000);
-    if (xsdkPasses >= 3) { PROF("cube map");
+    if (xsdkPasses >= 3) { PROF("cube map"); gfx::gpuMark("cube map");
         gfx::use(cubeFBO, CUBE, CUBE);
         int nf = frameNo < 4 || fixedCam || debugTop ? 6 : CUBE_FACES;
         for (int k = 0; k < nf; k++) { int face = cubeFace++ % 6; gfx::target(cubeFBO, cubeTex, face, cubeDepth); gfx::clear(true, true); envPass = true; drawScene(lookAt(cc, cc + dirs[face], ups[face]), CP, cc, false); envPass = false; }
@@ -773,7 +773,7 @@ static void render(int fbw, int fbh) {
 #ifdef FCF_RT
     // 3.6.10.73 ray-traced lighting (rt.h, docs/RT.md): where and which way the surfaces the camera sees face, then the sun's
     // rays (and occlusion rays) traced against them in Vulkan; the main pass's shadow() reads the result
-    if (!debugTop && rt::beginGbuffer(rw, rh)) { PROF("ray tracing");
+    if (!debugTop && rt::beginGbuffer(rw, rh)) { PROF("ray tracing"); gfx::gpuMark("ray tracing");
         M4 VPg = mul(P, V); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true);
         pGbuf.use(); pGbuf.m4("uVP", VPg); pGbuf.m4("uModel", ident()); pGbuf.v3("uCamPos", eye); fall::setHide(pGbuf);
 #ifdef FCF_XENOS_CULL
@@ -787,7 +787,7 @@ static void render(int fbw, int fbh) {
         rtFeed(eye); rt::trace(VPg, eye, W.def->sun); rtFrameOn = rt::active(); rtFogOK = rtFrameOn; rtScrW = (float)rw; rtScrH = (float)rh; if (rtFrameOn) rtFrames++;
     }
 #endif
-    gfx::use(sceneFBO, rw, rh); gfx::clear(true, true);
+    gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
     volPass = volOn; drawScene(V, P, eye, true); volPass = false; rtFrameOn = false;
     gfx::resolve(sceneFBO, resFBO, rw, rh);
@@ -796,7 +796,7 @@ static void render(int fbw, int fbh) {
     if (gl4on && camDepFBO && (optMB || optDof || volOn)) { copyDepth(sceneFBO, camDepFBO, rw, rh); haveDep = true; }   // (3.6.10.56)
 #endif
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
-    if (volOn && haveDep) { PROF("volumetric fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
+    if (volOn && haveDep) { PROF("volumetric fog"); gfx::gpuMark("fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
         static gfx::Target vFBO; static gfx::Tex vTex = 0; static int vw0 = 0, vh0 = 0; int vw = std::max(1, rw / 2), vh = std::max(1, rh / 2);
         if (vw != vw0 || vh != vh0) { vw0 = vw; vh0 = vh; gfx::tex2D(vTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, vw, vh, nullptr, gfx::Sampler()); gfx::target(vFBO, vTex, -1, 0); }
         M4 VPm = mul(P, V); gfx::depthTest(false); gfx::blend(gfx::B_OFF); gfx::use(vFBO, vw, vh); pVol.use(); setCommon(pVol, VPm, eye, 1.0f);
@@ -808,6 +808,7 @@ static void render(int fbw, int fbh) {
     }
 #endif
     // ---- post: bloom, radial speed blur, chromatic aberration, vignette, tonemap ----
+    gfx::gpuMark("post");
     gfx::depthTest(false); pPost.use(); pPost.i1("uTex", 4); pPost.i1("uBloom", 5);
     int bw = std::max(1, rw / 4), bh = std::max(1, rh / 4);
     gfx::use(blFBO[0], bw, bh); gfx::bind(4, resTex); pPost.i1("uMode", 0); pPost.f2("uDir", 1.0f / rw, 1.0f / rh); gfx::drawFull();
@@ -837,6 +838,7 @@ static void render(int fbw, int fbh) {
     }
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
-    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
+    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
+    gfx::gpuMark("end");
 }
 

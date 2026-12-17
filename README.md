@@ -92,13 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.4
+## What's new in 5.1.5
 
-- **The Vulkan renderer culls the world.** The world is drawn in cells (as the Xbox 360 and phones already do): the
-  cells outside the view are skipped, and neighbouring cells joined into one draw. The picture is unchanged — every
-  cell at full detail, the PC's grass, the shop windows, the race barriers and the ray-traced lighting all kept —
-  only the work the camera cannot see is dropped. On a fast card the win is modest (the frame is pixel-bound); on a
-  weak one it is large. The OpenGL, Android and Xbox 360 builds are unchanged.
+- **A cheaper ray-traced denoise on Medium.** Medium traces no bounce, but the spatial denoise pass was still spreading
+  a bounce that wasn't there; it now skips those taps — about half a millisecond a frame on an RX 7800 XT, the picture
+  unchanged. Out-of-range lights are also rejected before the square root in the trace.
+- **`--prof` shows the GPU too.** Alongside the CPU time per part of a frame, it now prints each pass's GPU time
+  (timestamps round the passes) on the Vulkan builds, so you can see where the frame actually goes.
 
 ## For developers and AI models
 

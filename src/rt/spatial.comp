@@ -20,7 +20,7 @@ layout(set = 0, binding = 13, rgba16f) uniform readonly image2D iCurB;    // (4.
 layout(push_constant) uniform Push {
     mat4 unused;
     vec4 cam;       // xyz camera position
-    vec4 prm;       // x: strength (0 off), y: the widest step (pixels), zw unused
+    vec4 prm;       // x: strength (0 off), y: the widest step (pixels), z: the bounce is traced (skip its taps if not), w unused
 } pc;
 
 const float K[3] = float[3](0.375, 0.25, 0.0625);
@@ -56,7 +56,7 @@ void main() {
     // 4.2 the bounce: soft light, so spread wide (taps 6 pixels apart, 24 across) over this surface only, weighted by how
     // many frames each holds (a just-revealed pixel counts for little), never by its value (one ray's noise is all it has)
     vec3 bs = vec3(0.0); float bw = 0.0;
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    if (pc.prm.z > 0.5) for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         ivec2 q = clamp(pix + ivec2(x, y) * 6, ivec2(0), size - 1); vec4 qp = imageLoad(gPos, q); if (qp.w < 0.5) continue;
         float w = K[abs(x)] * K[abs(y)] * exp(-abs(dot(N, qp.xyz - P.xyz)) / planeTol) * pow(max(0.0, dot(N, normalize(imageLoad(gNrm, q).xyz))), 8.0);
         vec4 b = imageLoad(iCurB, q); w *= min(b.a, 8.0); bs += b.rgb * w; bw += w; }
