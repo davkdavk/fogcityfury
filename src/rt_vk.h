@@ -53,10 +53,6 @@ namespace detail {
     X(vkCreateAccelerationStructureKHR) X(vkDestroyAccelerationStructureKHR) X(vkGetAccelerationStructureBuildSizesKHR) \
     X(vkCmdBuildAccelerationStructuresKHR) X(vkGetAccelerationStructureDeviceAddressKHR)
 #if defined(FCF_GFX_VK)
-#undef RT_VK_GLOBAL
-#define RT_VK_GLOBAL(X)   // (5.1 no instance of its own: the renderer's)
-#define RT_VK_EXPORT(X)   // (5.1 nothing shared with another API)
-#define RT_VK_SEMEXPORT(X)
 static const int RT_NF = gfx::vk::NFRAMES;   // (5.1 the renderer's frames in flight: what the CPU writes a frame (instances, lights, a body's pose) one copy each)
 #elif defined(_WIN32)
 #define RT_VK_EXPORT(X) X(vkGetMemoryWin32HandleKHR)
@@ -76,10 +72,12 @@ static const char* RT_GL_MEM = "GL_EXT_memory_object_fd", * RT_GL_SEM = "GL_EXT_
 #ifndef FCF_GFX_VK
 static const int RT_NF = 2;   // (the frames in flight: the trace's own command buffers)
 #endif
+#ifndef FCF_GFX_VK   // (5.1 the Vulkan build calls vk_loader.h's, the renderer's: its FCF_VK_DEVICE and FCF_VK_DEVICE_RT lists)
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
 #define X(n) static PFN_##n n = nullptr;
 RT_VK_GLOBAL(X) RT_VK_INSTANCE(X) RT_VK_DEVICE(X) RT_VK_EXPORT(X) RT_VK_SEMEXPORT(X)
 #undef X
+#endif
 
 #ifndef FCF_GFX_VK
 // GL_EXT_memory_object / GL_EXT_semaphore. Declared here because older glext.h headers (MinGW) lack them.
@@ -468,17 +466,11 @@ static void onDraw(const void* key) {
 static bool hasExt(const std::vector<VkExtensionProperties>& e, const char* n) { for (auto& x : e) if (!strcmp(x.extensionName, n)) return true; return false; }
 #ifdef FCF_GFX_VK
 // 5.1 the renderer's device (platform_vk.h made it with the ray tracer's extensions and features where the GPU has them):
-// its entry points by the loader SDL opened, which GPU, what it can do
+// its entry points are vk_loader.h's (the acceleration structures' loaded with the device when vkp::d.rt), which GPU,
+// what it can do
 static bool startOnRenderer() {
     if (!vkp::d.rt) return fail("%s", vkp::d.rtWhy);
-    vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr(); if (!vkGetInstanceProcAddr) return fail("NO VULKAN LOADER");
     S.inst = vkp::d.instance; S.pd = vkp::d.phys; S.dev = vkp::d.device; S.q = vkp::d.queue; S.qf = vkp::d.family;
-#define X(n) n = (PFN_##n)vkGetInstanceProcAddr(S.inst, #n); if (!n) return fail("VULKAN FUNCTION MISSING: %s", #n);
-    RT_VK_INSTANCE(X)
-#undef X
-#define X(n) n = (PFN_##n)vkGetDeviceProcAddr(S.dev, #n); if (!n) return fail("VULKAN FUNCTION MISSING: %s", #n);
-    RT_VK_DEVICE(X)
-#undef X
     VkPhysicalDeviceAccelerationStructurePropertiesKHR asp = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
     VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &asp }; vkGetPhysicalDeviceProperties2(S.pd, &p2);
     S.scratchAlign = std::max<VkDeviceSize>(asp.minAccelerationStructureScratchOffsetAlignment, 1); S.discrete = p2.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;

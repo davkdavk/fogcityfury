@@ -101,6 +101,16 @@ that the game uses on desktop: `makeProg`, `makeProgTess`, `makeCompute`, `copyD
   G-buffer). `vk::storageImage` makes a 2D image compute shaders write and draws sample (the ripple simulation's, the
   ray tracer's).
 
+- The API's functions (5.1, for Windows): `src/vk_loader.h`, a small volk. Nothing links the loader: `VK_NO_PROTOTYPES`,
+  and every function is a static pointer of its own name, filled at run time. SDL opens the loader
+  (`SDL_Vulkan_LoadLibrary`: libvulkan.so.1 / vulkan-1.dll; `SDL_VULKAN_LIBRARY` names another) before the window is
+  made; `vkl::loadGlobal`, `loadInstance` (after `vkCreateInstance`) and `loadDevice` (after `vkCreateDevice`, from
+  `vkGetDeviceProcAddr`) fill the lists `FCF_VK_GLOBAL`, `FCF_VK_INSTANCE`, `FCF_VK_DEVICE` (required: a missing one
+  is named and the device refused) and the `_OPT` ones (may be null). A function not in the lists does not compile:
+  add it to its level's list. So `make vulkan` needs only the headers (libvulkan-dev), and `make windows-vk` cross-
+  compiles `fogcityfury-vk.exe` with MinGW (which has no vulkan-1 import library), released as
+  `FogCityFury-Vulkan-Windows.exe`. Without a loader the game says so in a message box and exits.
+
 ## 3a. The ray tracer on this device (5.1.1)
 
 The Vulkan build is always made with `-DFCF_RT`. `rt_vk.h` is the same tracer as the GL build's (BLAS from the meshes the
@@ -110,8 +120,9 @@ shadow pass draws, a TLAS a frame, `trace.comp`, `denoise.comp`, `spatial.comp`)
   and the features `accelerationStructure`, `rayQuery`, `bufferDeviceAddress` when the GPU has them all (`vkp::d.rt`;
   else `vkp::d.rtWhy`, shown in the options, and the presets stay unavailable). `FCF_NO_RT=1` leaves them off. A device
   refused with them is made again without.
-- Entry points: the tracer's own table (as on GL), filled from the renderer's instance and device through
-  `SDL_Vulkan_GetVkGetInstanceProcAddr`: no instance, device, queue or command buffer of its own.
+- Entry points: vk_loader.h's, shared with the renderer (the tracer's own table is the GL build's only): the core ones in
+  `FCF_VK_DEVICE`, the acceleration structures' in `FCF_VK_DEVICE_RT`, loaded only when the extensions are on (a
+  function missing there turns the ray tracer off, not the device). No instance, device, queue or command buffer of its own.
 - Images: the renderer's (`vk::storageImage`, RGBA32F / RGBA16F, sampled NEAREST); the G-buffer a `target2` of the
   positions and normals with a depth renderbuffer, drawn by the `gbuf` program like any other pass. gfx_vk.h keeps each
   image's layout: GENERAL for the compute passes, colour attachment while the G-buffer is drawn, read-only once the

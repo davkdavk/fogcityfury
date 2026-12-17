@@ -55,10 +55,11 @@ fogcityfury-server: src/server.cpp src/brserver.cpp src/net.h
 
 # 5.1 the Vulkan renderer (docs/VULKAN.md): gfx_vk.h instead of gfx_gl.h, no GL at all. Its shaders are vk_shaders.h
 # (make vk-shaders), or until that is checked in a three-program stand-in (vk_shaders_stub.h). The ray tracer is always in
-# (-DFCF_RT: it runs on the renderer's own device where the GPU has ray queries; the shaders' keys need it)
+# (-DFCF_RT: it runs on the renderer's own device where the GPU has ray queries; the shaders' keys need it).
+# Only the Vulkan headers (libvulkan-dev): the loader is opened at run time through SDL (vk_loader.h), so no -lvulkan
 vulkan: fogcityfury-vk
 fogcityfury-vk: src/game.cpp $(wildcard src/*.h) $(wildcard src/rt/*.comp)
-	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lvulkan -lm
+	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lm
 
 # the event editor: the same engine, opening straight into the event editor (src/evedit.h)
 fcfedit: src/game.cpp $(wildcard src/*.h)
@@ -99,6 +100,13 @@ fcfedit.exe: src/game.cpp $(wildcard src/*.h) | $(WIN_VK_DEP)
 	$(MINGW_CXX) $(WIN_FLAGS) $(WIN_RT) -I$(SDL2_MINGW)/include -DFCF_EVEDIT_APP -o $@ src/game.cpp -L$(SDL2_MINGW)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
 	  -lopengl32 -lws2_32 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
 
+# 5.1 the Vulkan renderer on Windows (make windows-vk): vulkan-1.dll is opened at run time (vk_loader.h), as on Linux,
+# so MinGW needs no import library for it; only the headers, from the same folder as the ray tracer's. -DFCF_RT as on Linux
+fogcityfury-vk.exe: src/game.cpp $(wildcard src/*.h) $(wildcard src/rt/*.comp) | /tmp/fcf_vkinc/vulkan
+	$(MINGW_CXX) $(WIN_FLAGS) -DFCF_GFX_VK -DFCF_RT -isystem /tmp/fcf_vkinc -I$(SDL2_MINGW)/include -o $@ src/game.cpp -L$(SDL2_MINGW)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
+	  -lws2_32 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
+windows-vk: fogcityfury-vk.exe
+
 fogcityfury-server.exe: src/server.cpp src/brserver.cpp src/net.h
 	$(MINGW_CXX) $(WIN_FLAGS) -o $@ src/server.cpp -lws2_32
 
@@ -113,9 +121,9 @@ test-render: fogcityfury fogcityfury-server
 	python3 tests/run_tests.py --render
 
 clean:
-	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-glrt fogcityfury-vk fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles
+	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-glrt fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles fogcityfury-vk fogcityfury-vk.exe
 
-.PHONY: all windows run test test-render clean web vk-shaders
+.PHONY: all windows windows-vk vulkan run test test-render clean web vk-shaders
 
 # ARM Linux builds of the dedicated server (Raspberry Pi and other ARM boards), statically linked.
 #   sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf      (qemu-user-static to test them here)
