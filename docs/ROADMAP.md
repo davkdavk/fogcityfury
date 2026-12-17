@@ -95,7 +95,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.0.7 | Stairs without the machine-gun footsteps | step down 0.6 m; footstep rate limit | done |
 | 5.1.0 | Vulkan renderer (Linux, experimental) | gfx_vk.h, generated SPIR-V shaders, compute water sim; matches GL on lavapipe | done |
 | 5.1.1 | Vulkan renderer on Windows | loader opened at run time (vk_loader.h); windows-vk | done |
-| 5.1.x | Ray tracing on the Vulkan renderer | rt on the shared device (no GL interop) | next |
+| 5.1.2 | Ray tracing on the Vulkan renderer | rt on the renderer's device, no GL interop | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
