@@ -31,6 +31,7 @@ static struct NetClient {
 } nc;
 static int loadingNotices = 0;   // test metric
 
+namespace brn { static bool connect(const char* h); }   // (5.1.6 netbr.h)
 static void netClose(const char* why) {
     if (nc.sock >= 0) { if (nc.connected) { net::Header h = net::header(net::C_LEAVE, (uint8_t)nc.id); for (int k = 0; k < 2; k++) net::sendTo(nc.sock, nc.addr, &h, sizeof h); } net::closeSock(nc.sock); }
     snprintf(nc.error, sizeof nc.error, "%s", why ? why : ""); nc.sock = -1; nc.on = nc.connected = nc.ready = nc.racing = nc.finished = nc.hosts = false; nc.id = -1; nc.prevPhase = 255; nc.gotSnap = false; nc.sdGot = false;
@@ -68,6 +69,8 @@ static void netPump(float dt, bool inLobby) {
         net::Header h; memcpy(&h, buf, sizeof h); nc.sinceRecv = 0;
         if (h.type == net::S_WELCOME && n >= (int)sizeof(net::Welcome)) { net::Welcome w; memcpy(&w, buf, sizeof w); nc.id = w.yourId; nc.trackId = w.track; nc.track = netLocalTrack(w.track); nc.laps = w.laps; nc.weather = w.weather % 4; nc.connected = true; }
         else if (h.type == net::S_REJECT && n >= (int)sizeof(net::Reject)) { net::Reject r; memcpy(&r, buf, sizeof r); netClose(r.reason == net::R_FULL ? "SERVER IS FULL" : "SERVER VERSION MISMATCH"); return; }
+        else if ((h.type == net::S_BR || h.type == net::S_BRNAMES) && !nc.racing) {   // 5.1.6 a battle royale server joined as a racing one (picked from the list before its answer came, so not known to be one): over to the battle royale's side
+            char host[sizeof nc.host]; snprintf(host, sizeof host, "%s", nc.host); netClose(""); state = NETJOIN; brn::connect(host); return; }
         else if (h.type == net::S_SNAPSHOT && n >= 20 && nc.connected) {
             net::Snapshot sn; memset(&sn, 0, sizeof sn); memcpy(&sn, buf, std::min(n, (int)sizeof sn));
             if (sn.count > net::MAXP || n < 20 + sn.count * (int)sizeof(net::PlayerSnap) || (nc.gotSnap && sn.tick < nc.lastTick && nc.lastTick - sn.tick < 100000)) continue;

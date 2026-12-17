@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.5
+
+- **A cheaper ray-traced denoise on Medium.** Medium traces no bounce, but the spatial denoise pass was still spreading
+  a bounce that wasn't there; it now skips those taps — about half a millisecond a frame on an RX 7800 XT, the picture
+  unchanged. Out-of-range lights are also rejected before the square root in the trace.
+- **`--prof` shows the GPU too.** Alongside the CPU time per part of a frame, it now prints each pass's GPU time
+  (timestamps round the passes) on the Vulkan builds, so you can see where the frame actually goes.
+
 ## What's new in 5.1.4
 
 - **The Vulkan renderer culls the world.** The world is drawn in cells (as the Xbox 360 and phones already do): the

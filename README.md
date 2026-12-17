@@ -92,13 +92,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.5
+## What's new in 5.1.6
 
-- **A cheaper ray-traced denoise on Medium.** Medium traces no bounce, but the spatial denoise pass was still spreading
-  a bounce that wasn't there; it now skips those taps — about half a millisecond a frame on an RX 7800 XT, the picture
-  unchanged. Out-of-range lights are also rejected before the square root in the trace.
-- **`--prof` shows the GPU too.** Alongside the CPU time per part of a frame, it now prints each pass's GPU time
-  (timestamps round the passes) on the Vulkan builds, so you can see where the frame actually goes.
+- **Ray-traced shadows the shape of the buildings again.** Since 5.1.4 the Vulkan build hands the ray tracer its
+  ground in cells, and the buffer holds every level of detail stacked: the coarse copies of the hills stood above
+  the ground and cast blobs. The ray tracer gets the finest ground only, as the shadow map does; RT High matches
+  5.1.3's picture again.
+- **Battle royale lobbies stay up.** The lobby flashed and you were back at the title, every time: the racing
+  side's check for a dropped connection ran on the battle royale's lobby too (the same screen). And a lobby picked
+  from the server list before its answer came is now joined as a battle royale, not a racing server.
 
 ## For developers and AI models
 

@@ -21,7 +21,7 @@ static void update(float dt) {
     if (logoT >= 0) { float t0 = logoT; logoT += dt; logoSounds(t0, logoT); if (logoT >= LOGO_LEN) logoT = -1; }
     bgbuild::poll();   // (3.6.4 a track built in the background: swapped in when it is ready)
     if (pendingTrack >= 0 && (pendingT -= dt) <= 0) { if (bgbuild::usable()) { bgbuild::want(pendingTrack, true); pendingTrack = -1; } else flushPendingTrack(); }
-    netPump(dt, state == NETLOBBY); netTrackPieces(); netEventPieces(); netShareFrame(dt); netVoteFrame(dt); netReact(); netRoamFrame(dt);
+    netPump(dt, state == NETLOBBY); netTrackPieces(); netEventPieces(); netShareFrame(dt); netVoteFrame(dt); if (!brn::on) netReact(); netRoamFrame(dt);   // (5.1.6 not while on a battle royale server: its lobby is NETLOBBY too, and netReact took the racing side being off for a dropped connection and sent you to the title)
     brn::pump(dt);   // (Pub Dick's BG online)
     if (state == NETJOIN && !nc.on && !brn::on) srvPump(dt);
     if (wxMixK < 1) { wxMixK = std::min(1.0f, wxMixK + dt / wxTurn); if (wxMixK >= 1) wxFrom = weather; }   // (weather turning mid-race)

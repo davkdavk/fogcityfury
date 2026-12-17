@@ -411,6 +411,10 @@ struct World {
     bool inWin(float x, float z, float margin = 0) const { if (!preview) return true; float dx = x - pvX, dz = z - pvZ, r = pvR + margin; return dx * dx + dz * dz < r * r; }
     bool deferGPU = false; struct PendingUp { Mesh* m; gfx::MeshPrep prep; const char* label; int n; }; std::vector<PendingUp> pendingUp; size_t pendingAt = 0; bool pendingH = false; int pendingHRow = 0;
     void upMesh(Mesh& m, const MB& b, const char* label = nullptr) {   // (3.6.5 off the main thread: the mesh is prepared (on the 360: cut into chunks) here, committed in finishGPU)
+#ifdef FCF_XENOS_CULL
+        if (!deferGPU && &m == &terrain && g_rtUpload && terrainLod0.count > 0 && terrainLod0.first + terrainLod0.count <= (int)b.idx.size()) {   // (5.1.6 the ray tracer: the finest ground only, as in finishGPUStep)
+            auto up = g_rtUpload; g_rtUpload = nullptr; m.upload(b, label); g_rtUpload = up; if (!g_noGL) up(m.rtNew(), b.v.data(), (int)b.v.size(), b.idx.data() + terrainLod0.first, terrainLod0.count); return; }
+#endif
         if (!deferGPU) { m.upload(b, label); return; }
         m.n = (int)b.idx.size(); pendingUp.push_back({ &m, gfx::MeshPrep(), label, m.n });
         if (!g_noGL) gfx::meshPrepare(pendingUp.back().prep, b.v.data(), (int)b.v.size(), b.idx.data(), m.n);
@@ -424,6 +428,11 @@ struct World {
             p.m->n = p.n;
             if (!g_noGL) {
 #ifndef FCF_GFX_XSDK
+#ifdef FCF_XENOS_CULL
+                if (g_rtUpload && p.m == &terrain && p.prep.ni == p.n && terrainLod0.count > 0 && terrainLod0.first + terrainLod0.count <= p.prep.ni)   // 5.1.6 (the user: "the ray tracing shadows dont even look like the shape of the buildings"): the cell build's ground buffer holds every LOD stacked; the ray tracer gets the finest only, as the shadow map does, or the coarser copies of the hills stood above the ground and cast blobs
+                    g_rtUpload(p.m->rtNew(), (const Vtx*)p.prep.v.data(), p.prep.nv, p.prep.i.data() + terrainLod0.first, terrainLod0.count);
+                else
+#endif
                 if (g_rtUpload && p.prep.ni == p.n && !p.prep.i.empty()) g_rtUpload(p.m->rtNew(), (const Vtx*)p.prep.v.data(), p.prep.nv, p.prep.i.data(), p.prep.ni);   // (3.6.10.73 rt.h: before the commit empties prep)
 #endif
                 if (!gfx::meshCommitSome(p.m->buf, p.prep, budget > 0 ? 2 : 1 << 30)) { if (budget > 0 && prof::now() >= end) return false; continue; }
