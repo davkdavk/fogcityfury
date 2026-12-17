@@ -591,10 +591,19 @@ static Rng camRng;   // the camera's shake: its own dice, so drawing a frame nev
 static bool perfOn = false; static double frameT0 = 0;   // (frameT0: when this frame's loop began, game.cpp)
 static void drawPerf() {   // (CPU: the game thread from the frame's start to here, the HUD, near the end of its drawing: the game's update and the draws sent, not waiting for the screen)
     static double last = 0; static float ema = 16.7f, cpu = 8; const double t = plat::nowSec(); if (last > 0) ema = ema * 0.93f + (float)((t - last) * 1000) * 0.07f; last = t;
-    if (frameT0 > 0) cpu = cpu * 0.93f + (float)((t - frameT0) * 1000) * 0.07f;
+#ifdef FCF_GFX_VK
+    const float waited = gfx::vk::frameWaitMs; gfx::vk::frameWaitMs = 0;   // (5.1.3 Vulkan: the frame's wait for its slot, the GPU still on an earlier frame or vsync, is not the CPU's work)
+#else
+    const float waited = 0;
+#endif
+    if (frameT0 > 0) cpu = cpu * 0.93f + std::max(0.0f, (float)((t - frameT0) * 1000) - waited) * 0.07f;
     if (!perfOn) return; char b[160];
+#ifdef FCF_GFX_VK
+    snprintf(b, sizeof b, "%.0f FPS  %.1f MS  CPU %.1f MS  GPU %.1f MS", 1000.0f / std::max(ema, 0.1f), ema, cpu, gfx::vk::gpuFrameMs); ui.text(uiW / 2, 676, 2.2f, V3(0.6f, 1, 0.6f), b, 1);   // (GPU: the whole frame's commands, timestamps)
+#else
     snprintf(b, sizeof b, "%.0f FPS  %.1f MS  CPU %.1f MS", 1000.0f / std::max(ema, 0.1f), ema, cpu); ui.text(uiW / 2, 676, 2.2f, V3(0.6f, 1, 0.6f), b, 1);
-    if (rt::active()) { snprintf(b, sizeof b, "RAY TRACING %s  %d X %d  GPU %.1f MS", RT_PRESET_NAME[rt::preset()], rt::traceW(), rt::traceH(), rt::gpuMs()); ui.text(uiW / 2, 698, 2.2f, V3(0.6f, 1, 0.6f), b, 1); }
+#endif
+    if (rt::active()) { snprintf(b, sizeof b, "RAY TRACING %s  %d X %d  RT GPU %.1f MS", RT_PRESET_NAME[rt::preset()], rt::traceW(), rt::traceH(), rt::gpuMs()); ui.text(uiW / 2, 698, 2.2f, V3(0.6f, 1, 0.6f), b, 1); }
 }
 static void render(int fbw, int fbh) {
     PROF("render (all)"); struct EndMarks { ~EndMarks() { prof::mark(nullptr); } } endMarks;   // (3.6.3 a section started here ends here)
