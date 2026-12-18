@@ -2,6 +2,18 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.2.1
+
+- **Ladders and boardwalks lead somewhere.** Every ladder is now a route to a room on a roof: up it to a room on that
+  roof, or up it and across a boardwalk to a room on the far roof. A concrete hut with an amber lamp over its door, the
+  door toward the way you arrive. No boardwalk without a ladder up to it, no ladder onto a pitched roof, a crown or
+  into a parapet, no room among the tanks and air-conditioning. In the battle royale each room holds a **roof stash**:
+  a supply drop's loot and more (a legendary or epic gun, a rocket launcher or sniper rifle besides, armour twice, two
+  medkits, rounds). Bots leave the stashes to whoever climbs.
+- **Punch.** **Q** (PUNCH on a touch screen) throws a punch with whatever gun is in hand: the gun lowers, a jab or a
+  cross by turns, the gun comes back up. The body now shows every punch (the animation library's jab and cross on the
+  upper body, the legs carrying on), with the fists too. Bots that are right on someone punch as well.
+
 ## What's new in 5.2.0
 
 - **Ray tracing alongside the rest of the frame (Vulkan).** On a GPU with a compute queue of its own (every Radeon

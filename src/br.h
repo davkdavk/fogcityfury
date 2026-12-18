@@ -30,7 +30,10 @@ static const char* NAMES[NSLOT] = { "YOU", "BAZZA", "SHAZZA", "KEVO", "DAZZA", "
                                     "THOMMO", "ROBBO", "NUGGET", "SKIP", "DIGGER", "CHOOK", "SPUD", "MACCA", "HAZZA", "TOFFY", "FITZY", "COOPS" };
 static_assert(NSLOT == 25, "a name for each fighter");
 
-struct Air { int ph = P_GROUND; float t = 0, jumpS = 0, chuteK = 0; V3 aim; bool prevJump = true; };
+struct Air { int ph = P_GROUND; float t = 0, jumpS = 0, chuteK = 0; V3 aim; bool prevJump = true, cut = false; };   // (5.2.2 cut: the canopy cut away, falling again; space opens a fresh one)
+// 5.2.2 a canopy cut away: it drifts off untethered (its lines gone), turns to TV static and goes out a block at a time
+struct CutChute { V3 p, v; float yaw, t = 0; uint32_t seed; }; static std::vector<CutChute> cutChutes; static int chuteCuts = 0, chuteRedeploys = 0, airShots = 0, roofEscapes = 0;   // (tests)
+static const float CUT_FREE = 0.45f, CUT_STATIC = 0.30f, CUT_FADE = 1.30f;   // (seconds: drifting off as it was, then static, then going out)
 static Air air_[NSLOT];
 struct Brain { int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, lootT = 0, stuckT = 0, sideT = 0, wanderT = 0, seenT = -99; V3 last, wander, lastSeen;
     V3 anchor, steerDir, pinAt; float pinT = 0, anchorT = 0, steerAt = -99; int steerSide = 1;   // (steer*: 5.0.5 its way round what is in the way, off the walking mesh)
@@ -66,6 +69,7 @@ static int fistDowns = 0, earlyDowns = 0, fled = 0; static float firstLandT = -1
 static bool shrinking = false, finished = false;
 static float matchT = 0, phaseT = 0, overT = 0, fogTick = 0, planeS = 0, planeLen = 0, planeY = 300, myPlaceT = -1;
 static V3 planeA, planeDir(0, 0, 1), zoneC, zoneFromC, nextC; static float zoneR = 1150, zoneFromR = 1150, nextR = 560;
+static MB chuteCanopy; static Mesh cutMesh;   // (5.2.2 the canopy alone, kept: a cut one is drawn from it as static)
 static Mesh planeMesh, propMesh, chuteMesh, crateMesh, lidMesh, supplyMesh, poleMesh, bannerMesh[2];
 static float planeYaw() { return atan2f(planeDir.x, planeDir.z); }
 static V3 planePos() { return planeA + planeDir * planeS + V3(0, planeY, 0); }
@@ -310,6 +314,7 @@ static void startPlane() {
         V3 aim; float s = -1, bestSc = -1e9f;
         for (int tries = 0; tries < 60; tries++) {   // 5.0.2 (the user: "they need to spread out over the map"): of the crates it could reach, the one furthest from where the others already mean to land
             const Crate& c = crates.empty() ? Crate() : crates[(int)(grng.f() * crates.size()) % std::max<size_t>(1, crates.size())];
+            if (c.tier == 2) continue;   // (5.2.2 not a roof's stash: they land on the roof and cannot get down)
             V3 d = c.p - planeA; float along = dot(d, planeDir), lat = fabsf(dot(d, side));
             if (!(lat < 250 && along > 200 && along < planeLen - 200 && overMap(planeA + planeDir * along))) continue;
             float near = 400; for (int j = 1; j < i; j++) near = std::min(near, flatDist(c.p, air_[j].aim));
@@ -320,6 +325,7 @@ static void startPlane() {
     }
 }
 static void jump(Fighter& f) {
+    if (mine(f) && forceGun > G_FISTS && f.id == 0) { f.ammo[forceGun] = GUNS[forceGun].clip * 20; f.gun = forceGun; f.mag[forceGun] = MAG[forceGun].size; }   // (5.2.2 --gun N, tests: out of the plane with it)
     Air& a = air_[f.id]; a.ph = P_FALL; a.t = 0; f.pos = planePos() - V3(0, 4.5f, 0) - planeDir * 6; f.vel = planeDir * (PLANE_V * 0.35f); f.yaw = planeYaw(); f.air = true;
     if (mine(f)) { footPitch = 0.55f; footYaw = f.yaw; tone(240, 0.5f, 0.4f, 1, 500); rumble(0.3f, 150); }
 }
@@ -327,6 +333,13 @@ static void jump(Fighter& f) {
 static V3 ashore(V3 p) {
     for (float r = 4; r < 400; r += 4) for (int k = 0; k < 24; k++) { float a = k * 0.2618f; V3 q = p + V3(cosf(a) * r, 0, sinf(a) * r); if (land(q) && !solidAt(V3(q.x, W.H(q.x, q.z) + 1, q.z), false)) { q.y = W.ground(q.x, q.z, W.H(q.x, q.z) + 1); return q; } }
     return p;
+}
+// 5.2.2 on foot, falling from a height (off a roof, a boardwalk, a ladder's top): space opens a canopy
+static bool maybeChute(Fighter& f, const FootIn& in) {
+    if (!on || state != RACE || f.bot || !mine(f) || f.id < 0 || f.id >= NSLOT) return false; Air& a = air_[f.id]; const bool jumpHit = in.jump && !a.prevJump; a.prevJump = in.jump;
+    if (a.ph != P_GROUND || !f.air || f.vel.y > -3 || !jumpHit || f.riding || f.ladder >= 0 || f.swim) return false;
+    if (f.pos.y - W.ground(f.pos.x, f.pos.z, f.pos.y) < 8) return false;
+    a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; a.cut = false; chuteRedeploys++; sfx(f.pos, 140, 0.35f, 0.5f, 1, 200); rumble(0.5f, 200); return true;
 }
 static void stepAir(Fighter& f, const FootIn& in, float dt) {
     Air& a = air_[f.id]; a.t += dt; bool jumpHit = in.jump && !a.prevJump; a.prevJump = in.jump;
@@ -341,22 +354,37 @@ static void stepAir(Fighter& f, const FootIn& in, float dt) {
     if (a.ph == P_FALL) {
         float wantVy = -(FALL_V + (DIVE_V - FALL_V) * ml); V3 wantH = m * FALL_H;
         f.vel.y += (wantVy - f.vel.y) * (1 - expf(-1.6f * dt)); f.vel.x += (wantH.x - f.vel.x) * (1 - expf(-1.2f * dt)); f.vel.z += (wantH.z - f.vel.z) * (1 - expf(-1.2f * dt));
-        bool early = jumpHit && a.t > 1.0f && h < 650;
-        if (h < CHUTE_AUTO || early || (f.bot && h < CHUTE_AUTO + 40)) { a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; sfx(f.pos, 140, 0.35f, 0.5f, 1, 200); if (mine(f)) { rumble(0.5f, 200); shake = std::max(shake, 0.3f); } }
+        bool early = jumpHit && (a.cut ? a.t > 0.25f && h > 3 : a.t > 1.0f && h < 650);   // (5.2.2 cut away: space, a fresh canopy, any height)
+        const float autoH = a.cut ? CHUTE_MIN + 6 : CHUTE_AUTO;   // (after a cut it opens itself only near the ground)
+        if (h < autoH || early || (f.bot && h < CHUTE_AUTO + 40)) { if (a.cut) chuteRedeploys++; a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; a.cut = false; sfx(f.pos, 140, 0.35f, 0.5f, 1, 200); if (mine(f)) { rumble(0.5f, 200); shake = std::max(shake, 0.3f); } }
     } else {
+        // 5.2.2 (the user: "I want the parachute able to be cut and redeployable") space under the canopy cuts it away
+        if (jumpHit && a.t > 0.4f && a.chuteK > 0.6f && h > CHUTE_MIN && !f.bot) {
+            CutChute c; c.p = f.pos; c.v = V3(f.vel.x * 0.6f, 1.5f, f.vel.z * 0.6f) - yawDir(f.yaw) * 1.2f; c.yaw = f.yaw; c.seed = (uint32_t)(T * 1000) ^ (uint32_t)f.id * 2654435761u; cutChutes.push_back(c); chuteCuts++;
+            a.ph = P_FALL; a.t = 0; a.cut = true; f.vel.y = std::min(f.vel.y, -4.0f);
+            sfx(f.pos, 900, 0.06f, 0.4f, 2, -600); sfx(f.pos, 300, 0.25f, 0.35f, 1, 400); if (mine(f)) { rumble(0.4f, 90); say("CHUTE CUT  -  SPACE FOR A FRESH ONE", SAY_INFO, 1.6f); }
+        }
+    }
+    if (a.ph == P_CHUTE) {
         a.chuteK = std::min(1.0f, a.chuteK + dt * 2.5f);
         float wantVy = -(CHUTE_V + (CHUTE_DIVE - CHUTE_V) * ml); V3 wantH = m * CHUTE_H;
         if (h < CHUTE_MIN && a.chuteK < 1) wantVy = -CHUTE_V;   // (opened late: it still slows you before the ground)
         f.vel.y += (wantVy - f.vel.y) * (1 - expf(-3.0f * dt)); f.vel.x += (wantH.x - f.vel.x) * (1 - expf(-1.5f * dt)); f.vel.z += (wantH.z - f.vel.z) * (1 - expf(-1.5f * dt));
     }
     if (ml > 0.1f) { float want = atan2f(m.x, m.z); f.yaw = wrapPi(f.yaw + clampf(wrapPi(want - f.yaw), -2.5f * dt, 2.5f * dt)); }
+    // 5.2.2 (the user: "need to be able to shoot from the air") falling or under the canopy, the gun in hand fires: the
+    // way you look (you turn to it), as on the ground
+    f.cd = std::max(0.0f, f.cd - dt); f.sinceShot += dt; f.kick = std::max(0.0f, f.kick - dt * 7);
+    if (in.fire && f.gun != G_FISTS && f.cd <= 0 && f.reloadT <= 0 && f.swapT <= 0 && (!usesMag(f) || f.mag[f.gun] > 0)) {
+        float ay = mine(f) ? footYaw : f.yaw; f.yaw = ay; f.aim = 1; fireGun(f, ay); airShots++; }
+    stepReload(f, dt);
     V3 np = f.pos + f.vel * dt;
     if (h < 40) { V3 hv(f.vel.x, 0, f.vel.z); float imp = 0; V3 q = np; if (W.collide(q, hv, FOOT_R, imp)) { np.x = q.x; np.z = q.z; f.vel.x = hv.x; f.vel.z = hv.z; } }   // walls, low down
     np.x = clampf(np.x, -HALF + 20, HALF - 20); np.z = clampf(np.z, -HALF + 20, HALF - 20);
     float ng = W.ground(np.x, np.z, f.pos.y + 0.5f); f.pos = np; f.stride += dt;
     if (f.pos.y <= ng + 0.02f) {   // down
         f.pos.y = ng; f.vel = V3(); a.ph = P_GROUND; f.air = false; f.landK = 1; f.lastPos = f.pos; landedN++; landAt[f.id] = f.pos; if (firstLandT < 0) firstLandT = matchT;
-        if (W.HW(f.pos.x, f.pos.z) < -1.0f) { f.pos = ashore(f.pos); f.lastPos = f.pos; waterSaves++; if (mine(f)) say("WASHED ASHORE", V3(0.5f, 0.8f, 1), 2); }
+        if (W.HW(f.pos.x, f.pos.z) < -1.0f && f.bot) { f.pos = ashore(f.pos); f.lastPos = f.pos; waterSaves++; }   // (5.2.2 you swim now: only a bot is washed ashore)
         sfx(f.pos, 90, 0.2f, 0.5f, 1); if (mine(f)) { rumble(0.4f, 120); footPitch = 0.2f; }
     }
 }
@@ -547,6 +575,16 @@ static FootIn thinkCore(Fighter& f, float dt) {
             if (g < f.pos.y - 3 || g > f.pos.y + 1.0f || W.HW(q.x, q.z) < -0.8f || solidAt(V3(q.x, g + 1.0f, q.z), true) || solidAt(V3(q.x, g + 0.4f, q.z), true) || W.ctRay(V3(q.x, g + 0.3f, q.z), V3(0, 1, 0), 1.6f) < 1.6f) continue;
             int ci, cj; if (bfStage == 0 && !bfDist.empty() && bfCellOf(q, ci, cj) && bfDist[cj * BF_N + ci] == 0xFFFF) continue;
             f.pos = V3(q.x, g, q.z); f.lastPos = f.pos; f.vel = V3(); unpinned++; done = true; } if (done) break; } b.pinAt = f.pos; }
+    // 5.2.2 stuck 4 s on a roof with no way down it can find (the canopy brought it there): over the parapet at the
+    // nearest edge toward where it wants to go, and down on a canopy
+    if (b.anchorT > 4 && f.wantMove && !f.air && f.pos.y - W.H(f.pos.x, f.pos.z) > 6 && air_[f.id].ph == P_GROUND) {
+        const float ga = atan2f(b.goal.x - f.pos.x, b.goal.z - f.pos.z); bool done = false;
+        for (int k = 0; k < 16 && !done; k++) { const float a = ga + ((k & 1) ? 1 : -1) * ((k + 1) / 2) * 0.3927f; const V3 d(sinf(a), 0, cosf(a));
+            for (float r = 1.5f; r <= 12 && !done; r += 0.5f) { const V3 q = f.pos + d * r; const float gq = W.ground(q.x, q.z, f.pos.y + 0.5f);
+                if (gq > f.pos.y + 1.6f) break;   // (a wall higher than the parapet: not that way)
+                if (gq < f.pos.y - 4 && !solidAt(V3(q.x, f.pos.y + 1.0f, q.z), true)) { f.pos = V3(q.x, f.pos.y + 0.6f, q.z); f.lastPos = f.pos; f.vel = d * 2; f.air = true;
+                    Air& a2 = air_[f.id]; a2.ph = P_CHUTE; a2.t = 0; a2.chuteK = 0.5f; a2.cut = false; roofEscapes++; b.anchor = f.pos; b.anchorT = 0; done = true; } } }
+    }
     if (flatDist(f.pos, b.anchor) > 4 || !f.wantMove || T - b.goalT > 0.5f || flatDist(f.pos, b.goal) < 6) { b.anchor = f.pos; b.anchorT = 0; } else if ((b.anchorT += dt) > 8) { wedged++; b.anchor = f.pos; b.anchorT = 0; if (wedgedAt.size() < 40) wedgedAt.push_back(f.pos); }
     b.sideT = std::max(0.0f, b.sideT - dt);
     // who to fight: whoever is shooting at it, else the nearest in sight (looked for a few times a second, not every step)
@@ -718,6 +756,8 @@ static void finish() { if (state != RACE) return; finished = true; shdResult = t
 static void skip() { if ((stage == S_OVER && overT > 1.5f) || (!me.alive && me.deadT > 1.5f)) finish(); }
 static void step(float dt) {
     extraCars.clear();   // 5.1.7 (the user: "stop the ability to clip into the cars in BR") its cars are solid to walk into and stand on, as the race's are
+    for (CutChute& c : cutChutes) { c.t += dt; c.v.y += (1.2f - c.v.y) * (1 - expf(-2.0f * dt)); c.v.x *= expf(-0.5f * dt); c.v.z *= expf(-0.5f * dt); c.p = c.p + c.v * dt; }   // 5.2.2 a cut canopy: no weight under it, it lifts and drifts
+    cutChutes.erase(std::remove_if(cutChutes.begin(), cutChutes.end(), [](const CutChute& c) { return c.t > CUT_FREE + CUT_STATIC + CUT_FADE; }), cutChutes.end());
     if (!on || state != RACE) return;
     for (const Veh& v : vehs) if (v.kind == V_CAR && !v.wrecked && v.rider != 0) { extraCars.emplace_back(); Car& c = extraCars.back(); c.pos = v.p; c.yaw = v.yaw; c.dead = false; }
     for (float adv = net ? netClock(dt) : dt; adv > 1e-6f;) {   // (online: as far as the server's clock has gone; in steps, so a late joiner's fog catches up phase by phase)
@@ -801,6 +841,7 @@ static void build() {
             V3 d = b - a; float L = len(d); if (L < 1e-3f) return; V3 ay = d * (1 / L), ref = fabsf(ay.y) < 0.9f ? V3(0, 1, 0) : V3(1, 0, 0), ax = norm(cross(ref, ay)), az = cross(ax, ay);
             mech::obox(m, (a + b) * 0.5f, ax, ay, az, V3(r, L * 0.5f, r), col, 0);
         };
+        chuteCanopy = m;   // (5.2.2 before its lines)
         V3 conf[2] = { V3(-0.30f, 2.45f, 0.05f), V3(0.30f, 2.45f, 0.05f) }, shoulder[2] = { V3(-0.19f, 1.42f, 0.02f), V3(0.19f, 1.42f, 0.02f) };
         for (int k = 0; k < NR; k++) {
             int side = k < NR / 2 ? 0 : 1;
@@ -831,6 +872,30 @@ static void draw(Prog& p, bool lit) {
         }
     }
     if (!on) return;
+    // 5.2.2 (the user: "the discarded chute needs to untether and then have a TV static replace the yellow and white
+    // texture and fade off digitally") a cut canopy: its lines gone, drifting off as it was; then every little piece of it
+    // flickers grey to white (static, lit by itself), then goes out a piece at a time, in blocks, till none is left. Its
+    // triangles are each cut into 16 for a fine enough grain
+    for (const CutChute& c : cutChutes) {
+        const M4 M = mul(translate(c.p), mul(rotY(c.yaw), mul(rotX(-0.12f + 0.25f * std::min(1.0f, c.t)), rotZ(0.15f * sinf(c.t * 2.3f)))));
+        if (c.t < CUT_FREE) { p.m4("uModel", M); MB m; m.v = chuteCanopy.v; m.idx = chuteCanopy.idx; cutMesh.upload(m); cutMesh.draw(); continue; }
+        const float fade = clampf((c.t - CUT_FREE - CUT_STATIC) / CUT_FADE, 0, 1); const uint32_t frame = (uint32_t)(c.t * 30);   // (static at 30 Hz)
+        auto hash = [](uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; };
+        MB m; const std::vector<Vtx>& V = chuteCanopy.v; const std::vector<unsigned>& I = chuteCanopy.idx; uint32_t piece = 0;
+        for (size_t t = 0; t + 2 < I.size(); t += 3) {
+            const V3 a(V[I[t]].px, V[I[t]].py, V[I[t]].pz), b(V[I[t + 1]].px, V[I[t + 1]].py, V[I[t + 1]].pz), cc(V[I[t + 2]].px, V[I[t + 2]].py, V[I[t + 2]].pz);
+            for (int i = 0; i < 4; i++) for (int j = 0; j < 4 - i; j++) for (int up = 0; up < 2; up++) {   // (16 small ones)
+                if (up && i + j > 2) continue; piece++;
+                const float u0 = i / 4.0f, v0 = j / 4.0f, d = 0.25f;
+                V3 q0, q1, q2; if (!up) { q0 = a + (b - a) * u0 + (cc - a) * v0; q1 = q0 + (b - a) * d; q2 = q0 + (cc - a) * d; } else { q0 = a + (b - a) * (u0 + d) + (cc - a) * v0; q1 = q0 + (cc - a) * d - (b - a) * d + (b - a) * d; q2 = a + (b - a) * u0 + (cc - a) * (v0 + d); q1 = a + (b - a) * (u0 + d) + (cc - a) * (v0 + d); }
+                const uint32_t block = hash(c.seed ^ (piece / 6) * 0x9e3779b9u);   // (blocks of six go out together: digital, not a dissolve)
+                if ((block & 0xFFFF) / 65535.0f < fade) continue;
+                const float g = (hash(c.seed ^ piece * 0x85ebca6bu ^ frame * 0xc2b2ae35u) & 0xFF) / 255.0f, lv = 0.18f + 0.82f * g;   // (grey to white, as a dead channel)
+                const float mt = V[I[t]].mat; m.tri(q0, q1, q2, V3(lv, lv, lv * 1.04f), mt); m.tri(q0, q2, q1, V3(lv, lv, lv * 1.04f), mt);   // (both sides; the canopy's own material, its colour the static's)
+            }
+        }
+        if (!m.idx.empty()) { p.m4("uModel", M); cutMesh.upload(m); cutMesh.draw(); }
+    }
     for (int i = 0; i < players; i++) {   // canopies over everyone under one
         const Fighter& f = fighters[i]; const Air& a = air_[i]; if (!f.on || !f.alive || a.ph != P_CHUTE) continue;
         float k = a.chuteK; k = k * k * (3 - 2 * k); p.m4("uModel", mul(translate(f.pos), mul(rotY(f.yaw), mul(rotX(-0.12f), scale(0.3f + 0.7f * k, 0.25f + 0.75f * k, 0.3f + 0.7f * k))))); chuteMesh.draw();
@@ -967,7 +1032,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
             shopAmmo, me.pos.x, me.pos.y, me.pos.z, air_[0].ph, track, (int)nav::ok, lootLaid, bodyDrops, me.armour, vehCars, vehSkis, vehRides, myVeh, fabsf(player.vf), (int)jet::isRiding(), fabsf(jet::vf), myVeh >= 0 && myVeh < (int)vehs.size() ? flatDist(vehs[myVeh].p, vehStart) : 0.0f);
     fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
-      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened); } fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
+      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d],\"chute\":[%d,%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes); } fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

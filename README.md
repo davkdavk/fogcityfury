@@ -92,17 +92,16 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.2.1
+## What's new in 5.2.2
 
-- **Ladders and boardwalks lead somewhere.** Every ladder is now a route to a room on a roof: up it to a room on that
-  roof, or up it and across a boardwalk to a room on the far roof. A concrete hut with an amber lamp over its door, the
-  door toward the way you arrive. No boardwalk without a ladder up to it, no ladder onto a pitched roof, a crown or
-  into a parapet, no room among the tanks and air-conditioning. In the battle royale each room holds a **roof stash**:
-  a supply drop's loot and more (a legendary or epic gun, a rocket launcher or sniper rifle besides, armour twice, two
-  medkits, rounds). Bots leave the stashes to whoever climbs.
-- **Punch.** **Q** (PUNCH on a touch screen) throws a punch with whatever gun is in hand: the gun lowers, a jab or a
-  cross by turns, the gun comes back up. The body now shows every punch (the animation library's jab and cross on the
-  upper body, the legs carrying on), with the fists too. Bots that are right on someone punch as well.
+- **Swim in the sea.** Walk off a beach and past chest deep and you swim, as in the gauntlet's water (it used to stop
+  you at a metre deep). Come down in the sea under a canopy and you swim ashore yourself.
+- **Shoot from the air.** Falling or under the canopy, the gun in your hand fires, the way you look.
+- **Cut the canopy.** Under the canopy, **space** cuts it away: it drifts off untethered, turns to TV static and goes
+  out a block at a time. **Space** again opens a fresh one (and if you leave it, one opens itself near the ground).
+  Falling off a roof or a boardwalk, **space** opens a canopy too.
+- **Smarter on roofs:** a bot stuck on a roof with no way down goes over the edge on a canopy. Bots no longer aim
+  their landing at the roof stashes, and they keep out of the deep sea.
 
 ## For developers and AI models
 

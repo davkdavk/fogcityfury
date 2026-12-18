@@ -452,6 +452,9 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"wxTurns\":%d,", director::turns);
     fprintf(o, "\"wxMix\":%.2f,", wxMixK);
     fprintf(o, "\"sea\":%.2f,", seaNow());
+    { float sx = NAN, sz = NAN, syaw = 0; for (int a = 0; a < 16 && !std::isfinite(sx); a++) { const float ang = a * 0.3927f; V3 d(sinf(ang), 0, cosf(ang)); bool land = false;   // 5.2.2 tests: a beach to swim from (land, then 2.5 m deep along a ray out from the middle)
+          for (float r = 0; r < 740; r += 2) { V3 p = d * r; const float h = W.HW(p.x, p.z); if (h > 0.5f) land = true; else if (land && h < -2.5f) { sx = p.x - d.x * 26; sz = p.z - d.z * 26; syaw = ang; break; } } }
+      fprintf(o, "\"seaSwim\":[%d,%d,%.2f,%.2f,%.2f,%.2f],", seaSwims, me.swim ? 1 : 0, std::isfinite(sx) ? sx : 0.0f, std::isfinite(sz) ? sz : 0.0f, syaw, me.pos.y); }
     fprintf(o, "\"pods\":%d,", (int)director::pods.size());
     fprintf(o, "\"drift\":%.0f,", director::drift);
     fprintf(o, "\"eventsFrom\":\"%s\",", director::loadedFrom.c_str());
