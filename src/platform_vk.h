@@ -49,6 +49,7 @@ static bool hasExt(VkPhysicalDevice p, const char* name) {
 
 // the swapchain for the window's drawable size now; FIFO with vsync, else MAILBOX, else IMMEDIATE
 static bool makeSwapchain(int w, int h) {
+    if (!d.surface) return false;   // (5.3.0 Android: the app is in the background, its surface gone)
     if (d.device) vkDeviceWaitIdle(d.device);
     VkSurfaceCapabilitiesKHR caps; vkGetPhysicalDeviceSurfaceCapabilitiesKHR(d.phys, d.surface, &caps);
     uint32_t n = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(d.phys, d.surface, &n, nullptr); std::vector<VkSurfaceFormatKHR> fmts(n);
@@ -88,7 +89,9 @@ static bool makeSwapchain(int w, int h) {
 
 // the instance (with the validation layer when FCF_VK_VALIDATE=1), a Vulkan 1.3 device that can present to the window
 // (a discrete GPU first; FCF_VK_DEVICE=<part of its name> picks one), its queue, and the swapchain
+static SDL_Window* openWin = nullptr;   // (5.3.0 for the surface made again on Android)
 static bool open(SDL_Window* win) {
+    openWin = win;
     if (!vkl::loadGlobal()) return false;
     unsigned ne = 0; if (!SDL_Vulkan_GetInstanceExtensions(win, &ne, nullptr)) { fprintf(stderr, "vk: %s\n", SDL_GetError()); return false; }
     std::vector<const char*> exts(ne); SDL_Vulkan_GetInstanceExtensions(win, &ne, exts.data());
@@ -186,17 +189,40 @@ static bool open(SDL_Window* win) {
 }
 // the next swapchain image to draw into: its index, or -1 (out of date: made again; this frame is not shown)
 static int acquire(VkSemaphore sem) {
-    if (!d.swapchain) return -1;
+    if (!d.swapchain || !d.surface) return -1;
     uint32_t i = 0; VkResult r = vkAcquireNextImageKHR(d.device, d.swapchain, UINT64_MAX, sem, VK_NULL_HANDLE, &i);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { d.wantRecreate = true; return -1; }
+#ifdef __ANDROID__
+    if (r == VK_ERROR_SURFACE_LOST_KHR) { d.wantRecreate = true; return -1; }
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return -1;   // (5.3.0 a phone held the other way than its screen: SUBOPTIMAL every frame, and the compositor turns it; made again only when out of date)
+#else
     if (r == VK_SUBOPTIMAL_KHR) d.wantRecreate = true; else if (r != VK_SUCCESS) return -1;
+#endif
     return (int)i;
+}
+// 5.3.0 Android: going to the background takes the window's surface away, and the swapchain with it. Coming back,
+// they are made again. Until then nothing is shown (acquire gives -1)
+static void loseSurface() {
+    if (!d.surface) return; if (d.device) vkDeviceWaitIdle(d.device);
+    if (d.swapchain) { vkDestroySwapchainKHR(d.device, d.swapchain, nullptr); d.swapchain = VK_NULL_HANDLE; }
+    for (auto s : d.swapDone) vkDestroySemaphore(d.device, s, nullptr); d.swapDone.clear(); d.swapImages.clear();
+    vkDestroySurfaceKHR(d.instance, d.surface, nullptr); d.surface = VK_NULL_HANDLE;
+}
+static void regainSurface() {
+    if (d.surface || !openWin || !d.device) return;
+    if (!SDL_Vulkan_CreateSurface(openWin, d.instance, &d.surface)) { d.surface = VK_NULL_HANDLE; return; }
+    VkBool32 ok = VK_FALSE; vkGetPhysicalDeviceSurfaceSupportKHR(d.phys, d.family, d.surface, &ok);
+    int w = 0, h = 0; SDL_Vulkan_GetDrawableSize(openWin, &w, &h); makeSwapchain(w, h);
 }
 static void present(int image) {
     VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; uint32_t idx = (uint32_t)image;
     pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &d.swapDone[image]; pi.swapchainCount = 1; pi.pSwapchains = &d.swapchain; pi.pImageIndices = &idx;
     VkResult r = vkQueuePresentKHR(d.queue, &pi);
+#ifdef __ANDROID__
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) d.wantRecreate = true;   // (5.3.0 not SUBOPTIMAL: see acquire)
+#else
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) d.wantRecreate = true;
+#endif
 }
 static void close() {
     if (d.device) vkDeviceWaitIdle(d.device);

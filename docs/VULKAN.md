@@ -159,3 +159,14 @@ Between the trace and the join nothing samples what the trace writes: its units 
 refuse, and `rtFrameOn` is set only at the join. `FCF_VK_ASYNC=0` keeps the old order on one command buffer;
 `FCF_VK_ASYNC=force` splits the frame the same way on the one queue, which is how it is tested where there is no
 second queue (lavapipe): `render_vulkan_ray_tracing_alongside_the_frame` checks the pixels match the unsplit frame.
+
+## 5.3.0 Android
+
+The APK has `libmain_vk.so` (this renderer) and `libmain.so` (OpenGL ES 3.0). `libvkprobe.so` (android/app/jni/vkprobe)
+checks for a Vulkan 1.3 device with `VK_KHR_swapchain` and `VK_KHR_push_descriptor` before either is loaded, and the
+activity picks `main_vk` only then. The Vulkan game writes nothing itself at start; the activity leaves `vk_trying` in
+the app's files and the game removes it after 300 frames drawn: a launch that finds it still there writes `vk_off` and
+uses OpenGL ES from then on. `use_gles` in the app's files forces OpenGL ES. On the background event the surface and
+swapchain are destroyed (`vkp::loseSurface`) and made again on the foreground one (`vkp::regainSurface`).
+`VK_SUBOPTIMAL_KHR` is not a reason to remake the swapchain on Android (a phone's screen turned from its panel gives it
+every frame; the compositor turns the picture).
