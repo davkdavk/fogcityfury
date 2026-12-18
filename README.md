@@ -92,16 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.2.2
+## What's new in 5.2.3
 
-- **Swim in the sea.** Walk off a beach and past chest deep and you swim, as in the gauntlet's water (it used to stop
-  you at a metre deep). Come down in the sea under a canopy and you swim ashore yourself.
-- **Shoot from the air.** Falling or under the canopy, the gun in your hand fires, the way you look.
-- **Cut the canopy.** Under the canopy, **space** cuts it away: it drifts off untethered, turns to TV static and goes
-  out a block at a time. **Space** again opens a fresh one (and if you leave it, one opens itself near the ground).
-  Falling off a roof or a boardwalk, **space** opens a canopy too.
-- **Smarter on roofs:** a bot stuck on a roof with no way down goes over the edge on a canopy. Bots no longer aim
-  their landing at the roof stashes, and they keep out of the deep sea.
+- **Smarter bots.** Hit and hurt, or reloading with you near, a bot runs for a spot out of your sight (still shooting
+  while it can see you), crouches there till it has reloaded or got its breath, then comes back out. Hurt and outgunned
+  it breaks off sooner. An armed bot near a roof's stash climbs to it up the ladders.
+- **Domination as a team.** Every second each side gives its bots roles: a defender on each flag it holds (two where
+  you are at one), the rest at your weakest flag, a third of them at the next so you cannot stack one.
 
 ## For developers and AI models
 
