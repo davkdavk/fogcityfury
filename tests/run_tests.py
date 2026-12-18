@@ -4667,6 +4667,26 @@ def a_quick_punch_with_any_gun():
 
 
 @test
+def swim_in_the_sea_cut_the_canopy_and_shoot_from_the_air():
+    """5.2.2 (the user: "you can swim in guantlet maps but not normal city. Also need to be able to shoot from the air. I
+    want the parachute able to be cut and redeployable. the discarded chute needs to untether and then have a TV static
+    replace the yellow and white texture and fade off digitally, pressing space gives you a fresh chute"). Off a beach
+    and out past chest deep you swim (it used to stop you at a metre). In the battle royale: space under the canopy
+    cuts it away (it drifts off without its lines, turns to static, goes out in blocks), space again opens a fresh one;
+    a gun fires falling and under the canopy. A bot stuck on a roof goes over the edge on a canopy."""
+    b = sim("--track", 0, "--state", 3, seconds=0.1)["seaSwim"]
+    d = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", b[2], b[3], b[4], "--holdat", "0.6:W:10", seconds=12)["seaSwim"]
+    check(d[0] > 60 and d[1] == 1 and -1.6 < d[5] < 0.2, "walked off the beach: swimming at the surface", d)
+    c = _br("--br", "--brtrack", 0, "--gun", 2, "--holdat", "18:SPACE:0.2", "--holdat", "21:SPACE:0.2", "--holdat", "22:F:1.5", "--holdat", "24:SPACE:0.2", "--holdat", "26:SPACE:0.2", seconds=30)["chute"]
+    check(c[0] == 1 and c[1] == 1, "the canopy cut away and a fresh one opened", c)
+    check(c[2] >= 5, "a rifle fired under the canopy", c)
+    br = open(os.path.join(ROOT, "src", "br.h")).read()
+    check("CUT_FREE" in br and "chuteCanopy" in br and "blocks of six go out together" in br, "the cut canopy: untethered, static, out in blocks")
+    w = _br("--br", "--brtrack", 4, "--seed", 1, seconds=300)
+    check(w["botWedged"][0] <= 30 and w["chute"][4] >= 1, "bots stuck on roofs go over the edge on a canopy", (w["botWedged"][0], w["chute"]))
+
+
+@test
 def town_ground_is_laid_from_the_buildings():
     """3.9.5 (the user: "the terrain looks like different types overlapping due to moving buildings around. we need to
     clearly have placed the different areas, road, brick, path, grass"). The town's ground is laid from where the

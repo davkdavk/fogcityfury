@@ -632,7 +632,7 @@ static void footFrame(float dt) {
     for (auto& f : fighters) {
         if (!f.on) continue; if (f.remote) { if (br::net) br::netStepRemote(f, dt); else if (!f.mini) netStepRemote(f, dt); continue; } FootIn in;   // (a remote mini Warden: netroam.h moves it)
         if (act && f.alive) { if (f.mini) in = mini::think(f, dt); else if (f.bot) in = &f == &me && !showdownOn && exploreMode ? mini::youThink(f, dt) : botThink(f, dt); else if (!(simMode && heldKeys.empty() && fingers.empty() && !tstick.on && !taim.on)) in = readFootInput(footTurn, dt); else if (&f == &me && cliAds) { in.ads = in.fire = true; footAdsNow = true; } else if (&f == &me && cliHip) in.fire = true; }   // (--ads, tests: down the sights, firing; --hipfire: firing from the hip, the lock-on aiming)
-        if (br::air(f.id)) { br::stepAir(f, in, dt); continue; }   // (in the plane, falling, under the canopy: br.h)
+        if (br::air(f.id) || br::maybeChute(f, in)) { br::stepAir(f, in, dt); continue; }   // (in the plane, falling, under the canopy: br.h. 5.2.2 or a canopy opened falling off a roof)
         if (&f == &me && jet::isRiding()) { jet::stepGun(in, dt, canFire); continue; }   // (3.6.10.25 sat on the jetski: jetski.h moves you; 3.6.10.33 and your gun there)
         stepFighter(f, in, dt, canFire, canMove);
     }

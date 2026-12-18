@@ -23,7 +23,7 @@ struct DmgNum { V3 p; float v, age; int kind, who; }; static std::vector<DmgNum>
 static bool headHit = false;   // (the shot being dealt is a headshot)
 static bool footLookMouse = false, footStrafeOnly = false;   // the mouse has been used to look, set in game.cpp. Sideways is a pure strafe, a test metric
 static int botGunHits = 0, botHeads = 0;   // (5.1.7 tests)
-static int meleeThrown = 0;   // (5.2.1 tests)
+static int meleeThrown = 0, seaSwims = 0;   // (5.2.1 tests; 5.2.2 frames someone swam in the sea)
 static bool shotNoHead = false;   // 5.1.7 (the user: "you can no scope and headshot everyone. make aiming actually aiming, including for bots") a shot the aim assist pointed, or a bot's before it has settled its aim: the body only
 static const float HIP_SPREAD[NGUNS] = { 0, 0.030f, 0.040f, 0.045f, 0.085f, 0, 0.080f };   // 5.1.7 from the hip (not down the sights): never tighter than this, radians (a no-scoped sniper is a guess)
 static void dmgNum(V3 at, float v, int kind, int who) {
@@ -667,6 +667,9 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     f.sprinting = in.sprint && !aiming && !rolling && !f.crouch && !mantling && ml > 0.5f && !f.winded;
     f.stamina = clampf(f.stamina + (f.sprinting ? -dt / (&f == &me ? footLungs : 4.5f) : dt / 5.0f), 0, 1);
     f.swim = !f.mini && q2Deep(f.pos) && q2WaterFn && q2WaterFn(f.pos + V3(0, 1.2f, 0));   // 3.9.10 in a Quake 2 level's water to the chest: swimming
+    // 5.2.2 (the user: "you can swim in guantlet maps but not normal city") and in the sea: water over 1.3 m deep, to the
+    // chest. It used to stop you at a metre deep. The bots still keep out of it: they find no way back
+    if (!f.swim && !f.mini && !q2Deep(f.pos) && !f.riding && W.HW(f.pos.x, f.pos.z) < -1.3f && f.pos.y + 1.2f < seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z))) { f.swim = true; seaSwims++; }
     float top = rolling ? FOOT_ROLL : aiming ? FOOT_AIM : f.sprinting ? FOOT_SPRINT : FOOT_RUN; bool wading = W.HW(f.pos.x, f.pos.z) < -0.05f && f.pos.y < 0.1f; if (wading) top *= clampf(0.85f - 0.9f * (seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z)) - f.pos.y), 0.3f, 0.85f);   // (3.6.10.23 by its depth: ankle deep hardly slows you, waist deep is a slog; 32 cm as it was)
     if (f.swim) top *= 0.55f;
     if (f.crouch && !f.air && !sliding) top = std::min(top, aiming ? FOOT_CROUCH * 0.8f : FOOT_CROUCH);
@@ -710,7 +713,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         // move: walls, cars, deep water and steps too high all stop you
         V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
-        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
+        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f && (f.mini || f.bot)) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)
