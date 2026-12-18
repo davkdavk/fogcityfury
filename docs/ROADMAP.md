@@ -106,6 +106,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.2.1 | Rooftop routes to rooms with stashes; a punch with any gun | routes, roof rooms, stash crates, Q punch, jab and cross | done |
 | 5.2.2 | Swim in the sea; shoot from the air; cut and reopen the canopy | sea swimming, air fire, cut canopy as static | done |
 | 5.2.3 | Smarter bots: cover, earlier retreat, stash climbing, domination roles | findCover, domRoles | done |
+| 5.3.0 | Vulkan on Android | libmain_vk.so, a Vulkan probe, OpenGL ES fallback, surface lifecycle | done (first run on phones by the user) |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

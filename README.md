@@ -92,13 +92,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.2.3
+## What's new in 5.3.0
 
-- **Smarter bots.** Hit and hurt, or reloading with you near, a bot runs for a spot out of your sight (still shooting
-  while it can see you), crouches there till it has reloaded or got its breath, then comes back out. Hurt and outgunned
-  it breaks off sooner. An armed bot near a roof's stash climbs to it up the ladders.
-- **Domination as a team.** Every second each side gives its bots roles: a defender on each flag it holds (two where
-  you are at one), the rest at your weakest flag, a third of them at the next so you cannot stack one.
+- **Vulkan on Android.** The APK now carries the game twice: with the Vulkan renderer and with OpenGL ES. On start it
+  checks the phone's Vulkan driver (a Vulkan 1.3 device with push descriptors, as recent Snapdragon, Tensor and
+  Dimensity phones have) and runs the Vulkan game where it can, the OpenGL ES one elsewhere. Vulkan costs the CPU far
+  less per draw, and phones run out of CPU first. If the Vulkan game does not get five seconds drawn (a driver crash or
+  hang), the next launch uses OpenGL ES, and keeps to it. Going to the background and back, and turning the phone, are
+  handled. No ray tracing on phones.
 
 ## For developers and AI models
 

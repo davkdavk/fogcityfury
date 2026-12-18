@@ -1403,6 +1403,10 @@ int main(int argc, char** argv) { interior::init();
             }
             if (e.type == plat::EV_BG_ENTER) { if (state == RACE && !netRace) state = PAUSED; if (adev) plat::audioPause(adev, true); }   // phone call, home button
             if (e.type == plat::EV_FG_ENTER && adev) plat::audioPause(adev, false);
+#if defined(FCF_GFX_VK) && defined(__ANDROID__)
+            if (e.type == plat::EV_BG_ENTER) vkp::loseSurface();   // 5.3.0 Vulkan on Android: the surface goes with the background, and comes back with the app
+            if (e.type == plat::EV_FG_ENTER) vkp::regainSurface();
+#endif
         }
         uint64_t now = plat::ticks(); float dt = clampf((now - last) / (float)plat::tickFreq(), 0.0005f, 0.05f); last = now;
         frameDt = dt;
@@ -1437,6 +1441,9 @@ int main(int argc, char** argv) { interior::init();
             uint64_t t0 = plat::ticks(); plat::beginFrame(display, fw, fh); uint64_t t1 = plat::ticks();
             if (fw > 0 && fh > 0) { render(fw, fh); if (capWant) { capWant = false; doCapture(fw, fh); } }
             uint64_t t2 = plat::ticks(); plat::endFrame(display); uint64_t t3 = plat::ticks();
+#if defined(FCF_GFX_VK) && defined(__ANDROID__)
+            { static bool okSaid = false; if (!okSaid && display.frameCount > 300) { okSaid = true; if (const char* dir = SDL_AndroidGetInternalStoragePath()) { std::string p = std::string(dir) + "/vk_trying"; remove(p.c_str()); } } }   // 5.3.0 five seconds drawn: Vulkan works on this phone (the app's Java side tries the OpenGL ES game next time if this file is still there: it crashed or hung)
+#endif
             runtimeBeginTicks += t1 - t0; runtimeEndTicks += t3 - t2; drawRenderTicks = t2 - t1;
         }
 #else

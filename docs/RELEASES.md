@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.2.3
+
+- **Smarter bots.** Hit and hurt, or reloading with you near, a bot runs for a spot out of your sight (still shooting
+  while it can see you), crouches there till it has reloaded or got its breath, then comes back out. Hurt and outgunned
+  it breaks off sooner. An armed bot near a roof's stash climbs to it up the ladders.
+- **Domination as a team.** Every second each side gives its bots roles: a defender on each flag it holds (two where
+  you are at one), the rest at your weakest flag, a third of them at the next so you cannot stack one.
+
 ## What's new in 5.2.2
 
 - **Swim in the sea.** Walk off a beach and past chest deep and you swim, as in the gauntlet's water (it used to stop

@@ -115,6 +115,7 @@ static bool glForce33 = false; // --gl33: the old 3.3 path, to compare
 // own multisampled target; the window is a swapchain the finished frame is copied into)
 inline bool openDisplay(Display& d, const char* title, int w, int h, bool windowed, bool, int) {
     SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");   // (5.3.0 Android, as the OpenGL ES build)
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) return false;
     if (!vkl::loadGlobal()) { SDL_Quit(); SDL_SetError("no Vulkan loader (vulkan-1.dll / libvulkan.so.1: the graphics driver installs it)"); return false; }   // (the error after SDL_Quit, which clears it)
     d.window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));

@@ -4700,6 +4700,24 @@ def bots_take_cover_and_play_domination_as_a_team():
 
 
 @test
+def android_runs_vulkan_where_the_phone_can():
+    """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
+    libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3
+    device with push descriptors and a swapchain, and loads the Vulkan game only then; a Vulkan game that has not drawn
+    five seconds (vk_trying still there next launch) sends the phone to OpenGL ES for good (vk_off), as does a use_gles
+    file. On Android the Vulkan surface goes with the background and is made again, and SUBOPTIMAL (a turned screen)
+    does not remake the swapchain every frame."""
+    mk = open(os.path.join(ROOT, "android", "app", "jni", "src", "Android.mk")).read()
+    check("LOCAL_MODULE := main_vk" in mk and "-DFCF_GFX_VK" in mk and "LOCAL_MODULE := main\n" in mk, "both games built")
+    pr = open(os.path.join(ROOT, "android", "app", "jni", "vkprobe", "vkprobe.c")).read()
+    check("VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME" in pr and "VK_API_VERSION_1_3" in pr and "Java_com_fogcityfury_game_FogCityFuryActivity_vulkanUsable" in pr, "the probe asks what platform_vk.h needs")
+    ja = open(os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "fogcityfury", "game", "FogCityFuryActivity.java")).read()
+    check('"main_vk" : "main"' in ja and "vk_trying" in ja and "vk_off" in ja and "use_gles" in ja and "if (vulkan == null)" in ja, "the activity picks once, and falls back")
+    pv = open(os.path.join(ROOT, "src", "platform_vk.h")).read(); gm = open(os.path.join(ROOT, "src", "game.cpp")).read()
+    check("static void loseSurface()" in pv and "static void regainSurface()" in pv and "vkp::loseSurface()" in gm and "/vk_trying" in gm, "the surface across the background; the trial marker cleared")
+
+
+@test
 def town_ground_is_laid_from_the_buildings():
     """3.9.5 (the user: "the terrain looks like different types overlapping due to moving buildings around. we need to
     clearly have placed the different areas, road, brick, path, grass"). The town's ground is laid from where the
