@@ -748,6 +748,7 @@ namespace br { static bool camera(V3& eye, V3& tgt, V3& up, float& fov, float dt
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt);
 static float footCamAboveNow() {   // (tests: how far the on-foot camera sits above the ground under it)
     V3 e, t, u; float f; footCamera(e, t, u, f, 0.5f); return e.y - W.H(e.x, e.z); }
+static int camFrames = 0, camBlocked = 0;   // (5.1.8 tests)
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     if (br::camera(eye, tgt, up, fov, dt)) return;   // (in the plane: br.h)
     static V3 eyeS; static bool init = false; static float lastT = -1;
@@ -765,11 +766,25 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
       if (pvT < 0 || T - pvT > 0.25f || len(pivot - pv) > 3) pv = pivot; pvT = T;
       float kh = (footOldMove ? 16.0f : 30.0f) + 26 * aimK, kv = (footOldMove ? 10.0f : 16.0f) + 20 * aimK; pv.x += (pivot.x - pv.x) * (1 - expf(-kh * dt)); pv.z += (pivot.z - pv.z) * (1 - expf(-kh * dt)); pv.y += (pivot.y - pv.y) * (1 - expf(-kv * dt));   // (3.9.0 it keeps up with you)
       if (s->alive && !s->riding && !br::air(s->id) && !(showdownOn && shdPhase == SH_OVER)) pivot = pv; }   // (Pub Dick's BG: nor falling: at 50 m/s it lagged past its reset and snapped back)   // (3.6.10.65 not on the jetski: at its speeds it lagged two metres and jumped back)
-    dist = clampf(rayWorld(pivot, D * -1.0f, dist + 0.4f, false) - 0.4f, 0.7f, dist);
-    if (q2Deep(pivot)) { float t = W.ctRay(pivot, D * -1.0f, dist + 0.3f); dist = std::max(0.3f, std::min(dist, t - 0.3f)); }   // (3.9.9 in a Quake 2 level: in from its walls)
+    // 5.1.8 (the user: "camera going behind walls in gauntlet and main level") everything solid is looked for, not only the
+    // boxes (the triangle collider too: a Quake 2 level's walls, the town's walls, trunks and props, two-sided); the
+    // shoulder is pulled in when a wall is right beside you (the line out started inside it and saw nothing); and the
+    // lens has a width: four more lines from round the pivot, so a wall at a slant does not slip past the one middle line
+    auto camRay = [](V3 o, V3 d, float m) { return std::min(rayWorld(o, d, m, false), W.ctRay(o, d, m)); };
+    { const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0); V3 sd = pivot - body; sd.y = 0; const float sl = len(sd);
+      if (sl > 0.01f) { sd = sd * (1 / sl); const float t = camRay(body, sd, sl + 0.3f); if (t < sl + 0.3f) { pivot.x = body.x + sd.x * std::max(0.0f, t - 0.3f); pivot.z = body.z + sd.z * std::max(0.0f, t - 0.3f); } } }
+    const float minD = 0.25f;   // (it was 0.7 in the town: that held it 0.7 m back even through a wall right behind you)
+    { const V3 rt = yawRight(yaw), upv2(0, 1, 0); float dd = camRay(pivot, D * -1.0f, dist + 0.4f) - 0.4f;
+      for (V3 off : { rt * 0.28f, rt * -0.28f, upv2 * 0.2f, upv2 * -0.2f }) { const float ol = len(off); if (camRay(pivot, off * (1 / ol), ol + 0.05f) < ol + 0.05f) continue;   // (that corner of the lens starts in a wall: not counted)
+          dd = std::min(dd, camRay(pivot + off, D * -1.0f, dist + 0.4f) - 0.4f); }
+      dist = clampf(dd, minD, dist); }
     V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
     if (!init || T - lastT > 0.25f || len(want - eyeS) > 8) { eyeS = want; init = true; } lastT = T;
-    eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt)); eye = eyeS; tgt = pivot + D * 12.0f; up = V3(0, 1, 0); static float sprintK = 0; sprintK += ((me.sprinting ? 1.0f : 0.0f) - sprintK) * (1 - expf(-6 * dt)); fov = 60 + (footOldMove ? 5.0f : 9.0f) * sprintK + 6 * me.slideK - 6 * me.aim * (1 - footAdsK) - 24 * footAdsK + fovKick;   // (3.9.0 the sprint widens the view, eased in and out)
+    eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt));
+    { V3 v = eyeS - pivot; const float L = len(v); if (L > 0.05f) { const float t = camRay(pivot, v * (1 / L), L + 0.3f) - 0.3f; if (t < L) eyeS = pivot + v * (std::max(t, std::min(minD, L)) / L); }
+      const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0), w = eyeS - body; const float M = len(w); if (M > 0.3f) { const float t2 = camRay(body, w * (1 / M), M + 0.2f) - 0.2f; if (t2 < M) eyeS = body + w * (std::max(t2, 0.25f) / M); } }   // (and seen from your head: not round the corner of a wall the shoulder is past)   // (5.1.8 the smoothed eye never left behind a wall the view swung or walked into: in, at once)
+    eye = eyeS;
+    if (s == &me && me.alive && !me.riding) { camFrames++; const V3 body = me.pos + V3(0, footEyeY(me), 0), v = eye - body; const float L = len(v); if (L > 0.3f && camRay(body, v * (1 / L), L) < L - 0.05f) camBlocked++; }   // (5.1.8 tests: frames the eye was behind something from your head) tgt = pivot + D * 12.0f; up = V3(0, 1, 0); static float sprintK = 0; sprintK += ((me.sprinting ? 1.0f : 0.0f) - sprintK) * (1 - expf(-6 * dt)); fov = 60 + (footOldMove ? 5.0f : 9.0f) * sprintK + 6 * me.slideK - 6 * me.aim * (1 - footAdsK) - 24 * footAdsK + fovKick;   // (3.9.0 the sprint widens the view, eased in and out)
     if (float k = scopeK(); k > 0.0f) {   // (2.9.9.27 the camera glides from over the shoulder up into your eye, and the zoom follows it in)
         V3 se = scopeEye(); eye = eye + (se - eye) * k; tgt = eye + D * 12.0f;
         float kz = clampf((k - 0.25f) / 0.75f, 0, 1); kz = kz * kz * (3 - 2 * kz); fov = expf(logf(std::max(fov, 1.0f)) + (logf(scopeFovOf(gunInHand(me)) + fovKick * 0.2f) - logf(std::max(fov, 1.0f))) * kz);

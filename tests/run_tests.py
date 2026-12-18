@@ -4826,6 +4826,22 @@ def _br(*args, seconds=60):
 
 
 @test
+def the_on_foot_camera_stays_out_of_walls():
+    """5.1.8 (the user: "camera going behind walls in gauntlet and main level"): a bot plays you round the island and
+    round each Quake 2 map, the camera placed every frame (FCF_CAMTEST: in a sim too); never a frame with the eye behind
+    something seen from your head (it was 373 of 10536 on the island, 52 of 7200 on the first gauntlet map)"""
+    env = dict(os.environ, FCF_CAMTEST="1")
+    def run(*a, seconds):
+        p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds), "--br", "--brtrack", "0", "--footai"] + [str(x) for x in a], capture_output=True, text=True, timeout=300, cwd=ROOT, env=env)
+        return json.loads(p.stdout.strip().splitlines()[-1])["camBlk"]
+    c = run("--seed", 3, seconds=200)
+    check(c[0] > 5000 and c[1] == 0, "the island: the camera never behind a wall", c)
+    for m in range(4):
+        c = run("--gauntlet", 1, "--gauntletmap", m, "--seed", 5, seconds=90)
+        check(c[0] > 2000 and c[1] == 0, "gauntlet map %d: the camera never behind a wall" % m, c)
+
+
+@test
 def the_battle_royale_plays_out():
     """5.0 (br.h, from Pub Dick's BG): 25 in the plane, everyone jumps, loot, the fog, and it ends with one standing.
     The shops hold rounds; bots take cars and drive them."""

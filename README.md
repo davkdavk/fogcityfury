@@ -92,20 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.7
+## What's new in 5.1.8
 
-- **Aiming is aiming.** From the hip a gun has a real cone: no more no-scoped headshots across the map (a hip-fired
-  sniper is a guess). Down the sights is where the accuracy is. With a mouse, hip fire goes where your crosshair is,
-  with no lock-on; on a pad the lock only takes someone near the crosshair, and a locked shot hits the body, never
-  the head. Bots are the same: wild for their first second on you, steadier once they have tracked you standing
-  still, and only a bot that has settled its aim can hit the head (bot headshots in a match: about 1 in 20 hits
-  before, about 1 in 400 now).
-- **Bots step back.** Too close, they no longer run rings round each other: they back off and come in again.
-- **Rockets are back in races,** with the rocket crates, shields and the bots' rockets (the rampage mode stays gone).
-- **Tidy chevrons.** The barriers' chevrons keep one even beat the length of each fence, instead of starting again at
-  every post; and they show over the water now (the sea's surface had covered them).
-- **Gauntlet ladders:** climbing a Quake 2 ladder is silent and you climb it hand over hand, gun away.
-- **Battle royale cars are solid** on foot: no walking into one someone is in.
+- **The camera stays out of walls** on foot, on the island and in the gauntlet. It now looks for everything solid
+  (the Quake 2 maps' walls and the town's walls and props, not only the buildings' boxes), checks the edges of the
+  view as well as its middle, pulls your shoulder in when you stand against a wall, and comes in at once when you
+  turn or walk into one instead of easing in late. In a bot-played test it was behind something in 373 of 10,536
+  frames on the island and 52 of 7,200 on a gauntlet map; now none, on all four maps.
 
 ## For developers and AI models
 

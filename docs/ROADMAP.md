@@ -99,6 +99,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.1.3 | F3 frame timing on Vulkan | GPU timestamps; CPU without waits | done |
 | 5.1.6 | RT shadows fixed on Vulkan; BR lobbies stay up | finest ground to the ray tracer; netReact off on BR servers | done |
 | 5.1.7 | Real aiming, bots back off, rockets in races, tidy chevrons | hip cone, settled bot aim, no assisted headshots | done |
+| 5.1.8 | On-foot camera stays out of walls | every collider, a lens with width, snap in | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
