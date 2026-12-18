@@ -340,7 +340,7 @@ static float handDipWant(const Fighter& f) {
     float u = 1 - f.reloadT / f.reloadLen; return clampf(std::min(u / 0.16f, (1 - u) / 0.2f), 0, 1);
 }
 static float swapDip(const Fighter& f) { if (f.swapT <= 0) return 0; return f.swapT > SWAP_UP ? clampf(1 - (f.swapT - SWAP_UP) / SWAP_DOWN, 0, 1) : f.swapT / SWAP_UP; }   // 0 up .. 1 at the hip
-static int gunInHand(const Fighter& f) { if (f.meleeT > 0) return G_FISTS; return f.swapT > SWAP_UP && f.prevGun >= 0 ? f.prevGun : f.gun; }   // (5.2.1 a quick punch: the fist, the gun lowered)   // (the old one, on its way down)
+static int gunInHand(const Fighter& f) { if (f.meleeT > 0 || f.swim) return G_FISTS;   /* (5.4.0 swimming: the gun put away) */ return f.swapT > SWAP_UP && f.prevGun >= 0 ? f.prevGun : f.gun; }   // (5.2.1 a quick punch: the fist, the gun lowered)   // (the old one, on its way down)
 // 3.6.10.24 a reload you can watch. The left hand leaves the fore-end, takes the magazine at the well and draws it out;
 // lets it fall; goes to the pouches on the belt, comes back with a full one, pushes it home and returns to the fore-end.
 // A shotgun: the hand brings each shell from the belt to the port under the receiver. reloadU: how far through (0..1),
@@ -581,6 +581,30 @@ static void footstep(Fighter& f, bool wading, int foot) {
     }
 }
 static void plantForTests(const Fighter& f);   // (3.6.10.64, with the poses below)
+// 5.4.0 (the user: "The players need proper swimming mechanics") swimming. At the surface you float with your head out,
+// riding the swell, a breaststroke, or a crawl sprinting on stamina. Crouch, or looking well down as you swim on, dives;
+// under it you swim the way you look, jump up, crouch down, and your breath runs out (then it hurts, till you come up).
+// Swim at a pier, a wall or a bank you can reach and you pull yourself out. Guns are put away in the water. Bots follow
+// whoever they are after into it and swim for the shore once they have nobody there to chase
+static const float SWIM_SLOW = 2.3f, SWIM_FAST = 3.6f, SWIM_UNDER = 2.6f, SWIM_REST = 1.22f, SWIM_DEEP = 1.35f, SWIM_STAND = 1.15f, BREATH_S = 22.0f;   // (m/s; the body's root below the surface, floating; deeper than this you swim, shallower than that you stand; seconds of breath)
+static int swimStrokes = 0, swimDives = 0, swimDrowned = 0, swimClimbs = 0, swimBots = 0, swimSplash = 0; static float swimDeepest = 0, swimUnderT = 0;   // (tests: the general dump's "swim")
+static float swimTest[6] = { 0, 1e9f, 0, 0, 0, 0 };   // (tests, FCF_SWIMTEST: which, the bot's nearest to you, its frames swimming, swimming at the end, the ground's height where it is, alive)
+static bool waterTop(V3 p, float& top) {   // in the water at p (a body standing there, its feet): its surface
+    if (q2Deep(p)) { if (!q2WaterFn || !q2WaterFn(p + V3(0, 0.3f, 0))) return false;
+        float lo = p.y + 0.3f, hi = lo; while (hi < p.y + 12 && q2WaterFn(V3(p.x, hi, p.z))) { lo = hi; hi += 0.5f; }   // (up to where it stops, then halved down to a centimetre)
+        for (int i = 0; i < 6; i++) { float m = (lo + hi) / 2; if (q2WaterFn(V3(p.x, m, p.z))) lo = m; else hi = m; } top = lo; return true; }
+    if (W.HW(p.x, p.z) >= -0.05f) return false;
+    top = seaY(p.x, p.z, T, W.seaAmp(p.x, p.z)); return p.y < top;
+}
+static V3 shoreNear(V3 p) {   // the nearest ground out of the sea (for a bot swimming with nobody to chase)
+    for (float r = 3; r < 300; r += 3) for (int k = 0; k < 24; k++) { float a = k * 0.2618f; V3 q = p + V3(cosf(a) * r, 0, sinf(a) * r);
+        if (W.HW(q.x, q.z) > 0.25f && !solidAt(V3(q.x, W.H(q.x, q.z) + 1, q.z), false)) { q.y = W.ground(q.x, q.z, W.H(q.x, q.z) + 1); return q; } }
+    return p;
+}
+static float swimChase[NSLOT];   // (5.4.0 when a battle royale bot last went after a swimmer, br.h)
+static bool botMaySwim(const Fighter& f) {   // in it already, or the one it is after is
+    if (f.swim || (f.id >= 0 && f.id < NSLOT && T - swimChase[f.id] < 0.5f && swimChase[f.id] > 0)) return true; const int t = f.target; return t >= 0 && t < NSLOT && fighters[t].on && fighters[t].alive && fighters[t].swim && flatDist(fighters[t].pos, f.pos) < 60;
+}
 static float botWallT = 0, botCarT = 0;   // (tests) bot-seconds spent walking into a wall, and into a car
 static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canMove) {
     f.sinceShot += dt; if (f.sinceShot > 0.18f) f.bloom = std::max(0.0f, f.bloom - dt * FEEL[f.gun].bloomBack * (f.run < 0.5f ? 1.0f : 0.6f));   // (holding the trigger keeps it open)
@@ -605,7 +629,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // 2.8 the buttons: a press is the moment it goes down. A jump pressed a little early still happens when it can
     bool crouchHit = in.crouch && !f.prevCrouch; f.jumpBuf = in.jump && !f.prevJump ? 0.12f : std::max(0.0f, f.jumpBuf - dt); f.prevJump = in.jump; f.prevCrouch = in.crouch;
     bool mantling = f.mantleT >= 0;
-    if (in.roll && !f.prevRoll && f.rollT <= 0 && f.rollCD <= 0 && f.stamina > 0.25f && !mantling && !f.air) {
+    if (in.roll && !f.prevRoll && f.rollT <= 0 && f.rollCD <= 0 && f.stamina > 0.25f && !mantling && !f.air && !f.swim) {
         f.rollT = ROLL_LEN; f.rollCD = 1.1f; f.stamina -= 0.25f; f.rollYaw = ml > 0.2f ? atan2f(mv.x, mv.z) : f.yaw; f.yaw = f.rollYaw; f.slideT = 0; sfx(f.pos, 500, 0.18f, 0.25f, 1, -300);
     }
     // 3.9.4 a ladder (world.h skyways): walk into one at its foot, or off the roof's edge at its top, and you are on it.
@@ -622,7 +646,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     }
     if (f.ladder < 0 && !mantling && !f.mini && !f.bot && &f == &me && ml > 0.3f && f.ladderCD <= 0 && f.rollT <= 0) {
         bool top = false; int li = W.ladderNear(f.pos, mv * (1 / ml), top);
-        if (li >= 0) { const Ladder& L = W.ladders[li]; f.ladder = li; f.vel = V3(); f.air = false; f.slideT = 0; f.climbPh = 0; f.climbV = 0; f.jumpBuf = 0; if (top) f.pos.y = L.y1 - 1.5f; f.ladderCD = 0.3f; }
+        if (li >= 0) { const Ladder& L = W.ladders[li]; f.ladder = li; f.vel = V3(); f.air = false; f.swim = f.under = false;   /* (5.4.0 a pier's swim ladder, from the water) */ f.slideT = 0; f.climbPh = 0; f.climbV = 0; f.jumpBuf = 0; if (top) f.pos.y = L.y1 - 1.5f; f.ladderCD = 0.3f; }
     }
     if (f.ladder >= 0 && f.ladder < (int)W.ladders.size()) {
         const Ladder& L = W.ladders[f.ladder]; V3 n(L.nx, 0, L.nz);
@@ -641,19 +665,19 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     f.prevRoll = in.roll; bool rolling = f.rollT > 0; if (rolling) f.rollT = std::max(0.0f, f.rollT - dt);
     // a slide: crouch while sprinting (or running flat out). It carries you on for SLIDE_LEN seconds, low, and you can shoot from it
     V3 hv0(f.vel.x, 0, f.vel.z); float sp0 = len(hv0);
-    if (crouchHit && !f.air && !rolling && !mantling && f.slideT <= 0 && (f.sprinting || sp0 > FOOT_RUN + 0.8f)) {
+    if (crouchHit && !f.air && !rolling && !mantling && !f.swim && f.slideT <= 0 && (f.sprinting || sp0 > FOOT_RUN + 0.8f)) {
         f.slideT = SLIDE_LEN; f.slideV = std::max(sp0, FOOT_SPRINT) * 1.25f; f.slideDir = sp0 > 0.5f ? hv0 * (1 / sp0) : yawDir(f.yaw); fmv.slides++; fmv.slideFrom[0] = f.pos.x; fmv.slideFrom[1] = f.pos.z;
         sfx(f.pos, 260, 0.35f, 0.22f, 1, -120);
     }
     bool sliding = f.slideT > 0;
-    f.crouch = (in.crouch || sliding) && !rolling && !mantling;
+    f.crouch = (in.crouch || sliding) && !rolling && !mantling && !f.swim;   // (5.4.0 in the water crouch dives instead)
     // aiming: you lock on to whoever is nearest the middle of your view; a bot has already chosen
     // 2.6 the trigger, for you: a tap just before the gun is ready is kept (a fifth of a second) and fires the moment it is
     static bool prevFire = false; static float tapBuf = 0; bool you = &f == &me && !f.bot;
     if (you) { if (in.fire && !prevFire) tapBuf = 0.2f; else tapBuf = std::max(0.0f, tapBuf - dt); prevFire = in.fire; if (tapBuf > 0 && canFire) in.fire = true; }
-    bool trigger = in.fire && canFire && !rolling && !mantling && f.meleeT <= 0; float aimYaw = f.bot ? f.yaw : footYaw;
+    bool trigger = in.fire && canFire && !rolling && !mantling && f.meleeT <= 0 && !f.swim; float aimYaw = f.bot ? f.yaw : footYaw;
     if (you && footTouchAim) { V3 d = footAimPt - f.pos; aimYaw = atan2f(d.x, d.z); }   // (2.9.1 he turns to the finger)
-    bool ads = in.ads && !f.bot && !rolling && !mantling;
+    bool ads = in.ads && !f.bot && !rolling && !mantling && !f.swim;
     if (!f.bot) { if (ads) f.target = -1; else if (footTouchAim && you) f.target = trigger ? pickFoe(f, aimYaw, 0.14f) : -1; else if (footLookMouse) f.target = -1; else if (trigger || f.aimHold > 0) f.target = pickFoe(f, footYaw, 0.35f); else f.target = -1; }   // (5.1.7 a mouse aims itself; a pad's lock only near the crosshair)   // (a finger: locks only onto someone right by it)   // (down the sights: no lock, you aim)
     if (f.target >= 0 && !tgtAlive(f.target)) f.target = -1;
     if (f.target >= 0 && f.target == f.aimAt) f.aimT += dt; else { f.aimAt = f.target; f.aimT = 0; } if (f.hurtT > 0) f.aimT = std::min(f.aimT, 0.4f);   // 5.1.7 how long its aim has been on them (a hit throws it off)
@@ -666,12 +690,20 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (f.stamina <= 0.02f) f.winded = true; else if (f.stamina > 0.3f) f.winded = false;
     f.sprinting = in.sprint && !aiming && !rolling && !f.crouch && !mantling && ml > 0.5f && !f.winded;
     f.stamina = clampf(f.stamina + (f.sprinting ? -dt / (&f == &me ? footLungs : 4.5f) : dt / 5.0f), 0, 1);
-    f.swim = !f.mini && q2Deep(f.pos) && q2WaterFn && q2WaterFn(f.pos + V3(0, 1.2f, 0));   // 3.9.10 in a Quake 2 level's water to the chest: swimming
-    // 5.2.2 (the user: "you can swim in guantlet maps but not normal city") and in the sea: water over 1.3 m deep, to the
-    // chest. It used to stop you at a metre deep. The bots still keep out of it: they find no way back
-    if (!f.swim && !f.mini && !q2Deep(f.pos) && !f.riding && W.HW(f.pos.x, f.pos.z) < -1.3f && f.pos.y + 1.2f < seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z))) { f.swim = true; seaSwims++; }
+    // 5.4.0 in the water: deeper than SWIM_DEEP with the chest under, you swim (the sea, 5.2.2, and a Quake 2 level's water,
+    // 3.9.10). In it, shallower than SWIM_STAND at the surface, you stand up again. Bots only follow someone in (botMaySwim)
+    float wTop = 0; const bool inWater = !f.mini && !f.riding && !mantling && waterTop(f.pos, wTop);
+    if (inWater) { const float depth = wTop - g0; f.waterTop = wTop;
+        if (!f.swim && depth > SWIM_DEEP && f.pos.y + 1.15f < wTop) {   // (a bot too, however it got there: botMaySwim only lets it walk in after someone)
+            f.swim = true; f.under = false; f.air = false; f.slideT = 0; f.rollT = 0; f.swimT = 0;
+            if (f.vel.y < -2.5f) { swimSplash++; for (int i = 0; i < 26; i++) { float a = grng.r(0, 6.2832f), r = grng.r(0.5f, 2.2f); spawn(V3(f.pos.x, wTop + 0.05f, f.pos.z), V3(cosf(a) * r, grng.r(2.5f, 6.0f), sinf(a) * r), 0.8f, 0.16f, 0.5f, V3(0.80f, 0.88f, 0.95f), 0.7f, 0, -7); }
+                placedSfx(gsfx::S_STEP + 6, f.pos, 1.0f); sfx(f.pos, 120, 0.35f, std::min(0.5f, -f.vel.y * 0.05f), 1, -60); }
+        } else if (f.swim && !f.under && depth < SWIM_STAND) f.swim = false;   // (wading out: on your feet)
+    } else if (f.swim && !mantling) { f.swim = false; f.under = false; }
+    else if (!inWater) f.under = false;
+    if (f.swim) { f.swimT += dt; if (!q2Deep(f.pos)) seaSwims++; if (f.bot) swimBots++; } else f.swimT = 0;
     float top = rolling ? FOOT_ROLL : aiming ? FOOT_AIM : f.sprinting ? FOOT_SPRINT : FOOT_RUN; bool wading = W.HW(f.pos.x, f.pos.z) < -0.05f && f.pos.y < 0.1f; if (wading) top *= clampf(0.85f - 0.9f * (seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z)) - f.pos.y), 0.3f, 0.85f);   // (3.6.10.23 by its depth: ankle deep hardly slows you, waist deep is a slog; 32 cm as it was)
-    if (f.swim) top *= 0.55f;
+    if (f.swim) top = f.under ? SWIM_UNDER : f.sprinting ? SWIM_FAST : SWIM_SLOW;   // (5.4.0 a crawl, on stamina, or a breaststroke; under, a glide)
     if (f.crouch && !f.air && !sliding) top = std::min(top, aiming ? FOOT_CROUCH * 0.8f : FOOT_CROUCH);
     bool vyJet = false; V3 want = rolling ? yawDir(f.rollYaw) * top : mv * top, hv(f.vel.x, 0, f.vel.z), dv = want - hv; float dl = len(dv), acc = (rolling ? 70.0f : ml > 0.05f ? 38.0f : 30.0f) * dt;
     if (f.air && !rolling) acc = (ml > 0.05f ? (footOldMove ? 10.0f : 26.0f) : 2.0f) * dt;   // (in the air: control, and the run carries on. 3.9.0 a good deal of it: steer a jump where you want it)
@@ -680,7 +712,8 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (ml > 0.2f) { float a = wrapPi(atan2f(mv.x, mv.z) - atan2f(f.slideDir.x, f.slideDir.z)), r = clampf(a, -1.5f * dt, 1.5f * dt), c = cosf(r), s = sinf(r); f.slideDir = V3(f.slideDir.x * c + f.slideDir.z * s, 0, -f.slideDir.x * s + f.slideDir.z * c); }
         f.slideV = std::max(3.5f, f.slideV - dt * 7.8f); hv = f.slideDir * f.slideV; f.slideT -= dt;
         fmv.slideT += dt;
-    } else if (f.air || rolling || f.mini) hv = dl <= acc ? want : hv + dv * (acc / dl);
+    } else if (f.swim) { const float a2 = (ml > 0.05f ? 6.5f : 2.5f) * dt; hv = dl <= a2 ? want : hv + dv * (a2 / dl); }   // (5.4.0 the water: slow to get going, a glide to a stop)
+    else if (f.air || rolling || f.mini) hv = dl <= acc ? want : hv + dv * (acc / dl);
     else if (footOldMove) hv = footSteer(f, hv, want, aiming || (you && footStrafeOnly && !f.sprinting), dt);   // 3.6.10.64 a run-up, a stop, an arc
     else { float a2 = (len(want) > 0.05f ? 60.0f : 48.0f) * dt; hv = dl <= a2 ? want : hv + dv * (a2 / dl); }   // 3.9.0 (the user: "our movement is from 1998"; "make it feel like" Narrow One): at speed in a tenth of a second, stopped as fast, any way at once
     // facing: the target while aiming, otherwise the way you run (or slide)
@@ -695,7 +728,11 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // a jump, or (a ledge or a car in front, low enough) a mantle up onto it. In the air, pushing at a ledge in reach climbs it too
     if (!mantling && !rolling && !f.mini) {
         V3 dir = ml > 0.2f ? mv * (1 / ml) : yawDir(f.yaw), to; bool want2 = f.jumpBuf > 0 && (!f.air || f.coyote > 0 || f.swim);
-        if ((want2 && ledgeAhead(f, dir, 0.75f, 1.85f, to)) || (f.air && ml > 0.3f && f.vel.y < 4 && ledgeAhead(f, dir, 0.3f, 1.35f, to))) {
+        if (f.swim && !f.under && (want2 || ml > 0.5f) && fabsf(f.pos.y - (f.waterTop - SWIM_REST)) < 0.5f && ledgeAhead(f, dir, 0.45f, SWIM_REST + 1.6f, to)) {   // 5.4.0 swum up to a pier, a wall or a bank you can reach: hauled out
+            f.mantleT = 0; f.mantleA = f.pos; f.mantleB = to; f.mantleLen = 0.55f + 0.12f * std::max(to.y - f.pos.y, 0.0f); f.jumpBuf = 0; f.swim = false; f.under = false; f.air = false; f.vel = V3();
+            mantling = true; fmv.mantles++; swimClimbs++; placedSfx(gsfx::S_STEP + 7, f.pos, 0.8f);
+            for (int i = 0; i < 10; i++) spawn(f.pos + V3(grng.r(-0.4f, 0.4f), SWIM_REST + 0.3f, grng.r(-0.4f, 0.4f)), V3(grng.r(-0.5f, 0.5f), grng.r(-1.0f, 0.2f), grng.r(-0.5f, 0.5f)), 0.6f, 0.08f, 0.2f, V3(0.8f, 0.88f, 0.95f), 0.6f, 0, -7);
+        } else if ((want2 && !f.swim && ledgeAhead(f, dir, 0.75f, 1.85f, to)) || (f.air && ml > 0.3f && f.vel.y < 4 && ledgeAhead(f, dir, 0.3f, 1.35f, to))) {
             f.mantleT = 0; f.mantleA = f.pos; f.mantleB = to; float rise = to.y - f.pos.y; f.mantleLen = 0.22f + 0.1f * std::max(rise, 0.0f); f.jumpBuf = 0; f.slideT = 0; f.air = false; f.vel = V3();
             mantling = true; sliding = false; fmv.mantles++; fmv.mantleRise = std::max(fmv.mantleRise, rise); sfx(f.pos, 340, 0.12f, 0.25f, 1, 200);
         } else if (want2 && !f.swim) {
@@ -713,7 +750,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         // move: walls, cars, deep water and steps too high all stop you
         V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
-        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f && (f.mini || f.bot)) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
+        if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f && (f.mini || (f.bot && !botMaySwim(f)))) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)
@@ -730,12 +767,34 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
             if (y > top + 0.2f) y = top + 0.2f;   // (at its top: over onto the floor beside it as you keep pushing)
             fmv.climbs += fabsf(vy) * dt; if (f.bot) q2BotClimb += fabsf(vy) * dt; f.airT = 0;   // (5.1.7 the user: no rung sound in the gauntlet)
             f.qLadder = true; f.climbV = vy; f.climbPh += vy * dt; { V3 d(ladMid.x - f.pos.x, 0, ladMid.z - f.pos.z); if (len(d) > 0.05f) f.yaw = atan2f(d.x, d.z); } }   // (5.1.7 the climbing pose, facing the ladder)
-        else if (f.swim) { float want = in.jump ? 2.4f : in.crouch ? -1.8f : 0.6f; vy += (want - vy) * (1 - expf(-5 * dt)); y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); } }   // (3.9.10 swimming: floating up to the surface, faster with jump held; crouch dives)
+        else if (f.swim) {   // 5.4.0 floating: held at the surface on a spring (it rides the swell). Under: the way you look, jump up, crouch down, and a little lift
+            const float rest = f.waterTop - SWIM_REST, look = you && !footTouchAim ? clampf((footPitch - 0.2f) * 1.8f, -1, 1) : 0.0f;   // (look: how far down past the camera's rest you look; touch has its buttons only)
+            if (!f.under) { vy += ((rest - y) * 14 - vy * 5) * dt;
+                if ((crouchHit || (look > 0.55f && ml > 0.3f)) && y < rest + 0.3f && rest - g > 0.4f) { f.under = true; vy = -2.2f; swimDives++; sfx(f.pos, 200, 0.2f, 0.18f, 1, -120); } }   // (a dive)
+            else { float w = in.jump ? 2.4f : in.crouch ? -2.3f : 0.6f; w -= look * SWIM_UNDER * ml; vy += (w - vy) * (1 - expf(-4 * dt));
+                if (y >= rest - 0.05f && vy > 0) { f.under = false; y = std::min(y, rest); if (f.breath < 0.6f) sfx(f.pos, 520, 0.25f, 0.3f, 1, 260); } }   // (surfaced: a gasp if you were short)
+            y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); }
+            if (f.under && y < rest + 0.1f && look != 0) { const float k = sqrtf(std::max(0.15f, 1 - look * look * ml)); hv = hv * (1 - (1 - k) * std::min(1.0f, 6 * dt)); }   // (diving steeply: less of it along)
+        }
         else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }
         else { if (!wasAir && g - y > slopeOK) f.stepOff -= g - y; y = g; vy = 0; }
         f.pos = V3(np.x, y, np.z); f.vel = V3(hv.x, vy, hv.z); f.air = !f.swim && qLad < 0 && y > g + 0.02f;
         sp = sqrtf(hv.x * hv.x + hv.z * hv.z);
     }
+    if (f.swim || f.breath < 1) {   // 5.4.0 breath: under, it runs out (yours goes further with the lungs you have earned), then the water hurts till you come up
+        const float lungs = BREATH_S * (&f == &me ? footLungs / 4.5f : 1.0f);
+        if (f.swim && f.under) { f.breath = std::max(0.0f, f.breath - dt / lungs); if (you) swimUnderT += dt;
+            if (f.breath <= 0) { if ((f.drownT -= dt) <= 0) { f.drownT = 0.75f; damageFighter(f, 9, -1, V3(0, 1, 0), true); swimDrowned++; if (you) say("SURFACE FOR AIR!", V3(0.5f, 0.8f, 1), 1.0f); } } else f.drownT = 0.3f;
+            if (fmodf(T + f.id * 0.37f, f.breath < 0.25f ? 0.35f : 0.9f) < dt) for (int i = 0; i < 3; i++) spawn(f.pos + V3(0, 1.5f, 0) + yawDir(f.yaw) * 0.2f, V3(grng.r(-0.2f, 0.2f), grng.r(0.6f, 1.2f), grng.r(-0.2f, 0.2f)), 1.2f, 0.05f, 0.1f, V3(0.85f, 0.95f, 1.0f), 0.55f, 0, 2.5f);   // (bubbles; faster short of breath)
+            if (you) swimDeepest = std::max(swimDeepest, f.waterTop - SWIM_REST - f.pos.y); }
+        else f.breath = std::min(1.0f, f.breath + dt / 3.5f);
+    }
+    if (f.swim) { const float vy2 = f.vel.y, hs = sqrtf(f.vel.x * f.vel.x + f.vel.z * f.vel.z); f.swimPitch += ((f.under ? clampf(atan2f(-vy2, std::max(hs, 0.4f)), -1.2f, 1.2f) : 0.0f) - f.swimPitch) * (1 - expf(-6 * dt));   // (the body tilts down a dive, up a climb)
+        const float ph0 = f.strokePh; f.strokePh += hs * dt / (f.sprinting ? 1.6f : 1.3f);   // (a stroke every 1.3 m, the crawl's every 1.6)
+        if (!f.under && hs > 0.6f && floorf(f.strokePh) != floorf(ph0)) { swimStrokes += &f == &me; float d = flatDist(f.pos, me.pos);
+            if (d < 40) { placedSfx(gsfx::S_STEP + 6 + ((int)f.strokePh & 1), f.pos, f.sprinting ? 0.9f : 0.6f);
+                for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 4; i++) spawn(V3(f.pos.x, f.waterTop + 0.02f, f.pos.z) + yawDir(f.yaw) * 0.5f + yawRight(f.yaw) * (0.35f * sd), V3(grng.r(-0.6f, 0.6f), grng.r(1.2f, 2.6f), grng.r(-0.6f, 0.6f)) + f.vel * 0.3f, 0.5f, 0.07f, 0.25f, V3(0.82f, 0.9f, 0.97f), 0.6f, 0, -7); } } }
+    else f.swimPitch *= expf(-8 * dt);
     if (f.air) { f.airT += dt; f.coyote = std::max(0.0f, f.coyote - dt); if (&f == &me && fmv.jumps) { fmv.peak = std::max(fmv.peak, f.pos.y - fmv.jumpFrom); fmv.airT = f.airT; } }
     else { f.airT = 0; f.coyote = 0.1f; }
     if (&f == &me && !sliding && f.slideT <= 0 && fmv.slides && fmv.slideDist == 0) fmv.slideDist = hypotf(f.pos.x - fmv.slideFrom[0], f.pos.z - fmv.slideFrom[1]);
@@ -772,7 +831,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // after it. With the fists in hand it is just a punch
     f.meleeT = std::max(0.0f, f.meleeT - dt);
     const bool meleeHit2 = in.melee && !f.prevMelee; f.prevMelee = in.melee;
-    if (meleeHit2 && f.alive && !rolling && !mantling && !f.riding && f.meleeT <= 0 && f.cd <= (f.gun == G_FISTS ? 0.0f : 0.25f) && f.ladder < 0 && !f.qLadder) {
+    if (meleeHit2 && f.alive && !rolling && !mantling && !f.riding && !f.swim && f.meleeT <= 0 && f.cd <= (f.gun == G_FISTS ? 0.0f : 0.25f) && f.ladder < 0 && !f.qLadder) {
         const int was = f.gun; f.yaw = aimYaw; f.gun = G_FISTS; fireGun(f, aimYaw); f.gun = was;
         if (was != G_FISTS) { f.meleeT = 0.45f; f.cd = std::max(f.cd, 0.5f); f.reloadT = 0; }
         f.sinceShot = 0; f.aim = 1; meleeThrown++;
@@ -785,6 +844,7 @@ static void footRemoteMove(Fighter& f, uint8_t mv, float dt) {
     float g = footGround(f.pos, f.pos.y + 0.6f); f.air = !(mv & net::MV_MANTLE) && f.pos.y > g + 0.12f; f.crouch = mv & net::MV_CROUCH; f.slideT = (mv & net::MV_SLIDE) ? 0.1f : 0.0f;
     f.crouchK += ((f.crouch && !f.air ? 1.0f : 0.0f) - f.crouchK) * (1 - expf(-16 * dt)); f.slideK += ((f.slideT > 0 ? 1.0f : 0.0f) - f.slideK) * (1 - expf(-14 * dt));
     f.mantleT = (mv & net::MV_MANTLE) ? 0.5f : -1.0f; f.airT = f.air ? f.airT + dt : 0;
+    { float top = 0; f.swim = !f.riding && !(mv & net::MV_MANTLE) && waterTop(f.pos, top) && top - g > SWIM_DEEP && f.pos.y + 1.15f < top; if (f.swim) { f.air = false; f.waterTop = top; f.under = f.pos.y < top - SWIM_REST - 0.3f; } else f.under = false; }   // (5.4.0 somebody else's swimmer: in the water by where they are)
 }
 
 // your input, on foot: running is relative to the camera. `turn` is how hard the stick or keys pull sideways (the camera swings that way)

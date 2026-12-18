@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.3.2
+
+- **Vulkan on Android starts.** 5.3.1's Vulkan game stopped with "the Vulkan renderer is missing a shader": the
+  Android build made its shaders' text a little differently from the desktop build (no ray tracing or HIGH code), so
+  the prebuilt shaders weren't found. It now makes the same text; ray tracing stays off on phones without it.
+- **A failed Vulkan try is forgotten on update.** A phone that fell back to OpenGL ES after a failed Vulkan start
+  tries Vulkan again once the app is updated.
+
 ## What's new in 5.3.1
 
 - **The Android APK is back** with Vulkan in it (5.3.0's Android build stopped on where SDL's Vulkan header is found on

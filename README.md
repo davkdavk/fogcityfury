@@ -92,13 +92,18 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.3.2
+## What's new in 5.4.0
 
-- **Vulkan on Android starts.** 5.3.1's Vulkan game stopped with "the Vulkan renderer is missing a shader": the
-  Android build made its shaders' text a little differently from the desktop build (no ray tracing or HIGH code), so
-  the prebuilt shaders weren't found. It now makes the same text; ray tracing stays off on phones without it.
-- **A failed Vulkan try is forgotten on update.** A phone that fell back to OpenGL ES after a failed Vulkan start
-  tries Vulkan again once the app is updated.
+- **Proper swimming.** You float at the surface with your head out, riding the swell, with a breaststroke, or a faster
+  crawl when you sprint (it uses stamina). Strokes splash and you hear them.
+- **Diving.** Crouch (or look well down as you swim) to dive; under water you swim the way you look, jump takes you up,
+  crouch down, and letting go floats you back up. An AIR bar shows your breath (about 22 s, more with the lungs you've
+  earned); run out and the water hurts till you surface.
+- **Climbing out.** Swim at a ledge you can reach and you haul yourself out; beaches you just swim in and stand up. The
+  piers have a swim ladder down each side, so you can climb out onto the deck, or climb down into the sea.
+- **Guns are put away in the water**, for everyone: no shooting, aiming or punching while swimming.
+- **Bots swim too.** An armed bot goes into the water after someone swimming out of its reach, and a bot in the sea
+  with nobody to chase swims for the shore (no more being washed ashore when it lands in the sea).
 
 ## For developers and AI models
 

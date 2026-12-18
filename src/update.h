@@ -19,6 +19,13 @@ static void update(float dt) {
     rippleWakes();
     T += dt; frameNo++;
     if (g_noGL && getenv("FCF_FEETTEST")) for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || (!q2Deep(f.pos) && !getenv("FCF_FEETALL"))) continue; float b, a; ualb::feetDepth(f, drawPose(f), b, a); feetN++; if (b > 0.05f) feetDeepB++; if (a > 0.05f) feetDeepA++; feetMaxA = std::max(feetMaxA, a); }   // (5.1.9 tests: feet under a Quake 2 level's floor, drawn without and with the plant)
+    if (g_noGL && br::on && getenv("FCF_SWIMTEST")) { Fighter& b = fighters[1]; static bool put = false;   // 5.4.0 tests: once you and bot 1 are down, 1: you out in the sea and the bot on the beach behind you; 2: the bot out in the sea alone
+      if (!put && me.alive && b.on && b.alive && b.bot && !br::air(0) && !br::air(1) && !me.air && !b.air) { put = true; const bool chase = atoi(getenv("FCF_SWIMTEST")) == 1;
+        for (int a = 0; a < 16 && !swimTest[0]; a++) { const float ang = a * 0.3927f; V3 d(sinf(ang), 0, cosf(ang)); bool land = false;
+          for (float r = 0; r < 740; r += 2) { V3 p = d * r; const float h = W.HW(p.x, p.z); if (h > 0.5f) land = true; else if (land && h < -2.5f) {
+              auto at = [](Fighter& f, V3 q) { q.y = W.ground(q.x, q.z, 50); f.pos = q; f.lastPos = q; f.vel = V3(); f.air = false; };
+              if (chase) { at(me, p + d * 40); at(b, p - d * 25); b.ammo[G_RIFLE] = 90; b.mag[G_RIFLE] = MAG[G_RIFLE].size; b.gun = G_RIFLE; } else at(b, p + d * 35); swimTest[0] = chase ? 1 : 2; break; } } } }
+      if (put) { if (b.swim) swimTest[2]++; if (swimTest[0] == 1 && b.alive && me.alive) swimTest[1] = std::min(swimTest[1], flatDist(b.pos, me.pos)); swimTest[3] = b.swim; swimTest[4] = W.HW(b.pos.x, b.pos.z); swimTest[5] = b.alive; } }
     if (g_noGL && getenv("FCF_CAMTEST") && footView()) { V3 e, t, u; float fv; footCamera(e, t, u, fv, dt); }   // (5.1.8 tests: the on-foot camera placed in a sim too, for camBlk)
     if (logoT >= 0) { float t0 = logoT; logoT += dt; logoSounds(t0, logoT); if (logoT >= LOGO_LEN) logoT = -1; }
     bgbuild::poll();   // (3.6.4 a track built in the background: swapped in when it is ready)

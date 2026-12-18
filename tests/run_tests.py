@@ -4700,6 +4700,38 @@ def bots_take_cover_and_play_domination_as_a_team():
 
 
 @test
+def proper_swimming():
+    """5.4.0 (the user: "The players need proper swimming mechanics"; surface swimming, diving, climbing out, bots swim
+    too, guns put away). Off a beach you float at the surface, head out, with strokes (a crawl sprinting); crouch dives,
+    and under the water you run out of breath (22 s) and then it hurts till you come up; let go and you float back up.
+    A pier's swim ladder takes you from the water onto its deck. In the battle royale a bot out at sea swims for the
+    shore, and an armed one goes into the water after someone swimming out of its reach."""
+    b = sim("--track", 0, "--state", 3, seconds=0.1)["seaSwim"]
+    base = ("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", b[2], b[3], b[4])
+    d = sim(*base, "--holdat", "0.6:W:10", seconds=12)
+    s = d["swim"]; check(s[9] == 1 and s[10] == 0 and s[0] >= 5 and -1.8 < d["mePos"][1] < 0.0, "swimming at the surface, stroking", (s, d["mePos"]))
+    d = sim(*base, "--holdat", "0.6:W:8", "--holdat", "8:C:3", seconds=14); s = d["swim"]
+    check(s[1] == 1 and s[6] > 2.0 and s[8] < 1.0 and s[2] == 0 and s[11] == 100, "crouch dives: under, deeper, breath going, not hurt yet", s)
+    up = sim(*base, "--holdat", "0.6:W:8", "--holdat", "8:C:3", seconds=26)["swim"]
+    check(up[10] == 0 and up[8] > s[8], "let go, you float back up and get your breath", up)
+    d = sim(*base, "--holdat", "0.6:W:8", "--holdat", "8:C:40", seconds=45)["swim"]
+    check(d[2] >= 3 and d[11] < 100 and d[7] > 20, "held under: out of breath, then it hurts", d)
+    lad = json.loads(subprocess.run([BIN, "--sim", "--seconds", "0.1", "--raceguns", "--track", "1", "--state", "3"], capture_output=True, text=True, timeout=180, env=dict(os.environ, FCF_COAST="1")).stdout.strip().splitlines()[-1])["swimLadders"]
+    check(lad[0] == 2, "a swim ladder down each side of the pier", lad)
+    x, z, nx, nz = lad[1] + lad[3] * 6, lad[2] + lad[4] * 6, lad[3], lad[4]
+    d = sim("--track", 1, "--state", 3, "--press", "0.05:G", "--footat", round(x, 2), round(z, 2), round(math.atan2(-nx, -nz), 4), "--holdat", "0.6:W:4", seconds=6)
+    check(d["mePos"][1] > 2.4 and d["swim"][9] == 0, "swum to it and up onto the deck", d["mePos"])
+    src = open(os.path.join(ROOT, "src", "foot.h")).read()
+    check("if (f.meleeT > 0 || f.swim) return G_FISTS;" in src and "&& f.meleeT <= 0 && !f.swim;" in src, "the gun put away in the water: no shots, no sights")
+    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "150", "--br", "--brtrack", "0", "--seed", "1"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SWIMTEST="2"))
+    t = json.loads(out.stdout.strip().splitlines()[-1])["swimTest"]
+    check(t[0] == 2 and t[2] > 120 and t[3] == 0 and t[4] > 0.3 and t[5] == 1, "a bot out at sea swims back to land", t)
+    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "150", "--br", "--brtrack", "0", "--seed", "1"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SWIMTEST="1"))
+    t = json.loads(out.stdout.strip().splitlines()[-1])["swimTest"]
+    check(t[0] == 1 and t[2] > 120 and t[1] < 5, "an armed bot swims out after you", t)
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3

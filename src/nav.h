@@ -57,7 +57,7 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
     for (const World::Disc& d : W.discs) g.box(V3(d.x, 0, d.z), V3(1, 0, 0), V3(0, 0, 1), d.r * 0.85f, d.r * 0.85f, d.y0, d.top);
     if (cars) eachCar([&](const Car& k) { float cy = cosf(k.yaw), sy = sinf(k.yaw); g.box(k.pos, V3(cy, 0, -sy), V3(sy, 0, cy), 1.0f, 2.4f, k.pos.y - 0.3f, k.pos.y + 1.4f); });
     // the ladders: links from the foot to the roof, both ways
-    for (int li = 0; li < (int)W.ladders.size(); li++) { const Ladder& L = W.ladders[li]; if (L.x < x0 + 2 || L.x > x1 - 2 || L.z < z0 + 2 || L.z > z1 - 2) continue;
+    for (int li = 0; li < (int)W.ladders.size(); li++) { const Ladder& L = W.ladders[li]; if (L.y0 < -0.5f) continue; if (L.x < x0 + 2 || L.x > x1 - 2 || L.z < z0 + 2 || L.z > z1 - 2) continue;
         float a[6] = { L.x + L.nx * 0.5f, L.y0, L.z + L.nz * 0.5f, L.x - L.nx * 1.4f, L.y1, L.z - L.nz * 1.4f }; for (float f : a) lv.push_back(f); lid.push_back(li); }
     }   // (the island's)
     if (q2) { int nb = 0; V3 lo2, hi2; std::vector<V3> done;   // 5.0.5 the level's ladders: a way up each, from the floor at its open side to the ledge at its top (both ways: foot.h takes a walker over the top and down)
