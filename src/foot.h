@@ -1018,7 +1018,7 @@ static void buildFighter() {
 // [0] the left limb, [1] the right. twist turns the chest over the hips. gun: where the gun is, from the hips' frame
 // (base, then up hipY), when held in both hands (gunFree false: it rides in the right hand, as it did)
 static const float RIDE_HIP = 0.46f;   // (3.6.10.25 sat on the jetski: the hips this far above the feet's level, which is the seat's top less this)
-struct Pose { float hipY, lean, twist, bodyX, pivotY, sink, legYaw, splay, pelvis, hipRoll, headY, bank, thigh[2], knee[2], shX[2], shY[2], elbow[2], headX; bool gunFree, oneHand; M4 gun; float handErr; };   // (3.6.10.33 oneHand: the right hand alone on the gun, the left on the jetski's bars)
+struct Pose { float hipY, lean, twist, bodyX, pivotY, sink, legYaw, splay, pelvis, hipRoll, headY, bank, thigh[2], knee[2], shX[2], shY[2], elbow[2], headX; bool gunFree, oneHand; M4 gun; float handErr; float plantLow = 0; };   // (3.6.10.33 oneHand: the right hand alone on the gun, the left on the jetski's bars)
 static const float ARM_L1 = 0.29f; static const V3 ARM_HAND(0, -0.335f, 0.02f);   // the upper arm's length; the palm, from the elbow
 static const float LEG_L1 = 0.45f; static const V3 LEG_SOLE(0, -0.48f, 0.02f);    // the thigh; the sole under the ankle, from the knee
 static V3 xfP(const M4& m, V3 p) { return V3(m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12], m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13], m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]); }
@@ -1202,7 +1202,7 @@ static Pose drawPose(const Fighter& f) {
         cur[k] = rotXv(V3(0, -LEG_L1, 0) + rotXv(LEG_SOLE, P.knee[k]), P.thigh[k]);
         V3 sole = xfP(mul(base, legRoot(P, k)), cur[k]); dh[k] = clampf(footGround(sole, f.pos.y + 0.6f) - (f.pos.y + P.sink), -0.4f, 0.45f);
     }
-    float low = std::min(0.0f, std::min(dh[0], dh[1])); P.sink += low;
+    float low = std::min(0.0f, std::min(dh[0], dh[1])); P.sink += low; P.plantLow = low;   // (5.1.9 the animated body plants its own feet: it takes this back)
     for (int k = 0; k < 2; k++) { float up = dh[k] - low; if (up < 0.01f) continue; float a1, a2;
         ik2(cur[k].y + up, cur[k].z, LEG_L1, LEG_SOLE, 0.0f, 2.6f, a1, a2); P.thigh[k] = a1; P.knee[k] = a2; footPlants++; footPlantMax = std::max(footPlantMax, up); }
     return P;

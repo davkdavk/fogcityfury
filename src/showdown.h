@@ -749,6 +749,8 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt);
 static float footCamAboveNow() {   // (tests: how far the on-foot camera sits above the ground under it)
     V3 e, t, u; float f; footCamera(e, t, u, f, 0.5f); return e.y - W.H(e.x, e.z); }
 static int camFrames = 0, camBlocked = 0;   // (5.1.8 tests)
+static int q2LiftCarried = 0;   // (5.1.9 tests: frames someone was carried by a Quake 2 lift)
+static int feetN = 0, feetDeepB = 0, feetDeepA = 0; static float feetMaxA = 0;   // (5.1.9 tests)
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     if (br::camera(eye, tgt, up, fov, dt)) return;   // (in the plane: br.h)
     static V3 eyeS; static bool init = false; static float lastT = -1;
