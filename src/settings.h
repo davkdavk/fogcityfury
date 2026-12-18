@@ -33,7 +33,7 @@ static void logoSounds(float t0, float t1) {
     for (int i = 0; i < 11; i++) if (at(1.9f + i * 0.075f)) tone(1500 + i * 70, 0.035f, 0.06f, 2);   // the small letters clicking in
 }
 static bool touchOn = false; static float uiW = 1280; static std::vector<TouchBtn> tbtn; static std::vector<Finger> fingers; static int touchLaid = -1;
-static const int H_ROLL = 100, H_DUCK = 101;   // 2.8 touch buttons held for something with no key binding of its own
+static const int H_ROLL = 100, H_DUCK = 101, H_MELEE = 102;   // 2.8 touch buttons held for something with no key binding of its own
 // (2.9.9.10 the touch NITRO button accelerates too: one thumb for both)
 static bool touchHolds(int b) { for (auto& f : fingers) if (f.btn >= 0 && f.btn < (int)tbtn.size() && (tbtn[f.btn].hold == b || (b == B_GAS && tbtn[f.btn].hold == B_NITRO && tbtn[f.btn].style == TS_NITRO && strcmp(tbtn[f.btn].label, "RUN") != 0))) return true; return false; }                                                   // two keys per action (SDL scancodes, 0 = none)
 static const int RES[][2] = { { 800, 600 }, { 854, 480 }, { 1024, 576 }, { 1024, 768 }, { 1280, 720 }, { 1280, 800 }, { 1280, 960 }, { 1280, 1024 }, { 1366, 768 }, { 1440, 900 }, { 1600, 900 }, { 1600, 1200 },
@@ -178,6 +178,7 @@ static void touchLayout() {
             cAct("RELOAD", W - 270, H - 330, 44, TA_RELOAD); if (!showdownOn) cAct("CAR", W - 420, 56, 36, TA_EXIT);
             { size_t a0 = tbtn.size(); cAct("AIM", W - 58, H - 300, 44, TA_AIM); if (touchAds && tbtn.size() > a0) tbtn.back().style = TS_FIRE; }   // 2.9.9.29 aim down the sights (a toggle: lit while on)
             cAct("NADE", W - 400, H - 340, 40, TA_NADE);   // 2.9.9.29 a grenade
+            cHold("PUNCH", W - 190, H - 410, 40, H_MELEE);   // 5.2.1 a quick punch, whatever gun is in hand
             if (showdownOn) pKey("SKIP", 390, topY - 30, 120, SDLK_RETURN, TS_PLAIN, 60);
             break;
         }

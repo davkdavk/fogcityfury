@@ -912,7 +912,9 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"mp3Want\":\"%s\",", mp3::wanted.c_str());
     fprintf(o, "\"radio\":\"%s\",", radio::status.c_str());
     fprintf(o, "\"radioUrl\":\"%s\",", radioUrlNow().c_str());
-    fprintf(o, "\"feetPlant\":[%d,%d,%d],", feetN, ualb::feetLifted, ualb::feetDrops);   // (5.1.10 tests: frames looked at, feet lifted onto the floor, bodies dropped over 3 cm)
+    fprintf(o, "\"feetPlant\":[%d,%d,%d],", feetN, ualb::feetLifted, ualb::feetDrops);
+    fprintf(o, "\"melee\":[%d,%d,%d],", meleeThrown, (int)me.punchN, me.gun);
+    fprintf(o, "\"roofRooms\":[%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f],", (int)(W.roofRooms.size() / 5), br::roofStash, W.roofRooms.size() >= 5 ? W.roofRooms[0] : 0.0f, W.roofRooms.size() >= 5 ? W.roofRooms[1] : 0.0f, W.roofRooms.size() >= 5 ? W.roofRooms[2] : 0.0f, W.roofRooms.size() >= 5 ? W.roofRooms[3] : 0.0f, W.roofRooms.size() >= 5 ? W.roofRooms[4] : 0.0f);   // (5.2.1 tests: rooms on roofs, stashes laid in them, the first room x y z and its door's way out)   // (5.2.1 tests: quick punches thrown, your punches, the gun in hand)   // (5.1.10 tests: frames looked at, feet lifted onto the floor, bodies dropped over 3 cm)
     fprintf(o, "\"wreckX\":%.1f,", wrecks.empty() ? 0.0f : wrecks.back().pos.x);
     fprintf(o, "\"wreckY\":%.1f,", wrecks.empty() ? 0.0f : wrecks.back().pos.y);
     fprintf(o, "\"wreckZ\":%.1f,", wrecks.empty() ? 0.0f : wrecks.back().pos.z);

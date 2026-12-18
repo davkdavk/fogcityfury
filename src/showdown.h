@@ -467,6 +467,7 @@ static FootIn botThink(Fighter& f, float dt) {
     }
     float L = len(mv); f.wantMove = L > 0.1f; if (L > 1) mv = mv * (1 / L); in.mx = mv.x; in.mz = mv.z;
     if (fight && tg >= 0 && see && td < GUNS[f.gun].range * 0.9f && q3CheckAttack(f, q)) in.fire = f.gun == G_SMG ? fmodf(f.burstT, 1.2f) < 0.7f : true;
+    if (fight && tg >= 0 && see && td < 1.7f && f.gun != G_FISTS) in.melee = fmodf(T + f.id * 0.29f, 1.1f) < 0.08f;   // 5.2.1 right on them with a gun: a punch now and then
     if (f.hurtT > 0 && !f.flinched) { f.flinched = true; if (f.rollCD <= 0 && grng.f() < 0.4f) { in.roll = true; if (L < 0.1f) { in.mx = cosf(f.yaw) * f.strafe; in.mz = -sinf(f.yaw) * f.strafe; } } }   // hit: sometimes dive out of the way
     if (f.hurtT <= 0) f.flinched = false;
     in.jump = f.sideT > 0.74f;   // 2.8 (walked into something: hop it, or climb it if it is a low wall or a car)

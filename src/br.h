@@ -39,8 +39,8 @@ struct Brain { int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, l
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
     V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
-struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; };   // tier 0 a crate, 1 a better one; supply: a supply drop (falling: still on its way down)
-static std::vector<Crate> crates;
+struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; };   // tier 0 a crate, 1 a better one, 2 (5.2.1) a stash in a room on a roof; supply: a supply drop (falling: still on its way down)
+static std::vector<Crate> crates; static int roofStash = 0, roofOpened = 0;   // (5.2.1 tests: stashes laid in roof rooms)
 struct Feed { char text[64]; float t; bool mine; };
 static std::vector<Feed> feed;
 // 5.0 DOMINATION (the same match, another mode): two sides of twelve or so (you and the even places BLUE, the odd RED),
@@ -115,20 +115,22 @@ static void killed(int v, int by) {
 // a crate's contents: a gun (the better crate, the better the odds of a good one), a box of rounds, maybe a medkit or armour
 // (online, to: the fighter the server gave the crate, if this game runs them: the contents go straight to them; others see it burst)
 static void openCrate(Crate& c, Fighter* to = nullptr) {
-    c.openT = T; cratesOpened++; sfx(c.p, 330, 0.12f, 0.5f, 2); sfx(c.p, 660, 0.18f, 0.4f, 2, 0, 0.07f);
+    c.openT = T; cratesOpened++; if (c.tier == 2) roofOpened++; sfx(c.p, 330, 0.12f, 0.5f, 2); sfx(c.p, 660, 0.18f, 0.4f, 2, 0, 0.07f);
     reseed(1000 + (uint32_t)(&c - crates.data()));   // (online: the same contents whoever opens it)
     std::vector<int> kinds; int r = (int)(grng.f() * 100);
     float s = grng.f();   // (the sniper rifle, from Fog City Fury 2.9.9.29: rare in a crate, likelier in a supply drop)
-    int gun = c.supply ? (s < 0.40f ? G_RIFLE : s < 0.65f ? G_SNIPER : s < 0.85f ? G_SMG : G_LAUNCHER)
+    const bool best = c.supply || c.tier == 2;   // (5.2.1 a roof room's stash: as good as a supply drop, and more)
+    int gun = best ? (s < 0.40f ? G_RIFLE : s < 0.65f ? G_SNIPER : s < 0.85f ? G_SMG : G_LAUNCHER)
                        : r < 24 ? G_PISTOL : r < 46 ? G_SMG : r < 66 ? G_SHOTGUN : r < 88 ? G_RIFLE : r < 95 ? G_SNIPER : G_LAUNCHER;
     kinds.push_back(gun); kinds.push_back(D_AMMO);
-    if (c.supply) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); }
+    if (best) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); }
+    if (c.tier == 2) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(grng.f() < 0.5f ? G_LAUNCHER : G_SNIPER); }   // (the climb is worth it: a second gun, more armour, another medkit)
     else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) kinds.push_back(D_ARMOUR); }
     for (size_t k = 0; k < kinds.size(); k++) {
-        float a = c.yaw + 0.6f + k * (2 * (float)M_PI / kinds.size()); V3 p = c.p + V3(sinf(a), 0, cosf(a)) * 1.7f; p.y = W.ground(p.x, p.z, c.p.y + 1.0f);
+        float a = c.yaw + 0.6f + k * (2 * (float)M_PI / kinds.size()); V3 p = c.p + V3(sinf(a), 0, cosf(a)) * (c.tier == 2 ? 0.9f : 1.7f); p.y = W.ground(p.x, p.z, c.p.y + 1.0f);   // (5.2.1 in a roof room: inside it)
         if (fabsf(p.y - c.p.y) > 1.5f || solidAt(p + V3(0, 0.8f, 0), false)) { p = c.p; }
         Drop d = { p, kinds[k] }; d.rar = dropRar(d);
-        if (kinds[k] < NGUNS) { if (c.supply) d.rar = grng.f() < 0.5f ? R_LEGEND : R_EPIC; else if (c.tier) d.rar = std::max(d.rar, (int)R_RARE); }
+        if (kinds[k] < NGUNS) { if (best) d.rar = grng.f() < 0.5f ? R_LEGEND : R_EPIC; else if (c.tier) d.rar = std::max(d.rar, (int)R_RARE); }
         if (net) { if (to) { d.p = to->pos; takeDrop(*to, d); } continue; }
         drops.push_back(d);
     }
@@ -140,7 +142,7 @@ static bool crateFree(V3 p, float gap) {
     return true;
 }
 static void layCrates() {
-    reseed(1); crates.clear(); int nb = (int)W.boxes.size();
+    reseed(1); crates.clear(); roofStash = 0; int nb = (int)W.boxes.size();
     // beside the buildings: one side of most of them, on the ground (a better crate now and then)
     for (int k = 0; k < nb && (int)crates.size() < 230; k++) {
         const Box& b = W.boxes[k]; if (b.top - b.y0 < 3.0f || grng.f() < 0.35f) continue;   // (not walls and kerbs: buildings)
@@ -150,6 +152,9 @@ static void layCrates() {
         if (!crateFree(p, 12)) continue;
         Crate c; c.p = p; c.yaw = atan2f(b.sa, b.ca) + (side < 2 ? 0 : (float)M_PI / 2); c.tier = grng.f() < 0.18f ? 1 : 0; crates.push_back(c);
     }
+    // 5.2.1 a stash in every room on a roof (world.h roofRooms), at the back of the room, facing the door
+    for (size_t q = 0; q + 4 < W.roofRooms.size(); q += 5) { const float* R = &W.roofRooms[q];
+        Crate c; c.p = V3(R[0] - R[3] * 0.7f, R[1], R[2] - R[4] * 0.7f); c.yaw = atan2f(R[3], R[4]); c.tier = 2; crates.push_back(c); roofStash++; }
     // out in the open: the countryside has some too
     for (int tries = 0; tries < 4000 && (int)crates.size() < 300; tries++) {
         V3 p(grng.r(-HALF + 70, HALF - 70), 0, grng.r(-HALF + 70, HALF - 70)); p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f);
@@ -593,6 +598,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
                 if ((int)i == b.skipCrate && b.skipT > 0) continue;   // (the one it could not reach)
                 { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(c.p, b.skipAt[k]) < 14) near = true; if (near) continue; }   // (5.0.5 nor any by it: the same building's)
                 if (claimed(f.id, (int)i, -1, d)) continue;   // (5.0.2 another bot nearer it is already on its way: another)
+                if (c.tier == 2 && fabsf(c.p.y - f.pos.y) > 2.0f) continue;   // (5.2.1 a roof's stash: only from the roof; they do not find the ladders)
                 float sc = (c.supply ? 9.0f : armed ? 2.0f : 6.0f) * 14 - d; if (sc > bs) { bs = sc; b.crate = (int)i; } }
             for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(drops[i].p, b.skipAt[k]) < 14) near = true; if (near) continue; } float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
         }
@@ -607,6 +613,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     if (b.sideT > 0) mv = mv + V3(mv.z, 0, -mv.x) * (f.strafe * 1.3f);
     float L = len(mv); f.wantMove = L > 0.1f; if (L > 1) mv = mv * (1 / L); in.mx = mv.x; in.mz = mv.z;
     if (see && td < GUNS[f.gun].range * 0.9f && (f.gun != G_FISTS || td < 2.2f) && q3CheckAttack(f, q)) in.fire = f.gun == G_SMG ? fmodf(T + f.id * 0.37f, 1.2f) < 0.7f : true;
+    if (see && td < 1.7f && f.gun != G_FISTS) in.melee = fmodf(T + f.id * 0.29f, 1.1f) < 0.08f;   // 5.2.1 right on them with a gun: a punch now and then
     if (f.hurtT > 0 && !f.flinched) { f.flinched = true; if (f.rollCD <= 0 && grng.f() < 0.35f) in.roll = true; }
     if (f.hurtT <= 0) f.flinched = false;
     in.jump = in.jump || b.sideT > 0.78f;
@@ -728,7 +735,7 @@ static void step(float dt) {
         if (c.openT >= 0) continue;
         for (int i = 0; i < players; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || air(i) || flatDist(f.pos, c.p) > 1.5f || fabsf(f.pos.y - c.p.y) > 1.6f) continue;
             if (net) { if (!f.remote) netClaim(i, (int)(&c - crates.data())); continue; }   // (online: the server says who gets it)
-            openCrate(c); if (i == 0) { say(c.supply ? "SUPPLY DROP!" : c.tier ? "A GOOD CRATE" : "CRATE", c.supply ? V3(1, 0.5f, 0.2f) : SAY_GOOD, 1.0f); rumble(0.3f, 90); } break; }
+            openCrate(c); if (i == 0) { say(c.supply ? "SUPPLY DROP!" : c.tier == 2 ? "ROOF STASH!" : c.tier ? "A GOOD CRATE" : "CRATE", c.supply || c.tier == 2 ? V3(1, 0.5f, 0.2f) : SAY_GOOD, 1.0f); rumble(0.3f, 90); } break; }
     }
     { size_t w = 0; for (size_t i = 0; i < drops.size(); i++) if (drops[i].back <= 0) drops[w++] = drops[i]; drops.resize(w); }   // (taken: gone for good)
     for (auto& b : brain) { if (b.drop >= (int)drops.size()) b.drop = -1; }
@@ -834,7 +841,7 @@ static void draw(Prog& p, bool lit) {
     for (const Crate& c : crates) {
         if (!near(c.p, c.supply ? 900 : 170)) continue;
         M4 M = mul(translate(c.p), rotY(c.yaw));
-        if (c.supply) { p.m4("uModel", M); supplyMesh.draw(); if (c.falling) { p.m4("uModel", mul(translate(c.p + V3(0, -0.6f, 0)), scale(1.4f, 1.4f, 1.4f))); chuteMesh.draw(); } continue; }
+        if (c.supply || c.tier == 2) { p.m4("uModel", M); supplyMesh.draw(); if (c.falling) { p.m4("uModel", mul(translate(c.p + V3(0, -0.6f, 0)), scale(1.4f, 1.4f, 1.4f))); chuteMesh.draw(); } continue; }
         p.m4("uModel", M); crateMesh.draw();
         float open = c.openT < 0 ? 0.0f : clampf((T - c.openT) * 4, 0, 1); p.m4("uModel", mul(M, mul(translate(V3(0, 0.68f, -0.40f)), rotX(-1.9f * open)))); lidMesh.draw();
     }
@@ -960,7 +967,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
             shopAmmo, me.pos.x, me.pos.y, me.pos.z, air_[0].ph, track, (int)nav::ok, lootLaid, bodyDrops, me.armour, vehCars, vehSkis, vehRides, myVeh, fabsf(player.vf), (int)jet::isRiding(), fabsf(jet::vf), myVeh >= 0 && myVeh < (int)vehs.size() ? flatDist(vehs[myVeh].p, vehStart) : 0.0f);
     fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
-      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\"", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str()); } fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
+      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened); } fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

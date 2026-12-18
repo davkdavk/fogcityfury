@@ -2,6 +2,17 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.2.0
+
+- **Ray tracing alongside the rest of the frame (Vulkan).** On a GPU with a compute queue of its own (every Radeon
+  from the RX 6000 series on, and most others), the ray tracing now runs on it at the same time as the graphics queue
+  draws the shadow maps, the cube map and the reflections, instead of after them. The frame is recorded in a new
+  order: the ray tracer's instances are gathered from the shadow pass's draws first (without drawing), the G-buffer is
+  drawn, and the trace and denoise go to the compute queue; only the main pass waits for them. The picture is the same,
+  pixel for pixel. F3 says **ASYNC COMPUTE** on the ray-tracing line when it is on. `FCF_VK_ASYNC=0` turns it off (the
+  old order), `FCF_VK_ASYNC=force` splits the frame the same way on one queue (for testing). The log says which queue
+  the ray tracing got.
+
 ## What's new in 5.1.10
 
 - **Running is back to normal.** 5.1.9's feet on the gauntlet's stairs dropped the body to whichever foot was lowest,
