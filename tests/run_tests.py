@@ -4715,6 +4715,16 @@ def android_runs_vulkan_where_the_phone_can():
     check('"main_vk" : "main"' in ja and "vk_trying" in ja and "vk_off" in ja and "use_gles" in ja and "if (vulkan == null)" in ja, "the activity picks once, and falls back")
     pv = open(os.path.join(ROOT, "src", "platform_vk.h")).read(); gm = open(os.path.join(ROOT, "src", "game.cpp")).read()
     check("static void loseSurface()" in pv and "static void regainSurface()" in pv and "vkp::loseSurface()" in gm and "/vk_trying" in gm, "the surface across the background; the trial marker cleared")
+    # 5.3.2 (the user's phone: "program world (key 839cb15d66921326) is not in vk_shaders.h"): the prebuilt shaders are found
+    # by their text, so the Android Vulkan game makes the same text as the desktop one: FCF_RT and the HIGH code in. And
+    # a vk_off left by an older build is cleared when the app is updated
+    check("-DFCF_GFX_VK -DFCF_RT" in mk and "(defined(__ANDROID__) && !defined(FCF_GFX_VK))" in open(os.path.join(ROOT, "src", "shaders.h")).read(), "Android's Vulkan shaders are the desktop ones")
+    pre = {}
+    for d in ([], ["-D__ANDROID__"]):
+        p = subprocess.run(["g++", "-std=c++17", "-E", "-P", "-DFCF_GFX_VK", "-DFCF_RT"] + d + ["-Isrc", os.path.join(ROOT, "src", "shaders.h")], capture_output=True, text=True, cwd=ROOT)
+        pre[bool(d)] = p.stdout
+    check(pre[True] and pre[True] == pre[False], "the shader text is the same on Android", (len(pre[True]), len(pre[False])))
+    check("off.lastModified() < installed" in ja, "an update gets a fresh Vulkan try")
 
 
 @test
