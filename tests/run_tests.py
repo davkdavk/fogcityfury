@@ -4687,6 +4687,19 @@ def swim_in_the_sea_cut_the_canopy_and_shoot_from_the_air():
 
 
 @test
+def bots_take_cover_and_play_domination_as_a_team():
+    """5.2.3 (the user: "The AI needs to be smarter"): hit and hurt, or reloading with a foe near, a bot runs for a spot
+    out of its foe's sight and crouches there till it has reloaded or got its breath; hurt and outgunned it breaks off
+    sooner (40 health, not 30); an armed bot near a roof's stash climbs to it by the ladders it knows. In domination
+    each side gives its bots roles every second: defenders for the flags it holds (two where the other side is at
+    one), the rest at the other side's weakest flag, a third at the next."""
+    d = _br("--br", "--brtrack", 0, "--seed", 1, seconds=300)
+    check(d["smarts"][0] >= 5, "bots ran to cover in a match", d["smarts"])
+    m = _br("--dom", "--brtrack", 0, seconds=300)
+    check(m["smarts"][1] >= 1 and m["smarts"][2] >= 2, "domination: defenders and attackers given out", m["smarts"])
+
+
+@test
 def town_ground_is_laid_from_the_buildings():
     """3.9.5 (the user: "the terrain looks like different types overlapping due to moving buildings around. we need to
     clearly have placed the different areas, road, brick, path, grass"). The town's ground is laid from where the
