@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.3.0
+
+- **Vulkan on Android.** The APK now carries the game twice: with the Vulkan renderer and with OpenGL ES. On start it
+  checks the phone's Vulkan driver (a Vulkan 1.3 device with push descriptors, as recent Snapdragon, Tensor and
+  Dimensity phones have) and runs the Vulkan game where it can, the OpenGL ES one elsewhere. Vulkan costs the CPU far
+  less per draw, and phones run out of CPU first. If the Vulkan game does not get five seconds drawn (a driver crash or
+  hang), the next launch uses OpenGL ES, and keeps to it. Going to the background and back, and turning the phone, are
+  handled. No ray tracing on phones.
+
 ## What's new in 5.2.3
 
 - **Smarter bots.** Hit and hurt, or reloading with you near, a bot runs for a spot out of your sight (still shooting

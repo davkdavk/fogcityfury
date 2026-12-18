@@ -9,7 +9,11 @@
 #define VK_NO_PROTOTYPES
 #endif
 #include <vulkan/vulkan.h>
+#ifdef __ANDROID__
+#include "SDL_vulkan.h"   // (5.3.1 the Android build has SDL's headers in its own include folder, as platform.h)
+#else
 #include <SDL2/SDL_vulkan.h>
+#endif
 #include <cstdio>
 
 #define FCF_VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceExtensionProperties)
