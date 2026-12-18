@@ -4971,6 +4971,11 @@ def gauntlet_feet_stand_on_the_stairs_and_lifts():
     check(f[0] > 20000 and f[1] > f[0] // 100, "enough frames, and the unplanted feet do go into the stairs", f)
     check(f[2] <= f[0] // 500 and f[3] < 0.3, "planted: a foot in the floor rarely, never far", f)
     check(f[4] > 0, "someone rode the lift", f)
+    # 5.1.10 (the user: "youve made the running weird"): 5.1.9 dropped the body to whichever foot was lowest against the
+    # floor, and running one foot is always up, so it dropped every stride. On a flat road, running: no drops, no knees bent
+    q = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "5", "--track", "0", "--state", "3", "--press", "0.05:G", "--hold", "0.6:UP"], capture_output=True, text=True, timeout=120, cwd=ROOT, env=dict(os.environ, FCF_FEETTEST="1", FCF_FEETALL="1"))
+    p = json.loads(q.stdout.strip().splitlines()[-1])["feetPlant"]
+    check(p[0] > 150 and p[2] <= p[0] // 50 and p[1] <= p[0] // 10, "running on the flat: the body not dropped, the knees not bent for the floor", p)
 
 
 @test

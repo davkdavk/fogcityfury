@@ -18,7 +18,7 @@ static void update(float dt) {
     secret::step(dt);
     rippleWakes();
     T += dt; frameNo++;
-    if (g_noGL && getenv("FCF_FEETTEST")) for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || !q2Deep(f.pos)) continue; float b, a; ualb::feetDepth(f, drawPose(f), b, a); feetN++; if (b > 0.05f) feetDeepB++; if (a > 0.05f) feetDeepA++; feetMaxA = std::max(feetMaxA, a); }   // (5.1.9 tests: feet under a Quake 2 level's floor, drawn without and with the plant)
+    if (g_noGL && getenv("FCF_FEETTEST")) for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || (!q2Deep(f.pos) && !getenv("FCF_FEETALL"))) continue; float b, a; ualb::feetDepth(f, drawPose(f), b, a); feetN++; if (b > 0.05f) feetDeepB++; if (a > 0.05f) feetDeepA++; feetMaxA = std::max(feetMaxA, a); }   // (5.1.9 tests: feet under a Quake 2 level's floor, drawn without and with the plant)
     if (g_noGL && getenv("FCF_CAMTEST") && footView()) { V3 e, t, u; float fv; footCamera(e, t, u, fv, dt); }   // (5.1.8 tests: the on-foot camera placed in a sim too, for camBlk)
     if (logoT >= 0) { float t0 = logoT; logoT += dt; logoSounds(t0, logoT); if (logoT >= LOGO_LEN) logoT = -1; }
     bgbuild::poll();   // (3.6.4 a track built in the background: swapped in when it is ready)

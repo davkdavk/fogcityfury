@@ -92,18 +92,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.9
+## What's new in 5.1.10
 
-- **Feet on the floor in the gauntlet.** On a Quake 2 map's stairs the body's feet went into the steps: the hips were
-  lowered by the old body's legs, not the animated one's, and after each step up it was drawn still down on the step
-  below. Now each foot stands on what is under its heel and its ball, the knee bending for the higher step, and the
-  hips sink only as far as the lower foot needs. A foot 5 cm or more in the floor went from about 1 frame in 60 to
-  about 1 in 1000. Riding a lift, you go up with it in the same step instead of a frame under its floor.
-- **The radio plays in the battle royale.** A match runs as a showdown, and the showdown had kept its own song.
-- **The radio finds its station.** `music/radio.txt` is looked for beside the game as well as where it was started
-  from (a shortcut started it elsewhere); it is read again while the game runs, so a station added or changed plays
-  without a restart; and a file Notepad saved (with a byte-order mark), or with a blank line or spaces before the
-  address, works.
+- **Running is back to normal.** 5.1.9's feet on the gauntlet's stairs dropped the body to whichever foot was lowest,
+  and running, one foot is always up in its stride: it dropped every stride. Now the body drops only for a lower floor
+  under a foot (a step down, a slope), as before 5.1.9. And a knee bends for the floor only when a foot would really be
+  in it (the ball of the foot had been taken as 3.5 cm up, and on a flat road a stride in five bent a knee for nothing).
+- Going up a step the body eases up again, the knees taking it, instead of snapping up each stair.
+- The feet still stand on the gauntlet's stairs and lifts.
 
 ## For developers and AI models
 

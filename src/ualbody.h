@@ -152,33 +152,37 @@ static void buildGpu() {
 // The clips' feet are for flat ground: the hips were sunk to the lower step but the higher foot stayed in the clip's
 // place, in the step. Now a foot that is below the floor under its heel or its ball is reached up onto it (the leg
 // bent at the knee, the ball carried with the foot)
+static float ballH() { static float h = -1; if (h < 0) { build(); M4 b = inverse(invB[18]); h = clampf(b.m[13], 0.0f, 0.08f); } return h; }   // (5.1.10 the ball of the foot's own height in the bind pose: it was taken as 3.5 cm, and on a flat road the clips' balls, nearer the ground than that, had a knee bent for them a stride in five)
 static float ankleH() { static float h = -1; if (h < 0) { build(); M4 b = inverse(invB[17]); h = clampf(b.m[13], 0.04f, 0.15f); } return h; }
-static int feetLifted = 0; static float feetLiftMax = 0;   // (tests)
+static int feetLifted = 0, feetDrops = 0; static float feetLiftMax = 0;   // (tests; feetDrops: 5.1.10 frames the body was dropped to a lower foot's floor)
 static bool plants(const Fighter& f) { return f.on && f.alive && !f.air && !f.riding && !f.swim && f.ladder < 0 && !f.qLadder && f.rollT <= 0 && f.mantleT < 0 && !f.mini; }
 static void plantFeet(const Fighter& f, M4 G[NJ]) {
     const float ah = ankleH();
     // first the body down to the lower foot's floor (a foot over the step below: the hips sink till it is on it), from
     // this body's own feet (the old body's legs had been measured, and they are not where the clips put these: the hips
     // went down to 0.4 m too far and both feet were in the stair)
-    float gap[2]; for (int sd = 0; sd < 2; sd++) { const int ft = sd ? 21 : 17, bl = ft + 1; const V3 a(G[ft].m[12], G[ft].m[13], G[ft].m[14]), b(G[bl].m[12], G[bl].m[13], G[bl].m[14]);
-        gap[sd] = std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + 0.035f - b.y); }
-    const float drop = clampf(std::min(gap[0], gap[1]), -0.4f, 0.0f); if (drop < 0) for (int j = 0; j < NJ; j++) G[j].m[13] += drop;
+    // 5.1.10 (the user: "youve made the running weird") by the floors under the feet against the floor under the body, not
+    // by where the feet are: running, one foot is always up in its stride, and 5.1.9 took that for a step down and dropped
+    // the body every stride
+    float low = 0; for (int sd = 0; sd < 2; sd++) { const int ft = sd ? 21 : 17, bl = ft + 1; const V3 a(G[ft].m[12], G[ft].m[13], G[ft].m[14]), b(G[bl].m[12], G[bl].m[13], G[bl].m[14]);
+        low = std::min(low, std::max(footGround(a, f.pos.y + 0.6f), footGround(b, f.pos.y + 0.6f)) - f.pos.y); }
+    const float drop = clampf(low, -0.4f, 0.0f); if (drop < -0.03f) feetDrops++; if (drop < 0) { for (int j = 0; j < NJ; j++) G[j].m[13] += drop; }
     for (int sd = 0; sd < 2; sd++) { const int th = sd ? 19 : 15, ft = th + 2, bl = th + 3;
         const V3 a(G[ft].m[12], G[ft].m[13], G[ft].m[14]), b(G[bl].m[12], G[bl].m[13], G[bl].m[14]);
-        const float need = std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + 0.035f - b.y);
-        if (need <= 0.005f) continue; const float up = std::min(need, 0.6f);
+        const float need = std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + ballH() - b.y);
+        if (need <= 0.03f) continue; const float up = std::min(need, 0.6f);   // (5.1.10 a clip's foot a little low on flat ground is as it always was: no knee bent for it)
         const M4 was = G[ft]; reach(G, th, th + 1, ft, a + V3(0, up, 0)); G[bl] = mul(mul(G[ft], skin::invRigid(was)), G[bl]);
-        { const V3 b2(G[bl].m[12], G[bl].m[13], G[bl].m[14]), a2(G[ft].m[12], G[ft].m[13], G[ft].m[14]); const float more = std::min(footGround(b2, f.pos.y + 0.6f) + 0.035f - b2.y, 0.3f);   // (the ball still in the step: the turn of the leg tipped it down; once more)
+        { const V3 b2(G[bl].m[12], G[bl].m[13], G[bl].m[14]), a2(G[ft].m[12], G[ft].m[13], G[ft].m[14]); const float more = std::min(footGround(b2, f.pos.y + 0.6f) + ballH() - b2.y, 0.3f);   // (the ball still in the step: the turn of the leg tipped it down; once more)
           if (more > 0.005f) { const M4 w2 = G[ft]; reach(G, th, th + 1, ft, a2 + V3(0, more, 0)); G[bl] = mul(mul(G[ft], skin::invRigid(w2)), G[bl]); } }
         feetLifted++; feetLiftMax = std::max(feetLiftMax, up); }
 }
 // (tests: the deepest a foot of f's drawn body is under the floor, before and after the plant; no graphics needed)
 static void feetDepth(const Fighter& f, const Pose& P, float& before, float& after) {
     before = after = 0; if (!plants(f)) return; build(); PoseL L; poseFighter(f, P, L); M4 G[NJ]; globals(L, G);
-    M4 base = mul(translate(f.pos + V3(0, P.sink - P.plantLow - std::min(0.0f, f.stepOff), 0)), mul(rotY(f.yaw), rotZ(P.bank))); for (int j = 0; j < NJ; j++) G[j] = mul(base, G[j]);
+    M4 base = mul(translate(f.pos + V3(0, P.sink - P.plantLow, 0)), mul(rotY(f.yaw), rotZ(P.bank))); for (int j = 0; j < NJ; j++) G[j] = mul(base, G[j]);
     const float ah = ankleH();
     auto deep = [&]() { float d = 0; for (int sd = 0; sd < 2; sd++) { const int ft = sd ? 21 : 17, bl = ft + 1; V3 a(G[ft].m[12], G[ft].m[13], G[ft].m[14]), b(G[bl].m[12], G[bl].m[13], G[bl].m[14]);
-        d = std::max(d, std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + 0.035f - b.y)); } return d; };
+        d = std::max(d, std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + ballH() - b.y)); } return d; };
     before = deep(); plantFeet(f, G); after = deep();
 }
 static const int SLOTS = 32; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;   // (Pub Dick's BG: 32, for 25 in a match)
@@ -186,7 +190,7 @@ static const int SLOTS = 32; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static fl
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
     if (off || g_noGL || slot < 0 || slot >= SLOTS) return false;
     build(); PoseL L; poseFighter(f, P, L); M4 G[NJ]; globals(L, G);
-    M4 base = mul(translate(f.pos + V3(0, P.sink - (plants(f) ? P.plantLow + std::min(0.0f, f.stepOff) : 0.0f) + (f.swim ? 0.75f : 0.0f), 0)), mul(rotY(f.yaw), rotZ(P.bank)));   // (5.1.9 planted: its own feet set the sink, below; and not drawn still down on the step it just came up, stepOff under 0, which put both feet in the stair)   // (3.9.10 swimming: the swim clip lies along the root, so up to the chest's depth)
+    M4 base = mul(translate(f.pos + V3(0, P.sink - (plants(f) ? P.plantLow : 0.0f) + (f.swim ? 0.75f : 0.0f), 0)), mul(rotY(f.yaw), rotZ(P.bank)));   // (5.1.9 planted: its own feet set the sink, below. 5.1.10 the body eases up a step again (stepOff), the knees taking it: 5.1.9's snap up each stair was part of the weird running)   // (3.9.10 swimming: the swim clip lies along the root, so up to the chest's depth)
     if (f.riding) base = mul(base, mul(translate(V3(0, P.hipY, 0)), mul(mul(rotX(-f.ridePitch), rotZ(f.rideRoll)), translate(V3(0, -P.hipY, 0)))));
     for (int j = 0; j < NJ; j++) G[j] = mul(base, G[j]);
     if (plants(f)) plantFeet(f, G);   // (5.1.9 each foot on the step or the lift under it)
