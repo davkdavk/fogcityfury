@@ -257,7 +257,17 @@ static void update(float dt) {
     if (state == RACE) for (size_t k = 0; k < W.keys.size(); k++) {
         if (keysGot[W.id] >> k & 1) continue; V3 d = W.keys[k] - (avatarPos() + V3(0, 0.8f, 0));
         if (dot(d, d) < 3.4f * 3.4f && (!player.dead || me.on)) {
-            int keysBefore = totalKeys(); keysGot[W.id] |= 1u << k; footUnlockCheck(keysBefore); flashT = 0.6f; flashCol = V3(1, 0.85f, 0.3f); rumble(0.5f, 250); char b[64]; snprintf(b, sizeof b, "KEY FOUND!  %d/%d", keyCount(W.id), NKEYS); say(b, SAY_GOOD, 3);
+            int keysBefore = totalKeys(); keysGot[W.id] |= 1u << k; footUnlockCheck(keysBefore); flashT = 0.6f; flashCol = V3(1, 0.85f, 0.3f); rumble(0.5f, 250);
+            // 5.0: exploring an authored secret route now advances the same career as racing.
+            // The existing saved key bit is the one-time reward flag: revisiting a secret cannot farm XP.
+            // Offline only: do not change network progression or the server's race protocol.
+            const int discoveryXP = !nc.on && !netRace ? 3 : 0;
+            const int oldLevel = level();
+            if (discoveryXP) { xp += discoveryXP; career::save(); }
+            char b[128]; const char* routeKind = k < W.recipes.size() ? W.recipes[k].kind : "secret";
+            snprintf(b, sizeof b, "%s DISCOVERED!  %d/%d  +%d XP", routeKind, keyCount(W.id), NKEYS, discoveryXP);
+            say(b, SAY_GOOD, 3);
+            if (discoveryXP && level() > oldLevel) { snprintf(b, sizeof b, "LEVEL %d: ROCKET CAPACITY %d", level(), rocketCap()); say(b, SAY_GOOD, 4); }
             for (int i = 0; i < 5; i++) tone(880 * powf(1.26f, (float)i), 0.25f, 0.4f, 0, 0, i * 0.07f);
             for (int i = 0; i < 40; i++) { V3 dd = norm(V3(grng.r(-1, 1), grng.r(-1, 1), grng.r(-1, 1))); spawn(W.keys[k], dd * grng.r(2, 9), grng.r(0.5f, 1.1f), 0.25f, 0, V3(4, 3, 0.6f), 1, 1, -3); }
             if (allKeys() && !chromeUnlocked) { chromeUnlocked = true; say("ALL KEYS!  GOLD CHROME UNLOCKED", SAY_GOOD, 5); }
