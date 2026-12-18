@@ -2,6 +2,19 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.9
+
+- **Feet on the floor in the gauntlet.** On a Quake 2 map's stairs the body's feet went into the steps: the hips were
+  lowered by the old body's legs, not the animated one's, and after each step up it was drawn still down on the step
+  below. Now each foot stands on what is under its heel and its ball, the knee bending for the higher step, and the
+  hips sink only as far as the lower foot needs. A foot 5 cm or more in the floor went from about 1 frame in 60 to
+  about 1 in 1000. Riding a lift, you go up with it in the same step instead of a frame under its floor.
+- **The radio plays in the battle royale.** A match runs as a showdown, and the showdown had kept its own song.
+- **The radio finds its station.** `music/radio.txt` is looked for beside the game as well as where it was started
+  from (a shortcut started it elsewhere); it is read again while the game runs, so a station added or changed plays
+  without a restart; and a file Notepad saved (with a byte-order mark), or with a blank line or spaces before the
+  address, works.
+
 ## What's new in 5.1.8
 
 - **The camera stays out of walls** on foot, on the island and in the gauntlet. It now looks for everything solid

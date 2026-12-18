@@ -912,6 +912,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"mp3Want\":\"%s\",", mp3::wanted.c_str());
     fprintf(o, "\"radio\":\"%s\",", radio::status.c_str());
     fprintf(o, "\"radioUrl\":\"%s\",", radioUrlNow().c_str());
+    fprintf(o, "\"feetPlant\":[%d,%d,%d],", feetN, ualb::feetLifted, ualb::feetDrops);   // (5.1.10 tests: frames looked at, feet lifted onto the floor, bodies dropped over 3 cm)
     fprintf(o, "\"wreckX\":%.1f,", wrecks.empty() ? 0.0f : wrecks.back().pos.x);
     fprintf(o, "\"wreckY\":%.1f,", wrecks.empty() ? 0.0f : wrecks.back().pos.y);
     fprintf(o, "\"wreckZ\":%.1f,", wrecks.empty() ? 0.0f : wrecks.back().pos.z);
