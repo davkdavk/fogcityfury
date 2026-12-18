@@ -40,6 +40,8 @@ static void sample(int c, float t, PoseL& o) {   // t in seconds: a loop wraps, 
     auto v3 = [&](const float* d, int f) { return V3(d[f * 3], d[f * 3 + 1], d[f * 3 + 2]); };
     o.root = v3(C.rootT, f0) * (1 - a) + v3(C.rootT, f1) * a; o.pel = v3(C.pelT, f0) * (1 - a) + v3(C.pelT, f1) * a;
 }
+static void blendUpper(PoseL& a, const PoseL& b, float w) {   // (5.2.1 the chest, the head and the arms only: the legs keep running)
+    if (w <= 0) return; w = std::min(w, 1.0f); for (int j = 2; j <= 14; j++) a.r[j] = qlerp(a.r[j], b.r[j], w); }
 static void blend(PoseL& a, const PoseL& b, float w) {   // a becomes a (1 - w) + b w
     if (w <= 0) return; if (w >= 1) { a = b; return; }
     for (int j = 0; j < NJ; j++) a.r[j] = qlerp(a.r[j], b.r[j], w);
@@ -53,18 +55,19 @@ static void globals(const PoseL& P, M4 G[NJ]) {
 }
 // the clips by name
 // tests
-static struct Stats { int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0; } stats;   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
+static struct Stats { int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; } stats;   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
 // 3.9.7 (the user, marking a screenshot: "his feet need to go at the lowest green dot. bum on the line above and hands where
 // the top dot is on the handle grips"): where on the jetski the rider sits, puts his feet and holds on, in the ski's own
 // frame (x to its left, y up, z forward), measured from its model's vertices (jetski.h sets them for the model drawn);
 // skiRef: the point the rider's hips are carried at (jetski.h SEAT_Y, SEAT_Z)
 static V3 skiRef(0, 0.90f, -0.45f), skiBum(0, 0.76f, -0.16f), skiGrip(0.33f, 0.92f, 0.48f), skiFoot(0.34f, 0.30f, 0.20f);
 static int JOG8[8], CROUCH8[8], C_DEATH2, C_CLIDLE, C_CLUP, C_CLDOWN;   // (3.9.3 the Pro pack's eight ways round: forward, then turning left, by 45 degrees)
+static int C_JAB = -1, C_CROSS = -1;   // (5.2.1 the punches)
 static int C_IDLE, C_WALK, C_JOG, C_SPRINT, C_CIDLE, C_CWALK, C_JSTART, C_JLOOP, C_JLAND, C_ROLL, C_PIDLE, C_HIT, C_DEATH, C_SIT, C_DANCE, C_SWIM, C_SWIMIDLE = -1; static bool named = false;
 static void name() { if (named) return; named = true;
     C_IDLE = clipIdx("Idle_Loop"); C_WALK = clipIdx("Walk_Loop"); C_JOG = clipIdx("Jog_Fwd_Loop"); C_SPRINT = clipIdx("Sprint_Loop"); C_CIDLE = clipIdx("Crouch_Idle_Loop"); C_CWALK = clipIdx("Crouch_Fwd_Loop");
     C_JSTART = clipIdx("Jump_Start"); C_JLOOP = clipIdx("Jump_Loop"); C_JLAND = clipIdx("Jump_Land"); C_ROLL = clipIdx("Roll"); C_PIDLE = clipIdx("Pistol_Idle_Loop"); C_HIT = clipIdx("Hit_Chest");
-    C_DEATH = clipIdx("Death01"); C_SIT = clipIdx("Driving_Loop"); C_DANCE = clipIdx("Dance_Loop"); C_SWIM = clipIdx("Swim_Fwd_Loop"); C_SWIMIDLE = clipIdx("Swim_Idle_Loop"); C_DEATH2 = clipIdx("Death02"); C_CLIDLE = clipIdx("Climb_Idle_Loop"); C_CLUP = clipIdx("Climb_Up_Loop"); C_CLDOWN = clipIdx("Climb_Down_Loop");
+    C_DEATH = clipIdx("Death01"); C_SIT = clipIdx("Driving_Loop"); C_DANCE = clipIdx("Dance_Loop"); C_SWIM = clipIdx("Swim_Fwd_Loop"); C_SWIMIDLE = clipIdx("Swim_Idle_Loop"); C_DEATH2 = clipIdx("Death02"); C_CLIDLE = clipIdx("Climb_Idle_Loop"); C_CLUP = clipIdx("Climb_Up_Loop"); C_CLDOWN = clipIdx("Climb_Down_Loop"); C_JAB = clipIdx("Punch_Jab"); C_CROSS = clipIdx("Punch_Cross");
     const char* J[8] = { "Jog_Fwd_Loop", "Jog_Fwd_L_Loop", "Jog_Left_Loop", "Jog_Bwd_L_Loop", "Jog_Bwd_Loop", "Jog_Bwd_R_Loop", "Jog_Right_Loop", "Jog_Fwd_R_Loop" };
     const char* K[8] = { "Crouch_Fwd_Loop", "Crouch_Fwd_L_Loop", "Crouch_Left_Loop", "Crouch_Bwd_L_Loop", "Crouch_Bwd_Loop", "Crouch_Bwd_R_Loop", "Crouch_Right_Loop", "Crouch_Fwd_R_Loop" };
     for (int i = 0; i < 8; i++) { JOG8[i] = clipIdx(J[i]); CROUCH8[i] = clipIdx(K[i]); } }
@@ -102,6 +105,12 @@ static void poseFighter(const Fighter& f, const Pose& P, PoseL& o) {
         if (f.landK > 0.05f) { PoseL l; sample(C_JLAND, (1 - f.landK) * clipLen(C_JLAND), l); blend(o, l, f.landK * 0.8f); }
         if (f.hurtT > 0) { PoseL h; sample(C_HIT, (0.25f - f.hurtT) * 2.0f, h); blend(o, h, clampf(f.hurtT * 4, 0, 0.7f)); }
         if (f.cheer > 0) { PoseL d; sample(C_DANCE, T, d); blend(o, d, clampf(f.cheer, 0, 1)); }
+    }
+    // 5.2.1 (the user: "the player model has no punch mechanic") a punch thrown: the upper body a jab or a cross by turns,
+    // played fast (the blow lands as it is thrown), the legs going on as they were
+    if (f.alive && !f.riding && f.rollT <= 0 && f.ladder < 0 && !f.qLadder && !f.swim && f.punchN > 0 && C_JAB >= 0 && C_CROSS >= 0 && gunInHand(f) == G_FISTS) {
+        const int c = (f.punchN & 1) ? C_JAB : C_CROSS; const float spd = 2.2f, L = clipLen(c) / spd, t = f.sinceShot;
+        if (t < L) { PoseL p; sample(c, t * spd, p); blendUpper(o, p, std::min(1.0f, t / 0.05f) * std::min(1.0f, (L - t) / 0.12f)); stats.punches += t < 0.02f ? 1 : 0; }
     }
     stats.lastClip = top; if (back && f.alive && !f.air && sp > 0.5f) stats.backs++;
     // the legs the way it runs, the chest back to where it looks (about the up of the body: the root's own z in the mannequin's frame is up)

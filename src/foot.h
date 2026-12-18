@@ -23,6 +23,7 @@ struct DmgNum { V3 p; float v, age; int kind, who; }; static std::vector<DmgNum>
 static bool headHit = false;   // (the shot being dealt is a headshot)
 static bool footLookMouse = false, footStrafeOnly = false;   // the mouse has been used to look, set in game.cpp. Sideways is a pure strafe, a test metric
 static int botGunHits = 0, botHeads = 0;   // (5.1.7 tests)
+static int meleeThrown = 0;   // (5.2.1 tests)
 static bool shotNoHead = false;   // 5.1.7 (the user: "you can no scope and headshot everyone. make aiming actually aiming, including for bots") a shot the aim assist pointed, or a bot's before it has settled its aim: the body only
 static const float HIP_SPREAD[NGUNS] = { 0, 0.030f, 0.040f, 0.045f, 0.085f, 0, 0.080f };   // 5.1.7 from the hip (not down the sights): never tighter than this, radians (a no-scoped sniper is a guess)
 static void dmgNum(V3 at, float v, int kind, int who) {
@@ -339,7 +340,7 @@ static float handDipWant(const Fighter& f) {
     float u = 1 - f.reloadT / f.reloadLen; return clampf(std::min(u / 0.16f, (1 - u) / 0.2f), 0, 1);
 }
 static float swapDip(const Fighter& f) { if (f.swapT <= 0) return 0; return f.swapT > SWAP_UP ? clampf(1 - (f.swapT - SWAP_UP) / SWAP_DOWN, 0, 1) : f.swapT / SWAP_UP; }   // 0 up .. 1 at the hip
-static int gunInHand(const Fighter& f) { return f.swapT > SWAP_UP && f.prevGun >= 0 ? f.prevGun : f.gun; }   // (the old one, on its way down)
+static int gunInHand(const Fighter& f) { if (f.meleeT > 0) return G_FISTS; return f.swapT > SWAP_UP && f.prevGun >= 0 ? f.prevGun : f.gun; }   // (5.2.1 a quick punch: the fist, the gun lowered)   // (the old one, on its way down)
 // 3.6.10.24 a reload you can watch. The left hand leaves the fore-end, takes the magazine at the well and draws it out;
 // lets it fall; goes to the pouches on the belt, comes back with a full one, pushes it home and returns to the fore-end.
 // A shotgun: the hand brings each shell from the belt to the port under the receiver. reloadU: how far through (0..1),
@@ -481,6 +482,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     shotNoHead = (f.bot && !settled) || (!f.bot && !ads && !tAim && !hipMouse && f.target >= 0);   // (5.1.7 the lock's shot or an unsettled bot's: never the head)   // (settled, still, down the sights: the first shot goes exactly where it points)
     f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0;   // (crouched, it opens less)
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
+        f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
         gunSound(gi, o); bool hit = false;
         for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; dd.y = 0; float L = len(dd);
             if (L < g.range && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; sfx(t.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; } }
@@ -649,7 +651,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // 2.6 the trigger, for you: a tap just before the gun is ready is kept (a fifth of a second) and fires the moment it is
     static bool prevFire = false; static float tapBuf = 0; bool you = &f == &me && !f.bot;
     if (you) { if (in.fire && !prevFire) tapBuf = 0.2f; else tapBuf = std::max(0.0f, tapBuf - dt); prevFire = in.fire; if (tapBuf > 0 && canFire) in.fire = true; }
-    bool trigger = in.fire && canFire && !rolling && !mantling; float aimYaw = f.bot ? f.yaw : footYaw;
+    bool trigger = in.fire && canFire && !rolling && !mantling && f.meleeT <= 0; float aimYaw = f.bot ? f.yaw : footYaw;
     if (you && footTouchAim) { V3 d = footAimPt - f.pos; aimYaw = atan2f(d.x, d.z); }   // (2.9.1 he turns to the finger)
     bool ads = in.ads && !f.bot && !rolling && !mantling;
     if (!f.bot) { if (ads) f.target = -1; else if (footTouchAim && you) f.target = trigger ? pickFoe(f, aimYaw, 0.14f) : -1; else if (footLookMouse) f.target = -1; else if (trigger || f.aimHold > 0) f.target = pickFoe(f, footYaw, 0.35f); else f.target = -1; }   // (5.1.7 a mouse aims itself; a pad's lock only near the crosshair)   // (a finger: locks only onto someone right by it)   // (down the sights: no lock, you aim)
@@ -762,6 +764,16 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (trigger && ready && f.reloadT > 0 && MAG[f.gun].shells && f.mag[f.gun] > 0) { f.reloadT = 0; sfx(f.pos, 420, 0.05f, 0.3f, 1, -150); }
     if (trigger && ready && f.reloadT <= 0 && f.swapT <= 0 && (!usesMag(f) || f.mag[f.gun] > 0)) { fireGun(f, aimYaw); if (you) tapBuf = 0; }
     if (usesMag(f) && f.mag[f.gun] <= 0 && f.reloadT <= 0 && f.swapT <= 0) startReload(f);
+    // 5.2.1 (the user: "the player model has no punch mechanic") a quick punch (Q, PUNCH on a touch screen; a bot that is
+    // right on someone) with a gun in hand: the gun lowered, a jab or a cross thrown the way you face, the gun back up
+    // after it. With the fists in hand it is just a punch
+    f.meleeT = std::max(0.0f, f.meleeT - dt);
+    const bool meleeHit2 = in.melee && !f.prevMelee; f.prevMelee = in.melee;
+    if (meleeHit2 && f.alive && !rolling && !mantling && !f.riding && f.meleeT <= 0 && f.cd <= (f.gun == G_FISTS ? 0.0f : 0.25f) && f.ladder < 0 && !f.qLadder) {
+        const int was = f.gun; f.yaw = aimYaw; f.gun = G_FISTS; fireGun(f, aimYaw); f.gun = was;
+        if (was != G_FISTS) { f.meleeT = 0.45f; f.cd = std::max(f.cd, 0.5f); f.reloadT = 0; }
+        f.sinceShot = 0; f.aim = 1; meleeThrown++;
+    }
 }
 
 // 2.8 online: how a fighter stands, in a byte (net::MoveBits), and somebody else's fighter shown from it (their y comes with them)
@@ -783,6 +795,7 @@ static FootIn readFootInput(float& turn, float dt) {
     static bool duckTog = false, prevDuck = false, prevSprint = false;
     in.sprint = dn(B_NITRO); in.jump = dn(B_HB); in.roll = key(SDL_SCANCODE_V) || key(SDL_SCANCODE_LALT) || touchHolds(H_ROLL); in.fire = dn(B_FIRE) || footMouseFire; in.ads = footMouseAds || cliAds;
     in.crouch = dn(B_CAM) || key(SDL_SCANCODE_LCTRL) || key(SDL_SCANCODE_RCTRL);
+    in.melee = key(SDL_SCANCODE_Q) || touchHolds(H_MELEE);   // (5.2.1 a quick punch)
     { bool d = touchHolds(H_DUCK); if (d && !prevDuck) duckTog = !duckTog; prevDuck = d; }
     if (tstick.on) { fwd = clampf((tstick.oy - tstick.y) / 70, -1, 1); str = clampf((tstick.x - tstick.ox) / 70, -1, 1); }
     if (!me.on || !me.alive) touchAds = false; in.ads = in.ads || touchAds;   // (2.9.9.29 the AIM button, a toggle)

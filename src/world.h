@@ -1967,6 +1967,7 @@ struct World {
     enum { B_PLAIN, B_SETBACK, B_PODIUM, B_GLASS, B_ROUND, B_FLATS, B_SHED };
     struct BOut {   // 3.1 what one building adds to the world, made apart from it (buildings on the workers)
         MB mb, small; std::vector<Box> boxes; std::vector<Lot> lots; int kinds[7] = {};
+        std::vector<float> roofJunk;   // (5.2.1 what stands on its roofs with nothing solid to it: x, z, reach, top; 4 each. A room on a roof keeps off them)
         float door[8] = {};   // (3.8.5 the first shop door: its middle at the floor x y z, the way in x z, a point in a pane of glass x y z... see shopFront)
         int doors = 0;
         unsigned shopFaces = 0;   // (3.9.5 the faces the last windowedBox opened into shops: the base course leaves them out)
@@ -2196,47 +2197,108 @@ struct World {
             walkIns.insert(walkIns.end(), { O.x, fy, O.z, -n.x, -n.z, shed ? 1.0f : 0.0f }); walkInRooms[shed ? 1 : 0]++; made++;
         }
     }
+    // 5.2.1 (the user: "The ladders and boardwalks actually need to make sense and lead to rooms with extra power ups")
+    // a way up is a route now, and every route ends in a room. A boardwalk is built only with a ladder up to one end of
+    // it, and a room on the roof at the other: ladder, roof, boardwalk, room. A ladder of its own leads to a room on its
+    // own roof. A room: a hut of concrete on the roof, 3.8 by 3.2 m, its door toward the way you arrive (the ladder's top,
+    // the boardwalk's end), lit amber over the door; roofRooms keeps each (the battle royale puts a stash crate in it).
+    // Nothing is built that cannot be reached or leads nowhere
+    std::vector<float> roofRooms;   // (x, y of its floor, z, the door's way out x z: 5 each)
     void skyways(const std::vector<BOut>& outs, BOut& sky) {
         Rng r; r.s = 0x51ad0e5u ^ ((uint32_t)def->seed * 2654435761u); r.f();
-        const V3 steel(0.30f, 0.31f, 0.33f), wood(0.46f, 0.33f, 0.21f), rung(0.55f, 0.56f, 0.58f);
+        const V3 steel(0.30f, 0.31f, 0.33f), wood(0.46f, 0.33f, 0.21f), rung(0.55f, 0.56f, 0.58f), wallC(0.47f, 0.46f, 0.44f), amber(1.0f, 0.62f, 0.15f);
         std::vector<int> tall(outs.size(), -1);   // (each building's tallest box)
         for (size_t k = 0; k < outs.size(); k++) { float best = -1e9f; for (int i = 0; i < (int)outs[k].boxes.size(); i++) if (outs[k].boxes[i].top > best) { best = outs[k].boxes[i].top; tall[k] = i; } }
-        int nLad = 0, nWalk = 0; std::vector<char> walked(outs.size(), 0);
-        for (size_t k = 0; k < outs.size(); k++) {
-            if (tall[k] < 0) continue; const Box& b = outs[k].boxes[tall[k]]; float g = H(b.cx, b.cz), ht = b.top - g;
-            const float bc = cosf(b.ca), bs = sinf(b.ca); const V3 ax(bc, 0, -bs), az(bs, 0, bc); const float rl = r.f(), rw = r.f(); const int face0 = (int)(r.f() * 3.999f);
-            // a ladder
-            if (rl < 0.34f && ht >= 5 && ht <= 40 && nLad < 90) for (int q = 0; q < 4; q++) { int fq = (face0 + q) % 4;
+        int nLad = 0, nWalk = 0; std::vector<char> walked(outs.size(), 0), laddered(outs.size(), 0), roomed(outs.size(), 0);
+        // a ladder up building k (build false: only whether one fits). top: where you step off it onto the roof
+        auto ladder = [&](size_t k, int face0, bool build, V3& top) {
+            const Box& b = outs[k].boxes[tall[k]]; float g = H(b.cx, b.cz), ht = b.top - g; if (ht < 5 || ht > 40 || nLad >= 90) return false;
+            const float bc = cosf(b.ca), bs = sinf(b.ca); const V3 ax(bc, 0, -bs), az(bs, 0, bc);
+            for (int q = 0; q < 4; q++) { int fq = (face0 + q) % 4;
                 V3 n = fq == 0 ? ax : fq == 1 ? ax * -1 : fq == 2 ? az : az * -1; float h = fq < 2 ? b.hx : b.hz, along = (fq < 2 ? b.hz : b.hx) * 0.45f;
                 V3 side = fq < 2 ? az : ax; V3 wall = V3(b.cx, 0, b.cz) + n * h + side * along, out = wall + n * 1.2f;
                 float gy = H(out.x, out.z); if (!cityGround(out.x, out.z) || RD(out.x, out.z) < ROADW + 1.5f || fabsf(gy - H(wall.x, wall.z)) > 0.5f) continue;
                 if (inAnyBox(outs, out.x, out.z, gy + 1, 0.3f, -1) || inAnyBox(outs, wall.x + n.x * 0.4f, wall.z + n.z * 0.4f, gy + 1, 0.0f, (int)k)) continue;
-                const float off = 0.16f, wdt = 0.26f, top = b.top + 1.0f; V3 base = wall + n * off;
-                for (int s = -1; s <= 1; s += 2) { V3 p = base + side * (wdt * s); sky.mb.box(p.x, p.z, 0.025f, 0.025f, 0, gy - 0.1f, top, steel, 3, steel, 3); }   // (its rails)
-                for (float y = gy + 0.3f; y < top - 0.05f; y += 0.3f) { float a = atan2f(side.x, side.z); sky.mb.box(base.x, base.z, 0.015f, wdt, a, y, y + 0.03f, rung, 3, rung, 3); }   // (its rungs)
-                { V3 p = base + n * 0.05f; float a = atan2f(n.x, n.z); sky.mb.box(p.x, p.z, wdt + 0.03f, 0.04f, a, top - 0.06f, top, steel, 3, steel, 3); }   // (the grab bar over the top)
-                V3 st = wall + n * 0.42f; ladders.push_back({ st.x, st.z, n.x, n.z, gy, b.top }); nLad++; break; }
-            // a boardwalk to a neighbour's roof
-            if (rw < 0.5f && ht >= 8 && !walked[k] && nWalk < 30) {
-                int bestK = -1; float bestD = 1e9f; V3 pa, pb; float deckY = 0;
-                for (size_t m = 0; m < outs.size(); m++) { if (m == k || walked[m] || tall[m] < 0) continue; const Box& c = outs[m].boxes[tall[m]];
-                    float dx = c.cx - b.cx, dz = c.cz - b.cz, d = sqrtf(dx * dx + dz * dz); if (d < 8 || d > 48 || d > bestD || fabsf(c.top - b.top) > 1.0f || c.top - H(c.cx, c.cz) < 8) continue;
-                    V3 dir(dx / d, 0, dz / d);
-                    auto exitAt = [&](const Box& bx, V3 from, V3 dd) { float t = 0, c = cosf(bx.ca), sn = sinf(bx.ca); for (; t < 60; t += 0.1f) { float x = from.x + dd.x * t, z = from.z + dd.z * t, ex = x - bx.cx, ez = z - bx.cz;
-                        if (fabsf(ex * c - ez * sn) >= bx.hx || fabsf(ex * sn + ez * c) >= bx.hz) break; } return from + dd * t; };
-                    V3 e1 = exitAt(b, V3(b.cx, 0, b.cz), dir), e2 = exitAt(c, V3(c.cx, 0, c.cz), dir * -1); float gap = len(e2 - e1);
-                    if (gap < 4 || gap > 22 || dot(e2 - e1, dir) <= 0) continue;
-                    float y = std::min(b.top, c.top); bool clear = true;
-                    for (float t = 0.5f; t < gap - 0.5f && clear; t += 1.0f) for (int s = -1; s <= 1; s++) { V3 p = e1 + dir * t + V3(-dir.z, 0, dir.x) * (0.8f * s); if (inAnyBox(outs, p.x, p.z, y - 0.6f, 0.2f, -1) || inAnyBox(outs, p.x, p.z, y + 1.5f, 0.2f, -1) || RD(p.x, p.z) < ROADW + 8 || sideStreet(p.x, p.z)) clear = false; }   // (not over the main road or a side street through to it: only the backstreets)
-                    if (!clear) continue; bestK = (int)m; bestD = d; pa = e1; pb = e2; deckY = y; }
-                if (bestK >= 0) { walked[k] = walked[bestK] = 1; nWalk++; if (nWalk == 1) { skyWalk0[0] = (pa.x + pb.x) * 0.5f; skyWalk0[1] = deckY; skyWalk0[2] = (pa.z + pb.z) * 0.5f; }   // (the first one's middle, for tests)
-                    V3 dir = norm(pb - pa); V3 a0 = pa - dir * 0.8f, b0 = pb + dir * 0.8f; V3 mid = (a0 + b0) * 0.5f; float hl = len(b0 - a0) * 0.5f, ang = atan2f(dir.x, dir.z); V3 sd(-dir.z, 0, dir.x);
-                    sky.mb.box(mid.x, mid.z, 0.8f, hl, ang, deckY - 0.1f, deckY + 0.04f, wood, 3, wood, 3); sky.box(mid.x, mid.z, 0.8f, hl, ang, deckY - 0.12f, deckY + 0.04f);   // (the deck)
-                    for (int s = -1; s <= 1; s += 2) { V3 p = mid + sd * (0.72f * s); sky.mb.box(p.x, p.z, 0.06f, hl, ang, deckY - 0.45f, deckY - 0.1f, steel, 3, steel, 3);   // (a beam under each edge,
-                        V3 rr = mid + sd * (0.84f * s); sky.mb.box(rr.x, rr.z, 0.03f, hl - 0.8f, ang, deckY + 0.98f, deckY + 1.04f, steel, 3, steel, 3); sky.box(rr.x, rr.z, 0.05f, hl - 0.8f, ang, deckY + 0.04f, deckY + 1.05f);   // a rail along it,
-                        for (float t = -hl + 0.8f; t <= hl - 0.8f + 1e-3f; t += 1.5f) { V3 pp = rr + dir * t; sky.mb.box(pp.x, pp.z, 0.03f, 0.03f, ang, deckY + 0.04f, deckY + 1.0f, steel, 3, steel, 3); } }   // its posts)
-                }
+                top = wall - n * 0.8f; top.y = b.top;
+                { bool blocked = false; for (float in2 : { 0.8f, 1.6f, 2.6f, 3.4f, 4.2f }) { V3 q = wall - n * in2; if (inAnyBox(outs, q.x, q.z, b.top + 0.5f, 0.3f, -1)) blocked = true;   // (5.2.1 the top steps off onto the roof itself, not into a parapet or a raised deck over it)
+                      for (size_t jk = 0; jk + 3 < outs[k].roofJunk.size(); jk += 4) { const float* J = &outs[k].roofJunk[jk]; if (J[3] > b.top - 0.5f && hypotf(q.x - J[0], q.z - J[1]) < J[2] + 0.3f) blocked = true; } }
+                  if (blocked) continue; }
+                if (!build) return true;
+                const float off = 0.16f, wdt = 0.26f, ty = b.top + 1.0f; V3 base = wall + n * off;
+                for (int s = -1; s <= 1; s += 2) { V3 p = base + side * (wdt * s); sky.mb.box(p.x, p.z, 0.025f, 0.025f, 0, gy - 0.1f, ty, steel, 3, steel, 3); }   // (its rails)
+                for (float y = gy + 0.3f; y < ty - 0.05f; y += 0.3f) { float a = atan2f(side.x, side.z); sky.mb.box(base.x, base.z, 0.015f, wdt, a, y, y + 0.03f, rung, 3, rung, 3); }   // (its rungs)
+                { V3 p = base + n * 0.05f; float a = atan2f(n.x, n.z); sky.mb.box(p.x, p.z, wdt + 0.03f, 0.04f, a, ty - 0.06f, ty, steel, 3, steel, 3); }   // (the grab bar over the top)
+                V3 st = wall + n * 0.42f; ladders.push_back({ st.x, st.z, n.x, n.z, gy, b.top }); nLad++; laddered[k] = 1; return true; }
+            return false; };
+        // a room on building k's roof, its door toward arrive (build false: only whether one fits, clear of everything)
+        const float RX = 1.9f, RZ = 1.6f, RH = 2.6f, TW = 0.12f, DW = 0.6f, DH = 2.1f;
+        auto room = [&](size_t k, V3 arrive, bool build) {
+            if (roomed[k] || roofRooms.size() / 5 >= 40) return false;
+            const Box& b = outs[k].boxes[tall[k]]; if (b.hx < RX + 1.6f || b.hz < RZ + 1.6f) return false;   // (room round it to walk, and the ladder's or the boardwalk's landing clear)
+            const float bc = cosf(b.ca), bs = sinf(b.ca); const V3 ax(bc, 0, -bs), az(bs, 0, bc); V3 c(b.cx, b.top, b.cz);
+            auto clearAt = [&](V3 cc) { for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { V3 q = cc + ax * (i * (RX + 0.5f) * 0.5f) + az * (j * (RZ + 0.5f) * 0.5f);
+                    for (float hy : { 0.3f, 1.2f, 2.4f }) if (inAnyBox(outs, q.x, q.z, b.top + hy, 0.15f, -1)) return false;
+                    for (size_t jk = 0; jk + 3 < outs[k].roofJunk.size(); jk += 4) { const float* J = &outs[k].roofJunk[jk]; if (J[3] > b.top - 0.5f && hypotf(q.x - J[0], q.z - J[1]) < J[2] + 0.4f) return false; } }   // (nor in its air-conditioning, its stair house, its tank)
+                return hypotf(cc.x - arrive.x, cc.z - arrive.z) > std::max(RX, RZ) + 3.6f; };   // (and well off the landing: room to step off the ladder or the boardwalk and turn)
+            // where on the roof: the middle, else toward a corner or a side, whichever is clear (clear of everything over the
+            // roof, its own building's stair house and tanks too)
+            const float mu = b.hx - RX - 1.3f, mv = b.hz - RZ - 1.3f; bool found = false;
+            for (int t = 0; t < 10 && !found; t++) { const int iu = t == 0 ? 0 : (t - 1) % 3 - 1, iv = t == 0 ? 0 : (t - 1) / 3 - 1; if (t > 0 && iu == 0 && iv == 0) continue;
+                V3 cc = V3(b.cx, b.top, b.cz) + ax * (iu * mu) + az * (iv * mv); if (clearAt(cc)) { c = cc; found = true; } }
+            if (!found) return false;
+            auto P = [&](float u, float v) { return c + ax * u + az * v; };
+            V3 d = arrive - c; float lu = dot(d, ax), lv = dot(d, az);
+            const int side = fabsf(lu) / RX > fabsf(lv) / RZ ? (lu > 0 ? 0 : 1) : (lv > 0 ? 2 : 3);   // (the wall facing the way you come)
+            if (!build) return true;
+            const float y0 = b.top, a = b.ca;
+            auto piece = [&](float u, float v, float hx, float hz, float ya, float yb, V3 col) { V3 q = P(u, v); sky.mb.box(q.x, q.z, hx, hz, a, ya, yb, col, 3, col, 3); sky.box(q.x, q.z, hx, hz, a, ya, yb); };
+            for (int s = 0; s < 4; s++) { const bool xs = s < 2; const float sg = (s == 0 || s == 2) ? 1.0f : -1.0f, h = xs ? RZ : RX;   // (along the wall: half its length)
+                auto at = [&](float along, float half, float ya, float yb, V3 col) { if (xs) piece(sg * (RX - TW), along, TW, half, ya, yb, col); else piece(along, sg * (RZ - TW), half, TW, ya, yb, col); };
+                if (s != side) at(0, h, y0, y0 + RH, wallC);
+                else { at(-(h + DW) * 0.5f, (h - DW) * 0.5f, y0, y0 + RH, wallC); at((h + DW) * 0.5f, (h - DW) * 0.5f, y0, y0 + RH, wallC);   // (either side of the door,
+                    at(0, DW, y0 + DH, y0 + RH, wallC);   // over it,
+                    { V3 q = xs ? P(sg * (RX + 0.02f), 0) : P(0, sg * (RZ + 0.02f)); sky.mb.box(q.x, q.z, xs ? 0.03f : DW + 0.1f, xs ? DW + 0.1f : 0.03f, a, y0 + DH + 0.05f, y0 + DH + 0.2f, amber, 3, amber, 3); } }   // and a lamp over it)
             }
+            piece(0, 0, RX + 0.08f, RZ + 0.08f, y0 + RH, y0 + RH + 0.15f, wallC);   // (its roof)
+            const V3 dn = side == 0 ? ax : side == 1 ? ax * -1 : side == 2 ? az : az * -1;
+            roofRooms.insert(roofRooms.end(), { c.x, y0, c.z, dn.x, dn.z }); roomed[k] = 1; return true; };
+        // the routes with a boardwalk: two roofs near the same height, nothing between; a ladder up one, the room on the other
+        for (size_t k = 0; k < outs.size(); k++) {
+            if (tall[k] < 0) continue; const Box& b = outs[k].boxes[tall[k]]; float g = H(b.cx, b.cz), ht = b.top - g;
+            const float rw = r.f(); const int face0 = (int)(r.f() * 3.999f);
+            if (!(rw < 0.5f && ht >= 8 && !walked[k] && nWalk < 30)) continue;
+            int bestK = -1; float bestD = 1e9f; V3 pa, pb; float deckY = 0;
+            for (size_t m = 0; m < outs.size(); m++) { if (m == k || walked[m] || tall[m] < 0) continue; const Box& c = outs[m].boxes[tall[m]];
+                float dx = c.cx - b.cx, dz = c.cz - b.cz, d = sqrtf(dx * dx + dz * dz); if (d < 8 || d > 48 || d > bestD || fabsf(c.top - b.top) > 1.0f || c.top - H(c.cx, c.cz) < 8) continue;
+                V3 dir(dx / d, 0, dz / d);
+                auto exitAt = [&](const Box& bx, V3 from, V3 dd) { float t = 0, c = cosf(bx.ca), sn = sinf(bx.ca); for (; t < 60; t += 0.1f) { float x = from.x + dd.x * t, z = from.z + dd.z * t, ex = x - bx.cx, ez = z - bx.cz;
+                    if (fabsf(ex * c - ez * sn) >= bx.hx || fabsf(ex * sn + ez * c) >= bx.hz) break; } return from + dd * t; };
+                V3 e1 = exitAt(b, V3(b.cx, 0, b.cz), dir), e2 = exitAt(c, V3(c.cx, 0, c.cz), dir * -1); float gap = len(e2 - e1);
+                if (gap < 4 || gap > 22 || dot(e2 - e1, dir) <= 0) continue;
+                float y = std::min(b.top, c.top); bool clear = true;
+                    for (float t = 0.5f; t < gap - 0.5f && clear; t += 1.0f) for (int s = -1; s <= 1; s++) { V3 p = e1 + dir * t + V3(-dir.z, 0, dir.x) * (0.8f * s); if (inAnyBox(outs, p.x, p.z, y - 0.6f, 0.2f, -1) || inAnyBox(outs, p.x, p.z, y + 1.5f, 0.2f, -1) || RD(p.x, p.z) < ROADW + 8 || sideStreet(p.x, p.z)) clear = false; }   // (not over the main road or a side street through to it: only the backstreets)
+                if (!clear) continue; bestK = (int)m; bestD = d; pa = e1; pb = e2; deckY = y; }
+            if (bestK < 0) continue;
+            // the ladder on one end, the room on the other, either way round. Neither: no boardwalk
+            const size_t m = (size_t)bestK; V3 top; size_t up = k, far = m; V3 land = pb;
+            bool ok = !laddered[k] && ladder(k, face0, false, top) && room(m, pb, false);
+            if (!ok) { up = m; far = k; land = pa; ok = !laddered[m] && ladder(m, face0, false, top) && room(k, pa, false); }
+            if (!ok) continue;
+            ladder(up, face0, true, top); room(far, land, true);
+            walked[k] = walked[m] = 1; nWalk++; if (nWalk == 1) { skyWalk0[0] = (pa.x + pb.x) * 0.5f; skyWalk0[1] = deckY; skyWalk0[2] = (pa.z + pb.z) * 0.5f; }   // (the first one's middle, for tests)
+            V3 dir = norm(pb - pa); V3 a0 = pa - dir * 0.8f, b0 = pb + dir * 0.8f; V3 mid = (a0 + b0) * 0.5f; float hl = len(b0 - a0) * 0.5f, ang = atan2f(dir.x, dir.z); V3 sd(-dir.z, 0, dir.x);
+            sky.mb.box(mid.x, mid.z, 0.8f, hl, ang, deckY - 0.1f, deckY + 0.04f, wood, 3, wood, 3); sky.box(mid.x, mid.z, 0.8f, hl, ang, deckY - 0.12f, deckY + 0.04f);   // (the deck)
+            for (int s = -1; s <= 1; s += 2) { V3 p = mid + sd * (0.72f * s); sky.mb.box(p.x, p.z, 0.06f, hl, ang, deckY - 0.45f, deckY - 0.1f, steel, 3, steel, 3);   // (a beam under each edge,
+                V3 rr = mid + sd * (0.84f * s); sky.mb.box(rr.x, rr.z, 0.03f, hl - 0.8f, ang, deckY + 0.98f, deckY + 1.04f, steel, 3, steel, 3); sky.box(rr.x, rr.z, 0.05f, hl - 0.8f, ang, deckY + 0.04f, deckY + 1.05f);   // a rail along it,
+                for (float t = -hl + 0.8f; t <= hl - 0.8f + 1e-3f; t += 1.5f) { V3 pp = rr + dir * t; sky.mb.box(pp.x, pp.z, 0.03f, 0.03f, ang, deckY + 0.04f, deckY + 1.0f, steel, 3, steel, 3); } }   // its posts)
+        }
+        // the ladders of their own: a third of the rest, each up to a room on its own roof
+        Rng r2; r2.s = 0x1add3e5u ^ ((uint32_t)def->seed * 2246822519u); r2.f();
+        for (size_t k = 0; k < outs.size(); k++) {
+            if (tall[k] < 0) continue; const float rl = r2.f(); const int face0 = (int)(r2.f() * 3.999f);
+            if (rl >= 0.34f || laddered[k] || walked[k]) continue; V3 top;
+            if (!ladder(k, face0, false, top) || !room(k, top, false)) continue;
+            ladder(k, face0, true, top); room(k, top, true);
         }
         skyWalks = nWalk;
     }
@@ -2425,7 +2487,7 @@ struct World {
                 static const V3 DOOR[6] = { {0.42f,0.08f,0.10f},{0.08f,0.22f,0.16f},{0.07f,0.12f,0.28f},{0.10f,0.10f,0.11f},{0.55f,0.35f,0.10f},{0.30f,0.12f,0.30f} };
                 lbox(bo.mb, 0, v, hn, hw, y0, eave, pc, HOME, slate, 3, true);
                 lbox(S, 0, v, hn + 0.18f, hw + 0.18f, eave - 0.35f, eave, trim, 3, trim, 3, false);   // the cornice
-                V3 c = at(0, v); gable(S, c.x, c.z, sAlongX ? hn : hw, sAlongX ? hw : hn, eave, hw * 0.85f, !sAlongX, slate, pc, 0.35f);
+                V3 c = at(0, v); gable(S, c.x, c.z, sAlongX ? hn : hw, sAlongX ? hw : hn, eave, hw * 0.85f, !sAlongX, slate, pc, 0.35f); bo.roofJunk.insert(bo.roofJunk.end(), { c.x, c.z, hn + hw, eave + hw + 2 });   // (5.2.1 a pitched roof: no room on it)
                 float bw = std::min(1.5f, hw * 0.4f);   // the bay window: out on to the pavement, a storey off the ground to under the eave
                 lbox(bo.mb, hn + 0.5f, v + hw * 0.3f, 0.5f, bw, gy + 1.6f, eave - 1.4f, pc, HOME, trim, 3, false);   // (3.6.10.72 its house's own colour: the shader picks a wall's finish from it, and pc * 1.05 had given the bay another)
                 lbox(S, hn + 0.55f, v + hw * 0.3f, 0.6f, bw + 0.12f, eave - 1.4f, eave - 1.1f, trim, 3, acc, 3, false);
@@ -2522,7 +2584,7 @@ struct World {
                 V3 logC = V3(0.46f, 0.31f, 0.19f) * br.r(0.85f, 1.1f); float eave = gy + 3.6f + br.f() * 1.8f, cw = std::min(ha, 5.5f), cn = std::min(hn, 4.5f);
                 lbox(bo.mb, 0, 0, cn, cw, y0, eave, logC, 3, logC, 3, true);
                 for (float yy = gy + 0.4f; yy < eave - 0.2f; yy += 0.55f) lbox(S, 0, 0, cn + 0.07f, cw + 0.07f, yy, yy + 0.1f, logC * 0.55f, 3, logC * 0.55f, 3, false);
-                V3 c = at(0, 0); gable(S, c.x, c.z, sAlongX ? cn : cw, sAlongX ? cw : cn, eave, std::min(cn, cw) * 0.8f, !sAlongX, snow, logC, 0.5f);
+                V3 c = at(0, 0); gable(S, c.x, c.z, sAlongX ? cn : cw, sAlongX ? cw : cn, eave, std::min(cn, cw) * 0.8f, !sAlongX, snow, logC, 0.5f); bo.roofJunk.insert(bo.roofJunk.end(), { c.x, c.z, cn + cw, eave + cn + 2 });   // (5.2.1 a pitched roof: no room on it)
                 lbox(S, -cn * 0.5f, cw * 0.55f, 0.55f, 0.55f, eave - 1, eave + std::min(cn, cw) * 0.8f + 0.9f, V3(0.42f, 0.42f, 0.44f), 3, V3(0.25f, 0.25f, 0.26f), 3, false);
                 for (int k = -1; k <= 1; k += 2) lbox(S, cn + 0.06f, k * cw * 0.5f, 0.05f, 0.6f, gy + 1.0f, gy + 2.0f, V3(1.0f, 0.62f, 0.25f) * 0.7f, 6, V3(1.0f, 0.62f, 0.25f), 6, false);
                 lbox(S, cn + 0.06f, 0, 0.05f, 0.55f, gy - 0.1f, gy + 2.2f, logC * 0.45f, 3, logC * 0.45f, 3, false);
@@ -3023,23 +3085,23 @@ struct World {
             V3 steel(0.42f, 0.43f, 0.45f), dark(0.16f, 0.16f, 0.17f), red(1.0f, 0.06f, 0.03f);
             if (tall && bx >= 6.5f && br.f() < 0.22f) {   // a helipad: a dark square, a yellow ring and H, lights at the corners
                 V3 pad(0.12f, 0.12f, 0.13f), yel(0.95f, 0.75f, 0.10f); float s = std::min(bx, bz) - 1.2f;
-                S.box(cx, cz, s, s, 0, y, y + 0.12f, pad, 3, pad, 3);
+                S.box(cx, cz, s, s, 0, y, y + 0.12f, pad, 3, pad, 3); bo.roofJunk.insert(bo.roofJunk.end(), { cx, cz, s * 1.42f, y + 0.5f });   // (5.2.1 not a room on the helipad)
                 for (int k = 0; k < 16; k++) { float a0 = k * 0.3927f, a1 = a0 + 0.3927f, r0 = s * 0.70f, r1 = s * 0.84f, yy = y + 0.14f;   // the ring: flat quads
                     S.quad(V3(cx + cosf(a0) * r0, yy, cz + sinf(a0) * r0), V3(cx + cosf(a0) * r1, yy, cz + sinf(a0) * r1), V3(cx + cosf(a1) * r1, yy, cz + sinf(a1) * r1), V3(cx + cosf(a1) * r0, yy, cz + sinf(a1) * r0), yel, 3); }
                 S.box(cx - 1.4f, cz, 0.35f, 2.2f, 0, y + 0.12f, y + 0.17f, yel, 3, yel, 3); S.box(cx + 1.4f, cz, 0.35f, 2.2f, 0, y + 0.12f, y + 0.17f, yel, 3, yel, 3); S.box(cx, cz, 1.1f, 0.3f, 0, y + 0.12f, y + 0.17f, yel, 3, yel, 3);
                 for (int k = 0; k < 4; k++) S.box(cx + (k & 1 ? s : -s) * 0.95f, cz + (k & 2 ? s : -s) * 0.95f, 0.15f, 0.15f, 0, y + 0.1f, y + 0.4f, V3(0.4f, 1.0f, 0.5f), 6, V3(0.4f, 1.0f, 0.5f), 6);
                 return;
             }
-            if (bx >= 5.5f && bz >= 5.5f && br.f() < 0.14f) { billboard(S, cx, cz, y, br.r(0, 6.283f), br); return; }   // 3.6.10.49 a Warden poster instead
+            if (bx >= 5.5f && bz >= 5.5f && br.f() < 0.14f) { billboard(S, cx, cz, y, br.r(0, 6.283f), br); bo.roofJunk.insert(bo.roofJunk.end(), { cx, cz, 5.0f, y + 8 }); return; }   // 3.6.10.49 a Warden poster instead
             int n = 1 + (int)(br.f() * (rich ? 3.0f : 1.5f));
             for (int k = 0; k < n; k++) {   // air-conditioning: a grey box with a dark fan on top
                 float ax = cx + br.r(-bx + 2, bx - 2), az = cz + br.r(-bz + 2, bz - 2), w = br.r(0.8f, 1.4f);
-                S.box(ax, az, w, w * 0.7f, 0, y, y + 1.2f, steel, 3, steel * 0.8f, 3); if (rich) S.box(ax, az, w * 0.5f, w * 0.5f, 0.785f, y + 1.2f, y + 1.28f, dark, 3, dark, 3);
+                S.box(ax, az, w, w * 0.7f, 0, y, y + 1.2f, steel, 3, steel * 0.8f, 3); bo.roofJunk.insert(bo.roofJunk.end(), { ax, az, w * 1.25f, y + 1.3f }); if (rich) S.box(ax, az, w * 0.5f, w * 0.5f, 0.785f, y + 1.2f, y + 1.28f, dark, 3, dark, 3);
             }
             if (br.f() < 0.6f) { float ax = cx + br.r(-bx + 2.5f, bx - 2.5f) * 0.5f, az = cz + br.r(-bz + 2.5f, bz - 2.5f) * 0.5f;   // the stair and lift house
-                S.box(ax, az, 1.8f, 2.2f, 0, y, y + 3.0f, col * 0.8f, 3, col * 0.5f, 3); }
+                S.box(ax, az, 1.8f, 2.2f, 0, y, y + 3.0f, col * 0.8f, 3, col * 0.5f, 3); bo.roofJunk.insert(bo.roofJunk.end(), { ax, az, 2.9f, y + 3.0f }); }
             if (tank && (rich || br.f() < 0.3f)) {   // a water tank on four legs, with a cone for a lid
-                float ax = cx + br.r(-bx + 2.5f, bx - 2.5f), az = cz + br.r(-bz + 2.5f, bz - 2.5f); V3 wood(0.42f, 0.28f, 0.17f);
+                float ax = cx + br.r(-bx + 2.5f, bx - 2.5f), az = cz + br.r(-bz + 2.5f, bz - 2.5f); V3 wood(0.42f, 0.28f, 0.17f); bo.roofJunk.insert(bo.roofJunk.end(), { ax, az, 1.7f, y + 5.0f });
                 for (int k = 0; k < 4; k++) S.box(ax + (k & 1 ? 1.0f : -1.0f), az + (k & 2 ? 1.0f : -1.0f), 0.1f, 0.1f, 0, y, y + 1.6f, dark, 3, dark, 3);
                 const int SG = rich ? 10 : 7; float rr = 1.45f, yb = y + 1.6f, yt = y + 4.0f;
                 for (int k = 0; k < SG; k++) { float a0 = k * 6.2832f / SG, a1 = (k + 1) * 6.2832f / SG; V3 p0(ax + cosf(a0) * rr, 0, az + sinf(a0) * rr), p1(ax + cosf(a1) * rr, 0, az + sinf(a1) * rr);
@@ -3106,6 +3168,7 @@ struct World {
             if (cornice) { ledge(cx, cz, bx, bz, b1 - 0.6f, b1 - 0.28f, 0.26f, st); ledge(cx, cz, bx, bz, b1 - 0.28f, b1 + 0.06f, 0.55f, st * 1.06f); } };
         // a mansard: the top floor sloping back under a darker roof, dormers through it on the street sides
         auto mansard = [&](float cx, float cz, float bx, float bz, float b, float h, V3 rc) {
+            bo.roofJunk.insert(bo.roofJunk.end(), { cx, cz, bx + bz, b + h + 2 });   // (5.2.1 a sloped roof: no room on it)
             float in = 1.3f; V3 lo[4] = { V3(cx - bx, b, cz - bz), V3(cx + bx, b, cz - bz), V3(cx + bx, b, cz + bz), V3(cx - bx, b, cz + bz) };
             V3 hi[4] = { V3(cx - bx + in, b + h, cz - bz + in), V3(cx + bx - in, b + h, cz - bz + in), V3(cx + bx - in, b + h, cz + bz - in), V3(cx - bx + in, b + h, cz + bz - in) };
             for (int k = 0; k < 4; k++) bo.mb.quad(lo[(k + 1) & 3], lo[k], hi[k], hi[(k + 1) & 3], rc, 3);
@@ -3120,6 +3183,7 @@ struct World {
                     S.tri(wc - along * (dw + 0.1f) + V3(0, yt, 0), wc + along * (dw + 0.1f) + V3(0, yt, 0), wc + V3(0, yt + 0.6f, 0), rc * 0.9f, 3); } } };
         // a tower's crown: a pyramid cap, a lantern under a spire, or a stepped top
         auto crown = [&](float cx, float cz, float bx, float bz, float b, V3 c) {
+            bo.roofJunk.insert(bo.roofJunk.end(), { cx, cz, bx + bz, b + 8 });   // (5.2.1 a crown: no room in it)
             float r = br.f(); V3 dk = c * 0.55f, cop(0.30f, 0.50f, 0.42f);
             if (r < 0.34f) {   // a pyramid, copper gone green
                 V3 o[4] = { V3(cx - bx, b, cz - bz), V3(cx + bx, b, cz - bz), V3(cx + bx, b, cz + bz), V3(cx - bx, b, cz + bz) }; V3 t(cx, b + std::min(bx, bz) * 1.1f, cz);

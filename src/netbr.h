@@ -117,7 +117,7 @@ static void apply(float dt) {
             for (Drop& d : drops) if (d.idx == g.crate && d.back <= 0) { if (i >= 0 && !fighters[i].remote) { takeDrop(fighters[i], d); if (i == 0) grantsMine++; } d.back = 1e9f; }
         } else if (g.crate < br::crates.size()) {
             br::Crate& c = br::crates[g.crate];
-            if (i >= 0 && !fighters[i].remote) { br::openCrate(c, &fighters[i]); if (i == 0) { grantsMine++; say(c.supply ? "SUPPLY DROP!" : c.tier ? "A GOOD CRATE" : "CRATE", c.supply ? V3(1, 0.5f, 0.2f) : SAY_GOOD, 1.0f); rumble(0.3f, 90); } }
+            if (i >= 0 && !fighters[i].remote) { br::openCrate(c, &fighters[i]); if (i == 0) { grantsMine++; say(c.supply ? "SUPPLY DROP!" : c.tier == 2 ? "ROOF STASH!" : c.tier ? "A GOOD CRATE" : "CRATE", c.supply || c.tier == 2 ? V3(1, 0.5f, 0.2f) : SAY_GOOD, 1.0f); rumble(0.3f, 90); } }
             else if (c.openT < 0) br::openCrate(c);
         }
     }

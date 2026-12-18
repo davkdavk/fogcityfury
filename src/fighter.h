@@ -49,7 +49,7 @@ static const float SLIDE_LEN = 0.8f;         // 2.8 a slide, seconds
 static const float GIB_R = 3.5f, BLAST_R = 7.5f;   // a grenade: kills outright within GIB_R metres, hurts out to BLAST_R
 // what a fighter wants to do this step. mx, mz: where to run, in world axes (length up to 1)
 namespace jet { static bool isRiding(); static bool gunOut(); }   // (3.6.10.33 jetski.h: sat on the jetski, and a gun out on it)
-struct FootIn { float mx = 0, mz = 0; bool fire = false, sprint = false, roll = false, ads = false, jump = false, crouch = false; };   // ads: aiming down the sights (you only). jump, crouch: held (2.8)
+struct FootIn { float mx = 0, mz = 0; bool fire = false, sprint = false, roll = false, ads = false, jump = false, crouch = false, melee = false; };   // (5.2.1 melee: a punch with whatever gun is in hand)   // ads: aiming down the sights (you only). jump, crouch: held (2.8)
 struct Fighter {
     float jetT = 0, jetCD = 0;   // a mini Warden's jetpack: seconds of burst left; seconds till it can fire again
     bool on = false, alive = true, bot = false, mini = false, riding = false, rideGun = false; float rideRoll = 0, ridePitch = 0, rideSteer = 0, rideBump = 0, rideAimRel = 0;   /* (3.6.10.33 rideGun: a gun out on the jetski, held one-handed or both down the sights; rideAimRel: where it points, from the way the ski faces) */   // (3.6.10.25 riding: sat astride the jetski, hands on its bars)   // mini: a mini Warden (free roam, minis.h)
@@ -72,6 +72,7 @@ struct Fighter {
     // slideDir at slideV), a mantle (mantleT 0..1 from mantleA up onto mantleB), the dip on landing; the buttons' last state and a jump
     // pressed a moment early (jumpBuf) or just after stepping off an edge (coyote) still counts
     int ladDir = 0;   // (3.9.15 a bot on a ladder: up 1, down -1, for the whole climb)
+    float meleeT = 0; uint8_t punchN = 0; bool prevMelee = false;   // (5.2.1 a quick punch with a gun in hand: seconds of it left, the gun lowered; punches thrown, jab or cross by turns)
     int aimAt = -1; float aimT = 0;   // (5.1.7 who its aim is on, and for how long: a bot's aim settles)
     bool qLadder = false;   // (5.1.7 on a Quake 2 level's ladder: the climbing pose, no gun in hand)
     int ladder = -1; float ladderCD = 0, climbPh = 0, climbV = 0; bool swim = false;   // (swim: 3.9.10 in a Quake 2 level's deep water)   // (3.9.4 on a ladder: which; a moment before another; how far climbed, and how fast)

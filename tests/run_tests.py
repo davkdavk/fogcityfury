@@ -3064,7 +3064,7 @@ def enemies_find_their_way_up_and_down_ladders():
     roof climbs the ladder on its way; one sent from the roof to the street climbs down it."""
     d = sim("--track", 0, "--state", 3, "--navat", 115, -550, seconds=0.2); n = d["navTest"]   # (polys, ladder links, corners, ladder, end y, roof y, ms)
     check(n[0] > 200 and n[1] >= 1, "a mesh with ladders in it", n)
-    check(n[3] >= 0 and abs(n[4] - n[5]) < 0.6, "the way to a roof goes by a ladder and ends on the roof", n)
+    check(n[3] >= 0 and abs(n[4] - n[5]) < 1.0, "the way to a roof goes by a ladder and ends on the roof", n)   # (5.2.1 1 m: the mesh's roof by its parapet, now a room stands on it)
     for down in (False, True):
         d = sim("--track", 0, "--state", 3, "--navat", 115, -550, "--navwalk", *(["down"] if down else []), seconds=40)
         w = d["navWalk"]
@@ -4624,18 +4624,46 @@ def ladders_and_rooftop_boardwalks():
     height across the gap between them, solid to walk on."""
     d = sim("--track", 4, "--state", 3, seconds=0.1)
     L = d["ladders"]
-    check(L[0] >= 30 and L[1] >= 10, "Harbour Deep has ladders and boardwalks", L[:2])
+    check(L[0] >= 30 and L[1] >= 8, "Harbour Deep has ladders and boardwalks", L[:2])   # (5.2.1 a boardwalk only with a ladder up to it and a room at its end: fewer, all of them reached)
     check(abs(L[14] - L[12]) < 0.1, "a boardwalk's deck is solid underfoot", (L[12], L[14]))
     x, z, nx, nz = L[4], L[5], L[7], L[8]
     sx, sz = x + nx * 1.1, z + nz * 1.1
     yaw = math.atan2(-nx, -nz)
     up = sim("--track", 4, "--state", 3, "--press", "0.05:G", "--footat", sx, sz, yaw, "--holdat", "0.6:W:1.6", seconds=2.4)
     check(up["ladders"][10] == 0 and up["walkY"] > L[6] + 1.5, "pushing at the wall at its foot: on it and climbing", (up["ladders"][10], up["walkY"], L[6]))
-    top = sim("--track", 4, "--state", 3, "--press", "0.05:G", "--footat", sx, sz, yaw, "--holdat", "0.6:W:6", seconds=7)
+    ht = L[9] - L[6]; climb = ht / 2.5 + 3   # (5.2.1 the first ladder may be up a tall building now: time to climb it)
+    top = sim("--track", 4, "--state", 3, "--press", "0.05:G", "--footat", sx, sz, yaw, "--holdat", "0.6:W:%.1f" % climb, seconds=climb + 1)
     check(top["ladders"][2] >= 1, "at the top: hauled over onto the roof", top["ladders"])
     # 3.9.5 and down: off the roof's edge at its top, facing out, onto it, down it and off at its foot
-    down = sim("--track", 4, "--state", 3, "--press", "0.05:G", "--footat", x - nx * 1.6, z - nz * 1.6, math.atan2(nx, nz), "--holdat", "0.6:W:3", seconds=3)
+    down = sim("--track", 4, "--state", 3, "--press", "0.05:G", "--footat", x - nx * 1.6, z - nz * 1.6, math.atan2(nx, nz), "--footy", L[9], "--holdat", "0.6:W:%.1f" % climb, seconds=climb + 0.5)   # (5.2.1 --footy: on its roof, wherever the first ladder is now)
     check(down["ladders"][3] > 3 and abs(down["walkY"] - L[6]) < 0.6, "from the roof: down the ladder to its foot (m climbed, y)", (down["ladders"][3], down["walkY"], L[6]))
+
+
+@test
+def rooftop_routes_lead_to_rooms_with_power_ups():
+    """5.2.1 (the user: "The ladders and boardwalks actually need to make sense and lead to rooms with extra power ups").
+    Every ladder is a route to a room on a roof: up it to a room on its own roof, or up it, across a boardwalk, to a room
+    on the far roof. No boardwalk without a ladder up to it, none on a pitched roof, a crown or among the tanks. In the
+    battle royale each room has a stash: a supply drop's loot and more (a second gun, armour, a medkit)."""
+    for t in (4, 0, 2):
+        d = sim("--track", t, "--state", 3, seconds=0.1); L, R = d["ladders"], d["roofRooms"]
+        check(R[0] == L[0] and R[0] >= 8, "track %d: a room for every ladder" % t, (L[:2], R[:2]))
+        check(L[1] <= L[0], "track %d: no more boardwalks than ladders" % t, L[:2])
+    b = _br("--br", "--brtrack", 0, seconds=4)
+    check(b["roofStash"][0] >= 8, "the battle royale: a stash in every room", b["roofStash"])
+    w = open(os.path.join(ROOT, "src", "br.h")).read()
+    check("if (c.tier == 2) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED);" in w, "a stash holds more than a supply drop")
+
+
+@test
+def a_quick_punch_with_any_gun():
+    """5.2.1 (the user: "the player model has no punch mechanic"): Q (PUNCH on a touch screen) throws a punch with
+    whatever gun is in hand: the gun lowered, a jab or a cross (the body plays the Universal Animation Library's
+    Punch_Jab and Punch_Cross on its upper half), the gun back up after. Bots right on someone punch too."""
+    d = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--gun", 1, "--hold", "1.0:Q", seconds=2)
+    check(d["melee"][0] == 1 and d["melee"][1] >= 1 and d["melee"][2] == 1, "Q with the pistol: one punch thrown, the pistol still the gun", d["melee"])
+    u = open(os.path.join(ROOT, "src", "ualbody.h")).read()
+    check('clipIdx("Punch_Jab")' in u and 'clipIdx("Punch_Cross")' in u and "blendUpper(o, p" in u, "the body throws it")
 
 
 @test
