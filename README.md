@@ -92,13 +92,18 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.8
+## What's new in 5.1.9
 
-- **The camera stays out of walls** on foot, on the island and in the gauntlet. It now looks for everything solid
-  (the Quake 2 maps' walls and the town's walls and props, not only the buildings' boxes), checks the edges of the
-  view as well as its middle, pulls your shoulder in when you stand against a wall, and comes in at once when you
-  turn or walk into one instead of easing in late. In a bot-played test it was behind something in 373 of 10,536
-  frames on the island and 52 of 7,200 on a gauntlet map; now none, on all four maps.
+- **Feet on the floor in the gauntlet.** On a Quake 2 map's stairs the body's feet went into the steps: the hips were
+  lowered by the old body's legs, not the animated one's, and after each step up it was drawn still down on the step
+  below. Now each foot stands on what is under its heel and its ball, the knee bending for the higher step, and the
+  hips sink only as far as the lower foot needs. A foot 5 cm or more in the floor went from about 1 frame in 60 to
+  about 1 in 1000. Riding a lift, you go up with it in the same step instead of a frame under its floor.
+- **The radio plays in the battle royale.** A match runs as a showdown, and the showdown had kept its own song.
+- **The radio finds its station.** `music/radio.txt` is looked for beside the game as well as where it was started
+  from (a shortcut started it elsewhere); it is read again while the game runs, so a station added or changed plays
+  without a restart; and a file Notepad saved (with a byte-order mark), or with a blank line or spaces before the
+  address, works.
 
 ## For developers and AI models
 

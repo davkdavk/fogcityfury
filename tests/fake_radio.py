@@ -3,7 +3,7 @@ import sys, socket, threading
 port, mp3 = int(sys.argv[1]), open(sys.argv[2], 'rb').read()
 def serve(c):
     try:
-        req = c.recv(4096).decode('latin1'); path = req.split(' ')[1] if ' ' in req else '/'
+        req = c.recv(4096).decode('latin1'); path = (req.split(' ')[1] if ' ' in req else '/').rstrip(';')   # (5.1.9 as Shoutcast takes /stream; the trailing ; the players add)
         if path == '/list.pls': body = ('[playlist]\nNumberOfEntries=1\nFile1=http://127.0.0.1:%d/stream\n' % port).encode(); c.sendall(b'HTTP/1.0 200 OK\r\nContent-Type: audio/x-scpls\r\n\r\n' + body); return
         if path == '/moved': c.sendall(('HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:%d/stream\r\n\r\n' % port).encode()); return
         if path == '/hlist.pls': body = ('[playlist]\nNumberOfEntries=1\nFile1=http://127.0.0.1:%d/hstream\n' % port).encode(); c.sendall(b'HTTP/1.0 200 OK\r\nContent-Type: audio/x-scpls\r\n\r\n' + body); return

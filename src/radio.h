@@ -30,6 +30,8 @@ static std::string firstHttp(const std::string& body) {
     return "";
 }
 static void takeStation(std::string b) {
+    if (b.compare(0, 3, "\xEF\xBB\xBF") == 0) b.erase(0, 3);   // 5.1.9 (the user: "its not loading the stream") a file Notepad saved as UTF-8 starts with a byte-order mark, and the address was not seen as one
+    while (!b.empty() && (b[0] == ' ' || b[0] == '\t' || b[0] == '\r' || b[0] == '\n')) b.erase(0, 1);   // (nor one after a blank line or a space)
     while (!b.empty() && (b.back() == '\n' || b.back() == '\r' || b.back() == ' ')) b.pop_back();
     bool list = b.compare(0, 10, "[playlist]") == 0 || b.compare(0, 7, "#EXTM3U") == 0 || b.find("File1=") != std::string::npos;
     if (!list) { size_t e = b.find_first_of("\r\n"); if (e != std::string::npos) b.resize(e); while (!b.empty() && b.back() == ' ') b.pop_back(); }
@@ -73,6 +75,7 @@ static void start() {   // (the browser plays a stream, not a playlist: a playli
     if (isList(url)) fcfRadioPlay(firstHttp(url).c_str()); else if (listAddr(url)) fcfRadioPlayList(url.c_str()); else fcfRadioPlay(url.c_str());
 }
 static void stop() { fcfRadioStop(); status = ""; }
+static void recheck() {}   // (5.1.9 the web game fetches the station's file itself)
 #else   // (PC, Windows, Android, and 2.9.9.8 the 360: http itself)
 static std::atomic<int> gen{ 0 }; static std::atomic<int> state{ 0 };   // state: 0 idle, 1 connecting, 2 playing, 3 lost, 4 https and curl failed, 5 https on the 360
 struct Job { std::string url; int gen; };
@@ -199,20 +202,33 @@ static int fetch(void* p) {
     while (gen == me) { if (isList(u)) playList(u, me, 0); else stream(u, me, 0); for (int w = 0; w < 30 && gen == me; w++) net::sleepMs(100); }   // (lost: again in 3 s)
     return 0;
 }
-static void init() {
+static bool fromCli = false;   // (--radio: that station, the files not read)
+static std::string fileText;   // (5.1.9 what the station's file held when it was last read)
+static std::string readStationFile() {   // the first of radio.txt, .pls, .m3u in music/ where the game was started, else beside the game itself
 #ifdef FCF_GFX_XSDK
-    for (const char* n : { "game:\\music\\radio.txt", "game:\\music\\radio.pls", "game:\\music\\radio.m3u" }) { if (!url.empty()) return;
+    std::vector<std::string> dirs = { "game:\\music\\" };
 #else
-    for (const char* n : { "music/radio.txt", "music/radio.pls", "music/radio.m3u" }) { if (!url.empty()) return;
+    std::vector<std::string> dirs = { "music/" }; if (char* b = SDL_GetBasePath()) { dirs.push_back(std::string(b) + "music/"); SDL_free(b); }   // 5.1.9 (it was only where the game was started from: from a shortcut, not found)
 #endif
-        FILE* f = fopen(n, "rb"); if (!f) continue; char c[4096]; size_t k = fread(c, 1, sizeof c - 1, f); c[k] = 0; fclose(f); takeStation(c); }
+    for (const std::string& d : dirs) for (const char* n : { "radio.txt", "radio.pls", "radio.m3u" }) {
+        FILE* f = fopen((d + n).c_str(), "rb"); if (!f) continue; char c[4096]; size_t k = fread(c, 1, sizeof c - 1, f); c[k] = 0; fclose(f); return std::string(c, k); }
+    return "";
 }
+static void init() { fromCli = !url.empty(); if (fromCli) return; fileText = readStationFile(); takeStation(fileText); }
 static void start() { int me = ++gen; plat::runDetached(fetch, new Job{ url, me }, "radio"); }
 static void stop() { ++gen; state = 0; }
+// 5.1.9 a station added or changed while the game runs: read again every 2 s, and a new one played (it was read once, at
+// the start: a radio.txt made with the game running did nothing till it was restarted)
+static void recheck() {
+    if (fromCli) return; static uint32_t last = 0; const uint32_t now = SDL_GetTicks(); if (now - last < 2000) return; last = now;
+    std::string t = readStationFile(); if (t == fileText) return; fileText = t; url.clear(); takeStation(t);
+    if (on) { stop(); on = false; }   // (frame() starts it again on the new station, if there is one)
+}
 #endif
 
 // the game thread, every frame: is the radio wanted now (a race, the radio chosen, a station known)?
 static void frame(bool race) {
+    recheck();
     bool w = race && optRadio == 1 && !url.empty() && snd.musicOn;
     if (w != on) { on = w; want = w; if (w) start(); else stop(); }
 #if defined(__EMSCRIPTEN__)

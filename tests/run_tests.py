@@ -1405,6 +1405,12 @@ def radio_streams_in_the_races():
             open(os.path.join(d, "music", "radio.pls"), "w").write("[playlist]\nFile1=http://127.0.0.1:%d/stream\nTitle1=Low (64kbps)\nFile2=http://127.0.0.1:%d/hstream\nTitle2=High 256kbps\nFile3=http://127.0.0.1:%d/stream\nTitle3=x 320kbps AAC\n" % (port, port, port))
             p = subprocess.run([BIN, "--sim", "--seconds", "5", "--track", "1", "--state", "3", "--auto"], capture_output=True, text=True, timeout=120, cwd=d, env=dict(os.environ, FCF_MP3="1"))
             r = json.loads(p.stdout.strip().splitlines()[-1]); check(r["radioUrl"].endswith("/hstream"), "2.9.9.9 a playlist: the highest bitrate first (not the AAC one)", r["radioUrl"])
+            # 5.1.9 (the user: "doesnt play in BR"): a battle royale runs as a showdown, which kept its own song; and a
+            # radio.txt saved by Notepad (a byte-order mark) after a blank line is still the station
+            open(os.path.join(d, "music", "radio.txt"), "w", encoding="utf-8-sig").write("\n  http://127.0.0.1:%d/stream;\n" % port); os.remove(os.path.join(d, "music", "radio.pls"))
+            p = subprocess.run([BIN, "--sim", "--seconds", "8", "--br", "--brtrack", "0"], capture_output=True, text=True, timeout=120, cwd=d, env=dict(os.environ, FCF_MP3="1"))
+            r = json.loads(p.stdout.strip().splitlines()[-1]); check(r["radio"] == "PLAYING", "the radio plays in a battle royale, from a Notepad radio.txt", r["radio"])
+            os.remove(os.path.join(d, "music", "radio.txt"))
             def run(*a):
                 p = subprocess.run([BIN, "--radio", "http://127.0.0.1:%d/stream" % port, "--sim"] + [str(v) for v in a], capture_output=True, text=True, timeout=120, cwd=d, env=dict(os.environ, FCF_MP3="1"))
                 return json.loads(p.stdout.strip().splitlines()[-1])
@@ -4948,6 +4954,23 @@ def gauntlet_ladders_and_lifts_work():
     check(lv[6] == 0, "nobody fell out of the map", lv)
     check(nv[2] <= nv[1] // 20 and g[2] >= 2, "bots still find their way, duels fought", (nv, g))
 
+
+
+@test
+def gauntlet_feet_stand_on_the_stairs_and_lifts():
+    """5.1.9 (the user: "fix feet sinking through teh floor on gauntlet on stairs and lifts"): the drawn body's feet, each
+    against the floor under its heel and its ball, every fighter in the Quake 2 level every frame (FCF_FEETTEST: no
+    graphics needed). Without the plant about 1 frame in 60 had a foot 5 cm or more in a stair; with it, about 1 in 1000,
+    never more than 0.3 m. And someone rode the lift, carried with it"""
+    gd = os.path.join(ROOT, "gauntlet")
+    maps = sorted(f for f in os.listdir(gd) if f.lower().endswith(".bsp")) if os.path.isdir(gd) else []
+    if not [f for f in maps if f.lower() == "q2duel2.bsp"]: return "SKIP: no q2duel2.bsp in gauntlet/"
+    m = [f.lower() for f in maps].index("q2duel2.bsp")
+    p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "240", "--br", "--brtrack", "0", "--gauntletmap", str(m)], capture_output=True, text=True, timeout=500, cwd=ROOT, env=dict(os.environ, FCF_FEETTEST="1"))
+    f = json.loads(p.stdout.strip().splitlines()[-1])["feet"]
+    check(f[0] > 20000 and f[1] > f[0] // 100, "enough frames, and the unplanted feet do go into the stairs", f)
+    check(f[2] <= f[0] // 500 and f[3] < 0.3, "planted: a foot in the floor rarely, never far", f)
+    check(f[4] > 0, "someone rode the lift", f)
 
 
 @test

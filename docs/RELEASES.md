@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.8
+
+- **The camera stays out of walls** on foot, on the island and in the gauntlet. It now looks for everything solid
+  (the Quake 2 maps' walls and the town's walls and props, not only the buildings' boxes), checks the edges of the
+  view as well as its middle, pulls your shoulder in when you stand against a wall, and comes in at once when you
+  turn or walk into one instead of easing in late. In a bot-played test it was behind something in 373 of 10,536
+  frames on the island and 52 of 7,200 on a gauntlet map; now none, on all four maps.
+
 ## What's new in 5.1.7
 
 - **Aiming is aiming.** From the hip a gun has a real cone: no more no-scoped headshots across the map (a hip-fired

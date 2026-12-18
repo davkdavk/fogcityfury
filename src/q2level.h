@@ -348,11 +348,17 @@ static void stepMovers(float dt) {
         } else {   // a trigger: walked into, what it points at goes
             if (playerIn(lo, hi, 0) && m.timer <= 0) { fire(m.target); if (!m.message.empty()) say(m.message.c_str(), SAY_INFO, 2.0f); m.timer = 1.5f; } else m.timer = std::max(0.0f, m.timer - dt);
             continue; }
-        float L = std::max(len(m.move), 1e-3f), dp = m.speed * dt / L;
+        float L = std::max(len(m.move), 1e-3f), dp = m.speed * dt / L; const float pos0 = m.pos;
         if (m.state == 1) { m.pos += dp; if (m.pos >= 1) { m.pos = 1; m.state = 2; m.timer = m.wait; } }
         else if (m.state == 3) { m.pos -= dp; if (m.pos <= 0) { m.pos = 0; m.state = 0; m.timer = 3; } }
         else if (m.state == 2 && m.kind != 2 && m.wait >= 0) { if ((m.timer -= dt) <= 0 && !(m.kind == 0 && m.targetname.empty() && playerIn(lo, hi, 1.5f))) m.state = 3; }
         if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].off = m.move * m.pos;
+        // 5.1.9 (the user: "fix feet sinking through the floor on gauntlet on stairs and lifts") whoever stands on a lift goes
+        // with it the same step: it had moved first and they were put back on top of it only on their own next step, a
+        // frame under its floor going up (and drawn still lower, the body easing up as after a stair)
+        if (m.kind == 2 && m.pos != pos0) { const float dy = m.move.y * (m.pos - pos0);
+            for (int i = 0; i < NSLOT; i++) { Fighter& f = fighters[i]; if (!f.on || !f.alive || f.air) continue;
+                if (f.pos.x > lo.x && f.pos.x < hi.x && f.pos.z > lo.z && f.pos.z < hi.z && fabsf(f.pos.y - hi.y) < 0.35f) { f.pos.y += dy; f.lastPos.y += dy; q2LiftCarried++; } } }
     }
 }
 static void step(float dt) {
