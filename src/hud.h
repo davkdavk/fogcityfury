@@ -603,7 +603,39 @@ static void drawPerf() {   // (CPU: the game thread from the frame's start to he
 #else
     snprintf(b, sizeof b, "%.0f FPS  %.1f MS  CPU %.1f MS", 1000.0f / std::max(ema, 0.1f), ema, cpu); ui.text(uiW / 2, 676, 2.2f, V3(0.6f, 1, 0.6f), b, 1);
 #endif
-    if (rt::active()) { snprintf(b, sizeof b, "RAY TRACING %s  %d X %d  RT GPU %.1f MS", RT_PRESET_NAME[rt::preset()], rt::traceW(), rt::traceH(), rt::gpuMs()); ui.text(uiW / 2, 698, 2.2f, V3(0.6f, 1, 0.6f), b, 1); }
+    if (rt::active()) { snprintf(b, sizeof b, "RAY TRACING %s  %d X %d  RT GPU %.1f MS%s", RT_PRESET_NAME[rt::preset()], rt::traceW(), rt::traceH(), rt::gpuMs(),
+#ifdef FCF_GFX_VK
+        vkp::d.async == 1 ? "  ASYNC COMPUTE" : vkp::d.async == 2 ? "  SPLIT, ONE QUEUE" : "");   // (5.2.0 alongside the rest of the frame on a compute queue)
+#else
+        "");
+#endif
+        ui.text(uiW / 2, 698, 2.2f, V3(0.6f, 1, 0.6f), b, 1); }
+}
+#ifdef FCF_RT
+// 3.6.10.73 ray-traced lighting (rt.h, docs/RT.md): where and which way the surfaces the camera sees face, then the sun's
+// rays (and occlusion rays) traced against them in Vulkan; the main pass's shadow() reads the result. true: traced this
+// frame. 5.2.0 a function of its own: the split frame calls it before the shadow pass, the others where it always was
+static bool rtTracePass(const M4& P, const M4& V, V3 eye, int rw, int rh) {
+    bool on = false;
+    if (!debugTop && rt::beginGbuffer(rw, rh)) { PROF("ray tracing"); gfx::gpuMark("ray tracing");
+        M4 VPg = mul(P, V); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true);
+        pGbuf.use(); pGbuf.m4("uVP", VPg); pGbuf.m4("uModel", ident()); pGbuf.v3("uCamPos", eye); fall::setHide(pGbuf);
+#ifdef FCF_XENOS_CULL
+        gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();   // (the finest ground block, not every LOD stacked)
+#else
+        W.terrain.draw(); W.props.draw();
+#endif
+        W.shopIn.draw(); drawFacade(eye, 280.0f); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
+        drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
+        { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
+        rtFeed(eye); rt::trace(VPg, eye, W.def->sun); on = rt::active(); rtScrW = (float)rw; rtScrH = (float)rh; if (on) rtFrames++;
+    }
+    return on;
+}
+#endif
+// 5.2.0 the size the scene is drawn at (as the main view works it out), for the split frame's early G-buffer
+static void sceneSize(int fbw, int fbh, int& rw, int& rh) {
+    int wantH = renderH > 0 ? renderH : vidFull ? vidH : 0; rh = wantH > 0 ? std::min(wantH, fbh * 2) : fbh; rw = wantH > 0 ? std::max(1, (int)lroundf(fbw * (float)rh / fbh)) : fbw;
 }
 static void render(int fbw, int fbh) {
     PROF("render (all)"); struct EndMarks { ~EndMarks() { prof::mark(nullptr); } } endMarks;   // (3.6.3 a section started here ends here)
@@ -684,26 +716,45 @@ static void render(int fbw, int fbh) {
 #endif
     {
     // ---- shadow map ----
+    // 5.2.0 what casts a shadow (and what rays can hit): the shadow map's draws, as a function so the ray tracer's instances
+    // can be gathered from them ahead of the shadow pass (draws not recorded) when the ray tracing goes first
+    auto shadowCasters = [&](V3 focus) {
+            pDepth.use(); pDepth.m4("uVP", lightVP); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
+#ifdef FCF_XENOS_CULL
+            // chunked: the terrain buffer holds every level of detail; its finest level is one block (World::terrainLod0)
+            if (g_rtRec && g_rtDraw && W.terrain.rtKey) g_rtDraw((const void*)(uintptr_t)W.terrain.rtKey);   // (the range draw bypasses Mesh::draw: the terrain's ray-tracing instance by hand)
+            gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();
+#ifdef FCF_VK_CULL
+            W.shopIn.draw(); drawFacade(focus, 170.0f);   // (the PC's shops' shadows and the ray tracer's rooms, kept under culling)
+#endif
+#else
+            W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
+#endif
+            if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);   // (the cars' and the UFO's shadows keep their shape)
+            drawCars(pDepth, false, true); drawWreckage(pDepth, false);
+    };
+    V3 focusS = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; float RS = debugTop ? 520 : footView() ? 46 : 105;
+    bool rtEarly = false, rtNow = false;
+#if defined(FCF_RT) && defined(FCF_GFX_VK)
+    // 5.2.0 (the user: "Run ray tracing alongside the rest of the frame") with a compute queue for it, the ray tracing goes
+    // first: its instances gathered (the shadow pass's draws, not drawn), the G-buffer drawn, the trace and denoise put on
+    // the compute queue; then the shadow maps, the cube map and the reflections draw on the graphics queue while it runs,
+    // and the main pass waits for it (rt::joinMain)
+    if (!debugTop && xsdkPasses >= 2 && rt::asyncOn()) {
+        int rhE = 0, rwE = 0; sceneSize(fbw, fbh, rwE, rhE);
+        lightVP = mul(ortho(-RS, RS, -RS, RS, 1, 900), lookAt(focusS + W.def->sun * 400, focusS, V3(0, 1, 0)));
+        gfx::vk::skipDraw = true; rt::beginInstances(); shadowCasters(focusS); rt::endInstances(); gfx::vk::skipDraw = false;
+        rtEarly = true; rtNow = rtTracePass(P, V, eye, rwE, rhE);
+    }
+#endif
     if (xsdkPasses >= 2) { PROF("shadow map"); gfx::gpuMark("shadow map");
-        V3 focus = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; float R = debugTop ? 520 : footView() ? 46 : 105;   // on foot the shadow map is drawn tighter: a person needs finer shadows than a car
+        V3 focus = focusS; float R = RS;   // on foot the shadow map is drawn tighter: a person needs finer shadows than a car
         lightVP = mul(ortho(-R, R, -R, R, 1, 900), lookAt(focus + W.def->sun * 400, focus, V3(0, 1, 0)));
         gfx::use(shadowFBO, SHADOW, SHADOW); gfx::clear(false, true);
         gfx::offset(2.0f, 4.0f);
-        rt::beginInstances();   // 3.6.10.73 ray tracing: every draw in this pass is also an instance rays can hit (RT and the shadow map agree on what casts)
-        pDepth.use(); pDepth.m4("uVP", lightVP); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
-#ifdef FCF_XENOS_CULL
-        // chunked: the terrain buffer holds every level of detail; its finest level is one block (World::terrainLod0)
-        if (g_rtRec && g_rtDraw && W.terrain.rtKey) g_rtDraw((const void*)(uintptr_t)W.terrain.rtKey);   // (the range draw bypasses Mesh::draw: the terrain's ray-tracing instance by hand)
-        gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();
-#ifdef FCF_VK_CULL
-        W.shopIn.draw(); drawFacade(focus, 170.0f);   // (the PC's shops' shadows and the ray tracer's rooms, kept under culling)
-#endif
-#else
-        W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
-#endif
-        if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);   // (the cars' and the UFO's shadows keep their shape)
-        drawCars(pDepth, false, true); drawWreckage(pDepth, false);
-        rt::endInstances();
+        if (!rtEarly) rt::beginInstances();   // 3.6.10.73 ray tracing: every draw in this pass is also an instance rays can hit (RT and the shadow map agree on what casts). 5.2.0 gathered already when the ray tracing went first   // (5.2.0 gathered already when the ray tracing went first)
+        shadowCasters(focus);
+        if (!rtEarly) rt::endInstances();
         gfx::offset(0, 0);
 #ifdef FCF_FAR_SHADOW
         // 3.7.1 the far map: the land and everything on it (not the cars: too small to see at that range), 840 m across, its
@@ -771,22 +822,9 @@ static void render(int fbw, int fbh) {
     const bool volOn = false;
 #endif
 #ifdef FCF_RT
-    // 3.6.10.73 ray-traced lighting (rt.h, docs/RT.md): where and which way the surfaces the camera sees face, then the sun's
-    // rays (and occlusion rays) traced against them in Vulkan; the main pass's shadow() reads the result
-    if (!debugTop && rt::beginGbuffer(rw, rh)) { PROF("ray tracing"); gfx::gpuMark("ray tracing");
-        M4 VPg = mul(P, V); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true);
-        pGbuf.use(); pGbuf.m4("uVP", VPg); pGbuf.m4("uModel", ident()); pGbuf.v3("uCamPos", eye); fall::setHide(pGbuf);
-#ifdef FCF_XENOS_CULL
-        gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();   // (the finest ground block, not every LOD stacked)
-#else
-        W.terrain.draw(); W.props.draw();
+    if (!rtEarly) rtNow = rtTracePass(P, V, eye, rw, rh);   // (3.6.10.73 here, between the reflections and the main pass, unless 5.2.0's split frame traced first)
 #endif
-        W.shopIn.draw(); drawFacade(eye, 280.0f); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
-        drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
-        { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
-        rtFeed(eye); rt::trace(VPg, eye, W.def->sun); rtFrameOn = rt::active(); rtFogOK = rtFrameOn; rtScrW = (float)rw; rtScrH = (float)rh; if (rtFrameOn) rtFrames++;
-    }
-#endif
+    rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
     volPass = volOn; drawScene(V, P, eye, true); volPass = false; rtFrameOn = false;

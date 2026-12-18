@@ -102,6 +102,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.1.8 | On-foot camera stays out of walls | every collider, a lens with width, snap in | done |
 | 5.1.9 | Feet on the gauntlet's stairs and lifts; the radio in BR | foot plant on the animated body, lifts carry, radio file found and re-read | done |
 | 5.1.10 | Running fixed after 5.1.9's foot planting | drop by floor heights, real ball height | done |
+| 5.2.0 | Ray tracing on async compute alongside the shadow maps and reflections | split frame, compute queue, join at the main pass | done (to be measured on the 7800 XT) |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

@@ -26,7 +26,12 @@ struct Dev {
     bool vsync = true, wantRecreate = false;
     PFN_vkCmdPushDescriptorSetKHR pushDescriptors = nullptr;
     bool tess = false, aniso = false;
-    bool rt = false; const char* rtWhy = "NOT STARTED";   // 5.1 the ray tracer's extensions and features on (rt_vk.h, on this device), else why not
+    bool rt = false; const char* rtWhy = "NOT STARTED";
+    // 5.2.0 (the user: "Run ray tracing alongside the rest of the frame") the ray tracing on a compute queue of its own,
+    // while the graphics queue draws the shadow maps and reflections: async 1 a compute-only queue family (AMD's async
+    // compute), 2 forced onto the one queue (FCF_VK_ASYNC=force: the split frame tested where there is no second queue),
+    // 0 off (FCF_VK_ASYNC=0, or no such family)
+    int async = 0; uint32_t cfamily = 0; VkQueue cqueue = VK_NULL_HANDLE; const char* asyncWhy = "";   // 5.1 the ray tracer's extensions and features on (rt_vk.h, on this device), else why not
 };
 static Dev d;
 static int validationMessages = 0;
@@ -152,16 +157,29 @@ static bool open(SDL_Window* win) {
             f13.pNext = &v12; for (const char* e : rtx) dx.push_back(e); d.rt = true; d.rtWhy = "";
         }
     }
-    VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &f2; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qi; dci.enabledExtensionCount = (uint32_t)dx.size(); dci.ppEnabledExtensionNames = dx.data();
+    VkDeviceQueueCreateInfo qis[2] = { qi, qi }; uint32_t nqi = 1;
+    if (d.rt) {   // 5.2.0 the compute queue for the ray tracing
+        const char* a = getenv("FCF_VK_ASYNC");
+        uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(d.phys, &nq, nullptr); std::vector<VkQueueFamilyProperties> q(nq); vkGetPhysicalDeviceQueueFamilyProperties(d.phys, &nq, q.data());
+        int cf = -1; for (uint32_t i = 0; i < nq && cf < 0; i++) if (i != d.family && (q[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && !(q[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && q[i].timestampValidBits > 0) cf = (int)i;
+        if (a && !strcmp(a, "0")) d.asyncWhy = "OFF (FCF_VK_ASYNC=0)";
+        else if (a && !strcmp(a, "force")) { d.async = 2; d.cfamily = d.family; d.asyncWhy = "ONE QUEUE (FCF_VK_ASYNC=force)"; }
+        else if (cf < 0) d.asyncWhy = "NO COMPUTE QUEUE OF ITS OWN";
+        else { d.async = 1; d.cfamily = (uint32_t)cf; qis[1].queueFamilyIndex = d.cfamily; nqi = 2; d.asyncWhy = "ASYNC COMPUTE"; }
+        fprintf(stderr, "vk: ray tracing queue: %s (graphics family %u, compute family %u of %u)\n", d.asyncWhy, d.family, d.cfamily, nq);
+    }
+    VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &f2; dci.queueCreateInfoCount = nqi; dci.pQueueCreateInfos = qis; dci.enabledExtensionCount = (uint32_t)dx.size(); dci.ppEnabledExtensionNames = dx.data();
     VkResult dr = vkCreateDevice(d.phys, &dci, nullptr, &d.device);
     if (dr != VK_SUCCESS && d.rt) {   // (a driver that lists them and still refuses them: the device without, and the shadow map)
         fprintf(stderr, "vk: the device with ray queries was refused (%d): made without\n", (int)dr); f13.pNext = nullptr; dx.resize(2); d.rt = false; d.rtWhy = "THE DEVICE REFUSED RAY QUERIES";
-        dci.enabledExtensionCount = 2; dci.ppEnabledExtensionNames = dx.data(); dr = vkCreateDevice(d.phys, &dci, nullptr, &d.device);
+        dci.enabledExtensionCount = 2; dci.ppEnabledExtensionNames = dx.data(); d.async = 0; dci.queueCreateInfoCount = 1; dr = vkCreateDevice(d.phys, &dci, nullptr, &d.device);
     }
     if (dr != VK_SUCCESS) { fprintf(stderr, "vk: could not make the device on %s\n", d.props.deviceName); return false; }
     if (!vkl::loadDevice(d.device)) return false;
     if (d.rt && !vkl::loadDeviceRT(d.device)) { d.rt = false; d.rtWhy = "THE DRIVER LACKS A RAY-TRACING FUNCTION"; }   // (the extensions stay on, unused)
     vkGetDeviceQueue(d.device, d.family, 0, &d.queue);
+    if (!d.rt) d.async = 0;
+    d.cqueue = d.async == 1 ? VK_NULL_HANDLE : d.queue; if (d.async == 1) vkGetDeviceQueue(d.device, d.cfamily, 0, &d.cqueue);
     d.pushDescriptors = vkCmdPushDescriptorSetKHR;
     int w = 0, h = 0; SDL_Vulkan_GetDrawableSize(win, &w, &h);
     return makeSwapchain(w, h);

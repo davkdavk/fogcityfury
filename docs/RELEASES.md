@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.1.10
+
+- **Running is back to normal.** 5.1.9's feet on the gauntlet's stairs dropped the body to whichever foot was lowest,
+  and running, one foot is always up in its stride: it dropped every stride. Now the body drops only for a lower floor
+  under a foot (a step down, a slope), as before 5.1.9. And a knee bends for the floor only when a foot would really be
+  in it (the ball of the foot had been taken as 3.5 cm up, and on a flat road a stride in five bent a knee for nothing).
+- Going up a step the body eases up again, the knees taking it, instead of snapping up each stair.
+- The feet still stand on the gauntlet's stairs and lifts.
+
 ## What's new in 5.1.9
 
 - **Feet on the floor in the gauntlet.** On a Quake 2 map's stairs the body's feet went into the steps: the hips were

@@ -141,3 +141,21 @@ shadow pass draws, a TLAS a frame, `trace.comp`, `denoise.comp`, `spatial.comp`)
 match the GL build's (same scene, same frame) within a small per-pixel tolerance, on every island; then on real
 hardware (AMD RADV, NVIDIA) by the user. The ray tracer: lavapipe (Mesa 25.2) has ray queries, so `--rt 1-3` runs there
 too and is compared with the GL build's traced picture; real hardware by the user.
+
+## 5.2.0 Ray tracing on async compute
+
+With ray tracing on and a compute-only queue family (with timestamps) on the device, `platform_vk.h` makes a second
+queue there and the frame is split (`gfx_vk.h`, `seg`):
+
+1. `cmd`: uploads, the ray tracer's instances gathered from the shadow pass's draws with `skipDraw` on (nothing drawn),
+   the G-buffer, every ray-tracing image to GENERAL. Signals `semA`.
+2. `cmdC`, on the compute queue: the BLAS builds and refits, the TLAS, trace, denoise, spatial, the history copy, the
+   results to SHADER_READ_ONLY. Waits `semA`, signals `semB`.
+3. `cmd2[0]`: the shadow maps, the far shadow map, the cube map, the scope's view, on the graphics queue while 2 runs.
+4. `cmd2[1]`, from `rt::joinMain()` before the main pass: waits `semB` (and the swapchain image), signals the present.
+
+Buffers and the ray tracer's images are `VK_SHARING_MODE_CONCURRENT` across the two families, so nothing is handed over.
+Between the trace and the join nothing samples what the trace writes: its units are unbound, `bindRefr` and `bindLit`
+refuse, and `rtFrameOn` is set only at the join. `FCF_VK_ASYNC=0` keeps the old order on one command buffer;
+`FCF_VK_ASYNC=force` splits the frame the same way on the one queue, which is how it is tested where there is no
+second queue (lavapipe): `render_vulkan_ray_tracing_alongside_the_frame` checks the pixels match the unsplit frame.
