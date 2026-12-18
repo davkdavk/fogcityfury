@@ -9,13 +9,15 @@ import org.libsdl.app.SDLActivity;
  *  5.3.0 which one: libvkprobe.so says whether there is a Vulkan 1.3 device with push descriptors. The Vulkan game
  *  leaves a file, vk_trying, here when it starts and removes it after five seconds of drawing; if it is still there the
  *  next time (it crashed or hung), the OpenGL ES game is used from then on (vk_off). A file named use_gles in the app's
- *  storage asks for OpenGL ES too. */
+ *  storage asks for OpenGL ES too. 5.3.2 vk_off holds only until the app is updated: each new build is tried again. */
 public class FogCityFuryActivity extends SDLActivity {
     static native boolean vulkanUsable();
 
     private boolean pickVulkan() {
         try {
             File dir = getFilesDir(), trying = new File(dir, "vk_trying"), off = new File(dir, "vk_off");
+            long installed = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+            if (off.exists() && off.lastModified() < installed) off.delete();   // (5.3.2 a new build gets a fresh try)
             if (new File(dir, "use_gles").exists() || off.exists()) return false;
             if (trying.exists()) { trying.delete(); off.createNewFile(); return false; }   // (the last try did not get going)
             System.loadLibrary("vkprobe");

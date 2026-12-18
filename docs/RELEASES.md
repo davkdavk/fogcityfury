@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.3.1
+
+- **The Android APK is back** with Vulkan in it (5.3.0's Android build stopped on where SDL's Vulkan header is found on
+  Android; that release has no APK). Everything in 5.3.0 holds: the Vulkan game where the phone's driver can run it,
+  OpenGL ES elsewhere and after a failed try.
+
 ## What's new in 5.3.0
 
 - **Vulkan on Android.** The APK now carries the game twice: with the Vulkan renderer and with OpenGL ES. On start it
