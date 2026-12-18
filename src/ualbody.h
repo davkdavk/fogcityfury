@@ -84,7 +84,7 @@ static void poseFighter(const Fighter& f, const Pose& P, PoseL& o) {
     int top = C_IDLE;
     if (!f.alive) { int dc = (f.id & 1) ? C_DEATH2 : C_DEATH; sample(dc, f.deadT, o); top = dc; }   // (3.9.3 two ways to fall)
     else if (f.riding) { sample(C_SIT, T, o); top = C_SIT; }
-    else if (f.swim && C_SWIM >= 0) { int c = sp > 0.6f || C_SWIMIDLE < 0 ? C_SWIM : C_SWIMIDLE; sample(c, T, o); top = c; }   // (3.9.10 in deep water)
+    else if (f.swim && C_SWIM >= 0) { int c = sp > 0.6f || C_SWIMIDLE < 0 ? C_SWIM : C_SWIMIDLE; sample(c, c == C_SWIM ? f.strokePh * clipLen(C_SWIM) : T + f.id * 0.7f, o); top = c; }   /* (5.4.0 the strokes in step with how far it swims) */   // (3.9.10 in deep water)
     else if (f.ladder >= 0 || f.qLadder) {   // 3.9.4 (5.1.7 and a Quake 2 level's) on a ladder: up, down or holding on, the hands and feet in step with how far it has climbed (a loop a 1.2 m)
         top = f.climbV > 0.05f ? C_CLUP : f.climbV < -0.05f ? C_CLDOWN : C_CLIDLE; float ph = f.climbPh / 1.2f; sample(top, top == C_CLIDLE ? T : (top == C_CLDOWN ? -ph : ph) * clipLen(top), o); }
     else if (f.rollT > 0) { sample(C_ROLL, (1 - f.rollT / ROLL_LEN) * clipLen(C_ROLL), o); top = C_ROLL; }
@@ -199,8 +199,9 @@ static const int SLOTS = 32; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static fl
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
     if (off || g_noGL || slot < 0 || slot >= SLOTS) return false;
     build(); PoseL L; poseFighter(f, P, L); M4 G[NJ]; globals(L, G);
-    M4 base = mul(translate(f.pos + V3(0, P.sink - (plants(f) ? P.plantLow : 0.0f) + (f.swim ? 0.75f : 0.0f), 0)), mul(rotY(f.yaw), rotZ(P.bank)));   // (5.1.9 planted: its own feet set the sink, below. 5.1.10 the body eases up a step again (stepOff), the knees taking it: 5.1.9's snap up each stair was part of the weird running)   // (3.9.10 swimming: the swim clip lies along the root, so up to the chest's depth)
+    M4 base = mul(translate(f.pos + V3(0, P.sink - (plants(f) ? P.plantLow : 0.0f) + (f.swim ? SWIM_REST + 0.28f - G[6].m[13] : 0.0f), 0)), mul(rotY(f.yaw), rotZ(P.bank)));   // (5.4.0 swimming: placed by its head, just out of the water floating, the stroke and the treading alike; 3.9.10 it was a fixed 0.75 m up, which left the stroke half a metre under)   // (5.1.9 planted: its own feet set the sink, below. 5.1.10 the body eases up a step again (stepOff), the knees taking it: 5.1.9's snap up each stair was part of the weird running)   // (3.9.10 swimming: the swim clip lies along the root, so up to the chest's depth)
     if (f.riding) base = mul(base, mul(translate(V3(0, P.hipY, 0)), mul(mul(rotX(-f.ridePitch), rotZ(f.rideRoll)), translate(V3(0, -P.hipY, 0)))));
+    if (f.swim && fabsf(f.swimPitch) > 0.01f) base = mul(base, mul(translate(V3(0, P.hipY, 0)), mul(rotX(f.swimPitch), translate(V3(0, -P.hipY, 0)))));   // (5.4.0 diving: tilted down the dive, up the climb)
     for (int j = 0; j < NJ; j++) G[j] = mul(base, G[j]);
     if (plants(f)) plantFeet(f, G);   // (5.1.9 each foot on the step or the lift under it)
     if (f.riding) {   // 3.9.7 (the user: the rider's "hands dont go on the handlebars", the gun out in front of them): the seated clip's

@@ -75,6 +75,7 @@ struct Fighter {
     float meleeT = 0; uint8_t punchN = 0; bool prevMelee = false;   // (5.2.1 a quick punch with a gun in hand: seconds of it left, the gun lowered; punches thrown, jab or cross by turns)
     int aimAt = -1; float aimT = 0;   // (5.1.7 who its aim is on, and for how long: a bot's aim settles)
     bool qLadder = false;   // (5.1.7 on a Quake 2 level's ladder: the climbing pose, no gun in hand)
+    bool under = false; float breath = 1, drownT = 0, swimPitch = 0, strokePh = 0, swimT = 0, waterTop = 0;   // (5.4.0 swimming: under the surface; breath left 0..1; seconds to the next drowning hurt; the body's tilt diving; the strokes' phase; seconds in the water; the water's surface)
     int ladder = -1; float ladderCD = 0, climbPh = 0, climbV = 0; bool swim = false;   // (swim: 3.9.10 in a Quake 2 level's deep water)   // (3.9.4 on a ladder: which; a moment before another; how far climbed, and how fast)
     bool air = false, crouch = false, prevJump = false, prevCrouch = false; float airT = 0, crouchK = 0, slideT = 0, slideV = 0, slideK = 0, mantleT = -1, mantleLen = 0.3f, landK = 0, jumpBuf = 0, coyote = 0, aimPitch = 0;
     V3 slideDir, mantleA, mantleB;

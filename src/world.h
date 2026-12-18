@@ -1049,6 +1049,16 @@ struct World {
         dir = norm(dir); V3 s = shore(p, dir), c = s + dir * 28, side(dir.z, 0, -dir.x), e = s + dir * 77; float yaw = atan2f(dir.x, dir.z);
         flatten(s - dir * 62, s - dir * 20, 2.5f, 7, 24);   // level approach cut down to deck height
         building(c.x, c.z, 4.2f, 55, yaw, 2.6f, true, V3(0.36f, 0.25f, 0.16f), 3);
+        // 5.4.0 (the user: "The players need proper swimming mechanics") a swim ladder down each side near the far end, into
+        // the sea: swim to one and climb out, or down one off the deck. Its foot is under the water (y0 < -0.5): no way for
+        // the bots' map (nav.h)
+        if (!onCourse(c.x, c.z, 4.2f, 55, yaw)) for (int sd = -1; sd <= 1; sd += 2) {
+            const V3 n = side * (float)sd, wall = s + dir * 72 + n * 4.2f, base = wall + n * 0.16f; const float y0 = -1.9f, top = 2.6f, ty = top + 1.0f, wdt = 0.26f, a = atan2f(dir.x, dir.z);
+            const V3 steel(0.30f, 0.31f, 0.33f), rung(0.55f, 0.56f, 0.58f);
+            for (int r = -1; r <= 1; r += 2) { V3 p = base + dir * (wdt * r); mb.box(p.x, p.z, 0.025f, 0.025f, 0, y0 - 0.6f, ty, steel, 3, steel, 3); }
+            for (float y = y0 + 0.3f; y < ty - 0.05f; y += 0.3f) mb.box(base.x, base.z, 0.015f, wdt, a, y, y + 0.03f, rung, 3, rung, 3);
+            { V3 p = base + n * 0.05f; mb.box(p.x, p.z, wdt + 0.03f, 0.04f, atan2f(n.x, n.z), ty - 0.06f, ty, steel, 3, steel, 3); }
+            const V3 st = wall + n * 0.42f; ladders.push_back({ st.x, st.z, n.x, n.z, y0, top }); }
         V3 post = e + side * 3.2f; building(post.x, post.z, 0.6f, 0.6f, yaw, 5.4f, true, V3(0.45f, 0.50f, 0.55f), 3);
         lane(s - dir * 70, s + dir * 85, 12);
         addKey(V3(e.x, 3.9f, e.z), "pier", s - dir * 55, yaw, 18, 11, { s - dir * 24, e });

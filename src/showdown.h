@@ -412,8 +412,28 @@ static FootIn navWalkThink(Fighter& f) {
         for (int i = 0; i < w.n; i++) fprintf(stderr, " (%.2f %.2f %.2f%s)", w.c[i * 3], w.c[i * 3 + 1], w.c[i * 3 + 2], w.lad[i] >= 0 ? " L" : ""); fprintf(stderr, " want %d\n", navWantLad[f.id]); } }
     float L = len(d); f.wantMove = L > 0.1f; if (L > 1) d = d * (1 / L); in.mx = d.x; in.mz = d.z; return in;
 }
+// 5.4.0 a bot in the sea: after the one it is after while they are near (in the water or just out of it), else for the
+// nearest shore; getting no nearer for 6 s it gives up the chase for 10 s (or tries another bit of shore). Still in after
+// 75 s, it is put on the shore (the old way, kept for one that cannot find its way out)
+static V3 swimGoal[NSLOT]; static float swimGoalT[NSLOT], swimBest[NSLOT], swimProgT[NSLOT], swimShoreT[NSLOT]; static int swimRescues = 0;
+static FootIn botSwim(Fighter& f, float dt) {
+    FootIn in; const int id = f.id; if (id < 0 || id >= NSLOT) return in;
+    if (f.swimT < dt * 1.5f) { swimBest[id] = 1e9f; swimProgT[id] = 0; swimShoreT[id] = 0; swimGoalT[id] = 0; }
+    const int t0 = f.target; const bool chasing = t0 >= 0 && t0 < NSLOT && t0 != id && fighters[t0].on && fighters[t0].alive && flatDist(fighters[t0].pos, f.pos) < 60;
+    if (f.swimT > 75 && !chasing) { V3 q = shoreNear(f.pos); if (q.x != f.pos.x || q.z != f.pos.z) { f.pos = q; f.lastPos = q; f.vel = V3(); f.swim = f.under = false; swimRescues++; return in; } }
+    swimShoreT[id] = std::max(0.0f, swimShoreT[id] - dt);
+    const int t = f.target; const bool chase = swimShoreT[id] <= 0 && t >= 0 && t < NSLOT && t != id && fighters[t].on && fighters[t].alive && flatDist(fighters[t].pos, f.pos) < 60;
+    if (!chase && (swimGoalT[id] -= dt) <= 0) { swimGoal[id] = shoreNear(f.pos); swimGoalT[id] = 4; }
+    const V3 goal = chase ? fighters[t].pos : swimGoal[id]; const float d = flatDist(f.pos, goal);
+    if (d < swimBest[id] - 1) { swimBest[id] = d; swimProgT[id] = 0; }
+    else if ((swimProgT[id] += dt) > 6) { swimProgT[id] = 0; swimBest[id] = 1e9f;
+        if (chase) swimShoreT[id] = 10; else { float a = grng.r(0, 6.2832f); swimGoal[id] = shoreNear(f.pos + V3(cosf(a), 0, sinf(a)) * 30.0f); swimGoalT[id] = 8; } }
+    if (d > (chase ? 2.0f : 0.3f)) { in.mx = (goal.x - f.pos.x) / d; in.mz = (goal.z - f.pos.z) / d; f.wantMove = true; } else f.wantMove = false;
+    in.sprint = f.stamina > 0.4f && d > 8; return in;
+}
 static FootIn botThink(Fighter& f, float dt) {
     if (navWalkOn && &f == &fighters[navWalkSlot]) return navWalkThink(f);
+    if (f.swim && !q2Deep(f.pos) && !(br::on && br::air(f.id))) return botSwim(f, dt);   // (5.4.0)
     if (br::on) return br::think(f, dt);   // (Pub Dick's BG: its own bots, br.h)
     FootIn in; if (!showdownOn || shdPhase == SH_OVER) return in;
     bool fight = shdPhase == SH_FIGHT; V3 eye = f.pos + V3(0, 1.4f, 0);
@@ -944,6 +964,9 @@ static void drawFootHUD(float Hb) {
     if (me.alive && !shdSpectate) { float w = 380, x = Wd / 2 - w / 2, y = Hb - 52; ui.rect(x - 3, y - 3, w + 6, 30, V3(0.02f, 0.03f, 0.06f), 0.6f);
       ui.rect(x, y, w * clampf(me.hp / 100, 0, 1), 16, hpCol(me.hp), 0.95f); if (me.armour > 0) ui.rect(x, y - 7, w * clampf(me.armour / 50, 0, 1) * 0.5f, 5, V3(0.35f, 0.7f, 1), 0.95f);
       ui.rect(x, y + 19, w * me.stamina, 4, V3(0.4f, 0.9f, 1), me.stamina < 0.25f ? 0.5f + 0.5f * sinf(T * 16) : 0.8f);
+      if (me.swim && (me.under || me.breath < 0.999f)) { const float bw = w * 0.5f, by = y + 29; ui.rect(x - 3, by - 3, bw + 6, 11, V3(0.02f, 0.03f, 0.06f), 0.6f);   // 5.4.0 breath, under water: a bubble a tenth
+          for (int i = 0; i < 10; i++) { const float u = clampf(me.breath * 10 - i, 0, 1); ui.rect(x + i * bw / 10 + 1, by, (bw / 10 - 2) * u, 5, V3(0.55f, 0.85f, 1), me.breath < 0.25f ? 0.55f + 0.45f * sinf(T * 14) : 0.9f); }
+          ui.text(x + bw + 10, by - 3, 1.4f, V3(0.55f, 0.85f, 1), "AIR", 0, 0.8f); }
       snprintf(b, sizeof b, "%d", (int)ceilf(me.hp)); ui.text(x - 12, y - 2, 3, white, b, 2); }
     if (!arena) { if (me.alive && !touchOn && !jet::isRiding()) { snprintf(b, sizeof b, pad ? "%s: BACK IN THE CAR    %s: FIRE    LT / {LB}: AIM    {X}: RELOAD    {RB}: NEXT GUN    {Y}: LAST%s%s" : "%s: BACK IN THE CAR    %s: FIRE    RIGHT MOUSE: AIM    %s: RELOAD    1-6, WHEEL: GUNS    %s: LAST", keyName(binds[B_EXIT][0]), keyName(binds[B_FIRE][0]), pad ? "" : keyName(binds[B_RELOAD][0]), pad ? "" : keyName(binds[B_WEAPON][0])); ui.text(Wd / 2, Hb - 84, 1.8f, dim, b, 1);
         snprintf(b, sizeof b, pad ? "{A}: JUMP    {B}: CROUCH (SLIDE WHEN SPRINTING)    RIGHT STICK: ROLL" : "%s: JUMP    %s: CROUCH (SLIDE WHEN SPRINTING)    V: ROLL", keyName(binds[B_HB][0]), keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 1.8f, dim, b, 1); } return; }

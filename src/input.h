@@ -455,6 +455,16 @@ static void printJSON(FILE* o) {
     { float sx = NAN, sz = NAN, syaw = 0; for (int a = 0; a < 16 && !std::isfinite(sx); a++) { const float ang = a * 0.3927f; V3 d(sinf(ang), 0, cosf(ang)); bool land = false;   // 5.2.2 tests: a beach to swim from (land, then 2.5 m deep along a ray out from the middle)
           for (float r = 0; r < 740; r += 2) { V3 p = d * r; const float h = W.HW(p.x, p.z); if (h > 0.5f) land = true; else if (land && h < -2.5f) { sx = p.x - d.x * 26; sz = p.z - d.z * 26; syaw = ang; break; } } }
       fprintf(o, "\"seaSwim\":[%d,%d,%.2f,%.2f,%.2f,%.2f],", seaSwims, me.swim ? 1 : 0, std::isfinite(sx) ? sx : 0.0f, std::isfinite(sz) ? sz : 0.0f, syaw, me.pos.y); }
+    if (getenv("FCF_COAST")) { int n[3] = {}; float ex[3][3] = {};   // 5.4.0 tests: the coast swum up to, along 96 rays: a beach to wade out of, a ledge to haul onto, too high (each with a spot 6 m out and the way in)
+      for (int a = 0; a < 96; a++) { const float ang = a * 0.06545f; V3 d(sinf(ang), 0, cosf(ang)); bool land = false;
+        for (float r = 0; r < 1500; r += 1) { V3 p = d * r; const float h = W.HW(p.x, p.z); if (h > 0.5f) land = true; else if (land && h < -SWIM_DEEP - 0.3f) { land = false;
+            const float sea = seaY(p.x, p.z, T, W.seaAmp(p.x, p.z)); float prev = -1e9f; int cls = 0;   // (from the deep water back in, 0.25 m at a time)
+            for (float b = 0; b < 30; b += 0.25f) { V3 q = p - d * b; const float g = footGround(q, sea + 8); if (g > sea - SWIM_STAND) { cls = prev > -1e8f && g - prev > 0.6f ? (g - sea <= 1.55f ? 1 : 2) : 0; break; } prev = g; }
+            if (!n[cls]) { ex[cls][0] = p.x + d.x * 6; ex[cls][1] = p.z + d.z * 6; ex[cls][2] = atan2f(-d.x, -d.z); } n[cls]++; } } }
+      { int nl = 0; float lx = 0, lz = 0, lnx = 0, lnz = 0; for (const Ladder& L : W.ladders) if (L.y0 < -0.5f) { if (!nl) { lx = L.x; lz = L.z; lnx = L.nx; lnz = L.nz; } nl++; }
+        fprintf(o, "\"swimLadders\":[%d,%.2f,%.2f,%.3f,%.3f],", nl, lx, lz, lnx, lnz); }   // (5.4.0 the piers' swim ladders: how many, the first)
+      fprintf(o, "\"coast\":[%d,%d,%d,%.1f,%.1f,%.3f,%.1f,%.1f,%.3f,%.1f,%.1f,%.3f],", n[0], n[1], n[2], ex[0][0], ex[0][1], ex[0][2], ex[1][0], ex[1][1], ex[1][2], ex[2][0], ex[2][1], ex[2][2]); }
+    fprintf(o, "\"swim\":[%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%d,%d,%.1f,%d,%.2f],", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimDeepest, swimUnderT, me.breath, me.swim ? 1 : 0, me.under ? 1 : 0, me.hp, swimRescues, me.swimPitch);   // 5.4.0 strokes, dives, drowning hurts, hauls out, bot-frames swimming, splashes in, deepest, seconds under, breath, swimming, under, health, bots put ashore, the body's tilt
     fprintf(o, "\"pods\":%d,", (int)director::pods.size());
     fprintf(o, "\"drift\":%.0f,", director::drift);
     fprintf(o, "\"eventsFrom\":\"%s\",", director::loadedFrom.c_str());

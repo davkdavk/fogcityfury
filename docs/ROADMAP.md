@@ -109,6 +109,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.3.0 | Vulkan on Android | libmain_vk.so, a Vulkan probe, OpenGL ES fallback, surface lifecycle | done (first run on phones by the user) |
 | 5.3.1 | The Android APK with Vulkan builds | SDL_vulkan.h path on Android | done |
 | 5.3.2 | Vulkan on Android starts | the same shader text as the desktop; a fresh try after an update | done |
+| 5.4.0 | Proper swimming | surface, diving and breath, climbing out, pier ladders, guns away, bots swim | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
