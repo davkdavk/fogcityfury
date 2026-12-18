@@ -384,8 +384,9 @@ static V3 q3AttackMove(Fighter& f, Q3Bot& q, int tg, float dist, FootIn& in, flo
     q.strafeAcc += dt; float change = 0.4f + (1 - q.skill) * 0.2f + (q.skill > 0.7f ? grng.r(-0.2f, 0.2f) : 0.0f);
     if (q.strafeAcc > change && grng.f() < 0.065f * k) { f.strafe = -f.strafe; q.strafeAcc = 0; }
     if (grng.f() < 0.1f * k) q.backUntil = T + 0.15f;
+    if (f.gun != G_FISTS && dist < attackDist * 0.6f && q.backUntil < T) q.backUntil = T + 0.7f + 0.5f * grng.f();   // 5.1.7 (the user: "the bots also run in a circle around each other when close, they need to step back away and re engage") too close: a step back out, then in again
     for (int i = 0; i < 2; i++) {
-        V3 side = V3(fw.z, 0, -fw.x) * f.strafe, mv = side;
+        V3 side = V3(fw.z, 0, -fw.x) * (f.strafe * (q.backUntil > T || dist < attackDist - range ? 0.35f : 1.0f)), mv = side;   // (5.1.7 backing off: mostly back, not round them)
         if (q.backUntil > T) mv = mv + back; else if (dist > attackDist + range) mv = mv + fw; else if (dist < attackDist - range) mv = mv + back;
         float ml = len(mv); if (ml > 0.01f) mv = mv * (1 / ml); V3 to = f.pos + mv * 1.6f;
         bool can = flatDist(to, shdSite) < shdRingTgt - 2.5f && (nav::ok ? nav::clearWalk(f.pos, to) : ffReach(to));

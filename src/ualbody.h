@@ -82,7 +82,7 @@ static void poseFighter(const Fighter& f, const Pose& P, PoseL& o) {
     if (!f.alive) { int dc = (f.id & 1) ? C_DEATH2 : C_DEATH; sample(dc, f.deadT, o); top = dc; }   // (3.9.3 two ways to fall)
     else if (f.riding) { sample(C_SIT, T, o); top = C_SIT; }
     else if (f.swim && C_SWIM >= 0) { int c = sp > 0.6f || C_SWIMIDLE < 0 ? C_SWIM : C_SWIMIDLE; sample(c, T, o); top = c; }   // (3.9.10 in deep water)
-    else if (f.ladder >= 0) {   // 3.9.4 on a ladder: up, down or holding on, the hands and feet in step with how far it has climbed (a loop a 1.2 m)
+    else if (f.ladder >= 0 || f.qLadder) {   // 3.9.4 (5.1.7 and a Quake 2 level's) on a ladder: up, down or holding on, the hands and feet in step with how far it has climbed (a loop a 1.2 m)
         top = f.climbV > 0.05f ? C_CLUP : f.climbV < -0.05f ? C_CLDOWN : C_CLIDLE; float ph = f.climbPh / 1.2f; sample(top, top == C_CLIDLE ? T : (top == C_CLDOWN ? -ph : ph) * clipLen(top), o); }
     else if (f.rollT > 0) { sample(C_ROLL, (1 - f.rollT / ROLL_LEN) * clipLen(C_ROLL), o); top = C_ROLL; }
     else if (f.air) {
@@ -176,7 +176,7 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     // the arms: on the gun where the pose system holds it (both hands, or the right alone), else as the clip has them
     const int UL = 8, LL = 9, HL = 10, UR = 12, LR = 13, HR = 14;
     const int gi = gunInHand(f);
-    if (gi != G_FISTS && f.alive && f.rollT <= 0 && !f.riding && f.ladder < 0) {
+    if (gi != G_FISTS && f.alive && f.rollT <= 0 && !f.riding && f.ladder < 0 && !f.qLadder) {
         // 3.9.4 (the user: "looks really bad holding the weapon. when running he needs to hold the weapon in the right hand
         // and when stopping grip it properly in 2 hands"). The gun placed from the mannequin's own shoulders and aim, not the
         // old body's: up at the shoulder (a pistol out at arm's length) along the aim, or at the low ready when not aiming,
@@ -260,7 +260,7 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         else grab(UR, LR, HR, B.hand[1], handFrame(fwS - upS * 0.3f, upS * -1.0f, -1), -1, eR);
         grab(UL, LL, HL, B.hand[0], handFrame(fwS - upS * 0.3f, upS * -1.0f, 1), 1, eL); }
     // 3.9.4 the head up and looking where it aims (some clips hang it): turned from where the clip has it toward the aim, a part
-    if (f.alive && f.rollT <= 0 && !f.riding && f.ladder < 0) {
+    if (f.alive && f.rollT <= 0 && !f.riding && f.ladder < 0 && !f.qLadder) {
         static V3 headFwd; static bool hfDone = false;
         if (!hfDone) { hfDone = true; PoseL r0; sample(C_IDLE, 0, r0); M4 g0[NJ]; globals(r0, g0); M4 hr = g0[6]; hr.m[12] = hr.m[13] = hr.m[14] = 0; headFwd = norm(skin::xfD(skin::invRigid(hr), V3(0, 0, 1))); }
         V3 hf = norm(skin::xfD(G[6], headFwd)); float pt = f.aimPitch * clampf(f.aim, 0, 1); V3 want = norm(V3(sinf(f.yaw) * cosf(pt), sinf(pt), cosf(f.yaw) * cosf(pt)));

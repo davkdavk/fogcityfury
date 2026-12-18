@@ -21,6 +21,10 @@ static float hitFlash = 0, hurtFlash = 0, hurtAng = 0, footKick = 0;        // H
 static float headFlash = 0, killFlash = 0, footRecoil = 0; static int headshots = 0, dmgNumCount = 0, recoilShots = 0;
 struct DmgNum { V3 p; float v, age; int kind, who; }; static std::vector<DmgNum> dmgNums;   // kind 0 body, 1 head, 2 armour
 static bool headHit = false;   // (the shot being dealt is a headshot)
+static bool footLookMouse = false, footStrafeOnly = false;   // the mouse has been used to look, set in game.cpp. Sideways is a pure strafe, a test metric
+static int botGunHits = 0, botHeads = 0;   // (5.1.7 tests)
+static bool shotNoHead = false;   // 5.1.7 (the user: "you can no scope and headshot everyone. make aiming actually aiming, including for bots") a shot the aim assist pointed, or a bot's before it has settled its aim: the body only
+static const float HIP_SPREAD[NGUNS] = { 0, 0.030f, 0.040f, 0.045f, 0.085f, 0, 0.080f };   // 5.1.7 from the hip (not down the sights): never tighter than this, radians (a no-scoped sniper is a guess)
 static void dmgNum(V3 at, float v, int kind, int who) {
     for (auto& d : dmgNums) if (d.who == who && d.kind == kind && d.age < 0.12f) { d.v += v; return; }   // (a shotgun's pellets: one number)
     dmgNums.push_back({ at + V3(0, 0.3f, 0), v, 0, kind, who }); dmgNumCount++; if (dmgNums.size() > 24) dmgNums.erase(dmgNums.begin());
@@ -71,8 +75,10 @@ static V3 avatarPos() { return me.on ? me.pos : player.pos; }                // 
 static bool racersAreTargets() { return !showdownOn && state == RACE && !netRace && showAI(); }   // out of the car in a race: the racers can be shot
 
 // ---- what stops a bullet or a body: the ground, buildings, and the cars standing about (cover, in a showdown) ----
+static std::vector<Car> extraCars;   // (5.1.7 the battle royale's cars, parked or driven, that you would walk through: br::step fills it each frame)
 template <class F> static void eachCar(F fn) {
     if (!player.dead && !carHidden) fn(player); if (showAI()) for (auto& a : ai) if (!a.dead) fn(a);
+    for (auto& c : extraCars) fn(c);
     if (netRace) for (auto& r : nc.r) if (r.present && r.racing && !r.car.dead) fn(r.car);
 }
 static bool carAt(V3 p) {
@@ -384,6 +390,7 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     }
     // (2.6.3: every weapon hurts a mini Warden: fists, every gun, grenades, rockets and a bumper. Before, rifle rounds and grenades sparked off)
     if (br::over()) return;   // (Pub Dick's BG: the match is decided)
+    if (by > 0 && by < NSLOT && fighters[by].bot && shotGun >= 0) { botGunHits++; if (headHit) botHeads++; }   // (5.1.7 tests: how often a bot's hit is the head)
     if (headHit) dmg *= 2;   // a headshot: double
     float a = pierce || headHit ? 0.0f : std::min(t.armour, dmg * 0.7f); t.armour -= a; t.hp -= dmg - a; t.hurtT = 0.25f;   // (2.9: a vest does not cover the head)
     if (by == 0 && &t != &me) { if (a > 0.5f) dmgNum(t.pos + V3(0, 1.9f, 0), a, 2, t.id); if (dmg - a > 0.05f) dmgNum(t.pos + V3(0, 1.9f, 0), dmg - a, headHit ? 1 : 0, t.id); }
@@ -426,7 +433,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     for (int i = 0; i < NSLOT; i++) {
         const Fighter& t = fighters[i]; if (i == f.id || (!t.on && !br::driving(i)) || !t.alive || t.rollT > 0.12f || br::hidden(i) || br::ally(f.id, i)) continue;        // a roll goes under the shot
         for (float h : { 0.45f, 0.95f, 1.45f }) { V3 q = t.pos + V3(0, h * bodyK(t), 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 0.40f) { bt = tt; tg = i; head = false; } }
-        { V3 q = t.pos + V3(0, headY(t), 0) - o; float tt = dot(q, d); if (tt > 0 && tt <= bt + 0.3f && len(q - d * tt) < 0.17f) { bt = std::min(bt, tt); tg = i; head = true; } }   // the head: small, double damage
+        if (!shotNoHead) { V3 q = t.pos + V3(0, headY(t), 0) - o; float tt = dot(q, d); if (tt > 0 && tt <= bt + 0.3f && len(q - d * tt) < 0.17f) { bt = std::min(bt, tt); tg = i; head = true; } }   // the head: small, double damage
     }
     if (racers) for (int k = 0; k < NAI; k++) { if (ai[k].dead) continue; V3 q = ai[k].pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = FT_AI + k; } }
     { float t2; int k2; if (jetdrop::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 100 + k2; } if (dolphin::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 200 + k2; } }   // (2.4: a rooftop mini Warden, a dolphin)
@@ -465,9 +472,13 @@ static void fireGun(Fighter& f, float aimYaw) {
     V3 fw = yawDir(f.yaw), rt = yawRight(f.yaw), o = f.pos + V3(0, 1.40f * bodyK(f), 0) + fw * 0.55f + rt * 0.16f;
     bool ads = &f == &me && !f.bot && footAdsNow;   // down the sights: to the middle of the screen, steadier
     bool tAim = &f == &me && !f.bot && footTouchAim && f.target < 0; if (tAim) touchAimShots++;   // (2.9.1 a finger on the screen: to the finger, unless it is near enough someone to lock on)
-    V3 d = norm((ads || tAim ? footAimPt : f.target >= 0 ? tgtPos(f.target) : o + yawDir(aimYaw) * 40) - o);
+    const bool hipMouse = &f == &me && !f.bot && !ads && !tAim && footLookMouse && !footTouchAim;   // 5.1.7 from the hip with a mouse: where the crosshair is, no lock
+    const bool settled = f.bot && f.aimT > 1.0f && f.run < FOOT_RUN * 0.35f && f.target >= 0;   // 5.1.7 a bot that has tracked them a second, not running: its aimed shot
+    V3 d = norm((ads || tAim || hipMouse ? footAimPt : f.target >= 0 ? tgtPos(f.target) : o + yawDir(aimYaw) * 40) - o);
     float s = g.spread * (1 + std::min(f.run, f.slideT > 0 ? 2.0f : 99.0f) / FOOT_RUN * 1.3f + f.bloom * 2.5f) * (f.bot ? BOT_SPREAD : footAimMul) * (ads ? 0.3f : 1.0f) * (1 - 0.35f * f.crouchK) * (f.air ? 1.5f : 1.0f) * RAR[f.rar[gi]].spread;   // (2.8: steadier crouched or sliding, wilder in the air)
-    if (ads && f.run < 0.4f && f.bloom < 0.05f && g.pellets == 1) s = 0;   // (settled, still, down the sights: the first shot goes exactly where it points)
+    if (ads && f.run < 0.4f && f.bloom < 0.05f && g.pellets == 1) s = 0;
+    if (!ads && !settled) s = std::max(s, HIP_SPREAD[gi] * (1 - 0.3f * f.crouchK) * (f.air ? 1.5f : 1.0f) * (f.bot ? 1.0f + 1.2f * expf(-f.aimT / 0.5f) : 1.0f));   // 5.1.7 the hip is the hip (a bot that has just seen them, wilder still)
+    shotNoHead = (f.bot && !settled) || (!f.bot && !ads && !tAim && !hipMouse && f.target >= 0);   // (5.1.7 the lock's shot or an unsettled bot's: never the head)   // (settled, still, down the sights: the first shot goes exactly where it points)
     f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0;   // (crouched, it opens less)
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
         gunSound(gi, o); bool hit = false;
@@ -486,6 +497,7 @@ static void fireGun(Fighter& f, float aimYaw) {
         sfx(o, 420, 0.4f, 0.45f, 1, 3800); sfx(o, 110, 0.2f, 0.4f, 0, -50);   // (the car's rocket's whoosh)
     }
     else for (int k = 0; k < g.pellets; k++) shootLine(f, o, norm(d + rt * grng.r(-s, s) + V3(0, grng.r(-s, s) * 0.7f, 0)), g);
+    shotNoHead = false;
     if (usesMag(f) && --f.mag[gi] <= 0) { f.mag[gi] = 0; if (!gsfx::smp[gsfx::S_DRY].empty()) placedSfx(gsfx::S_DRY, o, 0.8f); else sfx(o, 2100, 0.025f, 0.30f, 2, -700, 0.06f); if (&f == &me) dryClicks++; }   // the last round: a dry click (the reload follows by itself)
     if (g.clip && --f.ammo[gi] <= 0) { f.ammo[gi] = 0; f.mag[gi] = 0; selectGun(f, bestGun(f)); }
     gunSound(gi, o);
@@ -567,7 +579,6 @@ static void footstep(Fighter& f, bool wading, int foot) {
     }
 }
 static void plantForTests(const Fighter& f);   // (3.6.10.64, with the poses below)
-static bool footLookMouse = false, footStrafeOnly = false;   // the mouse has been used to look (game.cpp); sideways is a pure strafe (test metric)
 static float botWallT = 0, botCarT = 0;   // (tests) bot-seconds spent walking into a wall, and into a car
 static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canMove) {
     f.sinceShot += dt; if (f.sinceShot > 0.18f) f.bloom = std::max(0.0f, f.bloom - dt * FEEL[f.gun].bloomBack * (f.run < 0.5f ? 1.0f : 0.6f));   // (holding the trigger keeps it open)
@@ -641,8 +652,9 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     bool trigger = in.fire && canFire && !rolling && !mantling; float aimYaw = f.bot ? f.yaw : footYaw;
     if (you && footTouchAim) { V3 d = footAimPt - f.pos; aimYaw = atan2f(d.x, d.z); }   // (2.9.1 he turns to the finger)
     bool ads = in.ads && !f.bot && !rolling && !mantling;
-    if (!f.bot) { if (ads) f.target = -1; else if (footTouchAim && you) f.target = trigger ? pickFoe(f, aimYaw, 0.14f) : -1; else if (trigger || f.aimHold > 0) f.target = pickFoe(f, footYaw, 1.05f); else f.target = -1; }   // (a finger: locks only onto someone right by it)   // (down the sights: no lock, you aim)
+    if (!f.bot) { if (ads) f.target = -1; else if (footTouchAim && you) f.target = trigger ? pickFoe(f, aimYaw, 0.14f) : -1; else if (footLookMouse) f.target = -1; else if (trigger || f.aimHold > 0) f.target = pickFoe(f, footYaw, 0.35f); else f.target = -1; }   // (5.1.7 a mouse aims itself; a pad's lock only near the crosshair)   // (a finger: locks only onto someone right by it)   // (down the sights: no lock, you aim)
     if (f.target >= 0 && !tgtAlive(f.target)) f.target = -1;
+    if (f.target >= 0 && f.target == f.aimAt) f.aimT += dt; else { f.aimAt = f.target; f.aimT = 0; } if (f.hurtT > 0) f.aimT = std::min(f.aimT, 0.4f);   // 5.1.7 how long its aim has been on them (a hit throws it off)
     if (f.target >= 0) { V3 d = tgtPos(f.target) - f.pos; aimYaw = atan2f(d.x, d.z); }
     if (trigger) f.aimHold = 0.6f; else f.aimHold = std::max(0.0f, f.aimHold - dt);
     bool aiming = ((trigger || f.aimHold > 0 || (you && footTestAim)) && !rolling && !mantling) || ads;   // (3.9.3 footTestAim: --aimhold, held up for a test: strafing seen)
@@ -707,10 +719,12 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
             if (qClimb[id] == 0 && qLad >= 0 && abs(w) > Q2_LAD && abs(w) < Q2_LIFT) { qClimb[id] = w > 0 ? 1 : -1; qEnd[id] = navLadEnd[id]; qClimbT[id] = 0; }
             if (qClimb[id] == 1 || qClimb[id] == -1) { qClimbT[id] += dt; if (qClimbT[id] > 5 || flatDist(f.pos, qEnd[id]) < 0.4f || (qClimb[id] > 0 && qLad < 0 && qClimbT[id] > 0.2f) || (qClimb[id] < 0 && (qLad < 0 || f.pos.y < g + 0.05f) && qClimbT[id] > 0.2f)) qClimb[id] = 0; }
             qb = qClimb[id] == 2 ? 0 : qClimb[id]; }
+        f.qLadder = false;
         if (qLad >= 0 && (f.bot ? qb != 0 && !(qb < 0 && f.pos.y < g + 0.05f) : toLad > 0.3f || (f.vel.y > -0.5f && !in.jump && toLad > -0.3f && f.pos.y > g + 0.3f))) {   // pushing into it climbs, pulling away climbs down, still holds on; a jump lets go
             vy = f.bot ? (qb > 0 ? 3.2f : -2.6f) : toLad > 0.3f ? 3.2f : toLad < -0.3f ? -2.6f : 0.0f; y += vy * dt; if (y < g) { y = g; vy = 0; } float top = 0; q2::ladderAt(f.pos, &top, nullptr);
             if (y > top + 0.2f) y = top + 0.2f;   // (at its top: over onto the floor beside it as you keep pushing)
-            if (vy != 0 && fmodf(y, 0.6f) < fabsf(vy) * dt) sfx(f.pos, 900, 0.05f, 0.12f, 1, -200); fmv.climbs += fabsf(vy) * dt; if (f.bot) q2BotClimb += fabsf(vy) * dt; f.airT = 0; }   // (a rung under a hand)
+            fmv.climbs += fabsf(vy) * dt; if (f.bot) q2BotClimb += fabsf(vy) * dt; f.airT = 0;   // (5.1.7 the user: no rung sound in the gauntlet)
+            f.qLadder = true; f.climbV = vy; f.climbPh += vy * dt; { V3 d(ladMid.x - f.pos.x, 0, ladMid.z - f.pos.z); if (len(d) > 0.05f) f.yaw = atan2f(d.x, d.z); } }   // (5.1.7 the climbing pose, facing the ladder)
         else if (f.swim) { float want = in.jump ? 2.4f : in.crouch ? -1.8f : 0.6f; vy += (want - vy) * (1 - expf(-5 * dt)); y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); } }   // (3.9.10 swimming: floating up to the surface, faster with jump held; crouch dives)
         else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }
         else { if (!wasAir && g - y > slopeOK) f.stepOff -= g - y; y = g; vy = 0; }
@@ -1231,7 +1245,7 @@ static void drawFighter(Prog& p, const Fighter& f0, bool lit, int slot = -1) {  
     const bool anim = ualb::draw(p, f, P, B, sl, lit);   // (3.9.0 the animated body first: the plain mannequin, no number or gear on it)
     if (!anim && !skin::draw(p, sl, B, T)) for (int i = 0; i < B.n; i++) { p.m4("uModel", B.m[i]); parts[B.mesh[i]]->draw(); }
     if (lit && !anim) { int n = fighterNumber(f); p.m4("uModel", mul(B.number, translate(V3(0.034f, 0, 0)))); fDigit[n / 10 % 10].draw(); p.m4("uModel", mul(B.number, translate(V3(-0.034f, 0, 0)))); fDigit[n % 10].draw(); }   // (the number: not in the shadow)
-    if (gunInHand(f) != G_FISTS && (!f.riding || f.rideGun) && f.ladder < 0) { p.m4("uModel", B.gun); gtex::bind(gtex::gun[gunInHand(f)]); gunMesh[gunInHand(f)].draw(); }   // (2.7: mid-swap, the one going away or coming up)
+    if (gunInHand(f) != G_FISTS && (!f.riding || f.rideGun) && f.ladder < 0 && !f.qLadder) { p.m4("uModel", B.gun); gtex::bind(gtex::gun[gunInHand(f)]); gunMesh[gunInHand(f)].draw(); }   // (2.7: mid-swap, the one going away or coming up)
     {   // 3.6.10.24 the magazine: in the gun, in the left hand on its way out or in, or falling; a shotgun's shell in the hand
         int g = gunInHand(f); float ru = g == f.gun && !P.gunFree ? reloadU(f) : -1.0f, fall = 0; int st = magState(f, ru, &fall);
         V3 well = xfP(B.gun, gunWell(g)); auto carried = [&](V3 at) { M4 m = B.gun; m.m[12] += at.x - well.x; m.m[13] += at.y - well.y; m.m[14] += at.z - well.z; p.m4("uModel", m); gunMag[g].draw(); };
