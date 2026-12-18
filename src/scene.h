@@ -726,10 +726,10 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         bool sim = wsim::can() && !envPass && !W.space;
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
         if (sim) {   // wakes: a car or a person moving through the water pushes it
-            auto wake = [](V3 p, V3 v, float r) { float sp = sqrtf(v.x * v.x + v.z * v.z); if (sp > 1.5f && W.HW(p.x, p.z) < -0.05f && p.y < 1.2f) wsim::splash(p.x, p.z, r, std::min(0.05f, sp * 0.004f)); };
-            if (me.on) { if (!jet::isRiding()) wake(me.pos, me.vel, 0.9f); } else wake(player.pos, player.vel, 1.8f);   // (3.6.10.34 the jetski's wake is wake::)
+            auto wake = [](V3 p, V3 v, float r, bool swim = false) { float sp = sqrtf(v.x * v.x + v.z * v.z); if (sp > 1.5f && W.HW(p.x, p.z) < -0.05f && p.y < 1.2f) wsim::splash(p.x, p.z, swim ? r * 0.75f : r, std::min(0.05f, sp * (swim ? 0.0012f : 0.004f))); };   // (5.4.1 the user: swimming "needs to leave a little less dimple in the water": a swimmer floats, it does not wade, so a third of the push)
+            if (me.on) { if (!jet::isRiding()) wake(me.pos, me.vel, 0.9f, me.swim); } else wake(player.pos, player.vel, 1.8f);   // (3.6.10.34 the jetski's wake is wake::)
             if (showAI()) for (int i = 0; i < NAI; i++) if (!ai[i].dead) wake(ai[i].pos, ai[i].vel, 1.8f);   // (3.6.10.44 only while they're there: hidden after the race, they kept pushing the water down where they stopped)
-            for (int i = 1; i < NSLOT; i++) if (fighters[i].on && fighters[i].alive) wake(fighters[i].pos, fighters[i].vel, 0.9f);   // (3.6.10.20 the mini Wardens and anyone else on foot)
+            for (int i = 1; i < NSLOT; i++) if (fighters[i].on && fighters[i].alive) wake(fighters[i].pos, fighters[i].vel, 0.9f, fighters[i].swim);   // (3.6.10.20 the mini Wardens and anyone else on foot)
             wsim::step(cam, T, W.htex, W.space ? 0.0f : tideNow(T));
         }
 #endif

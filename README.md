@@ -92,18 +92,16 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.4.0
+## What's new in 5.4.1
 
-- **Proper swimming.** You float at the surface with your head out, riding the swell, with a breaststroke, or a faster
-  crawl when you sprint (it uses stamina). Strokes splash and you hear them.
-- **Diving.** Crouch (or look well down as you swim) to dive; under water you swim the way you look, jump takes you up,
-  crouch down, and letting go floats you back up. An AIR bar shows your breath (about 22 s, more with the lungs you've
-  earned); run out and the water hurts till you surface.
-- **Climbing out.** Swim at a ledge you can reach and you haul yourself out; beaches you just swim in and stand up. The
-  piers have a swim ladder down each side, so you can climb out onto the deck, or climb down into the sea.
-- **Guns are put away in the water**, for everyone: no shooting, aiming or punching while swimming.
-- **Bots swim too.** An armed bot goes into the water after someone swimming out of its reach, and a bot in the sea
-  with nobody to chase swims for the shore (no more being washed ashore when it lands in the sea).
+- **Swimming is lighter and quicker.** A swimmer leaves a much smaller dent in the water (a third of a wader's push,
+  smaller rings, none floating still), and swims about 15% faster at every pace.
+- **Bots drive better.** They pick their way by what is clear ahead (walls, trees, water, drops, the map's edge),
+  keep to the roads where they can, brake before things and for sharp turns, turn like a car instead of on the spot,
+  and back out of a dead end before giving up. Over six test matches 38 drives in 54 got where they were going
+  (7 in 60 before), and 14 ended stuck (53 before).
+- **No more supply boxes floating in the sky.** The rooftop rooms were kept from the last world built, so the battle
+  royale put its roof stashes in mid-air over buildings that weren't there (and left the new map's rooms out).
 
 ## For developers and AI models
 

@@ -41,7 +41,7 @@ struct Brain { V3 cover; float coverT = 0, coverCD = 0, stashT = 0;   // (5.2.3 
       // (5.0.5 where it last was 4 m from: a bot on its way somewhere more than 6 m off that has not got 4 m in 8 s is wedged)
     V3 skipAt[4]; float skipUntil[4] = { -99, -99, -99, -99 }; int skipN = 0;   // (5.0.5 places it could not get to a crate: none near them for a while)
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
-    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; };   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
+    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; float carHead = 0, carEvalT = 0, carRevT = 0, carSlowT = 0, carClear = 99, carBest = 1e9f, carProgT = 0; int carRevN = 0; };   // (5.4.1 driving: the heading it has chosen, seconds to the next choice, backing out, seconds held up, metres clear ahead, nearest it has been to the goal and seconds since, times backed out)   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
 struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; };   // tier 0 a crate, 1 a better one, 2 (5.2.1) a stash in a room on a roof; supply: a supply drop (falling: still on its way down)
 static std::vector<Crate> crates; static int roofStash = 0, roofOpened = 0;   // (5.2.1 tests: stashes laid in roof rooms)
@@ -52,7 +52,8 @@ static std::vector<Feed> feed;
 // you); every second each flag you hold scores a point; the first side to DOM_WIN wins. No fog. Downed, you come back
 // after DOM_BACK seconds on a canopy over a flag your side holds (else your side's end), armed
 static int mode = 0;   // 0 the battle royale, 1 domination
-static int botDrives = 0; static float botDriven = 0;   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went)
+static int stashFloat = 0;   // (5.4.1 tests: roof stashes with no floor under them)
+static int botDrives = 0; static float botDriven = 0; static int carHits = 0, carReverses = 0, carBails = 0, carArrived = 0; static float carDriveT = 0;   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went. 5.4.1 frames a bot's car hit something, times it backed out, got out stuck, got out there, seconds driven)   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went)
 static const int DOM_WIN = 300; static const float DOM_BACK = 6, CAP_R = 12, CAP_TIME = 15, SCORE_EVERY = 4, DOM_R = 240;   // (a flag from theirs to yours: 15 s, down then up; a point a flag every 4 s; the ring's radius)
 struct Flag { V3 p; int owner = -1; float prog = 0; };   // prog: -1 (RED's) .. 1 (BLUE's)
 static Flag flags[3]; static int score[2] = {}, domWinner = -1, domCaps = 0, domBacks = 0; static float scoreT = 0, backAt[NSLOT];
@@ -147,7 +148,7 @@ static bool crateFree(V3 p, float gap) {
     return true;
 }
 static void layCrates() {
-    reseed(1); crates.clear(); roofStash = 0; int nb = (int)W.boxes.size();
+    reseed(1); crates.clear(); roofStash = 0; stashFloat = 0; int nb = (int)W.boxes.size();
     // beside the buildings: one side of most of them, on the ground (a better crate now and then)
     for (int k = 0; k < nb && (int)crates.size() < 230; k++) {
         const Box& b = W.boxes[k]; if (b.top - b.y0 < 3.0f || grng.f() < 0.35f) continue;   // (not walls and kerbs: buildings)
@@ -159,7 +160,7 @@ static void layCrates() {
     }
     // 5.2.1 a stash in every room on a roof (world.h roofRooms), at the back of the room, facing the door
     for (size_t q = 0; q + 4 < W.roofRooms.size(); q += 5) { const float* R = &W.roofRooms[q];
-        Crate c; c.p = V3(R[0] - R[3] * 0.7f, R[1], R[2] - R[4] * 0.7f); c.yaw = atan2f(R[3], R[4]); c.tier = 2; crates.push_back(c); roofStash++; }
+        Crate c; c.p = V3(R[0] - R[3] * 0.7f, R[1], R[2] - R[4] * 0.7f); c.yaw = atan2f(R[3], R[4]); c.tier = 2; crates.push_back(c); roofStash++; if (fabsf(W.ground(c.p.x, c.p.z, c.p.y + 0.5f) - c.p.y) > 0.4f) stashFloat++; }   // (5.4.1 tests: one with no floor under it)
     // out in the open: the countryside has some too
     for (int tries = 0; tries < 4000 && (int)crates.size() < 300; tries++) {
         V3 p(grng.r(-HALF + 70, HALF - 70), 0, grng.r(-HALF + 70, HALF - 70)); p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f);
@@ -504,26 +505,59 @@ static bool stocked(const Fighter& f) { int g = bestGun(f); return g > G_PISTOL 
 // turns, stops at anything solid). Out again near the goal, when someone is shooting at it or in sight close by, when
 // stuck, or at the water's edge. Offline (the host's game online) only; everyone draws the car (BrFoot::veh)
 static bool botWantsCar(const Fighter& f, const Brain& b) { return f.bot && !f.remote && f.alive && f.on && !air(f.id) && T - b.goalT < 0.5f && flatDist(f.pos, b.goal) > 170 && b.noCarT <= 0 && (b.tg < 0 || T - b.seenT > 4); }
-static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
+static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; { Brain& b = brain[f.id]; b.carHead = v.yaw; b.carEvalT = 0; b.carRevT = 0; b.carSlowT = 0; b.carClear = 99; b.carBest = 1e9f; b.carProgT = 0; b.carRevN = 0; } botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
 static void botCarOut(Fighter& f) {
     Brain& b = brain[f.id]; int k = b.veh; b.veh = -1; b.noCarT = 12; if (k < 0 || k >= (int)vehs.size()) { f.on = true; return; }
     Veh& v = vehs[k]; if (v.rider == f.id) v.rider = -1; V3 side(cosf(v.yaw), 0, -sinf(v.yaw)); V3 out = v.p + side * 2.3f; if (solidAt(out + V3(0, 1, 0), false)) out = v.p - side * 2.3f;
     f.on = true; f.pos = V3(out.x, W.ground(out.x, out.z, v.p.y + 2), out.z); f.lastPos = f.pos; f.vel = V3(); f.yaw = v.yaw;
 }
 static void freeCar(int v) { if (v > 0 && brain[v].veh >= 0 && brain[v].veh < (int)vehs.size() && vehs[brain[v].veh].rider == v) { vehs[brain[v].veh].rider = -1; brain[v].veh = -1; fighters[v].on = true; } }
+// 5.4.1 (the user: "bots also need to drive better, lol": 53 of 60 drives ended stuck against something) how far a car
+// can go from p along dir before a wall, the water, a drop or the map's edge (its middle and both sides, every 1.5 m)
+static float carClearAlong(V3 p, V3 dir, float look) {
+    float gy = p.y;
+    for (float d = 1.5f; d <= look; d += 1.5f) { const V3 c = p + dir * d; const float g = W.ground(c.x, c.z, gy + 1.6f);
+        if (!overMap(c) || W.HW(c.x, c.z) < 0.4f || fabsf(g - gy) > 1.3f) return d - 1.5f;
+        { V3 q(c.x, g, c.z), vv; float imp = 0; if (W.collide(q, vv, 1.65f, imp) || solidAt(V3(c.x, g + 1.0f, c.z), false)) return d - 1.5f; }   // (what the car itself would hit: the same test, a little wider)
+        gy = g; }
+    return look;
+}
 static FootIn botCar(Fighter& f, float dt) {   // the step of a bot that is driving: the car moves, the bot rides in it
     FootIn in; Brain& b = brain[f.id]; Veh& v = vehs[b.veh];
     const bool threat = (f.hitBy >= 0 && f.hitByT < 2) || (b.tg >= 0 && T - b.seenT < 0.5f && flatDist(f.pos, fighters[b.tg].pos) < 45);
     const float dg = flatDist(v.p, b.goal);
     if (flatDist(b.goal, nextC) > nextR && flatDist(v.p, nextC) > nextR * 0.8f) b.goal = nextC;   // 5.0.5 (the user: "Bots just sit in cars and don't drive") it drives on to where it got in for, or to the circle
     b.goalT = T; b.driveT += dt;
-    if (!f.alive || v.wrecked || threat || dg < 28 || b.carStuck > 2.0f || b.driveT > 45) { botCarOut(f); return in; }
-    float want = atan2f(b.goal.x - v.p.x, b.goal.z - v.p.z), turn = wrapPi(want - v.yaw); v.yaw = wrapPi(v.yaw + clampf(turn, -1.5f * dt, 1.5f * dt));
-    float top = clampf(dg * 0.35f, 9, 26) * (fabsf(turn) > 0.8f ? 0.45f : 1.0f); b.carSpd += clampf(top - b.carSpd, -14 * dt, 7 * dt);
-    V3 fw(sinf(v.yaw), 0, cosf(v.yaw)), np = v.p + fw * (b.carSpd * dt);
+    if (dg < b.carBest - 8) { b.carBest = dg; b.carProgT = 0; } else b.carProgT += dt;
+    const bool stuck = b.carRevN >= 4 || b.carProgT > 14;
+    if (!f.alive || v.wrecked || threat || dg < 28 || stuck || b.driveT > 75) { if (dg < 28) carArrived++; else if (stuck || b.driveT > 75) carBails++; botCarOut(f); return in; }
+    carDriveT += dt;
+    const V3 fw(sinf(v.yaw), 0, cosf(v.yaw)); const float spd = b.carSpd;
+    // a few times a second it picks a heading: the way to the goal, as clear as it can see ahead, on the road if there is
+    // one, without swinging round much
+    if ((b.carEvalT -= dt) <= 0 && b.carRevT <= 0) { b.carEvalT = 0.2f;
+        const float look = clampf(10 + fabsf(spd) * 1.3f, 12, 36), want = atan2f(b.goal.x - v.p.x, b.goal.z - v.p.z); float best = -1e9f, bestA = v.yaw, bestC = 0;
+        for (int k = -8; k <= 9; k++) { const float a = k == 9 ? want : wrapPi(v.yaw + k * 0.2f); if (k == 9 && fabsf(wrapPi(want - v.yaw)) > 1.7f) continue;
+            const V3 d(sinf(a), 0, cosf(a)); const float c = carClearAlong(v.p, d, look), ahead = std::min(c, 12.0f); const V3 r = v.p + d * ahead;
+            const float sc = dot(d, V3(sinf(want), 0, cosf(want))) * 1.0f + (c / look) * 1.8f + clampf(1 - W.RD(r.x, r.z) / 14, 0, 1) * 0.35f - fabsf(wrapPi(a - v.yaw)) * 0.18f - (c < 7 ? 2.0f : 0.0f);
+            if (sc > best) { best = sc; bestA = a; bestC = c; } }
+        b.carHead = bestA; b.carClear = bestC; }
+    // held up (a wall, a tree, a car in the way): back out, swinging the other way, then try again
+    if (b.carRevT <= 0 && (b.carStuck > 0.5f || (b.carClear < 3.5f && fabsf(spd) < 1.5f))) { if ((b.carSlowT += dt) > 0.6f) { b.carRevT = 1.4f; b.carRevN++; carReverses++; b.carSlowT = 0; b.carStuck = 0; } }
+    else b.carSlowT = 0;
+    float top, steer;
+    if (b.carRevT > 0) { b.carRevT -= dt; top = -5.5f; steer = -clampf(wrapPi(b.carHead - v.yaw), -1, 1) * 1.0f; if (b.carRevT <= 0) b.carEvalT = 0;
+        if (carClearAlong(v.p, fw * -1.0f, 4.5f) < 3) { b.carRevT = 0; b.carEvalT = 0; } }   // (nothing behind it to back into)
+    else { const float err = wrapPi(b.carHead - v.yaw); steer = clampf(err * 1.6f, -1, 1);
+        top = clampf(dg * 0.35f, 9, 24); top = std::min(top, sqrtf(2 * 9.0f * std::max(0.0f, b.carClear - 4.0f)) + 2.0f);   // (slow enough to stop short of what is ahead)
+        if (fabsf(err) > 0.5f) top *= clampf(1.25f - fabsf(err) * 0.7f, 0.35f, 1.0f); }   // (and for a sharp turn)
+    b.carSpd += clampf(top - b.carSpd, (b.carSpd > top ? -14.0f : -6.0f) * dt, (top > b.carSpd && b.carSpd >= 0 ? 6.5f : 9.0f) * dt);
+    const float rate = std::min(1.35f, 0.12f * fabsf(b.carSpd) + 0.05f);   // (a car turns as it rolls: not on the spot)
+    v.yaw = wrapPi(v.yaw + steer * rate * (b.carSpd >= 0 ? 1.0f : -1.0f) * dt);
+    const V3 fw2(sinf(v.yaw), 0, cosf(v.yaw)), np = v.p + fw2 * (b.carSpd * dt);
     if (W.HW(np.x, np.z) < 0.4f || !overMap(np)) { b.carSpd = 0; b.carStuck += dt * 2; }   // (the water's edge: no further)
-    else { V3 q = np, vel = fw * b.carSpd; float imp = 0; if (W.collide(q, vel, 1.5f, imp)) { b.carSpd *= 0.4f; b.carStuck += dt; } else b.carStuck = std::max(0.0f, b.carStuck - dt); v.p = V3(q.x, W.ground(q.x, q.z, v.p.y + 1.5f), q.z); }
-    f.pos = v.p; f.yaw = v.yaw; f.vel = fw * b.carSpd; f.lastPos = f.pos;
+    else { V3 q = np, vel = fw2 * b.carSpd; float imp = 0; if (W.collide(q, vel, 1.5f, imp)) { b.carSpd *= 0.3f; b.carStuck += dt; carHits++; } else b.carStuck = std::max(0.0f, b.carStuck - dt * 0.5f); v.p = V3(q.x, W.ground(q.x, q.z, v.p.y + 1.5f), q.z); }
+    f.pos = v.p; f.yaw = v.yaw; f.vel = fw2 * b.carSpd; f.lastPos = f.pos;
     return in;
 }
 // 0.67 Fog City Fury 4's world is solid everywhere on foot (rocks, trunks, props): a bot that has not moved for a while
@@ -1070,9 +1104,9 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
                "\"shopAmmo\":%d,\"meX\":%.1f,\"meY\":%.1f,\"meZ\":%.1f,\"myPh\":%d,\"track\":%d,\"navOk\":%d,\"lootLaid\":%d,\"bodyDrops\":%d,\"myArmour\":%.0f,\"vehCars\":%d,\"vehSkis\":%d,\"vehRides\":%d,\"myVeh\":%d,\"carSpeed\":%.1f,\"skiRiding\":%d,\"skiSpeed\":%.1f,\"vehMoved\":%.1f",
             (int)on, stage, (int)state, players, alive(), jumped, landedN, armed, (int)crates.size(), cratesOpened, (int)drops.size(), phase, zoneR, nextR, fogDeaths, supplies, winner, me.place, me.kills, me.hp, matchT, waterSaves,
             shopAmmo, me.pos.x, me.pos.y, me.pos.z, air_[0].ph, track, (int)nav::ok, lootLaid, bodyDrops, me.armour, vehCars, vehSkis, vehRides, myVeh, fabsf(player.vf), (int)jet::isRiding(), fabsf(jet::vf), myVeh >= 0 && myVeh < (int)vehs.size() ? flatDist(vehs[myVeh].p, vehStart) : 0.0f);
-    fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
+    fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); fprintf(o, ",\"botDrive\":[%d,%d,%d,%d,%.0f]", carHits, carReverses, carBails, carArrived, carDriveT); if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
-      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2]); } fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
+      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, stashFloat, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2]); } fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)
