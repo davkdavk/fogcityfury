@@ -352,6 +352,31 @@ def render_the_fog_has_banks_and_light_in_it():
 
 
 @test
+def render_vulkan_ray_tracing_alongside_the_frame():
+    """5.2.0 (the user: "Run ray tracing alongside the rest of the frame"): in the Vulkan build the ray tracing goes on a
+    compute queue of its own, recorded first (its instances gathered from the shadow pass's draws, not drawn), while the
+    graphics queue draws the shadow maps, the cube map and the reflections; the main pass waits for it. FCF_VK_ASYNC=force
+    splits the frame the same way on the one queue (this machine has no second): every scene the same, pixel for pixel,
+    as the frame not split (FCF_VK_ASYNC=0), and no validation errors."""
+    vk = os.path.join(ROOT, "fogcityfury-vk")
+    if not os.path.exists(vk): return "SKIP: no fogcityfury-vk (make vulkan)"
+    from PIL import Image
+    for args in (["--track", "0", "--state", "3", "--skip", "300"], ["--track", "4", "--state", "3", "--night", "--skip", "300"], ["--br", "--brtrack", "0", "--skip", "2400"]):   # (on foot in a battle royale: the bodies, refitted each frame)
+        px = {}
+        for m in ("force", "0"):
+            out = os.path.join(tempfile.gettempdir(), "fcf_async_%s.png" % m)
+            p = subprocess.run([vk, "--nosave", "--shot", out, "--size", "640", "360", "--frames", "6", "--rt", "3"] + args, capture_output=True, text=True, timeout=600, cwd=ROOT, env=dict(os.environ, FCF_VK_ASYNC=m, FCF_VK_VALIDATE="1"))
+            r = json.loads(p.stdout.strip().splitlines()[-1])
+            if not r["rtAvail"]: return "SKIP: no Vulkan ray queries here"
+            check(r["vkAsync"][1] >= 4 if m == "force" else r["vkAsync"][1] == 0, "FCF_VK_ASYNC=%s: split frames" % m, r["vkAsync"])
+            errs = [l for l in p.stderr.splitlines() if "Validation Error" in l]
+            check(not errs, "FCF_VK_ASYNC=%s: no validation errors" % m, errs[:2])
+            px[m] = list(Image.open(out).convert("RGB").getdata())
+        diff = sum(abs(a - b) for pa, pb in zip(px["force"], px["0"]) for a, b in zip(pa, pb)) / (len(px["0"]) * 3)
+        check(diff < 0.05, "%s: the split frame draws the same picture" % " ".join(args), diff)
+
+
+@test
 def render_ray_traced_lighting():
     """3.6.10.73 (the user: ray-traced lighting with Vulkan). On a PC built with the Vulkan headers (-DFCF_RT), Vulkan is
     opened at run time beside OpenGL and shares images with it; the sun's rays and short occlusion rays are traced

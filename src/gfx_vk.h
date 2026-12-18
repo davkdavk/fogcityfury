@@ -39,6 +39,10 @@ struct TargetObj { Tex color = 0; int face = -1; Tex depth = 0; Tex color2 = 0; 
 struct Chunk { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; uint8_t* map = nullptr; VkDeviceSize size = 0; };
 struct Frame {
     VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer cmd = VK_NULL_HANDLE; VkFence fence = VK_NULL_HANDLE; VkSemaphore acquire = VK_NULL_HANDLE;
+    // 5.2.0 the split frame (async compute): cmd up to the ray tracing's G-buffer; cmdC the ray tracing, on the compute
+    // queue; cmd2[0] what draws meanwhile, the shadow maps, the cube map and reflections; cmd2[1] the main pass on, which
+    // waits for the ray tracing (semB). semA: cmd done, the ray tracing may start
+    VkCommandPool cpool = VK_NULL_HANDLE; VkCommandBuffer cmdC = VK_NULL_HANDLE, cmd2[2] = {}; VkSemaphore semA = VK_NULL_HANDLE, semB = VK_NULL_HANDLE;
     std::vector<Chunk> ring; size_t chunk = 0; VkDeviceSize off = 0;
     std::vector<std::function<void()>> trash;   // freed once this frame's commands are done
 };
@@ -54,6 +58,7 @@ static std::vector<BufObj> buf(1);
 static std::vector<TargetObj> tgt(1);
 static std::vector<ProgObj> progs(1);
 static Frame frames[NFRAMES]; static int slot = 0; static bool recording = false; static uint64_t epoch = 1;
+static int seg = 0; static bool skipDraw = false; static int asyncFrames = 0;   // (5.2.0 seg: 0 one command buffer, 1 in cmdC, 2 in cmd2[0], 3 in cmd2[1]; skipDraw: draws not recorded, while the shadow pass's draws gather the ray tracer's instances ahead of it; asyncFrames: split frames submitted, for the tests)
 static VkQueryPool tsPool = VK_NULL_HANDLE; static bool tsOpen = false, tsDone[NFRAMES] = {}; static float gpuFrameMs = 0, frameWaitMs = 0;   // (5.1.3 F3: a frame's commands' time on the GPU, two timestamps a slot; frameWaitMs: this frame's wait for its slot, the GPU or the screen, so F3's CPU leaves it out)
 // 5.1.5 per-pass GPU time: a timestamp at each gfx::gpuMark, the span to the next mark attributed to the first's name
 static const int GPMAX = 32;
@@ -91,8 +96,11 @@ static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
     if (want & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) return memType(bits, want & ~VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     fatal("Vulkan error:", "no memory type for a buffer or image"); return 0;
 }
+// 5.2.0 with a compute queue family of its own, what both queues use is shared by them (no hand-overs between the families)
+static uint32_t shareFams[2];
+template <class CI> static void shared(CI& ci) { if (vkp::d.async != 1) return; shareFams[0] = vkp::d.family; shareFams[1] = vkp::d.cfamily; ci.sharingMode = VK_SHARING_MODE_CONCURRENT; ci.queueFamilyIndexCount = 2; ci.pQueueFamilyIndices = shareFams; }
 static void makeBuffer(VkDeviceSize size, VkBufferUsageFlags use, VkMemoryPropertyFlags props, VkBuffer& b, VkDeviceMemory& m) {
-    VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = std::max<VkDeviceSize>(size, 16); bi.usage = use; bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = std::max<VkDeviceSize>(size, 16); bi.usage = use; bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE; shared(bi);
     check(vkCreateBuffer(dev(), &bi, nullptr, &b), "vkCreateBuffer");
     VkMemoryRequirements r; vkGetBufferMemoryRequirements(dev(), b, &r);
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = memType(r.memoryTypeBits, props);
@@ -119,7 +127,7 @@ static void resetRing(Frame& f) {
 }
 static void beginCmd() {
     Frame& f = frames[slot];
-    check(vkResetCommandPool(dev(), f.pool, 0), "vkResetCommandPool");
+    check(vkResetCommandPool(dev(), f.pool, 0), "vkResetCommandPool"); if (f.cpool) check(vkResetCommandPool(dev(), f.cpool, 0), "vkResetCommandPool"); seg = 0;
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(f.cmd, &bi), "vkBeginCommandBuffer"); cmd = f.cmd; recording = true; boundPipe = VK_NULL_HANDLE; dynDirty = true;
     if (tsPool) { vkCmdResetQueryPool(cmd, tsPool, slot * 2, 2); vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, tsPool, slot * 2); tsOpen = true; }
@@ -485,10 +493,44 @@ static void makeScreen(int w, int h) {
     Img& c = tex[screenCol]; c.s = Sampler(); makeImage(c, RGBA8, K_2D, w, h, 1, 1, 1);
     Img& d = tex[screenDep]; makeImage(d, DEPTH24, K_RB, w, h, 1, 1, 1);
 }
+static void beginOne(VkCommandBuffer c) {   // (5.2.0 the next command buffer of a split frame)
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    check(vkBeginCommandBuffer(c, &bi), "vkBeginCommandBuffer"); cmd = c; boundPipe = VK_NULL_HANDLE; dynDirty = true;
+}
+// 5.2.0 the ray tracing onto the compute queue: what is recorded so far closed (it signals semA), the ray tracer's
+// commands into cmdC from here. false: not split (no compute queue, or a frame already split)
+static bool asyncBegin() {
+    if (!vkp::d.async || seg != 0 || !recording) return false;
+    endRendering(); Frame& f = frames[slot]; check(vkEndCommandBuffer(f.cmd), "vkEndCommandBuffer"); beginOne(f.cmdC); seg = 1; return true;
+}
+static void asyncEnd() {   // (the ray tracing recorded: the graphics queue's work carries on in cmd2[0], not waiting for it)
+    if (seg != 1) return; Frame& f = frames[slot]; check(vkEndCommandBuffer(f.cmdC), "vkEndCommandBuffer"); beginOne(f.cmd2[0]); seg = 2;
+}
+static void asyncJoin() {   // (the main pass next: from here the graphics queue waits for the ray tracing)
+    if (seg != 2) return; endRendering(); Frame& f = frames[slot]; check(vkEndCommandBuffer(f.cmd2[0]), "vkEndCommandBuffer"); beginOne(f.cmd2[1]); seg = 3;
+}
 static void submit(VkSemaphore wait, VkSemaphore signal) {
+    if (seg == 1) asyncEnd();
     endRendering(); if (tsOpen) { vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool, slot * 2 + 1); tsOpen = false; tsDone[slot] = true; }
     if (gpPool) gpCount[slot] = gpCur;
     check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer"); recording = false;
+    if (seg) {   // 5.2.0 the split frame: cmd (signals A) | the ray tracing on the compute queue (waits A, signals B) | cmd2[0] | cmd2[1] (waits B)
+        Frame& f = frames[slot]; const bool joined = seg == 3; seg = 0; asyncFrames++;
+        auto cbi = [](VkCommandBuffer c) { VkCommandBufferSubmitInfo x = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; x.commandBuffer = c; return x; };
+        auto smi = [](VkSemaphore q) { VkSemaphoreSubmitInfo x = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }; x.semaphore = q; x.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; return x; };
+        VkCommandBufferSubmitInfo c1 = cbi(f.cmd), cc = cbi(f.cmdC), c2a = cbi(f.cmd2[0]), c2b = cbi(f.cmd2[1]);
+        VkSemaphoreSubmitInfo sA = smi(f.semA), sB = smi(f.semB), wl[2] = { sB, smi(wait) }, sl = smi(signal);
+        VkSubmitInfo2 s1 = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; s1.commandBufferInfoCount = 1; s1.pCommandBufferInfos = &c1; s1.signalSemaphoreInfoCount = 1; s1.pSignalSemaphoreInfos = &sA;
+        VkSubmitInfo2 s2 = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; s2.commandBufferInfoCount = 1; s2.pCommandBufferInfos = &cc; s2.waitSemaphoreInfoCount = 1; s2.pWaitSemaphoreInfos = &sA; s2.signalSemaphoreInfoCount = 1; s2.pSignalSemaphoreInfos = &sB;
+        VkSubmitInfo2 g[2] = { { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }, { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 } }; int ng = 0;
+        if (joined) { g[ng].commandBufferInfoCount = 1; g[ng].pCommandBufferInfos = &c2a; ng++; }
+        g[ng].commandBufferInfoCount = 1; g[ng].pCommandBufferInfos = joined ? &c2b : &c2a; g[ng].waitSemaphoreInfoCount = wait ? 2 : 1; g[ng].pWaitSemaphoreInfos = wl;
+        if (signal) { g[ng].signalSemaphoreInfoCount = 1; g[ng].pSignalSemaphoreInfos = &sl; } ng++;
+        check(vkQueueSubmit2(vkp::d.queue, 1, &s1, VK_NULL_HANDLE), "vkQueueSubmit2");
+        check(vkQueueSubmit2(vkp::d.cqueue, 1, &s2, VK_NULL_HANDLE), "vkQueueSubmit2 (compute)");
+        check(vkQueueSubmit2(vkp::d.queue, (uint32_t)ng, g, f.fence), "vkQueueSubmit2");
+        cmd = f.cmd; return;
+    }
     VkCommandBufferSubmitInfo cs = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cs.commandBuffer = cmd;
     VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO };
     ws.semaphore = wait; ws.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; ss.semaphore = signal; ss.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -498,7 +540,7 @@ static void submit(VkSemaphore wait, VkSemaphore signal) {
 }
 // everything recorded so far run to the end; recording goes on in the same frame (readRGBA, finish, big uploads)
 static void flushWait() {
-    if (!recording) return; submit(VK_NULL_HANDLE, VK_NULL_HANDLE); vkQueueWaitIdle(vkp::d.queue);
+    if (!recording) return; submit(VK_NULL_HANDLE, VK_NULL_HANDLE); vkQueueWaitIdle(vkp::d.queue); if (vkp::d.cqueue && vkp::d.cqueue != vkp::d.queue) vkQueueWaitIdle(vkp::d.cqueue);
     Frame& f = frames[slot]; vkResetFences(dev(), 1, &f.fence);
     for (auto& fr : frames) runTrash(fr);   // (the queue is idle: nothing in flight uses them)
     resetRing(f); epoch++; pendingStaging = 0; beginCmd();
@@ -513,6 +555,12 @@ static bool vkInit() {
         if (vkCreateCommandPool(dev(), &pi, nullptr, &f.pool) != VK_SUCCESS) return false;
         VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ai.commandPool = f.pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
         if (vkAllocateCommandBuffers(dev(), &ai, &f.cmd) != VK_SUCCESS || vkCreateFence(dev(), &fi, nullptr, &f.fence) != VK_SUCCESS || vkCreateSemaphore(dev(), &si, nullptr, &f.acquire) != VK_SUCCESS) return false;
+        if (vkp::d.async) {   // 5.2.0 the split frame's command buffers and semaphores
+            ai.commandBufferCount = 2; if (vkAllocateCommandBuffers(dev(), &ai, f.cmd2) != VK_SUCCESS) return false;
+            VkCommandPoolCreateInfo cp = pi; cp.queueFamilyIndex = vkp::d.cfamily; if (vkCreateCommandPool(dev(), &cp, nullptr, &f.cpool) != VK_SUCCESS) return false;
+            VkCommandBufferAllocateInfo ca = ai; ca.commandPool = f.cpool; ca.commandBufferCount = 1; if (vkAllocateCommandBuffers(dev(), &ca, &f.cmdC) != VK_SUCCESS) return false;
+            if (vkCreateSemaphore(dev(), &si, nullptr, &f.semA) != VK_SUCCESS || vkCreateSemaphore(dev(), &si, nullptr, &f.semB) != VK_SUCCESS) return false;
+        }
     }
     VkPipelineCacheCreateInfo ci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; vkCreatePipelineCache(dev(), &ci, nullptr, &pcache);
     uboAlign = std::max<VkDeviceSize>(16, vkp::d.props.limits.minUniformBufferOffsetAlignment);
@@ -658,7 +706,7 @@ static void data(Buf b, const void* p, size_t bytes, bool stream) {
     void* m; vkMapMemory(dev(), o.vm, 0, VK_WHOLE_SIZE, 0, &m); memcpy(m, p, bytes); vkUnmapMemory(dev(), o.vm);
 }
 static void draw(Buf b, int first, int n) {
-    using namespace vk; if (n <= 0 || !buf[b].vb) return;
+    using namespace vk; if (n <= 0 || !buf[b].vb || skipDraw) return;
     if (!prepare(buf[b].layout, false)) return; bindVerts(buf[b]); vkCmdDraw(cmd, (uint32_t)n, 1, (uint32_t)first, 0);
 }
 static void mesh(Buf& b, const void* v, int nv, const uint32_t* idx, int ni) {
@@ -679,14 +727,14 @@ static void meshCommit(Buf& b, MeshPrep& p) { mesh(b, p.v.data(), p.nv, p.i.data
 static bool tex2DSome(Tex& t, Fmt f, int w, int h, const void* px, Sampler s, int& row, int) { tex2D(t, f, w, h, px, s); row = h; return true; }
 static bool meshCommitSome(Buf& b, MeshPrep& p, int) { meshCommit(b, p); return true; }
 static void drawMeshRange(Buf b, int first, int ni) {
-    using namespace vk; if (ni <= 0 || !buf[b].ib) return;
+    using namespace vk; if (ni <= 0 || !buf[b].ib || skipDraw) return;
     if (!prepare(L_MESH, false)) return; bindVerts(buf[b]); vkCmdBindIndexBuffer(cmd, buf[b].ib, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(cmd, (uint32_t)ni, 1, (uint32_t)first, 0, 0);
 }
 static void drawMesh(Buf b, int ni) { drawMeshRange(b, 0, ni); }
 // 5.1.4 many ranges of one mesh (the world's visible cells): neighbouring runs joined into one draw, then recorded with a
 // single bind. Culling skips the cells outside the view and the merge cuts the draw count; both leave the picture the same.
 static void drawMeshRanges(Buf b, const Range* r, int n) {
-    using namespace vk; if (n <= 0 || !buf[b].ib) return;
+    using namespace vk; if (n <= 0 || !buf[b].ib || skipDraw) return;
     static std::vector<Range> merged; merged.clear();
     for (int i = 0; i < n; i++) { if (r[i].count <= 0) continue;
         if (!merged.empty() && merged.back().first + merged.back().count == r[i].first) merged.back().count += r[i].count; else merged.push_back(r[i]); }
@@ -696,7 +744,7 @@ static void drawMeshRanges(Buf b, const Range* r, int n) {
     recordBound(cmd, cap, merged.data(), nm);
     dynDirty = true; boundPipe = VK_NULL_HANDLE;
 }
-static void drawFull() { if (vk::prepare(3, false)) vkCmdDraw(vk::cmd, 3, 1, 0, 0); }
+static void drawFull() { if (!vk::skipDraw && vk::prepare(3, false)) vkCmdDraw(vk::cmd, 3, 1, 0, 0); }
 
 // ---- state (depth test, write, cull and offset are dynamic state; blend is in the pipeline's key) ----
 static void depthTest(bool on) { if (vk::dTest != on) { vk::dTest = on; vk::dynDirty = true; } }
@@ -725,7 +773,7 @@ static void storageImage(Tex& t, VkFormat fmt, int w, int h, bool attach) {
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = im.fmt; ci.extent = { (uint32_t)w, (uint32_t)h, 1 };
     ci.mipLevels = 1; ci.arrayLayers = 1; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | (attach ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0);
-    ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE; shared(ci);   // (5.2.0 the ray tracer's images: both queues)
     check(vkCreateImage(dev(), &ci, nullptr, &im.img), "vkCreateImage");
     VkMemoryRequirements r; vkGetImageMemoryRequirements(dev(), im.img, &r);
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
@@ -764,7 +812,7 @@ static void dispatch(uint32_t prog, int gx, int gy, const ImgArg* imgs, int nImg
 static void finish() { vk::flushWait(); }
 // 5.1.5 mark a pass boundary on the GPU timeline; the span to the next mark is timed under this name (--prof prints it)
 static void gpuMark(const char* name) {
-    using namespace vk; if (!gpPool || !recording || gpCur >= GPMAX) return;
+    using namespace vk; if (!gpPool || !recording || gpCur >= GPMAX || seg == 1) return;   // (5.2.0 not on the compute queue: its time is the ray tracer's own, RT GPU)
     vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, gpPool, slot * GPMAX + gpCur);
     gpName[slot][gpCur] = name; gpCur++;
 }
@@ -824,6 +872,6 @@ static void copyTarget(gfx::Target from, gfx::Target to, int w, int h) {
     if (sd && dd) copyDepthImg(sd, dd, w, h);
 }
 static void drawMeshPatches(gfx::Buf b, int ni) {
-    using namespace gfx::vk; if (ni <= 0 || !buf[b].ib || !curProg || !progs[curProg].tess) return;
+    using namespace gfx::vk; if (ni <= 0 || !buf[b].ib || !curProg || !progs[curProg].tess || skipDraw) return;
     if (!prepare(gfx::L_MESH, true)) return; bindVerts(buf[b]); vkCmdBindIndexBuffer(cmd, buf[b].ib, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(cmd, (uint32_t)ni, 1, 0, 0, 0);
 }

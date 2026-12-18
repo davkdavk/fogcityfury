@@ -41,6 +41,8 @@ inline void setNight(bool) {}                           // 3.7.2 the fog's trace
 inline bool bindLit(int) { return false; }               // 3.7.2 binds the traced light image (a: the fog's) to a unit
 inline void setSea(bool, float) {}                     // 3.7.1 the sea's level (the tide), or no sea
 inline bool bindRefr(int) { return false; }              // 3.7.1 binds what is seen through the sea to a unit; false: none
+inline void joinMain() {}                                // 5.2.0 before the main pass: wait for the ray tracing, bind what it made
+inline bool asyncOn() { return false; }                  // 5.2.0 traced on a compute queue alongside the shadow maps and reflections
 inline void shutdown() {}
 }
 #endif

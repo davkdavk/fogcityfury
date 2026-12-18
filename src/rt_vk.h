@@ -156,6 +156,7 @@ static struct State {
     Buf tlasBuf, scratch; VkAccelerationStructureKHR tlas = VK_NULL_HANDLE; uint32_t tlasCap = 0;
     std::unordered_map<const void*, Blas> blas; std::vector<Inst> insts;
     int preset = 0, fi = 0, parity = 0, resets = 0; uint32_t frame = 0; bool reset = true; M4 prevVP = ident(); float ms = 0;
+    bool joinPending = false;   // (5.2.0 traced this frame, not yet bound for the main pass)
 } S;
 
 static bool fail(const char* fmt, const char* arg = "") { snprintf(S.why, sizeof S.why, fmt, arg); fprintf(stderr, "RT: %s\n", S.why); { char m[240]; snprintf(m, sizeof m, "RT: %s", S.why); plat::logLine(m); } return false; }   // (4.5.2 into the log too: the user's 3060 refused it, and said nothing why)
@@ -170,6 +171,9 @@ static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
 static bool makeBuf(Buf& b, VkDeviceSize size, VkBufferUsageFlags usage, bool host) {
     usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT; b.size = size;
     VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = size; bi.usage = usage; bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+#ifdef FCF_GFX_VK
+    gfx::vk::shared(bi);   // (5.2.0 written on the graphics queue (a body's pose), read on the compute queue)
+#endif
     VKCHECK(vkCreateBuffer(S.dev, &bi, nullptr, &b.buf));
     VkMemoryRequirements mr; vkGetBufferMemoryRequirements(S.dev, b.buf, &mr);
     VkMemoryAllocateFlagsInfo fl = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO }; fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
@@ -746,7 +750,7 @@ inline int features() { using namespace detail; return active() ? PRESETS[S.pres
 // 3.7.1 the sea's level this frame (the tide), or no sea; and the image of what is seen through it (GL texture, 0: none)
 inline void setNight(bool n) { detail::S.night = n; }   // 3.7.2
 #ifdef FCF_GFX_VK
-inline bool bindLit(int unit) { using namespace detail; if (!active() || !S.lit.img) return false; gfx::bind(unit, S.lit.tex); return true; }   // (5.1 the renderer's image)
+inline bool bindLit(int unit) { using namespace detail; if (!active() || !S.lit.img || S.joinPending) return false; gfx::bind(unit, S.lit.tex); return true; }   // (5.1 the renderer's image)
 #else
 inline bool bindLit(int unit) { using namespace detail; if (!active() || !S.lit.tex) return false;
     GLint u = 0; glGetIntegerv(GL_ACTIVE_TEXTURE, &u); glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, S.lit.tex); glActiveTexture((GLenum)u); return true; }
@@ -754,10 +758,16 @@ inline bool bindLit(int unit) { using namespace detail; if (!active() || !S.lit.
 inline void setHide(const float* h, int n) { using namespace detail; memcpy(S.hide, h, sizeof S.hide); S.nHide = n; }   // 3.7.1
 inline void setSea(bool on, float level) { detail::S.seaOn = on; detail::S.sea = level; }
 #ifdef FCF_GFX_VK
-inline bool bindRefr(int unit) { using namespace detail; if (!active() || !S.refr.img) return false; gfx::bind(unit, S.refr.tex); return true; }   // (5.1 the renderer's image)
+inline bool bindRefr(int unit) { using namespace detail; if (!active() || !S.refr.img || S.joinPending) return false; gfx::bind(unit, S.refr.tex); return true; }   // (5.2.0 not while the compute queue may still be writing it)
+// 5.2.0 before the main pass: the graphics queue waits for the ray tracing from here, and what it made is bound
+inline void joinMain() { using namespace detail; gfx::vk::asyncJoin(); if (!S.joinPending) return; S.joinPending = false;
+    gfx::bind(RT_UNIT_VIS, S.vis.tex); gfx::bind(RT_UNIT_POS, S.gPos.tex); gfx::bind(RT_UNIT_LIT, S.lit.tex); }
+inline bool asyncOn() { return vkp::d.async != 0 && active(); }   // (5.1 the renderer's image)
 #else
 inline bool bindRefr(int unit) { using namespace detail; if (!active() || !S.refr.tex) return false;   // (a GL name, not a gfx:: handle: bound here)
     GLint u = 0; glGetIntegerv(GL_ACTIVE_TEXTURE, &u); glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, S.refr.tex); glActiveTexture((GLenum)u); return true; }
+inline void joinMain() {}   // (5.2.0 the GL build: trace binds its images itself)
+inline bool asyncOn() { return false; }
 #endif
 inline void trace(const M4& VP, V3 cam, V3 sun) {
     using namespace detail;
@@ -807,6 +817,12 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.raw, &S.hist[0], &S.hist[1], &S.prevPos, &S.lit, &S.rawL, &S.histL[0], &S.histL[1], &S.refr, &S.rawB, &S.histB[0], &S.histB[1] }) {
         gfx::vk::Img& im = gfx::vk::tex[m->tex]; if (im.layout != VK_IMAGE_LAYOUT_GENERAL) gfx::vk::barrierImg(im, VK_IMAGE_LAYOUT_GENERAL); }
     vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
+    // 5.2.0 (the user: "Run ray tracing alongside the rest of the frame") from here on the compute queue where there is one
+    // of its own: the graphics queue goes on to the shadow maps, the cube map and the reflections meanwhile, and waits for
+    // this only at the main pass (joinMain). What it reads from here is not left bound for those passes to sample
+    gfx::bind(RT_UNIT_VIS, 0); gfx::bind(RT_UNIT_POS, 0); gfx::bind(RT_UNIT_LIT, 0); S.joinPending = false;
+    struct AsyncEnd { ~AsyncEnd() { gfx::vk::asyncEnd(); } } asyncEndGuard;   // (however this returns, the graphics queue's commands carry on in their own buffer)
+    if (gfx::vk::asyncBegin()) c = gfx::vk::cmd;
     if (S.timestamps) vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, S.qpool, fi * 2);   // (after the barrier: the frame's draws before it not counted)
     VkImageMemoryBarrier acq[5]; int k = 0;
 #else
@@ -885,7 +901,7 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     if (S.timestamps) vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, S.qpool, fi * 2 + 1);
     for (Img* m : { &S.vis, &S.gPos, &S.lit, &S.refr }) gfx::vk::barrierImg(gfx::vk::tex[m->tex], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     S.slotUsed[fi] = true; (void)acq; (void)k;
-    gfx::bind(RT_UNIT_VIS, S.vis.tex); gfx::bind(RT_UNIT_POS, S.gPos.tex); gfx::bind(RT_UNIT_LIT, S.lit.tex);
+    S.joinPending = true;   // (5.2.0 bound for the main pass by joinMain, once the graphics queue waits for this)
 #else
     // give the shared images back to GL
     k = 0; for (Img* m : { &S.gPos, &S.gNrm, &S.vis, &S.lit, &S.refr }) acq[k++] = imgBarrier(m->img, VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT, 0, VK_IMAGE_LAYOUT_GENERAL, S.qf, VK_QUEUE_FAMILY_EXTERNAL);

@@ -934,6 +934,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"rtMs\":%.3f,", rt::gpuMs());
 #ifdef FCF_GFX_VK
     fprintf(o, "\"vkGpuMs\":%.3f,\"vkTs\":%d,", gfx::vk::gpuFrameMs, gfx::vk::tsPool ? 1 : 0);   // (5.1.3 the whole frame on the GPU, F3)
+    fprintf(o, "\"vkAsync\":[%d,%d],", vkp::d.async, gfx::vk::asyncFrames);   // (5.2.0 the ray tracing's queue: 0 the graphics queue, 1 a compute queue of its own, 2 forced split on one; split frames submitted)
 #endif
     fprintf(o, "\"rtFrames\":%d,\"rtResets\":%d,", rtFrames, rt::resets());   // (3.9.7 rtResets: frames whose denoised history was thrown away)
 #ifndef FCF_GFX_XSDK

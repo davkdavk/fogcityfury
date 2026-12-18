@@ -92,14 +92,16 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.10
+## What's new in 5.2.0
 
-- **Running is back to normal.** 5.1.9's feet on the gauntlet's stairs dropped the body to whichever foot was lowest,
-  and running, one foot is always up in its stride: it dropped every stride. Now the body drops only for a lower floor
-  under a foot (a step down, a slope), as before 5.1.9. And a knee bends for the floor only when a foot would really be
-  in it (the ball of the foot had been taken as 3.5 cm up, and on a flat road a stride in five bent a knee for nothing).
-- Going up a step the body eases up again, the knees taking it, instead of snapping up each stair.
-- The feet still stand on the gauntlet's stairs and lifts.
+- **Ray tracing alongside the rest of the frame (Vulkan).** On a GPU with a compute queue of its own (every Radeon
+  from the RX 6000 series on, and most others), the ray tracing now runs on it at the same time as the graphics queue
+  draws the shadow maps, the cube map and the reflections, instead of after them. The frame is recorded in a new
+  order: the ray tracer's instances are gathered from the shadow pass's draws first (without drawing), the G-buffer is
+  drawn, and the trace and denoise go to the compute queue; only the main pass waits for them. The picture is the same,
+  pixel for pixel. F3 says **ASYNC COMPUTE** on the ray-tracing line when it is on. `FCF_VK_ASYNC=0` turns it off (the
+  old order), `FCF_VK_ASYNC=force` splits the frame the same way on one queue (for testing). The log says which queue
+  the ray tracing got.
 
 ## For developers and AI models
 
