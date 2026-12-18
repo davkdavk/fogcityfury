@@ -4732,6 +4732,21 @@ def proper_swimming():
 
 
 @test
+def bots_drive_round_things_and_no_stash_floats():
+    """5.4.1 (the user: "bots also need to drive better, lol"; 53 of 60 drives ended stuck against something, 7 got
+    there). A driving bot picks its heading a few times a second from what is clear ahead (the car's own collision test,
+    a little wider), the way to its goal and the roads; it slows to stop short of what is ahead and for sharp turns,
+    turns only as it rolls, and backs out of a dead end before it gives up. And (the user: "there are also floating
+    supply drop boxes all through the sky") the rooms on the roofs went with the rest of a world when another was built:
+    kept, the battle royale put its roof stashes in the sky over the last world's buildings."""
+    d = _br("--br", "--brtrack", 2, "--seed", 1, seconds=300)
+    v = d["botDrive"]; check(d["botDrives"] >= 5 and v[3] >= 5 and v[2] * 2 <= v[3] and d["botDriven"] > 2000, "bots drive there, seldom stuck", (d["botDrives"], d["botDriven"], v))
+    for a in (("--track", 1, "--br", "--brtrack", 2), ("--track", 0, "--br", "--brtrack", 4)):
+        r = _br(*a, seconds=2)["roofStash"]
+        check(r[0] >= 5 and r[2] == 0, "every roof stash on a floor (after %s)" % (a,), r)
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3

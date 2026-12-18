@@ -10,7 +10,7 @@ static void rippleWakes() {
     if (state != RACE) return;
     auto wake = [](const Car& c) { if (!c.dead && c.pos.y < 0.9f && len(c.vel) > 1.5f) ripple::add(c.pos.x, c.pos.z, 0.45f); };
     wake(player); for (auto& c : ai) wake(c);
-    V3 a = avatarPos(); if (me.on && a.y < 0.6f && !jet::isRiding()) ripple::add(a.x, a.z, 0.3f);   // (3.6.10.34 not sat on the jetski: its wake is wake::)
+    V3 a = avatarPos(); if (me.on && a.y < 0.6f && !jet::isRiding() && (!me.swim || me.vel.x * me.vel.x + me.vel.z * me.vel.z > 0.5f)) ripple::add(a.x, a.z, me.swim ? 0.12f : 0.3f);   // (5.4.1 swimming: a smaller ring, none floating still, where it pushed the same spot down)   // (3.6.10.34 not sat on the jetski: its wake is wake::)
 }
 static float fullSayT = 0; static int ghostPasses = 0, carTouches = 0;   // (2.9.8.3 "ROCKETS FULL" now and then, not every frame)
 static void update(float dt) {

@@ -586,7 +586,7 @@ static void plantForTests(const Fighter& f);   // (3.6.10.64, with the poses bel
 // under it you swim the way you look, jump up, crouch down, and your breath runs out (then it hurts, till you come up).
 // Swim at a pier, a wall or a bank you can reach and you pull yourself out. Guns are put away in the water. Bots follow
 // whoever they are after into it and swim for the shore once they have nobody there to chase
-static const float SWIM_SLOW = 2.3f, SWIM_FAST = 3.6f, SWIM_UNDER = 2.6f, SWIM_REST = 1.22f, SWIM_DEEP = 1.35f, SWIM_STAND = 1.15f, BREATH_S = 22.0f;   // (m/s; the body's root below the surface, floating; deeper than this you swim, shallower than that you stand; seconds of breath)
+static const float SWIM_SLOW = 2.65f, SWIM_FAST = 4.1f, SWIM_UNDER = 3.0f,   /* (5.4.1 the user: "slightly faster through the water": 15% on 2.3, 3.6, 2.6) */ SWIM_REST = 1.22f, SWIM_DEEP = 1.35f, SWIM_STAND = 1.15f, BREATH_S = 22.0f;   // (m/s; the body's root below the surface, floating; deeper than this you swim, shallower than that you stand; seconds of breath)
 static int swimStrokes = 0, swimDives = 0, swimDrowned = 0, swimClimbs = 0, swimBots = 0, swimSplash = 0; static float swimDeepest = 0, swimUnderT = 0;   // (tests: the general dump's "swim")
 static float swimTest[6] = { 0, 1e9f, 0, 0, 0, 0 };   // (tests, FCF_SWIMTEST: which, the bot's nearest to you, its frames swimming, swimming at the end, the ground's height where it is, alive)
 static bool waterTop(V3 p, float& top) {   // in the water at p (a body standing there, its feet): its surface
@@ -712,7 +712,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (ml > 0.2f) { float a = wrapPi(atan2f(mv.x, mv.z) - atan2f(f.slideDir.x, f.slideDir.z)), r = clampf(a, -1.5f * dt, 1.5f * dt), c = cosf(r), s = sinf(r); f.slideDir = V3(f.slideDir.x * c + f.slideDir.z * s, 0, -f.slideDir.x * s + f.slideDir.z * c); }
         f.slideV = std::max(3.5f, f.slideV - dt * 7.8f); hv = f.slideDir * f.slideV; f.slideT -= dt;
         fmv.slideT += dt;
-    } else if (f.swim) { const float a2 = (ml > 0.05f ? 6.5f : 2.5f) * dt; hv = dl <= a2 ? want : hv + dv * (a2 / dl); }   // (5.4.0 the water: slow to get going, a glide to a stop)
+    } else if (f.swim) { const float a2 = (ml > 0.05f ? 7.5f : 2.5f) * dt; hv = dl <= a2 ? want : hv + dv * (a2 / dl); }   // (5.4.0 the water: slow to get going, a glide to a stop)
     else if (f.air || rolling || f.mini) hv = dl <= acc ? want : hv + dv * (acc / dl);
     else if (footOldMove) hv = footSteer(f, hv, want, aiming || (you && footStrafeOnly && !f.sprinting), dt);   // 3.6.10.64 a run-up, a stop, an arc
     else { float a2 = (len(want) > 0.05f ? 60.0f : 48.0f) * dt; hv = dl <= a2 ? want : hv + dv * (a2 / dl); }   // 3.9.0 (the user: "our movement is from 1998"; "make it feel like" Narrow One): at speed in a tenth of a second, stopped as fast, any way at once
