@@ -92,15 +92,20 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.1.6
+## What's new in 5.1.7
 
-- **Ray-traced shadows the shape of the buildings again.** Since 5.1.4 the Vulkan build hands the ray tracer its
-  ground in cells, and the buffer holds every level of detail stacked: the coarse copies of the hills stood above
-  the ground and cast blobs. The ray tracer gets the finest ground only, as the shadow map does; RT High matches
-  5.1.3's picture again.
-- **Battle royale lobbies stay up.** The lobby flashed and you were back at the title, every time: the racing
-  side's check for a dropped connection ran on the battle royale's lobby too (the same screen). And a lobby picked
-  from the server list before its answer came is now joined as a battle royale, not a racing server.
+- **Aiming is aiming.** From the hip a gun has a real cone: no more no-scoped headshots across the map (a hip-fired
+  sniper is a guess). Down the sights is where the accuracy is. With a mouse, hip fire goes where your crosshair is,
+  with no lock-on; on a pad the lock only takes someone near the crosshair, and a locked shot hits the body, never
+  the head. Bots are the same: wild for their first second on you, steadier once they have tracked you standing
+  still, and only a bot that has settled its aim can hit the head (bot headshots in a match: about 1 in 20 hits
+  before, about 1 in 400 now).
+- **Bots step back.** Too close, they no longer run rings round each other: they back off and come in again.
+- **Rockets are back in races,** with the rocket crates, shields and the bots' rockets (the rampage mode stays gone).
+- **Tidy chevrons.** The barriers' chevrons keep one even beat the length of each fence, instead of starting again at
+  every post; and they show over the water now (the sea's surface had covered them).
+- **Gauntlet ladders:** climbing a Quake 2 ladder is silent and you climb it hand over hand, gun away.
+- **Battle royale cars are solid** on foot: no walking into one someone is in.
 
 ## For developers and AI models
 

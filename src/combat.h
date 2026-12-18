@@ -61,7 +61,7 @@ static bool puHere(const ShieldPU& u) { return u.holder == -2 || carDist(u.holde
 static float mechT = 0;   // the mech's clock: the race clock in a race (the same on every machine), else the game's
 static bool startShield = false; static int startBotAmmo = 0; static bool botGuns = true;
 static float botPace = 1;   // (--botpace K, tests: the bots' top speed times K)
-static bool raceGuns = false;   // 5.0 races have no weapons: no rocket crates, no shields, no bot rockets (--raceguns: the old combat races, for tests). Free roam and the combat modes keep theirs
+static bool raceGuns = true;   // 5.0 races had no weapons; 5.1.7 (the user: "bring back rockets to races") they have their rocket crates, shields and bots' rockets again (--noraceguns: none). Rampage stays gone
    // --nobotguns: bots never fire (driving tests)   // --botrockets N: every bot starts with N (for tests)   // --shield: start every race with one up (for tests)
 static float introT = 0, introHeld = 0; static const float INTRO_LEN = 3.4f;   // race intro: the camera starts high above the grid and comes down behind the car; the countdown waits for it
 static V3 aiGrid[NAI]; static bool fullCountdown = false;   // where each opponent was put on the grid; --countdown keeps the real countdown with --state 3
@@ -401,7 +401,7 @@ static void startRace() {
     raceLaps = champOn ? CHAMP_LAPS[champRound] : selLaps * std::max(1, W.def->lapMul);
     weather = selWeather; settleWeather();
     exploreMode = selMode == 1;
-    rampage = raceGuns && (selMode == 2 || champOn); trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race)
+    rampage = false && (selMode == 2 || champOn);   // (5.1.7 rockets are back, rampage is not) trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race)
     trialLaps.clear(); for (int k = 0; k < 8; k++) trialSplit[k] = trialBestSplit[k] = 0; trialNewRecord = false;
     if (trialMode) { static bool loaded = false; if (!loaded) { loaded = true; loadTrial(); } trialRecord = trialBestFor(W.id, raceLaps); loadGhost(W.id); ghostCur.clear(); }
     setupCars(!exploreMode);

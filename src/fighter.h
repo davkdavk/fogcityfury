@@ -72,6 +72,8 @@ struct Fighter {
     // slideDir at slideV), a mantle (mantleT 0..1 from mantleA up onto mantleB), the dip on landing; the buttons' last state and a jump
     // pressed a moment early (jumpBuf) or just after stepping off an edge (coyote) still counts
     int ladDir = 0;   // (3.9.15 a bot on a ladder: up 1, down -1, for the whole climb)
+    int aimAt = -1; float aimT = 0;   // (5.1.7 who its aim is on, and for how long: a bot's aim settles)
+    bool qLadder = false;   // (5.1.7 on a Quake 2 level's ladder: the climbing pose, no gun in hand)
     int ladder = -1; float ladderCD = 0, climbPh = 0, climbV = 0; bool swim = false;   // (swim: 3.9.10 in a Quake 2 level's deep water)   // (3.9.4 on a ladder: which; a moment before another; how far climbed, and how fast)
     bool air = false, crouch = false, prevJump = false, prevCrouch = false; float airT = 0, crouchK = 0, slideT = 0, slideV = 0, slideK = 0, mantleT = -1, mantleLen = 0.3f, landK = 0, jumpBuf = 0, coyote = 0, aimPitch = 0;
     V3 slideDir, mantleA, mantleB;

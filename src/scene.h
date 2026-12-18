@@ -632,7 +632,6 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #ifdef FCF_VK_CULL
         // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
         if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
-        if ((DRAW_MASK & DM_PROPS) && W.barM.n) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ADD); gfx::depthWrite(false); gfx::drawMesh(W.barM.buf, W.barM.n); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
 #endif
 #endif
 #ifdef FCF_GFX_XSDK   // the cull log (once a second): the 360 only
@@ -668,7 +667,6 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
 #ifndef FCF_XENOS_CULL
         if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
-        if ((DRAW_MASK & DM_PROPS) && W.barM.n) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ADD); gfx::depthWrite(false); gfx::drawMesh(W.barM.buf, W.barM.n); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (5.0.2 a race's barriers: glowing green, added over what is behind)
         if ((DRAW_MASK & DM_PROPS) && W.shopGlass.n && !getenv("FCF_NOGLASS")) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.7.3 their glass, over them)   // (3.7.1 the grass: the traced light of the ground it grows from)
 #endif
 #endif
@@ -839,6 +837,9 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
                 gfx::data(partBuf, st.data(), st.size() * 4, true); gfx::draw(partBuf, 0, (int)(st.size() / 11)); gfx::offset(0, 0); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
         }
     }
+#if !defined(FCF_XENOS_CULL) || defined(FCF_VK_CULL)
+    if ((DRAW_MASK & DM_PROPS) && W.barM.n) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ADD); gfx::depthWrite(false); gfx::drawMesh(W.barM.buf, W.barM.n); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (5.1.7 the race's barriers after the sea: drawn before it (they write no depth), the water's refraction copy took them under the surface and the sea covered them)
+#endif
     if (W.space && W.hasSlime && (DRAW_MASK & DM_PROPS)) {   // the see-through road, over the planet and the stars
         traceDraw("slime"); gfx::depthWrite(false);
 #ifdef FCF_XENOS_LEAN

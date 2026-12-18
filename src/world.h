@@ -739,13 +739,16 @@ struct World {
         // (not turned to the road's heading at each post), its foot on the ground at both ends; the chevrons even along it,
         // pointing ahead (a to b: the way the race goes)
         auto both = [&](V3 a2, V3 b2, V3 c2, V3 d2, V3 col) { mb.quad(a2, b2, c2, d2, col, 6); mb.quad(d2, c2, b2, a2, col, 6); };   // (both ways round: seen whichever way faces are culled)
-        auto fence = [&](V3 a, V3 b) {
+        auto fence = [&](V3 a, V3 b, float s0, bool flip) {   // (s0: how far along its run a is, flip: the race goes b to a)
             V3 d = b - a; const float L = hypotf(d.x, d.z); if (L < 0.5f) return; const V3 dir(d.x / L, 0, d.z / L);
             auto P = [&](float u, float h) { return V3(a.x + dir.x * u, a.y + (b.y - a.y) * (u / L) + h, a.z + dir.z * u); };
             both(P(0, 0.15f), P(L, 0.15f), P(L, 1.65f), P(0, 1.65f), pane);
             both(P(0, 1.57f), P(L, 1.57f), P(L, 1.65f), P(0, 1.65f), rail); both(P(0, 0.15f), P(L, 0.15f), P(L, 0.23f), P(0, 0.23f), rail);
-            const int nc = std::max(1, (int)floorf(L / 1.8f)); const float step = L / nc;
-            for (int c = 0; c < nc; c++) { const float u0 = step * (c + 0.5f) - 0.42f, u1 = u0 + 0.55f, t = 0.3f;
+            // 5.1.7 (the user: "chevrons need tidying around the tracks") one even beat along the whole run, every 2 m measured
+            // from its start, not started again at each post (the 4 to 6 m panes put 2 or 3 in each, unevenly). One that would
+            // straddle a post is left out
+            const float SP = 2.0f, sg = flip ? -1.0f : 1.0f;
+            for (float c = ceilf((s0 + 0.5f) / SP) * SP; c <= s0 + L - 0.5f; c += SP) { const float uc = flip ? L - (c - s0) : c - s0, u0 = uc - 0.42f * sg, u1 = u0 + 0.55f * sg, t = 0.3f * sg;
                 both(P(u0, 1.42f), P(u0 + t, 1.42f), P(u1 + t, 0.9f), P(u1, 0.9f), chev); both(P(u1, 0.9f), P(u1 + t, 0.9f), P(u0 + t, 0.38f), P(u0, 0.38f), chev); }
         };
         // the posts, run by run (a run: posts each within 18 m of the last), then the runs' ends joined where they meet (the
@@ -796,8 +799,8 @@ struct World {
         // the race's way at a point (for which way the chevrons point)
         auto wayAt = [&](float x, float z) { V3 w(0, 0, 1); float bd = 1e9f; const int c0 = barKey(x, z); for (int di = -3; di <= 3; di++) for (int dj = -3; dj <= 3; dj++) { auto it = rg.find(c0 + di * 4096 + dj); if (it == rg.end()) continue;
             for (int k : it->second) { const float dx = rp[k].x - x, dz = rp[k].z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; w = V3(rp[k].tx, 0, rp[k].tz); } } } return w; };
-        auto seg = [&](V3 a, V3 b) {
-            const V3 w = wayAt((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f); if ((b.x - a.x) * w.x + (b.z - a.z) * w.z < 0) fence(b, a); else fence(a, b);
+        auto seg = [&](V3 a, V3 b, float s0) {
+            const V3 w = wayAt((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f); fence(a, b, s0, (b.x - a.x) * w.x + (b.z - a.z) * w.z < 0);
             V3 c = (a + b) * 0.5f, d = b - a; float L = hypotf(d.x, d.z), an = atan2f(d.x, d.z);
             Bar bb{ c.x, c.z, cosf(an + 1.5707963f), sinf(an + 1.5707963f), L * 0.5f + 0.3f, std::min(a.y, b.y) - 0.5f, std::max(a.y, b.y) + 1.65f };
             const int k = (int)bars.size(); bars.push_back(bb);
@@ -807,7 +810,7 @@ struct World {
         for (const Run& r : runs) {   // (a run under 40 m long: a stray bit, left out)
             float len = 0; for (size_t i = 1; i < r.p.size(); i++) len += hypotf(r.p[i].x - r.p[i - 1].x, r.p[i].z - r.p[i - 1].z);
             if (len < 30 && !r.closed) { if (!r.p.empty()) strays++; continue; }
-            for (size_t i = 1; i < r.p.size(); i++) seg(r.p[i - 1], r.p[i]); if (r.closed && r.p.size() > 2) seg(r.p.back(), r.p.front()); }
+            float s0 = 0; for (size_t i = 1; i < r.p.size(); i++) { seg(r.p[i - 1], r.p[i], s0); s0 += hypotf(r.p[i].x - r.p[i - 1].x, r.p[i].z - r.p[i - 1].z); } if (r.closed && r.p.size() > 2) seg(r.p.back(), r.p.front(), s0); }
         barM.n = (int)mb.idx.size(); if (!g_noGL && barM.n) gfx::mesh(barM.buf, mb.v.data(), (int)mb.v.size(), mb.idx.data(), barM.n);   // (not to the ray tracer: a glow, not a wall that throws shadows)
     }
 

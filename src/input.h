@@ -108,7 +108,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             int d = k == SDLK_RIGHT ? 1 : -1; blip();
             if (selRow == 0) { int nt = (int)TRACKS.size(); do selTrack = (selTrack + d + nt) % nt; while (TRACKS[selTrack].deleted); pendingTrack = selTrack; pendingT = 0.2f;   /* (3.6.10.25 0.45 s: a build passed over is now given up at once) */ selWeather = weatherOf[selTrack]; }
             else if (selRow == 1) { selWeather = (selWeather + d + NWX) % NWX; weatherOf[selTrack] = selWeather; writeSave(); }
-            else if (selRow == 2) { selMode = (selMode + d + NMODES) % NMODES; if (selMode == 2 && !raceGuns) selMode = (selMode + d + NMODES) % NMODES; }   // (5.0 no RAMPAGE)
+            else if (selRow == 2) { selMode = (selMode + d + NMODES) % NMODES; if (selMode == 2) selMode = (selMode + d + NMODES) % NMODES; }   // (5.0 no RAMPAGE)
             else if (selRow == 4) { if (W.courses() > 1 && (selMode == 0 || selMode == 4)) { selCourse = (selCourse + d + W.courses()) % W.courses(); W.setCourse(selCourse); } }   // (5.0 the course; the map and length show it)
             else if (selMode != 3) { selLaps = (selLaps - 1 + d + 9) % 9 + 1; saveCfg(); }
         }

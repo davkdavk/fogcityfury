@@ -4777,7 +4777,7 @@ def the_campaign_takes_fog_city_back():
     check(d["state"] == 3 and d["explore"] == 0 and d["courses"][1] == 1, "5.0 the second: a race on the gravel course", (d["state"], d["courses"]))
     d = sim("--campdone", "3", "--camp", 0, 2, seconds=2)
     check(d["state"] == 3 and d["courses"][1] == 2, "the third: the rally circuit", (d["state"], d["courses"]))
-    d = sim("--seed", 1, "--ai", 0, "--campdone", "7", "--camp", 1, 0, "--auto", seconds=260)
+    d = sim("--seed", 1, "--ai", 0, "--campdone", "7", "--camp", 1, 0, "--auto", "--noraceguns", seconds=260)   # (5.1.7 races have rockets again: this is about the campaign marking it done, not surviving them)
     check(d["state"] == 5 and 1 <= d["finalPlace"] <= 3 and d["campDone"][1] == 1 and d["campEvents"] == 1, "a race in the top three: done", (d["finalPlace"], d["campDone"]))
     d = sim("--seed", 1, "--ai", 0, "--camp", 0, 0, "--auto", seconds=260)
     check(d["state"] == 5 and d["finalPlace"] > 3 and d["campDone"][0] == 0, "lower down: not done, try again", (d["finalPlace"], d["campDone"]))
