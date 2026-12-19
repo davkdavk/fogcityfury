@@ -725,6 +725,9 @@ int main() { interior::init();
 static int fcfMain(int argc, char** argv) {
 #else
 int main(int argc, char** argv) { interior::init();
+    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--log")) {   // 5.6.3 everything the game reports (the driver, its version, any warning) into fogcityfury.log beside the game: a Windows build has no console to show it
+        std::string at = "fogcityfury.log"; if (char* b = SDL_GetBasePath()) { at = std::string(b) + "fogcityfury.log"; SDL_free(b); }
+        if (!freopen(at.c_str(), "w", stderr)) (void)!freopen("fogcityfury.log", "w", stderr); setvbuf(stderr, nullptr, _IONBF, 0); fprintf(stderr, "fogcityfury log\n"); }
 #ifdef FCF_EVEDIT_APP
     raceGuns = true;   // (5.0 the editor places the race's crates and shields as before: a track's events still name them)
 #endif
@@ -1067,6 +1070,7 @@ int main(int argc, char** argv) { interior::init();
     fprintf(stderr, "vk: Vulkan %d.%d (%s)\n", (int)VK_API_VERSION_MAJOR(vkp::d.props.apiVersion), (int)VK_API_VERSION_MINOR(vkp::d.props.apiVersion), vkp::d.props.deviceName);   // (5.1 docs/VULKAN.md)
 #elif !defined(FCF_GFX_XSDK)
     { const char* ren = (const char*)glGetString(GL_RENDERER); fprintf(stderr, "gl: OpenGL %d.%d (%s)\n", plat::glVersion / 10, plat::glVersion % 10, ren ? ren : "?"); }
+    { const char* ve = (const char*)glGetString(GL_VENDOR); const char* vs = (const char*)glGetString(GL_VERSION); fprintf(stderr, "gl: vendor %s, driver %s, compute and tessellation %s\n", ve ? ve : "?", vs ? vs : "?", plat::glVersion >= 45 ? "on" : "off"); }   // (5.6.3 for a driver that draws it wrong: whose, which version)
 #endif
 #ifdef FCF_GFX_XSDK
     xsdk_log_write("boot: game thread hardware_thread=%u", (unsigned)xsdk_thread_hardware_thread());

@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.6.2
+
+- **The flak jacket covers properly.** It now covers the whole torso front and back, the shoulders, and the backs of
+  the upper arms down to the elbow. Under it the glass chest and the heart are hidden (and not drawn, which saves the
+  work); take it off, or go without, to see them.
+
 ## What's new in 5.6.1
 
 - **Armour.** Four pieces in the battle royale's loot and crates, dropped by whoever was wearing them:

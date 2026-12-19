@@ -92,11 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.6.2
+## What's new in 5.6.3
 
-- **The flak jacket covers properly.** It now covers the whole torso front and back, the shoulders, and the backs of
-  the upper arms down to the elbow. Under it the glass chest and the heart are hidden (and not drawn, which saves the
-  work); take it off, or go without, to see them.
+- **`--log`** writes everything the game reports into `fogcityfury.log` beside the game: the graphics card, its
+  driver's vendor and version, and any warnings. A Windows build has no console to show these, so this is the way to
+  send them when something draws wrong on a particular card.
 
 ## For developers and AI models
 
