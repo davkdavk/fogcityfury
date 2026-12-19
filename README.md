@@ -92,21 +92,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.5.0
+## What's new in 5.5.1
 
-- **New car models, made in Blender.** The Stallion GT is your own saloon; the Katana RS (a low wedge with a wing), the
-  Bruiser 4x4 (a pickup with a bull bar, light bar and snorkel) and the Ripdog (a wide rally hatch with a light pod)
-  are built from code with a new kit (`models/carkit.py`), as the Ronin was. The Ronin, the Cubano and the Banana stay
-  as they were. The cars drive as before.
-- **Points and parts.** Campaign and career races pay points: more for a better place, and more the further on you
-  are. Spend them in the **garage** (the row under the events on the campaign map): engine (top speed), turbo
-  (pick-up), tyres (grip and turn-in) and gearbox and weight (pick-up and turn-in), in four stages each (street, sport,
-  race, pro), for each car. Online races stay stock.
-- **The field gets faster.** The AI racers' pace climbs through the campaign (0.93 in the first district, 1.05 at the
-  finale) and the career's five races (0.95 to 1.05). Full parts are worth about a tenth off a lap: by the finale a
-  stock car is that far behind. Free races are as they were.
-- **MANIC is a time trial again.** It had been a plain race since 5.1.7 (a line of code had slipped into a comment).
-  The same kind of slip had kept a track's place out of its world-cache key since 3.7.6: maps rebuild their cache once.
+- **Photographed walls.** Brick and concrete buildings now carry real material scans (CC0: ambientCG's Bricks074 and
+  Poly Haven's concrete_layers) on a PC on high detail: each brick's variation, worn mortar, stains and pores, with
+  the scan's relief and shine. The building keeps its own colour, so the streets do too. More materials (stone, steel,
+  weatherboard, corrugated iron, plaster, roofs) drop in with `tools/walltex.py`. Android and the 360 keep the drawn
+  walls; `--nowallphoto` shows them on a PC too.
 
 ## For developers and AI models
 

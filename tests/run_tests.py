@@ -4786,6 +4786,22 @@ def parts_points_and_a_faster_field_later_on():
 
 
 @test
+def render_walls_carry_photographed_brick_and_concrete():
+    """5.5.1 (the user: "What can we do with building textures"; the user sent CC0 scans: ambientCG Bricks074, Poly Haven
+    concrete_layers). tools/walltex.py turns them into src/walltex_data.h (JPEGs, decoded at start with stb_image into a
+    1024 x 1024 texture array); on a PC on HIGH a brick or concrete wall takes the photograph's detail (its variation,
+    mortar and stains, its normal map, its roughness) on the building's own colour. --nowallphoto draws the old way."""
+    cam = ("--track", 6, "--state", 3, "--mode", 1, "--weather", 0, "--noeyes", "--rt", 0, "--skip", 300, "--cam", 432, 12.5, 164, 420, 14.5, 170)
+    _shot("wallphoto_on", *cam); a, ra = _shot.last[0], _shot.last[1]
+    check(ra["wallPhoto"][0] == 2 and ra["wallPhoto"][1] < 1000, "two materials decoded at start, quickly", ra["wallPhoto"])
+    _shot("wallphoto_off", *cam, "--nowallphoto"); b = _shot.last[0]
+    n = min(len(a), len(b)); diff = sum(1 for i in range(0, n, 3) if abs(a[i] - b[i]) > 12) / max(1, n / 3)
+    check(diff > 0.02, "the photographed walls are not the drawn ones (share of pixels apart)", round(diff, 4))
+    src = open(os.path.join(ROOT, "src", "walltex_data.h")).read()
+    check('{ "brick",' in src and '{ "concrete",' in src, "brick and concrete compiled in")
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3

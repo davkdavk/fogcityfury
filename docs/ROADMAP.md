@@ -113,6 +113,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.4.1 | Swimming lighter and quicker; bots drive better; no stashes in the sky | wake, speeds, botCar, roofRooms | done |
 | 5.4.2 | 50 bots; cars left anyhow in the fields; parked cars still | NSLOT 51, layVehicles, squat | done |
 | 5.5.0 | Blender cars, points and parts, a faster field later on | carkit, upgrades.h, aiLevelNow | done |
+| 5.5.1 | Photographed brick and concrete walls | walltex.py, walltex.h, FS_WORLD | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
