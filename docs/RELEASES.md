@@ -2,6 +2,13 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.5.3
+
+- **The Stallion's wheels run true.** The model had its front wheels steered in Blender, and the importer kept one of
+  them as it was, so every wheel sat toed out and wobbled as it spun. The importer now straightens a wheel onto its
+  axle and measures it by its height. The Stallion is re-imported, and its body sits 2 cm lower, on its tyres as
+  modelled. The other cars were already straight. A new test checks every car's wheels.
+
 ## What's new in 5.5.2
 
 - **Every wall kind is photographed now.** Stone, plaster, steel and weatherboard join brick and concrete, from CC0
