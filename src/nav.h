@@ -10,7 +10,7 @@ static const float CS = 0.6f, CH = 0.2f, HALF_SIZE = 132.0f, AGENT_R = 0.45f, AG
 static dtNavMesh* mesh = nullptr; static dtNavMeshQuery* query = nullptr; static V3 site(1e9f, 0, 1e9f); static bool ok = false;
 static int builds = 0, polys = 0, queries = 0, fails = 0; static float buildMs = 0;   // test metrics
 struct Walk { V3 goal; float t = -99; int n = 0, at = 0; float c[16 * 3]; int lad[16]; bool good = false; };   // (3.9.15 lad: the ladder a corner starts up or down, -1 none)
-static Walk walks[32];   // (3.9.15 navWantLad, foot.h: the ladder a walker's way goes up (+(i+1)) or down (-(i+1)), 0 none)
+static const int NWALK = 64; static Walk walks[NWALK];   /* (5.4.2 64: fifty bots; 32 left bots 32-50 walking straight at things) */   // (3.9.15 navWantLad, foot.h: the ladder a walker's way goes up (+(i+1)) or down (-(i+1)), 0 none)
 
 static void clear() { if (query) dtFreeNavMeshQuery(query); if (mesh) dtFreeNavMesh(mesh); query = nullptr; mesh = nullptr; ok = false; site = V3(1e9f, 0, 1e9f); for (auto& w : walks) w = Walk(); }
 // 3.9.15 (the user: "AI navigation ... path around buildings and climb like you do") the mesh is rasterized by Recast
@@ -153,7 +153,7 @@ static bool corners(V3 a, V3 b, Walk& w) {
 }
 // which way to go now from p to get to goal (id: the walker, 0..31, whose path is kept). left: metres still to go
 static bool way(int id, V3 p, V3 goal, V3& dir, float* left = nullptr) {
-    if (!ok || id < 0 || id >= 32) return false; Walk& w = walks[id];
+    if (!ok || id < 0 || id >= NWALK) return false; Walk& w = walks[id];
     if (!w.good || T - w.t > 0.35f || flatDist(w.goal, goal) > 1.2f) { w.goal = goal; w.t = T; if (!corners(p, goal, w)) return false; }
     while (w.at < w.n - 1 && hypotf(w.c[w.at * 3] - p.x, w.c[w.at * 3 + 2] - p.z) < 0.7f && fabsf(w.c[w.at * 3 + 1] - p.y) < 1.6f) w.at++;
     navWantLad[id] = 0; if (w.at < w.n && w.at > 0 && w.lad[w.at - 1] >= 0 && fabsf(w.c[w.at * 3 + 1] - p.y) > 1.2f) { navWantLad[id] = (w.lad[w.at - 1] + 1) * (w.c[w.at * 3 + 1] > p.y ? 1 : -1); navLadEnd[id] = V3(w.c[w.at * 3], w.c[w.at * 3 + 1], w.c[w.at * 3 + 2]); }   // (3.9.15 the corner passed was a ladder's foot or top: up it, or down)
@@ -184,9 +184,9 @@ static bool clearWalk(V3 a, V3 b) {
 // 5.0.1 (the user: "How is AI aware of buildings and routes ... Also in the q2 map") a second mesh, the Quake 2 level's,
 // built from its own faces when it is read, kept beside the island's (the battle royale's bots need that one while the
 // gauntlet's duel goes on under them). Its calls swap it in for theirs and back.
-struct State { dtNavMesh* mesh = nullptr; dtNavMeshQuery* query = nullptr; V3 site = V3(1e9f, 0, 1e9f); bool ok = false; int polys = 0; Walk walks[32]; };
+struct State { dtNavMesh* mesh = nullptr; dtNavMeshQuery* query = nullptr; V3 site = V3(1e9f, 0, 1e9f); bool ok = false; int polys = 0; Walk walks[NWALK]; };
 static State qs; static int q2Links = 0; static int q2Polys = 0, q2Builds = 0; static float q2Ms = 0;
-static void swapQ() { std::swap(mesh, qs.mesh); std::swap(query, qs.query); std::swap(site, qs.site); std::swap(ok, qs.ok); std::swap(polys, qs.polys); for (int i = 0; i < 32; i++) std::swap(walks[i], qs.walks[i]); }
+static void swapQ() { std::swap(mesh, qs.mesh); std::swap(query, qs.query); std::swap(site, qs.site); std::swap(ok, qs.ok); std::swap(polys, qs.polys); for (int i = 0; i < NWALK; i++) std::swap(walks[i], qs.walks[i]); }
 static unsigned q2Gen = ~0u;
 static bool buildQ2(unsigned gen) { if (gen == q2Gen && qs.ok) return true; q2Gen = gen; swapQ(); const float ms = buildMs; const int ll = ladderLinks; bool r = build(V3(), false, true); q2Polys = r ? polys : 0; q2Links = r ? ladderLinks : 0; ladderLinks = ll; q2Ms = buildMs; buildMs = ms; q2Builds++; swapQ(); return r; }
 static bool okQ2() { return qs.ok; }

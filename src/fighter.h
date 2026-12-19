@@ -41,7 +41,7 @@ static const RarSpec RAR[NRAR] = { { "COMMON", V3(0.72f, 0.73f, 0.76f), 1.00f, 1
 static int rarRoll(unsigned h) { h ^= h >> 16; h *= 0x7feb352dU; h ^= h >> 15; h *= 0x846ca68bU; h ^= h >> 16; int r = (int)(h % 100); for (int k = 0; k < NRAR; k++) if (r < RAR[k].odds) return k; return R_COMMON; }
 
 static const int NFIGHT = 5;                 // the top five of the race: you and four others (the showdown)
-static const int NSLOT = 25;                 // Pub Dick's BG: places for fighters: you and 24 others in the drop
+static const int NSLOT = 51;   // (5.4.2 the user: "increase bots to 50": you and 50 others; 24 before)                 // Pub Dick's BG: places for fighters: you and 24 others in the drop
 // targets that are not fighters: your car, then the racer ai[k] (FT_AI + k); 100+ a rooftop mini Warden (jetdrop.h)
 static const int FT_CAR = 60, FT_AI = FT_CAR + 1; static_assert(NSLOT <= FT_CAR, "fighter ids must stay under the car's");
 static const float ROLL_LEN = 0.55f;         // a dodge roll, seconds

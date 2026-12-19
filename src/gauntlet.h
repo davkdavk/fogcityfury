@@ -85,8 +85,10 @@ static void next() {
     if (live() || wq.size() < 2) return; int a = wq[0], b = wq[1]; wq.erase(wq.begin(), wq.begin() + 2); turns++; startDuel(a, b);
 }
 // downed for the first time (br::killed): into the gauntlet. False: not this time (out as usual)
+static const int QCAP = 6;   // (5.4.2 the most waiting their turn)
 static bool take(int v) {
     if (!ready || v < 0 || v >= br::players || used[v]) return false;
+    if (v != 0 && (int)wq.size() >= QCAP) return false;   // 5.4.2 fifty bots: a bot downed with the queue full is out (you always get your place). Uncapped, the island emptied into the queue and a match ran 18 minutes
     Fighter& f = fighters[v]; used[v] = true;
     if (v == 0 && br::myVeh >= 0 && br::myVeh < (int)br::vehs.size()) { br::Veh& c = br::vehs[br::myVeh]; if (c.kind == br::V_CAR) { c.p = player.pos; c.yaw = player.yaw; } c.rider = -1; br::myVeh = -1; br::hideCar(); }   // (downed at the wheel: out of the car first)
     const char* nm = f.name; int paint = f.paint, kills = f.kills; bool bot = f.bot;
@@ -177,7 +179,7 @@ static FootIn think(Fighter& f, float dt) {
     V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); float L = len(d); if (L > 0.01f) d = d * (1 / L);
     if (see && f.gun != G_FISTS && td < 14) d = V3(d.z, 0, -d.x) * f.strafe;   // (in range: round them)
     else if (!see || bestGun(f) == G_FISTS) { V3 nd; if (nav::wayQ2(f.id, f.pos, go, nd)) { if (len(nd) > 0.01f) d = nd; pathed++; } else straight++; }   // 5.0.1 not in sight, or after a gun: the way there through the map's rooms (its own mesh), not straight into a wall
-    if (f.id >= 0 && f.id < 32 && qClimb[f.id] != 0) b.stuckT = 0;   // (5.0.5 on a ladder or waiting for a lift: not stuck)
+    if (f.id >= 0 && f.id < NSLOT && qClimb[f.id] != 0) b.stuckT = 0;   // (5.0.5 on a ladder or waiting for a lift: not stuck)
     b.stuckT += dt; if (b.stuckT > 0.7f) { if (flatDist(f.pos, b.last) < 0.4f) { f.strafe = -f.strafe; b.jumpT = 0.3f; b.sideT = 0.8f; } b.last = f.pos; b.stuckT = 0; }
     b.sideT = std::max(0.0f, b.sideT - dt); b.jumpT = std::max(0.0f, b.jumpT - dt); if (b.sideT > 0) d = norm(d + V3(d.z, 0, -d.x) * (f.strafe * 1.4f));
     in.mx = d.x; in.mz = d.z; in.sprint = !see; in.jump = b.jumpT > 0; f.wantMove = true;

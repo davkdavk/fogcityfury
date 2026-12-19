@@ -4723,10 +4723,10 @@ def proper_swimming():
     check(d["mePos"][1] > 2.4 and d["swim"][9] == 0, "swum to it and up onto the deck", d["mePos"])
     src = open(os.path.join(ROOT, "src", "foot.h")).read()
     check("if (f.meleeT > 0 || f.swim) return G_FISTS;" in src and "&& f.meleeT <= 0 && !f.swim;" in src, "the gun put away in the water: no shots, no sights")
-    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "150", "--br", "--brtrack", "0", "--seed", "1"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SWIMTEST="2"))
+    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "150", "--br", "--brtrack", "0", "--seed", "1", "--brplayers", "25"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SWIMTEST="2"))
     t = json.loads(out.stdout.strip().splitlines()[-1])["swimTest"]
     check(t[0] == 2 and t[2] > 120 and t[3] == 0 and t[4] > 0.3 and t[5] == 1, "a bot out at sea swims back to land", t)
-    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "150", "--br", "--brtrack", "0", "--seed", "1"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SWIMTEST="1"))
+    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "150", "--br", "--brtrack", "0", "--seed", "1", "--brplayers", "25"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SWIMTEST="1"))
     t = json.loads(out.stdout.strip().splitlines()[-1])["swimTest"]
     check(t[0] == 1 and t[2] > 120 and t[1] < 5, "an armed bot swims out after you", t)
 
@@ -4744,6 +4744,23 @@ def bots_drive_round_things_and_no_stash_floats():
     for a in (("--track", 1, "--br", "--brtrack", 2), ("--track", 0, "--br", "--brtrack", 4)):
         r = _br(*a, seconds=2)["roofStash"]
         check(r[0] >= 5 and r[2] == 0, "every roof stash on a floor (after %s)" % (a,), r)
+
+
+@test
+def fifty_bots_and_cars_left_anyhow():
+    """5.4.2 (the user: "increase bots to 50 as well. other vehicles need to be sporadically placed around the map, not
+    parked neatly. they are also reacting to the main playeres breaking and acceleration again"; "i want them randomly
+    in the fields etc"). 51 in the plane; the gauntlet's queue holds six bots at most, so a match still ends in about
+    seven and a half minutes; the bots' ways (nav.h) and climbing kept for all 50. Twenty cars, most out in the fields, at
+    any angle. A parked car drawn from a copy of yours no longer keeps your squat (the nose dipping under brakes)."""
+    d = _br("--br", "--brtrack", 0, seconds=2)
+    v = d["vehSpread"]; check(d["players"] == 51 and d["vehCars"] == 20 and v[0] >= 10 and v[1] >= 12, "51 places; twenty cars, most well off the road, at odd angles", (d["players"], d["vehCars"], v))
+    d = _br("--br", "--brtrack", 0, seconds=600)
+    check(d["jumped"] == 51 and d["alive"] == 1, "a match with fifty bots is over in ten minutes", (d["jumped"], d["alive"], d.get("matchT")))
+    src = open(os.path.join(ROOT, "src", "scene.h")).read()
+    check("pc.heave = pc.droop = pc.squat = pc.ride = 0;" in src, "the parked cars keep none of your car's squat")
+    nv = open(os.path.join(ROOT, "src", "nav.h")).read(); ft = open(os.path.join(ROOT, "src", "foot.h")).read()
+    check("NWALK = 64" in nv and "navWantLad[NSLOT]" in ft, "a way and a ladder for every bot")
 
 
 @test
@@ -5010,12 +5027,12 @@ def the_on_foot_camera_stays_out_of_walls():
 
 @test
 def the_battle_royale_plays_out():
-    """5.0 (br.h, from Pub Dick's BG): 25 in the plane, everyone jumps, loot, the fog, and it ends with one standing.
+    """5.0 (br.h, from Pub Dick's BG): 25 in the plane (5.4.2: 51), everyone jumps, loot, the fog, and it ends with one standing.
     The shops hold rounds; bots take cars and drive them."""
     d = _br("--br", "--brtrack", 0, seconds=30)
-    check(d["players"] == 25 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50, "25 places, loot laid, rounds in the shops", (d["players"], d["shopAmmo"], d["lootLaid"]))
+    check(d["players"] == 51 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50 and d["vehCars"] == 20, "51 places (5.4.2: 50 bots), loot laid, rounds in the shops, twenty cars about", (d["players"], d["shopAmmo"], d["lootLaid"]))
     d = _br("--br", "--brtrack", 0, seconds=420)
-    check(d["jumped"] == 25 and d["alive"] <= 6, "everyone out of the plane; most of them down by seven minutes", (d["jumped"], d["alive"]))
+    check(d["jumped"] == 51 and d["alive"] <= 6, "everyone out of the plane; most of them down by seven minutes (5.4.2 the gauntlet queue capped at six bots)", (d["jumped"], d["alive"]))
     check(d["botDrives"] >= 1, "bots took cars", d["botDrives"])
     check(d["botDriven"] > 100, "5.0.5 (the user: \"Bots just sit in cars and don't drive\"): and drove them, metres driven", d["botDriven"])
 

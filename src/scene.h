@@ -365,7 +365,7 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
     if (showAI()) for (auto& a : ai) drawCar(a, p, lit);
     if (br::on) for (size_t k = 0; k < br::vehs.size(); k++) {   // (Pub Dick's BG: the cars parked about, and the ones the others drive; ours is the player's car)
         const br::Veh& v = br::vehs[k]; if (v.kind != br::V_CAR || (int)k == br::myVeh || flatDist(v.p, camPos) > 600) continue;
-        static Car pc; pc = player; pc.type = v.type; pc.paint = v.paint; pc.pos = v.p; pc.yaw = v.yaw; pc.vel = V3(); pc.vf = 0; pc.pitch = pc.roll = pc.lean = 0; pc.steer = 0; pc.boost = 0; pc.braking = v.rider < 0; pc.wheelRot = v.rider >= 0 ? T * 30.0f : 0; pc.heave = pc.droop = 0; for (float& w : pc.wy) w = 0; pc.dead = v.wrecked; pc.hp = v.wrecked ? 0.0f : 100.0f;
+        static Car pc; pc = player; pc.type = v.type; pc.paint = v.paint; pc.pos = v.p; pc.yaw = v.yaw; pc.vel = V3(); pc.vf = 0; pc.pitch = pc.roll = pc.lean = 0; pc.steer = 0; pc.boost = 0; pc.braking = v.rider < 0; pc.wheelRot = v.rider >= 0 ? T * 30.0f : 0; pc.heave = pc.droop = pc.squat = pc.ride = 0;   /* (5.4.2 the user: they "are also reacting to the main player's braking and acceleration again": squat, the nose dipping and rising, came with the copy of yours) */ for (float& w : pc.wy) w = 0; pc.dead = v.wrecked; pc.hp = v.wrecked ? 0.0f : 100.0f;
         drawCar(pc, p, lit); }
     if (trialMode && lit && !ghostBest.empty() && player.lap > 0 && (state == RACE || state == PAUSED)) {   // manic: your best lap's ghost, see-through, in step with this lap
         float u = (raceT - lapStart) * 20; int k = (int)u; if (k + 1 < (int)ghostBest.size()) { float f = u - k; const GhostS &a = ghostBest[k], &b = ghostBest[k + 1];

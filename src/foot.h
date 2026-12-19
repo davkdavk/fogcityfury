@@ -156,7 +156,7 @@ static float fGround(const Fighter& f, V3 p, float curY) { return f.mini ? W.gro
 // a drawn triangle of the props but nothing solid stops a body before it, that's something walked through. Grouped by
 // the phase of the build that made the triangle; a few of each with where they are and their colour
 static const int Q2_LAD = 10000, Q2_LIFT = 20000;   // (5.0.5 nav.h: a link's id from Q2_LAD up is one of the Quake 2 level's ladders, its box id + Q2_LAD; from Q2_LIFT up one of its lifts)
-static int navWantLad[32] = {}; static int qClimb[32] = {}; static V3 navLadEnd[32], qEnd[32]; static float qClimbT[32] = {}; static int qLift[32] = {}; static int botLadders = 0;   // (3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)); bots that took one. 5.0.5 qClimb, qEnd, qClimbT: a bot on a Quake 2 ladder, which way, to where (navLadEnd, from nav.h), how long)
+static int navWantLad[NSLOT] = {}; static int qClimb[NSLOT] = {}; static V3 navLadEnd[NSLOT], qEnd[NSLOT]; static float qClimbT[NSLOT] = {}; static int qLift[NSLOT] = {}; static int botLadders = 0;   // (5.4.2 NSLOT long, for fifty bots: 32 before. 3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)). Bots that took one. 5.0.5 qClimb, qEnd, qClimbT: a bot on a Quake 2 ladder, which way, to where (navLadEnd, from nav.h), how long)
 static bool colProbeOn = false; static int colProbeRes[4] = {};   // (rays, met something drawn, walked through something solid-looking, the fullest cell)
 static void colProbe() {
     const MB& m = W.keptProps; if (m.idx.empty()) { fprintf(stderr, "colprobe: no props kept\n"); return; }
@@ -619,13 +619,13 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (!canMove) in = FootIn();
     if (f.mini) in.jump = in.crouch = false;   // (a mini Warden has its jetpack)
     V3 mv(in.mx, 0, in.mz); float ml = len(mv); if (ml > 1) { mv = mv * (1 / ml); ml = 1; }
-    if (f.bot && f.id >= 0 && f.id < 32 && qClimb[f.id] == 0 && navWantLad[f.id] > Q2_LIFT) { qClimb[f.id] = 2; qEnd[f.id] = navLadEnd[f.id]; qClimbT[f.id] = 0; qLift[f.id] = navWantLad[f.id] - Q2_LIFT - 1; }   // 5.0.5 a bot whose way goes up a Quake 2 lift: onto it, wait to be carried up, off at the top
-    if (f.bot && f.id >= 0 && f.id < 32 && qClimb[f.id] == 2) { const int id = f.id; V3 lo, hi, lm, go = qEnd[id]; qClimbT[id] += dt;
+    if (f.bot && f.id >= 0 && f.id < NSLOT && qClimb[f.id] == 0 && navWantLad[f.id] > Q2_LIFT) { qClimb[f.id] = 2; qEnd[f.id] = navLadEnd[f.id]; qClimbT[f.id] = 0; qLift[f.id] = navWantLad[f.id] - Q2_LIFT - 1; }   // 5.0.5 a bot whose way goes up a Quake 2 lift: onto it, wait to be carried up, off at the top
+    if (f.bot && f.id >= 0 && f.id < NSLOT && qClimb[f.id] == 2) { const int id = f.id; V3 lo, hi, lm, go = qEnd[id]; qClimbT[id] += dt;
         if ((flatDist(f.pos, qEnd[id]) < 0.5f && fabsf(f.pos.y - qEnd[id].y) < 0.6f) || qClimbT[id] > 12 || !q2Deep(f.pos) || !q2::liftBox(qLift[id], &lo, &hi, &lm)) { if (flatDist(f.pos, qEnd[id]) < 0.5f && fabsf(f.pos.y - qEnd[id].y) < 0.6f) q2BotLifts++; qClimb[id] = 0; }
         else if (f.pos.y < qEnd[id].y - 0.4f) { go = V3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);   // (not up yet: to the middle of it, once it is down for you; till then, wait beside it)
             if (q2::liftPos(qLift[id]) < 0.97f && f.pos.y < hi.y + lm.y * q2::liftPos(qLift[id]) - 0.5f) go = f.pos; }
         V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); const float dl = len(d); mv = dl > 0.3f ? d * (1 / dl) : V3(); ml = dl > 0.3f ? 1.0f : 0.0f; }
-    if (f.bot && f.id >= 0 && f.id < 32 && (qClimb[f.id] == 1 || qClimb[f.id] == -1)) { V3 d(qEnd[f.id].x - f.pos.x, 0, qEnd[f.id].z - f.pos.z); const float dl = len(d); if (dl > 0.05f) { mv = d * (1 / dl); ml = 1; } }   // 5.0.5 a bot on a Quake 2 ladder keeps on to where it comes out
+    if (f.bot && f.id >= 0 && f.id < NSLOT && (qClimb[f.id] == 1 || qClimb[f.id] == -1)) { V3 d(qEnd[f.id].x - f.pos.x, 0, qEnd[f.id].z - f.pos.z); const float dl = len(d); if (dl > 0.05f) { mv = d * (1 / dl); ml = 1; } }   // 5.0.5 a bot on a Quake 2 ladder keeps on to where it comes out
     // 2.8 the buttons: a press is the moment it goes down. A jump pressed a little early still happens when it can
     bool crouchHit = in.crouch && !f.prevCrouch; f.jumpBuf = in.jump && !f.prevJump ? 0.12f : std::max(0.0f, f.jumpBuf - dt); f.prevJump = in.jump; f.prevCrouch = in.crouch;
     bool mantling = f.mantleT >= 0;
@@ -638,7 +638,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (&f == &me && !f.bot && std::isfinite(footAtX) && !(std::isfinite(footAtY) && footAtY < -1500 && !q2Deep(f.pos))) {   /* (5.0.5 a --footy down in the Quake 2 level: once you are in it) */ f.pos = V3(footAtX, std::isfinite(footAtY) ? footGround(V3(footAtX, footAtY, footAtZ), footAtY + 0.5f) : W.ground(footAtX, footAtZ, 1e9f), footAtZ);   // (4.0 --footy Y: on the floor near that height, not the roof)
      f.yaw = footAtYaw; footYaw = footAtYaw; f.vel = V3(); footAtX = NAN; }
     f.ladderCD = std::max(0.0f, f.ladderCD - dt);
-    if (f.ladder < 0 && f.bot && !f.mini && !mantling && f.ladderCD <= 0 && f.id >= 0 && f.id < 32 && navWantLad[f.id] != 0) {   // 3.9.15 a bot whose way goes up or down a ladder takes it
+    if (f.ladder < 0 && f.bot && !f.mini && !mantling && f.ladderCD <= 0 && f.id >= 0 && f.id < NSLOT && navWantLad[f.id] != 0) {   // 3.9.15 a bot whose way goes up or down a ladder takes it
         int li = abs(navWantLad[f.id]) - 1; bool up = navWantLad[f.id] > 0;
         if (li < (int)W.ladders.size()) { const Ladder& L = W.ladders[li]; V3 n(L.nx, 0, L.nz), roof(L.x - n.x * 0.9f, L.y1, L.z - n.z * 0.9f);
             bool at = up ? flatDist(f.pos, V3(L.x, 0, L.z)) < 1.1f && fabsf(f.pos.y - L.y0) < 1.0f : flatDist(f.pos, roof) < 1.3f && fabsf(f.pos.y - L.y1) < 1.0f;
@@ -757,7 +757,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (!wasAir && !vyJet && vy <= 0 && y > g + 0.02f && y - g < 0.6f) { if (y - g > slopeOK) f.stepOff += y - g; y = g; }   // (running down a slope, off a kerb or down a stair: stay on your feet. 5.0.7 to 0.6 m, so a Quake 2 stair, 0.5, is a step, not a fall and a thud each one)
         V3 ladMid; int qLad = q2Deep(f.pos) && !f.mini ? q2::ladderAt(f.pos, nullptr, &ladMid) : -1;   // 5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet") on a Quake 2 ladder, as Quake 2 has it:
         float toLad = 0; if (qLad >= 0 && ml > 0.3f) { V3 d(ladMid.x - f.pos.x, 0, ladMid.z - f.pos.z); const float dl = len(d); if (dl > 1e-3f) toLad = dot(mv * (1 / ml), d * (1 / dl)); }
-        int qb = 0; if (f.bot && f.id >= 0 && f.id < 32) { const int id = f.id, w = navWantLad[id];   // 5.0.5 a bot takes one when its way goes up or down it, and keeps on until it is off it at the other end
+        int qb = 0; if (f.bot && f.id >= 0 && f.id < NSLOT) { const int id = f.id, w = navWantLad[id];   // 5.0.5 a bot takes one when its way goes up or down it, and keeps on until it is off it at the other end
             if (qClimb[id] == 0 && qLad >= 0 && abs(w) > Q2_LAD && abs(w) < Q2_LIFT) { qClimb[id] = w > 0 ? 1 : -1; qEnd[id] = navLadEnd[id]; qClimbT[id] = 0; }
             if (qClimb[id] == 1 || qClimb[id] == -1) { qClimbT[id] += dt; if (qClimbT[id] > 5 || flatDist(f.pos, qEnd[id]) < 0.4f || (qClimb[id] > 0 && qLad < 0 && qClimbT[id] > 0.2f) || (qClimb[id] < 0 && (qLad < 0 || f.pos.y < g + 0.05f) && qClimbT[id] > 0.2f)) qClimb[id] = 0; }
             qb = qClimb[id] == 2 ? 0 : qClimb[id]; }
