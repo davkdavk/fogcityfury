@@ -92,14 +92,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.5.2
+## What's new in 5.5.3
 
-- **Every wall kind is photographed now.** Stone, plaster, steel and weatherboard join brick and concrete, from CC0
-  Poly Haven scans: stone_brick_wall_001, large_sandstone_blocks, plastered_wall, beige_wall_001, rusty_metal_03 and
-  wood_peeling_paint_weathered. Stone buildings are cut-stone or sandstone blocks; concrete ones are cast or
-  plastered; houses are painted boards or smooth render. Each building picks one of the two. The rusty sheet and the
-  peeling paint lie over the drawn ribs and board laps, so sheds still read as cladding and houses as timber. Each
-  scan's largest stains are evened out so the tiling doesn't show. PC on high detail only, as before.
+- **The Stallion's wheels run true.** The model had its front wheels steered in Blender, and the importer kept one of
+  them as it was, so every wheel sat toed out and wobbled as it spun. The importer now straightens a wheel onto its
+  axle and measures it by its height. The Stallion is re-imported, and its body sits 2 cm lower, on its tyres as
+  modelled. The other cars were already straight. A new test checks every car's wheels.
 
 ## For developers and AI models
 

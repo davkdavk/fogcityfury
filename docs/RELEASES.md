@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.5.2
+
+- **Every wall kind is photographed now.** Stone, plaster, steel and weatherboard join brick and concrete, from CC0
+  Poly Haven scans: stone_brick_wall_001, large_sandstone_blocks, plastered_wall, beige_wall_001, rusty_metal_03 and
+  wood_peeling_paint_weathered. Stone buildings are cut-stone or sandstone blocks; concrete ones are cast or
+  plastered; houses are painted boards or smooth render. Each building picks one of the two. The rusty sheet and the
+  peeling paint lie over the drawn ribs and board laps, so sheds still read as cladding and houses as timber. Each
+  scan's largest stains are evened out so the tiling doesn't show. PC on high detail only, as before.
+
 ## What's new in 5.5.1
 
 - **Photographed walls.** Brick and concrete buildings now carry real material scans (CC0: ambientCG's Bricks074 and
