@@ -92,20 +92,17 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.6.0
+## What's new in 5.6.1
 
-- **Glass chests and beating hearts.** Every fighter's torso, waist to collar, is clear glass. Inside are a heart,
-  its vessels, a steel spine and two brass cogs. The heart beats 56 times a minute when calm and up to 170 in a
-  fight: every shot, hit and kill speeds it up, and it settles over about half a minute. It glows on each beat and
-  stops after death.
-- **Heads come off.** A killing headshot sometimes blows the head off (most sniper and shotgun headshots, over half
-  with a rifle, fewer otherwise). The head flies off and rolls where it lands, the neck bursts into meat chunks,
-  electric sparks and little cogs, and the body drops to its knees, sways, then falls forward flat. Grenade gibs get
-  the same meat, sparks and cogs.
-- **The fallen fall.** In the battle royale a downed fighter now lies where it fell for three seconds before the
-  gauntlet takes it, instead of vanishing on the spot.
-- The glass chest is drawn wherever bodies are bent on the graphics card (everything but `--cpuskin`); `--noglass`
-  shows the solid body.
+- **Armour.** Four pieces in the battle royale's loot and crates, dropped by whoever was wearing them:
+  - **Flak jacket:** takes 70% of a body hit while it lasts.
+  - **Helmet:** takes most of a headshot, and keeps your head on. A shot through it knocks it off.
+  - **Kevlar pants:** take a quarter off body hits.
+  - **Boots:** make you quicker on foot and in the shallows.
+
+  Each piece is woven kevlar, shaped from the body itself and bending with it. The flak jacket leaves the glass chest
+  and heart showing. The HUD shows which pieces you're wearing and how much of each is left.
+- **The spine bends as one column.** It had been three rigid pieces that broke apart in a run.
 
 ## For developers and AI models
 

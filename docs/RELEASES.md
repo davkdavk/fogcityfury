@@ -2,6 +2,21 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.6.0
+
+- **Glass chests and beating hearts.** Every fighter's torso, waist to collar, is clear glass. Inside are a heart,
+  its vessels, a steel spine and two brass cogs. The heart beats 56 times a minute when calm and up to 170 in a
+  fight: every shot, hit and kill speeds it up, and it settles over about half a minute. It glows on each beat and
+  stops after death.
+- **Heads come off.** A killing headshot sometimes blows the head off (most sniper and shotgun headshots, over half
+  with a rifle, fewer otherwise). The head flies off and rolls where it lands, the neck bursts into meat chunks,
+  electric sparks and little cogs, and the body drops to its knees, sways, then falls forward flat. Grenade gibs get
+  the same meat, sparks and cogs.
+- **The fallen fall.** In the battle royale a downed fighter now lies where it fell for three seconds before the
+  gauntlet takes it, instead of vanishing on the spot.
+- The glass chest is drawn wherever bodies are bent on the graphics card (everything but `--cpuskin`); `--noglass`
+  shows the solid body.
+
 ## What's new in 5.5.4
 
 - **Every bot has the new body.** The animated body only had room for 32 fighters, a limit left over from 25-player

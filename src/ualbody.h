@@ -214,7 +214,8 @@ static void feetDepth(const Fighter& f, const Pose& P, float& before, float& aft
 // how high, how far forward and back. The spine runs up its back third, the heart sits high and left of the middle,
 // two thirds of the way forward; the vessels come off it (the aorta's arch back to the spine and down it, up to the
 // neck, out to the shoulders). Each piece is built in the bind pose and drawn by its bone's skinning matrix
-static Mesh inner[3], headMesh; static bool innerBuilt = false; static V3 heartAt(0, 1.3f, 0.05f), cogAt[2]; static V3 headC;
+static Mesh innerSkin, headMesh;   // (5.6.1 innerSkin: the spine, the aorta and the vessels as one skinned mesh, bent with the torso)
+static bool innerBuilt = false; static V3 heartAt(0, 1.3f, 0.05f), cogAt[2]; static V3 headC;
 struct Part { float y0 = 9, y1 = -9, zf = -9, zb = 9, cx = 0; int n = 0; };
 static void buildInner() {
     if (innerBuilt || g_noGL) return; innerBuilt = true; build(); gore::build();
@@ -223,20 +224,37 @@ static void buildInner() {
     const Part& C = P[2]; auto spz = [](const Part& q) { return q.zb + 0.24f * (q.zf - q.zb); };
     heartAt = V3(C.cx + 0.035f, C.y0 + 0.50f * (C.y1 - C.y0), C.zb + 0.60f * (C.zf - C.zb));
     const V3 RED(0.62f, 0.035f, 0.05f), GREY(0.36f, 0.37f, 0.40f);
-    for (int j = 0; j < 3; j++) {   // per bone: its vertebrae (steel, a link every 4.5 cm) and the aorta down its front
-        MB m; const Part& q = P[j]; if (!q.n) continue; const float z = spz(q), yb = q.y0, yt = q.y1 - (j == 2 ? 0.02f : 0.0f);
-        for (float y = yb + 0.01f; y < yt; y += 0.045f) { m.abox(V3(q.cx, y + 0.015f, z), V3(0.022f, 0.014f, 0.018f), GREY, 5); m.abox(V3(q.cx, y + 0.015f, z - 0.022f), V3(0.008f, 0.012f, 0.012f), GREY * 0.7f, 5); }
-        gore::tubeAlong(m, { V3(q.cx + 0.012f, yt, z + 0.035f), V3(q.cx + 0.012f, yb, z + 0.035f) }, 0.010f, 0.009f, RED, 4);
-        if (j == 2) {   // the chest: the arch off the heart and the vessels up and out
-            const V3 h = heartAt, top = h + V3(-0.01f, 0.055f, -0.005f), arch = V3(q.cx + 0.012f, h.y + 0.09f, z + 0.06f);
-            gore::tubeAlong(m, { top, top + V3(0, 0.04f, -0.01f), arch, V3(q.cx + 0.012f, h.y + 0.04f, z + 0.035f), V3(q.cx + 0.012f, yt, z + 0.035f) }, 0.013f, 0.010f, RED, 4);
-            for (int sd = -1; sd <= 1; sd += 2) {
-                gore::tubeAlong(m, { arch + V3(sd * 0.01f, 0.01f, 0), V3(q.cx + sd * 0.025f, q.y1 + 0.01f, z + 0.05f) }, 0.006f, 0.005f, RED, 4);   // up to the neck
-                gore::tubeAlong(m, { arch, V3(q.cx + sd * 0.06f, h.y + 0.10f, z + 0.05f), V3(q.cx + sd * 0.13f, q.y1 - 0.03f, z + 0.03f) }, 0.006f, 0.005f, RED, 4);   // out to the shoulders
-                gore::tubeAlong(m, { h + V3(sd * 0.03f, 0, 0), h + V3(sd * 0.08f, -0.03f, -0.01f), h + V3(sd * 0.11f, -0.09f, -0.02f) }, 0.004f, 0.003f, RED, 4); }   // and down the sides
-            cogAt[0] = V3(q.cx - 0.045f, h.y - 0.035f, z + 0.045f); cogAt[1] = cogAt[0] + V3(-0.052f, 0.02f, 0);
-        }
-        inner[j].upload(m);
+    // 5.6.1 (the user: "the spine when running looks like 2 pieces. can you make it flex gracefully as one column"): one
+    // column from the waist to the collar along a smooth curve through the three spine bones' parts of the back, its
+    // vertebrae close together on a core through them all, the aorta in front of it; every vertex weighted between the
+    // spine bones by its height (as the skin round it is), so the column bends where the back bends instead of breaking
+    {
+        const float J2 = inverse(invB[2]).m[13], J3 = inverse(invB[3]).m[13], J4 = inverse(invB[4]).m[13];
+        const float y0 = (P[0].n ? P[0].y0 : J2) + 0.01f, y1 = (P[2].n ? P[2].y1 : J4 + 0.3f) - 0.02f;
+        auto mid = [&](const Part& q) { return V3(q.cx, (q.y0 + q.y1) * 0.5f, spz(q)); };
+        std::vector<V3> key; key.push_back(V3(P[0].n ? P[0].cx : C.cx, y0, P[0].n ? spz(P[0]) : spz(C))); for (int j = 0; j < 3; j++) if (P[j].n) key.push_back(mid(P[j])); key.push_back(V3(C.cx, y1, spz(C)));
+        auto at = [&](float y) {   // the curve at height y: smooth between the keys (Catmull-Rom on height)
+            size_t k = 0; while (k + 2 < key.size() && y > key[k + 1].y) k++; const V3 &a = key[k > 0 ? k - 1 : 0], &b = key[k], &c = key[k + 1], &d = key[std::min(k + 2, key.size() - 1)];
+            float t = clampf((y - b.y) / std::max(1e-4f, c.y - b.y), 0, 1), t2 = t * t, t3 = t2 * t;
+            V3 v = (b * 2.0f + (c - a) * t + (a * 2.0f - b * 5.0f + c * 4.0f - d) * t2 + (b * 3.0f - a - c * 3.0f + d) * t3) * 0.5f; v.y = y; return v; };
+        MB m; std::vector<V3> core, aorta;
+        for (float y = y0; y <= y1 + 1e-4f; y += 0.02f) { V3 c = at(y); core.push_back(c); aorta.push_back(c + V3(0.012f, 0, 0.035f)); }
+        gore::tubeAlong(m, core, 0.010f, 0.009f, GREY * 0.8f, 5);   // the core
+        for (float y = y0 + 0.012f; y < y1; y += 0.034f) { V3 c = at(y); m.abox(c, V3(0.021f, 0.011f, 0.017f), GREY, 5); m.abox(c - V3(0, 0, 0.021f), V3(0.007f, 0.010f, 0.011f), GREY * 0.7f, 5); }   // the vertebrae, a gap of a centimetre between each
+        gore::tubeAlong(m, aorta, 0.009f, 0.010f, RED, 4);
+        const V3 h = heartAt, sp = at(h.y + 0.04f), top = h + V3(-0.01f, 0.055f, -0.005f), arch = at(h.y + 0.09f) + V3(0.012f, 0, 0.06f);
+        gore::tubeAlong(m, { top, top + V3(0, 0.04f, -0.01f), arch, sp + V3(0.012f, 0, 0.035f) }, 0.013f, 0.010f, RED, 4);   // the arch off the heart, back to the aorta
+        for (int sd = -1; sd <= 1; sd += 2) {
+            gore::tubeAlong(m, { arch + V3(sd * 0.01f, 0.01f, 0), V3(C.cx + sd * 0.025f, C.y1 + 0.01f, arch.z - 0.01f) }, 0.006f, 0.005f, RED, 4);   // up to the neck
+            gore::tubeAlong(m, { arch, V3(C.cx + sd * 0.06f, h.y + 0.10f, arch.z - 0.01f), V3(C.cx + sd * 0.13f, C.y1 - 0.03f, arch.z - 0.03f) }, 0.006f, 0.005f, RED, 4);   // out to the shoulders
+            gore::tubeAlong(m, { h + V3(sd * 0.03f, 0, 0), h + V3(sd * 0.08f, -0.03f, -0.01f), h + V3(sd * 0.11f, -0.09f, -0.02f) }, 0.004f, 0.003f, RED, 4); }   // and down the sides
+        { V3 c = at(h.y - 0.035f); cogAt[0] = V3(c.x - 0.045f, h.y - 0.035f, c.z + 0.045f); cogAt[1] = cogAt[0] + V3(-0.052f, 0.02f, 0); }
+        std::vector<skin::SV> sv(m.v.size());
+        for (size_t k = 0; k < m.v.size(); k++) { const Vtx& v = m.v[k]; skin::SV& o = sv[k]; o.p = V3(v.px, v.py, v.pz); o.n = V3(v.nx, v.ny, v.nz); o.r = v.r; o.g = v.g; o.b = v.b; o.u = o.v = 0; o.mat = v.mat;
+            int b0 = 4, b1 = 4; float w = 0, y = o.p.y;
+            if (y < J3) { b0 = 2; b1 = 3; w = clampf((y - J2) / std::max(1e-3f, J3 - J2), 0, 1); } else if (y < J4) { b0 = 3; b1 = 4; w = clampf((y - J3) / std::max(1e-3f, J4 - J3), 0, 1); }
+            w = w * w * (3 - 2 * w); o.b0 = nearIn(1, b0); o.b1 = nearIn(1, b1); o.w1 = o.b0 == o.b1 ? 0 : w; }
+        skin::upload(innerSkin, sv, m.idx);
     }
     {   // the head alone, centred: its skin's triangles in the head bone's own frame (for a head blown off, a gib)
         MB m; std::vector<int> map(bindV.size(), -1); V3 c; int n = 0;
@@ -245,6 +263,55 @@ static void buildInner() {
         headC = n ? c * (1.0f / n) : V3(); for (Vtx& v : m.v) { v.px -= headC.x; v.py -= headC.y; v.pz -= headC.z; } headMesh.upload(m);
     }
 }
+// ---- 5.6.1 the armour, worn: each piece is the body's own skin where it goes, pushed out a centimetre or two and bent by
+// the same bones as the skin under it, so it hugs the body and moves with it. The helmet the top of the head; the pants
+// the hips and legs; the boots the feet and ankles; the flak jacket the back, the sides, the shoulders and two straps down
+// the front (the glass chest and the heart still show between them). And each as a pick-up, the same shell on its own
+enum { GR_HELMET, GR_PANTS, GR_BOOTS, GR_FLAK, NGEAR };
+static Mesh gearSkin[NGEAR][2], pickup[NGEAR]; static bool gearBuilt = false;
+static const V3 KEV(0.17f, 0.19f, 0.13f), HELM(0.21f, 0.23f, 0.15f), BOOT(0.06f, 0.055f, 0.05f);   // (military kevlar: olive drab, the helmet a shade lighter, black boots)
+static void boneBox(int j, V3& lo, V3& hi) { lo = V3(9, 9, 9); hi = V3(-9, -9, -9); for (const SVt& v : bindV) if (domBone(v) == j) { lo = V3(std::min(lo.x, v.p.x), std::min(lo.y, v.p.y), std::min(lo.z, v.p.z)); hi = V3(std::max(hi.x, v.p.x), std::max(hi.y, v.p.y), std::max(hi.z, v.p.z)); } }
+static void buildGear() {
+    if (gearBuilt || g_noGL) return; gearBuilt = true; build();
+    V3 hl, hh; boneBox(6, hl, hh); const float headMid = (hl.y + hh.y) * 0.5f, headH = hh.y - hl.y;
+    V3 al, ah; boneBox(17, al, ah); const float ankle = ah.y + 0.07f;
+    V3 tl, th; boneBox(4, tl, th); V3 sl, sh_; boneBox(3, sl, sh_); const float tz = (std::min(tl.z, sl.z) + std::max(th.z, sh_.z)) * 0.5f, tcx = (tl.x + th.x) * 0.5f, tw = (th.x - tl.x) * 0.5f;
+    V3 ul, uh; boneBox(8, ul, uh); const float armTop = uh.y;
+    if (gHalfW <= 0) glassV(bindV[0]);   // (the torso's bounds: gWaist, gCollar)
+    auto inGear = [&](int g, const SVt& v) -> bool {
+        const int d = domBone(v); const V3& q = v.p;
+        switch (g) {
+        case GR_HELMET: return d == 6 && q.y > headMid - 0.12f * headH;
+        case GR_PANTS: return d == 1 || d == 15 || d == 19 || ((d == 16 || d == 20) && q.y > ankle);
+        case GR_BOOTS: return d == 17 || d == 18 || d == 21 || d == 22 || ((d == 16 || d == 20) && q.y <= ankle + 0.01f);
+        default: {   // the flak jacket
+            const bool torso = (d == 2 || d == 3 || d == 4 || d == 7 || d == 11) && q.y > gWaist + 0.02f;
+            const bool back = q.z < tz - 0.005f, side = fabsf(q.x - tcx) > tw * 0.78f, strap = q.z >= tz && (fabsf(q.x - tcx - tw * 0.42f) < 0.02f || fabsf(q.x - tcx + tw * 0.42f) < 0.02f);
+            const bool shoulder = ((d == 7 || d == 11) && (q.z < tz || fabsf(q.x - tcx) > tw * 0.62f)) || ((d == 8 || d == 12) && q.y > armTop - 0.07f);   // (the collarbones' skin over the back and the outer shoulder only: over the front it hid the heart)
+            return (torso && (back || side || strap)) || shoulder; }
+        } };
+    const float OFF[NGEAR] = { 0.016f, 0.010f, 0.011f, 0.014f }; const V3 COL[NGEAR] = { HELM, KEV, BOOT, KEV };
+    for (int g = 0; g < NGEAR; g++) {
+        std::vector<skin::SV> hv[2]; std::vector<uint32_t> hi[2]; MB pk; V3 c; int n = 0;
+        for (size_t t = 0; t + 2 < idx.size(); t += 3) {
+            if (!inGear(g, bindV[idx[t]]) || !inGear(g, bindV[idx[t + 1]]) || !inGear(g, bindV[idx[t + 2]])) continue;
+            int votes = 0; for (int k = 0; k < 3; k++) votes += inHalf(0, bindV[idx[t + k]].b0) >= 0 ? 1 : 0; const int h = votes >= 2 ? 0 : 1;
+            for (int k = 0; k < 3; k++) { const SVt& v = bindV[idx[t + k]]; skin::SV o; o.p = v.p + v.n * OFF[g]; o.n = v.n; o.b0 = nearIn(h, v.b0); o.b1 = nearIn(h, v.b1); o.w1 = o.b1 == o.b0 ? 0 : v.w1;
+                o.r = COL[g].x; o.g = COL[g].y; o.b = COL[g].z; o.u = 10 + v.p.x + v.p.z; o.v = v.p.y; o.mat = 5; hi[h].push_back((uint32_t)hv[h].size()); hv[h].push_back(o);   // (5.6.1 the user: "i think a kevlar look": u over 9 is woven, FS_CAR; u, v the place on the body at rest, so the weave stays put on it)
+                pk.idx.push_back((unsigned)pk.add(o.p, o.n, COL[g], o.u, o.v, 5)); c = c + o.p; n++; }
+        }
+        for (int h = 0; h < 2; h++) if (!hi[h].empty()) skin::upload(gearSkin[g][h], hv[h], hi[h]);
+        if (n) { c = c * (1.0f / n); for (Vtx& v : pk.v) { v.px -= c.x; v.py -= c.y; v.pz -= c.z; } }
+        pickup[g].upload(pk);
+    }
+}
+static int gearDrawn = 0;   // (tests: pieces of armour drawn on bodies)
+static void drawGear(Prog& p, const Fighter& f, const M4* S) {
+    buildGear(); const bool has[NGEAR] = { f.helmet > 0 && !f.headOff, f.pants > 0, f.boots, f.armour > 0 };
+    M4 S10[2][skin::GPU_NB]; for (int h = 0; h < 2; h++) for (int i = 0; i < skin::GPU_NB; i++) S10[h][i] = S[HALF[h][i]];
+    for (int g = 0; g < NGEAR; g++) if (has[g]) for (int h = 0; h < 2; h++) if (gearSkin[g][h].n) { skin::gpuDraw(p, gearSkin[g][h], S10[h], skin::GPU_NB); gearDrawn++; }
+}
+static void drawPickup(Prog& p, int g, const M4& M) { buildGear(); p.m4("uModel", M); pickup[g].draw(); }   // (showdown.h: an armour pick-up; a helmet shot off)
 static void drawHead(Prog& p, const M4& M) { buildInner(); p.m4("uModel", M); headMesh.draw(); }   // (foot.h: a blown-off head where it flies and lands)
 // the heart's beat: a lub and a dub, at its pace (56 a minute calm, 170 in the thick of it), slowing to a stop as the body falls
 static float heartPh[64 + NSLOT], heartT[64 + NSLOT];
@@ -411,13 +478,14 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         for (int h = 0; h < 2; h++) { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[h][i]]; skin::gpuDraw(p, gm[h], S10, skin::GPU_NB);
             if (h == 1 && glassTris) { if (!lit) skin::gpuDraw(p, gGlass, S10, skin::GPU_NB);   // (5.6.0 the glass: solid in the shadow; in the picture, drawn after the rest: drawGlass)
                 else { memcpy(glassS[slot], S10, sizeof(M4) * skin::GPU_NB); glassAt[slot] = T; glassGone[slot] = f.alive ? 0.0f : clampf((f.deadT - 8) / 2.5f, 0, 1); } } }
+        if (len(f.pos - camPos) < 120) drawGear(p, f, S);   // 5.6.1 the armour it wears
         if (glassTris && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
             buildInner();
             float bpm = 56 + 114 * clampf(f.combat, 0, 1); if (!f.alive) bpm *= clampf(1 - f.deadT / 3.5f, 0, 1);
             if (lit) { float dtc = clampf(T - heartT[slot], 0, 0.1f); heartT[slot] = T; heartPh[slot] += dtc * bpm / 60; }
             const float b = bpm > 1 ? beat(heartPh[slot]) : 0, ck = clampf(f.combat, 0, 1);
             if (lit) p.f1("uBrake", bpm > 1 ? 0.10f + 0.25f * ck + b * (0.35f + 0.6f * ck) : 0.0f);
-            for (int j = 0; j < 3; j++) { p.m4("uModel", S[j + 2]); inner[j].draw(); }
+            { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[1][i]]; skin::gpuDraw(p, innerSkin, S10, skin::GPU_NB); }   // (5.6.1 one column, bent with the back)
             const float hk = 1.3f * (1 + 0.17f * b); p.m4("uModel", mul(S[4], mul(translate(heartAt), mul(rotY(-0.35f), scale(hk, hk, hk))))); gore::heart.draw(); stats.hearts++; if (slot == 0) stats.bpm = bpm;
             if (lit) { p.f1("uBrake", 0); p.v3("uPaint", gore::BRASS); p.f1("uChrome", 0.6f); }
             for (int c = 0; c < 2; c++) { p.m4("uModel", mul(S[4], mul(translate(cogAt[c]), rotZ((c ? -1.0f : 1.0f) * heartPh[slot] * 0.7f + c * 0.35f)))); gore::cog.draw(); }
