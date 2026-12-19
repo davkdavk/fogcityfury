@@ -55,7 +55,7 @@ static void globals(const PoseL& P, M4 G[NJ]) {
 }
 // the clips by name
 // tests
-static struct Stats { int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; } stats;   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
+static struct Stats { int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; int glassBodies = 0, hearts = 0, kneels = 0, headless = 0; float bpm = 0; } stats;   // (5.6.0 glassBodies: drawn through their glass chests; hearts: hearts drawn; kneels: frames a headless body knelt or fell; bpm: your heart's pace)   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
 // 3.9.7 (the user, marking a screenshot: "his feet need to go at the lowest green dot. bum on the line above and hands where
 // the top dot is on the handle grips"): where on the jetski the rider sits, puts his feet and holds on, in the ski's own
 // frame (x to its left, y up, z forward), measured from its model's vertices (jetski.h sets them for the model drawn);
@@ -82,7 +82,8 @@ static void poseFighter(const Fighter& f, const Pose& P, PoseL& o) {
     const float phase = f.stride / (2 * (float)M_PI);   // (a stride's whole cycle: two footfalls, as foot.h counts them)
     const float ma = f.moveAng; const float fwdK = clampf(1 - fabsf(ma) / 0.6f, 0, 1);   // (how nearly forward: the walk and the sprint have one way only)
     int top = C_IDLE;
-    if (!f.alive) { int dc = (f.id & 1) ? C_DEATH2 : C_DEATH; sample(dc, f.deadT, o); top = dc; }   // (3.9.3 two ways to fall)
+    if (!f.alive && f.headOff) { sample(C_IDLE, 0, o); top = C_IDLE; }   // (5.6.0 headless: from standing, it kneels and falls, kneelFall)
+    else if (!f.alive) { int dc = (f.id & 1) ? C_DEATH2 : C_DEATH; sample(dc, f.deadT, o); top = dc; }   // (3.9.3 two ways to fall)
     else if (f.riding) { sample(C_SIT, T, o); top = C_SIT; }
     else if (f.swim && C_SWIM >= 0) { int c = sp > 0.6f || C_SWIMIDLE < 0 ? C_SWIM : C_SWIMIDLE; sample(c, c == C_SWIM ? f.strokePh * clipLen(C_SWIM) : T + f.id * 0.7f, o); top = c; }   /* (5.4.0 the strokes in step with how far it swims) */   // (3.9.10 in deep water)
     else if (f.ladder >= 0 || f.qLadder) {   // 3.9.4 (5.1.7 and a Quake 2 level's) on a ladder: up, down or holding on, the hands and feet in step with how far it has climbed (a loop a 1.2 m)
@@ -145,17 +146,31 @@ static void build() {
 // below, the spine's first bone above); each triangle to the half most of its corners are in, its corners copied there
 static const int HALF[2][10] = { { 0, 1, 15, 16, 17, 18, 19, 20, 21, 22 }, { 2, 3, 4, 6, 8, 9, 10, 12, 13, 14 } };
 static Mesh gm[2]; static bool gpuBuilt = false; static int halfTris[2] = { 0, 0 };
+// 5.6.0 (the user: "i want the chest to be transparent and beating heart"): the torso's skin (the spine's three bones, the
+// paint) is glass; inside it a heart, the vessels from it, a steel spine and two cogs, each fixed to its bone
+static Mesh gGlass; static int glassTris = 0; static bool glassOff = false;   // (--noglass: the solid body)
+static int domBone(const SVt& v) { return v.w1 < 0.5f ? v.b0 : v.b1; }
+static float gWaist = 0, gCollar = 9, gHalfW = 0;   // (the glass's bounds in the bind pose, from the bones: the spine's first joint, the neck's, the shoulders less a little)
+static bool glassV(const SVt& v) {   // (5.6.0 by its place: the torso from the waist to the collar, inside the shoulders; the collarbones' skin over the chest too)
+    if (glassOff) return false;   // (its dark joint rings too: left solid, one hung across the chest)
+    if (gHalfW <= 0) { M4 a = inverse(invB[2]), n = inverse(invB[5]), u = inverse(invB[8]), w = inverse(invB[12]); gWaist = a.m[13] - 0.02f; gCollar = n.m[13] - 0.015f; gHalfW = std::min(fabsf(u.m[12]), fabsf(w.m[12])) - 0.02f; }
+    int d = domBone(v); bool body = d == 2 || d == 3 || d == 4 || d == 7 || d == 11; bool half1 = v.b0 == 2 || v.b0 == 3 || v.b0 == 4 || v.b0 == 7 || v.b0 == 11;
+    return body && half1 && v.p.y > gWaist && v.p.y < gCollar && fabsf(v.p.x) < gHalfW; }
 static int inHalf(int h, int j) { if (h == 1) { if (j == 5) j = 6; if (j == 7 || j == 11) j = 4; } for (int i = 0; i < 10; i++) if (HALF[h][i] == j) return i; return -1; }
 static int nearIn(int h, int j) { int i = inHalf(h, j); if (i >= 0) return i; return h == 0 ? 1 : 0; }   // (the pelvis; the spine's first)
 static void buildGpu() {
     if (gpuBuilt) return; gpuBuilt = true; build();
-    std::vector<skin::SV> hv[2]; std::vector<uint32_t> hi[2];
+    std::vector<skin::SV> hv[2]; std::vector<uint32_t> hi[2]; std::vector<skin::SV> gv; std::vector<uint32_t> gi;   // (5.6.0 gv, gi: the chest's glass, of the second half's bones)
     for (size_t t = 0; t + 2 < idx.size(); t += 3) {
         int votes = 0; for (int c = 0; c < 3; c++) votes += inHalf(0, bindV[idx[t + c]].b0) >= 0 ? 1 : 0; int h = votes >= 2 ? 0 : 1;
+        if (h == 1 && glassV(bindV[idx[t]]) && glassV(bindV[idx[t + 1]]) && glassV(bindV[idx[t + 2]])) {   // 5.6.0 the torso: glass, drawn after everything else, see-through
+            for (int c = 0; c < 3; c++) { const SVt& v = bindV[idx[t + c]]; skin::SV o; o.p = v.p; o.n = v.n; o.b0 = nearIn(1, v.b0); o.b1 = nearIn(1, v.b1); o.w1 = o.b1 == o.b0 ? 0 : v.w1; o.r = o.g = o.b = 1; o.u = o.v = 0; o.mat = 2; gi.push_back((uint32_t)gv.size()); gv.push_back(o); }
+            continue; }
         for (int c = 0; c < 3; c++) { const SVt& v = bindV[idx[t + c]]; skin::SV o; o.p = v.p; o.n = v.n; o.b0 = nearIn(h, v.b0); o.b1 = nearIn(h, v.b1); o.w1 = o.b1 == o.b0 ? 0 : v.w1;
             float g = v.mat > 3 ? 0.16f : 1.0f; o.r = o.g = o.b = g; o.u = o.v = 0; o.mat = v.mat; hi[h].push_back((uint32_t)hv[h].size()); hv[h].push_back(o); }
     }
     for (int h = 0; h < 2; h++) { skin::upload(gm[h], hv[h], hi[h]); halfTris[h] = (int)hi[h].size() / 3; }
+    if (!gi.empty()) { skin::upload(gGlass, gv, gi); glassTris = (int)gi.size() / 3; }
 }
 // 5.1.9 (the user: "fix feet sinking through the floor on gauntlet on stairs and lifts") each foot on what is under it.
 // The clips' feet are for flat ground: the hips were sunk to the lower step but the higher foot stayed in the clip's
@@ -194,7 +209,64 @@ static void feetDepth(const Fighter& f, const Pose& P, float& before, float& aft
         d = std::max(d, std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + ballH() - b.y)); } return d; };
     before = deep(); plantFeet(f, G); after = deep();
 }
-static const int SLOTS = NSLOT + 4 + NAI + 1; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;   // (5.5.4 the user: "why are some of the bots the old model": 32 had been for 25 in a match; since 5.4.2's 51 the rest, and the jetski riders after them (marine.h: NSLOT + 4 + k), fell back to the old body. Every fighter and rider now)
+// ---- 5.6.0 the chest's insides, the head on its own, kneeling and falling ----
+// Measured from the mannequin's own skin (its bind pose: metres, facing +z, y up): each spine bone's part of the torso,
+// how high, how far forward and back. The spine runs up its back third, the heart sits high and left of the middle,
+// two thirds of the way forward; the vessels come off it (the aorta's arch back to the spine and down it, up to the
+// neck, out to the shoulders). Each piece is built in the bind pose and drawn by its bone's skinning matrix
+static Mesh inner[3], headMesh; static bool innerBuilt = false; static V3 heartAt(0, 1.3f, 0.05f), cogAt[2]; static V3 headC;
+struct Part { float y0 = 9, y1 = -9, zf = -9, zb = 9, cx = 0; int n = 0; };
+static void buildInner() {
+    if (innerBuilt || g_noGL) return; innerBuilt = true; build(); gore::build();
+    Part P[3]; for (const SVt& v : bindV) { int d = domBone(v); if (d < 2 || d > 4 || v.mat > 3) continue; Part& q = P[d - 2]; q.y0 = std::min(q.y0, v.p.y); q.y1 = std::max(q.y1, v.p.y); q.zf = std::max(q.zf, v.p.z); q.zb = std::min(q.zb, v.p.z); q.cx += v.p.x; q.n++; }
+    for (Part& q : P) if (q.n) q.cx /= q.n;
+    const Part& C = P[2]; auto spz = [](const Part& q) { return q.zb + 0.24f * (q.zf - q.zb); };
+    heartAt = V3(C.cx + 0.035f, C.y0 + 0.50f * (C.y1 - C.y0), C.zb + 0.60f * (C.zf - C.zb));
+    const V3 RED(0.62f, 0.035f, 0.05f), GREY(0.36f, 0.37f, 0.40f);
+    for (int j = 0; j < 3; j++) {   // per bone: its vertebrae (steel, a link every 4.5 cm) and the aorta down its front
+        MB m; const Part& q = P[j]; if (!q.n) continue; const float z = spz(q), yb = q.y0, yt = q.y1 - (j == 2 ? 0.02f : 0.0f);
+        for (float y = yb + 0.01f; y < yt; y += 0.045f) { m.abox(V3(q.cx, y + 0.015f, z), V3(0.022f, 0.014f, 0.018f), GREY, 5); m.abox(V3(q.cx, y + 0.015f, z - 0.022f), V3(0.008f, 0.012f, 0.012f), GREY * 0.7f, 5); }
+        gore::tubeAlong(m, { V3(q.cx + 0.012f, yt, z + 0.035f), V3(q.cx + 0.012f, yb, z + 0.035f) }, 0.010f, 0.009f, RED, 4);
+        if (j == 2) {   // the chest: the arch off the heart and the vessels up and out
+            const V3 h = heartAt, top = h + V3(-0.01f, 0.055f, -0.005f), arch = V3(q.cx + 0.012f, h.y + 0.09f, z + 0.06f);
+            gore::tubeAlong(m, { top, top + V3(0, 0.04f, -0.01f), arch, V3(q.cx + 0.012f, h.y + 0.04f, z + 0.035f), V3(q.cx + 0.012f, yt, z + 0.035f) }, 0.013f, 0.010f, RED, 4);
+            for (int sd = -1; sd <= 1; sd += 2) {
+                gore::tubeAlong(m, { arch + V3(sd * 0.01f, 0.01f, 0), V3(q.cx + sd * 0.025f, q.y1 + 0.01f, z + 0.05f) }, 0.006f, 0.005f, RED, 4);   // up to the neck
+                gore::tubeAlong(m, { arch, V3(q.cx + sd * 0.06f, h.y + 0.10f, z + 0.05f), V3(q.cx + sd * 0.13f, q.y1 - 0.03f, z + 0.03f) }, 0.006f, 0.005f, RED, 4);   // out to the shoulders
+                gore::tubeAlong(m, { h + V3(sd * 0.03f, 0, 0), h + V3(sd * 0.08f, -0.03f, -0.01f), h + V3(sd * 0.11f, -0.09f, -0.02f) }, 0.004f, 0.003f, RED, 4); }   // and down the sides
+            cogAt[0] = V3(q.cx - 0.045f, h.y - 0.035f, z + 0.045f); cogAt[1] = cogAt[0] + V3(-0.052f, 0.02f, 0);
+        }
+        inner[j].upload(m);
+    }
+    {   // the head alone, centred: its skin's triangles in the head bone's own frame (for a head blown off, a gib)
+        MB m; std::vector<int> map(bindV.size(), -1); V3 c; int n = 0;
+        for (size_t t = 0; t + 2 < idx.size(); t += 3) { bool all = true; for (int k = 0; k < 3; k++) all = all && domBone(bindV[idx[t + k]]) == 6; if (!all) continue;
+            for (int k = 0; k < 3; k++) { int v = (int)idx[t + k]; if (map[v] < 0) { const SVt& sv = bindV[v]; V3 lp = xfP(invB[6], sv.p), ln = skin::xfD(invB[6], sv.n); float g = sv.mat > 3 ? 0.16f : 1.0f; map[v] = (int)m.add(lp, norm(ln), V3(g, g, g), 0, 0, sv.mat); c = c + lp; n++; } m.idx.push_back((unsigned)map[v]); } }
+        headC = n ? c * (1.0f / n) : V3(); for (Vtx& v : m.v) { v.px -= headC.x; v.py -= headC.y; v.pz -= headC.z; } headMesh.upload(m);
+    }
+}
+static void drawHead(Prog& p, const M4& M) { buildInner(); p.m4("uModel", M); headMesh.draw(); }   // (foot.h: a blown-off head where it flies and lands)
+// the heart's beat: a lub and a dub, at its pace (56 a minute calm, 170 in the thick of it), slowing to a stop as the body falls
+static float heartPh[64 + NSLOT], heartT[64 + NSLOT];
+static float beat(float ph) { float f = ph - floorf(ph); return std::max(expf(-powf((f - 0.03f) / 0.035f, 2)), 0.6f * expf(-powf((f - 0.21f) / 0.04f, 2))); }
+// a headless body: it drops to its knees (the shins on the ground behind, the thighs upright, slumped a little and
+// swaying), then pitches forward over them onto its front
+static void kneelFall(const Fighter& f, M4 G[NJ], float t) {
+    const V3 up(0, 1, 0), fwd(sinf(f.yaw), 0, cosf(f.yaw)), ax = norm(cross(up, fwd));
+    auto P = [&](int j) { return V3(G[j].m[12], G[j].m[13], G[j].m[14]); };
+    auto turn = [&](int j, V3 pv, float a) { M4 R = qm(qaxis(ax, a), V3()); G[j] = mul(mul(translate(pv), mul(R, translate(pv * -1))), G[j]); };
+    const float l1 = len(P(16) - P(15)), l2 = len(P(17) - P(16)), ah = ankleH(); const float k0 = clampf(t / 0.4f, 0, 1), k = k0 * k0 * (3 - 2 * k0);
+    const float hipY = (P(15).y + P(19).y) * 0.5f, dy = (f.pos.y + l1 * 0.97f + 0.06f - hipY) * k; for (int j = 0; j < NJ; j++) G[j].m[13] += dy;
+    for (int sd = 0; sd < 2; sd++) { const int th = sd ? 19 : 15, ft = th + 2, bl = th + 3; const V3 hip = P(th), foot = P(ft), tgt = V3(hip.x, f.pos.y + ah, hip.z) - fwd * (l2 * 0.92f);
+        const M4 was = G[ft]; reach(G, th, th + 1, ft, foot + (tgt - foot) * k, fwd); G[bl] = mul(mul(G[ft], skin::invRigid(was)), G[bl]); }
+    const float sl = k * (0.25f + 0.06f * sinf(t * 4.5f)); const V3 pel = P(1); for (int j = 2; j < 15; j++) turn(j, pel, sl);
+    const float u = clampf((t - 1.35f) / 0.55f, 0, 1), a = 1.48f * u * u;
+    if (a > 0) { const V3 kn = (P(16) + P(20)) * 0.5f; for (int j = 0; j < NJ; j++) if (j < 16 || j == 19) turn(j, kn, a); for (int j = 0; j < NJ; j++) G[j].m[13] += 0.10f * u; }
+    stats.kneels++;
+}
+static const int SLOTS = NSLOT + 4 + NAI + 1; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;
+static M4 glassS[SLOTS][10]; static float glassAt[SLOTS], glassGone[SLOTS];   // (5.6.0 each body's chest bones as it was drawn this frame, for the glass after)
+static_assert(SLOTS <= 64 + NSLOT, "a heart for every body");   // (5.5.4 the user: "why are some of the bots the old model": 32 had been for 25 in a match; since 5.4.2's 51 the rest, and the jetski riders after them (marine.h: NSLOT + 4 + k), fell back to the old body. Every fighter and rider now)
 // draw a fighter's body; B: the old pose's matrices (the gun and the hands' places on it). false: draw it the old way
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
     if (off || g_noGL || slot < 0 || slot >= SLOTS) return false;
@@ -315,6 +387,9 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         V3 ax = cross(hf, want); float sn = len(ax), cs = dot(hf, want);
         if (sn > 1e-4f) { float a = std::min(atan2f(sn, cs), 0.9f) * 0.85f; V3 pv(G[6].m[12], G[6].m[13], G[6].m[14]); M4 R = qm(qaxis(ax, a), V3()); G[6] = mul(mul(translate(pv), mul(R, translate(pv * -1))), G[6]); }
     }
+    V3 neckTop(G[6].m[12], G[6].m[13], G[6].m[14]);
+    if (!f.alive && f.headOff) { kneelFall(f, G, f.deadT); neckTop = V3(G[6].m[12], G[6].m[13], G[6].m[14]); }
+    if (f.headOff) { G[6] = mul(G[6], scale(0.001f, 0.001f, 0.001f)); stats.headless++; }   // (5.6.0 the head's skin drawn to a point: gone)
     stats.posed++;
     // 3.9.4 (the user: "the shadow only shows the gun shadow"). The ray tracer keeps only meshes sent to it whole: the body bent
     // on the graphics card never reached it. While its instances are being recorded (the shadow-map pass), a body near the
@@ -333,7 +408,22 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
 #endif
     if (skin::gpu) {   // 3.9.2 on the graphics card, every platform the 360 too: two halves of ten bones (what the shaders take), the mesh sent once
         buildGpu(); M4 S[NJ]; for (int j = 0; j < NJ; j++) S[j] = mul(G[j], invB[j]);
-        for (int h = 0; h < 2; h++) { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[h][i]]; skin::gpuDraw(p, gm[h], S10, skin::GPU_NB); }
+        for (int h = 0; h < 2; h++) { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[h][i]]; skin::gpuDraw(p, gm[h], S10, skin::GPU_NB);
+            if (h == 1 && glassTris) { if (!lit) skin::gpuDraw(p, gGlass, S10, skin::GPU_NB);   // (5.6.0 the glass: solid in the shadow; in the picture, drawn after the rest: drawGlass)
+                else { memcpy(glassS[slot], S10, sizeof(M4) * skin::GPU_NB); glassAt[slot] = T; glassGone[slot] = f.alive ? 0.0f : clampf((f.deadT - 8) / 2.5f, 0, 1); } } }
+        if (glassTris && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
+            buildInner();
+            float bpm = 56 + 114 * clampf(f.combat, 0, 1); if (!f.alive) bpm *= clampf(1 - f.deadT / 3.5f, 0, 1);
+            if (lit) { float dtc = clampf(T - heartT[slot], 0, 0.1f); heartT[slot] = T; heartPh[slot] += dtc * bpm / 60; }
+            const float b = bpm > 1 ? beat(heartPh[slot]) : 0, ck = clampf(f.combat, 0, 1);
+            if (lit) p.f1("uBrake", bpm > 1 ? 0.10f + 0.25f * ck + b * (0.35f + 0.6f * ck) : 0.0f);
+            for (int j = 0; j < 3; j++) { p.m4("uModel", S[j + 2]); inner[j].draw(); }
+            const float hk = 1.3f * (1 + 0.17f * b); p.m4("uModel", mul(S[4], mul(translate(heartAt), mul(rotY(-0.35f), scale(hk, hk, hk))))); gore::heart.draw(); stats.hearts++; if (slot == 0) stats.bpm = bpm;
+            if (lit) { p.f1("uBrake", 0); p.v3("uPaint", gore::BRASS); p.f1("uChrome", 0.6f); }
+            for (int c = 0; c < 2; c++) { p.m4("uModel", mul(S[4], mul(translate(cogAt[c]), rotZ((c ? -1.0f : 1.0f) * heartPh[slot] * 0.7f + c * 0.35f)))); gore::cog.draw(); }
+            if (f.headOff) { if (lit) { p.v3("uPaint", gore::MEAT); p.f1("uChrome", 0); } p.m4("uModel", mul(translate(neckTop), scale(0.9f, 0.6f, 0.9f))); gore::meat[1].draw(); }   // (the neck's stump)
+            if (lit) { p.v3("uPaint", PAINTS[f.paint]); p.f1("uChrome", f.paint == 7 ? 1.0f : 0.0f); }
+        }
         stats.drawn++; stats.gpu++; return true;
     }
 #ifdef FCF_GFX_XSDK
@@ -350,5 +440,15 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     }
     p.m4("uModel", ident()); meshes[slot].draw(); stats.drawn++;
     return true;
+}
+// 5.6.0 the chests' glass: after everything solid is drawn (scene.h), each body drawn this frame, blended, writing no
+// depth (what is in it and behind it shows through)
+static void drawGlass(Prog& p) {
+    stats.glassBodies = 0; if (!glassTris) return; int n = 0;
+    for (int sl = 0; sl < SLOTS; sl++) { if (glassAt[sl] != T || glassGone[sl] >= 1) continue;
+        if (!n) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); p.f1("uGlassA", 0.14f); p.f1("uBrake", 0); p.f1("uChrome", 0); p.f1("uBurnt", 0); }
+        p.f1("uGone", glassGone[sl]); skin::gpuDraw(p, gGlass, glassS[sl], skin::GPU_NB); n++; }
+    if (n) { p.f1("uGlassA", 0); p.f1("uGone", 0); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
+    stats.glassBodies = n;
 }
 }  // namespace ualb
