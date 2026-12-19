@@ -145,6 +145,40 @@ static void newGame() {   // every district back to the Wardens, and the city fo
     for (int d = 0; d < ND; d++) done[d] = 0;
     seen = ended = false; kills = 0; wins = podiums = 0; save(); sel = 0; row = 0; show(0); story = STORY_INTRO; page = 0; msg = "A NEW GAME"; msgT = T;
 }
+// ---- 5.5.0 the garage (upgrades.h): the car you drive, its four parts and their stages; points to spend. UP / DOWN: a part,
+// ENTER: its next stage, LEFT / RIGHT: another car, ESC: back to the map
+static bool garage = false; static int gRow = 0;
+static void garageKey(SDL_Keycode k) {
+    auto blip = [] { tone(700, 0.08f, 0.3f, 2); };
+    if (k == SDLK_UP) { gRow = (gRow + upg::NPART - 1) % upg::NPART; blip(); }
+    else if (k == SDLK_DOWN) { gRow = (gRow + 1) % upg::NPART; blip(); }
+    else if (k == SDLK_LEFT || k == SDLK_RIGHT) { int c = selCar, s = k == SDLK_RIGHT ? 1 : -1; for (int i = 0; i < NCARS; i++) { c = (c + s + NCARS) % NCARS; if (carOpen(c)) break; } selCar = c; blip(); }
+    else if (k == SDLK_RETURN || k == SDLK_SPACE) {
+        const int l = upg::lv[selCar][gRow];
+        if (l >= upg::MAXLV) { msg = "THAT PART IS AS GOOD AS IT GETS"; msgT = T; tone(300, 0.15f, 0.4f, 2); }
+        else if (upg::buy(selCar, gRow)) { char b[96]; snprintf(b, sizeof b, "%s: %s FITTED", upg::PART_NAME[gRow], upg::STAGE[l + 1]); msg = ""; say(b, SAY_GOOD, 2); tone(660, 0.1f, 0.4f, 2); tone(990, 0.2f, 0.4f, 2, 0, 0.1f); msgT = -99; }
+        else { msg = "NOT ENOUGH POINTS - WIN RACES IN THE CAMPAIGN OR THE CAREER"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
+    }
+    else if (k == SDLK_ESCAPE) { blip(); garage = false; }
+}
+static void drawGarage(float Wd, float Hd) {
+    char b[160]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.55f, 0.58f, 0.65f), green(0.4f, 1, 0.55f), org(1, 0.5f, 0.1f);
+    const float px = Wd / 2 - 430, py = 222; ui.rect(px, py, 860, 340, V3(0.02f, 0.03f, 0.06f), 0.9f);
+    snprintf(b, sizeof b, "GARAGE: %s", SPECS[selCar].name); ui.text(px + 24, py + 16, 4.2f, white, b);
+    snprintf(b, sizeof b, "%d POINTS", upg::pts); ui.text(px + 836, py + 24, 3.2f, yel, b, 2);
+    ui.text(px + 24, py + 62, 2.2f, V3(0.75f, 0.8f, 0.9f), "LATER DISTRICTS ARE FASTER: YOU WILL NEED THE PARTS");
+    for (int p = 0; p < upg::NPART; p++) {
+        const float y = py + 104 + p * 56; const bool s = p == gRow; const int l = upg::lv[selCar][p];
+        ui.rect(px + 16, y, 828, 50, s ? V3(0.10f, 0.32f, 0.55f) : V3(0.05f, 0.06f, 0.09f), s ? 0.92f : 0.6f);
+        ui.text(px + 34, y + 6, 2.6f, s ? yel : white, upg::PART_NAME[p]); ui.text(px + 34, y + 31, 1.8f, dim, upg::PART_DOES[p]);
+        for (int k = 0; k < upg::MAXLV; k++) ui.rect(px + 380 + k * 52, y + 14, 44, 20, k < l ? green : V3(0.18f, 0.2f, 0.24f), k < l ? 0.95f : 0.8f);
+        ui.text(px + 600, y + 14, 2.2f, l ? green : dim, upg::STAGE[l]);
+        if (l < upg::MAXLV) { snprintf(b, sizeof b, "%s: %d", upg::STAGE[l + 1], upg::COST[l]); ui.text(px + 828, y + 14, 2.2f, upg::pts >= upg::COST[l] ? (s ? yel : white) : V3(0.75f, 0.35f, 0.3f), b, 2); }
+        else ui.text(px + 828, y + 14, 2.2f, green, "DONE", 2);
+    }
+    if (T - msgT < 4) ui.text(Wd / 2, 602, 3.0f, org, msg, 1, clampf((4 - (T - msgT)) * 2, 0, 1));
+    if (!touchOn) ui.text(Wd / 2, Hd - 56, 2.3f, white, P("UP / DOWN: PART     ENTER: FIT THE NEXT STAGE     LEFT / RIGHT: CAR     ESC: MAP", "{DPAD} PART AND CAR     {A} FIT IT     {B} MAP"), 1);
+}
 static void key(SDL_Keycode k) {
     auto blip = [] { tone(700, 0.08f, 0.3f, 2); };
     if (story) {   // the story: ENTER on, ESC past it
@@ -152,8 +186,9 @@ static void key(SDL_Keycode k) {
         else if (k == SDLK_ESCAPE) { blip(); if (story == STORY_INTRO) seen = true; story = 0; save(); }
         return;
     }
+    if (garage) { garageKey(k); return; }
     const bool hasNew = progress() > 0;   // (a NEW GAME row, below FREE PLAY, once there is something to start over from)
-    const int rows = nEvents(sel) + 1 + hasNew;   // (then FREE PLAY)
+    const int rows = nEvents(sel) + 2 + hasNew;   // (then the GARAGE (5.5.0), then FREE PLAY)
     if (k == SDLK_LEFT || k == SDLK_RIGHT) {
         int d = sel, s = k == SDLK_RIGHT ? 1 : -1;
         for (int i = 0; i < ND; i++) { d = (d + s + ND) % ND; if (unlocked(d)) break; }
@@ -162,8 +197,9 @@ static void key(SDL_Keycode k) {
     else if (k == SDLK_UP) { row = (row + rows - 1) % rows; blip(); newArmed = false; }
     else if (k == SDLK_DOWN) { row = (row + 1) % rows; blip(); newArmed = false; }
     else if (k == SDLK_RETURN || k == SDLK_SPACE) {
-        if (row == nEvents(sel) + 1) { if (!newArmed) { newArmed = true; msg = "ENTER AGAIN TO WIPE YOUR PROGRESS AND THE CITY'S MEMORY"; msgT = T; tone(300, 0.2f, 0.4f, 2); } else { tone(520, 0.12f, 0.4f, 2); newGame(); } return; }
-        if (row >= nEvents(sel)) { tone(520, 0.12f, 0.4f, 2); freePlay(); }
+        if (row == nEvents(sel)) { tone(520, 0.12f, 0.4f, 2); garage = true; gRow = 0; return; }   // 5.5.0 the garage: parts for your car
+        if (row == nEvents(sel) + 2) { if (!newArmed) { newArmed = true; msg = "ENTER AGAIN TO WIPE YOUR PROGRESS AND THE CITY'S MEMORY"; msgT = T; tone(300, 0.2f, 0.4f, 2); } else { tone(520, 0.12f, 0.4f, 2); newGame(); } return; }
+        if (row == nEvents(sel) + 1) { tone(520, 0.12f, 0.4f, 2); freePlay(); }
         else if (trackOf(sel) < 0) { msg = "THIS DISTRICT'S TRACK IS MISSING"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
         else if (evOpen(sel, row)) { tone(520, 0.12f, 0.4f, 2); tone(1040, 0.2f, 0.4f, 2, 0, 0.08f); start(sel, row); }
         else { msg = "FINISH THE EVENT ABOVE FIRST"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
@@ -217,16 +253,20 @@ static void draw(float Wd, float Hd) {
         ui.text(x + bw / 2, 166, 1.9f, tk ? green : u ? (s ? white : V3(0.8f, 0.82f, 0.86f)) : dim, tk ? "TAKEN" : u ? "OPEN" : "LOCKED", 1);
         if (d < ND - 1) ui.rect(x + bw - 4, 159, 8, 4, isTaken(d) ? green : dim, 0.8f);
     }
+    if (garage) { drawGarage(Wd, Hd); return; }   // (5.5.0 in place of the district's panel)
     // the picked district: its name, what it is, its events
     const District& D = DS[sel]; float px = Wd / 2 - 430, py = 222;
-    ui.rect(px, py, 860, 300, V3(0.02f, 0.03f, 0.06f), 0.78f);
+    ui.rect(px, py, 860, 340, V3(0.02f, 0.03f, 0.06f), 0.78f);
     ui.text(px + 24, py + 16, 4.2f, unlocked(sel) ? white : dim, D.name);
     ui.text(px + 24, py + 62, 2.2f, V3(0.75f, 0.8f, 0.9f), unlocked(sel) ? D.blurb : "TAKE THE DISTRICT BEFORE IT TO OPEN THIS ONE");
     if (trackOf(sel) < 0) ui.text(px + 24, py + 88, 2.0f, red, "ITS TRACK IS MISSING FROM YOUR TRACKS FOLDER");
-    const bool hasNew = progress() > 0; if (hasNew) ui.rect(px, py + 300, 860, 36, V3(0.02f, 0.03f, 0.06f), 0.78f);
-    for (int e = 0; e <= nEvents(sel) + hasNew; e++) {
-        float y = py + 112 + e * 44; bool s = e == row, fp = e == nEvents(sel);
-        if (e == nEvents(sel) + 1) { ui.rect(px + 16, y, 828, 38, s ? V3(0.10f, 0.32f, 0.55f) : V3(0.05f, 0.06f, 0.09f), s ? 0.92f : 0.6f); ui.text(px + 40, y + 9, 2.5f, s ? (newArmed ? V3(1, 0.35f, 0.3f) : yel) : dim, newArmed ? "NEW GAME  -  ENTER AGAIN TO START OVER" : "NEW GAME  -  START THE STORY AGAIN"); continue; }
+    const bool hasNew = progress() > 0; if (hasNew) ui.rect(px, py + 340, 860, 36, V3(0.02f, 0.03f, 0.06f), 0.78f);
+    for (int e = 0; e <= nEvents(sel) + 1 + hasNew; e++) {
+        float y = py + 112 + e * 44; bool s = e == row, fp = e == nEvents(sel) + 1;
+        if (e == nEvents(sel)) { ui.rect(px + 16, y, 828, 38, s ? V3(0.10f, 0.32f, 0.55f) : V3(0.05f, 0.06f, 0.09f), s ? 0.92f : 0.6f);   // 5.5.0
+            snprintf(b, sizeof b, "GARAGE  -  PARTS FOR THE %s", SPECS[selCar].name); ui.text(px + 40, y + 9, 2.5f, s ? yel : V3(1, 0.7f, 0.3f), b);
+            snprintf(b, sizeof b, "%d POINTS", upg::pts); ui.text(px + 820, y + 9, 2.4f, s ? yel : dim, b, 2); continue; }
+        if (e == nEvents(sel) + 2) { ui.rect(px + 16, y, 828, 38, s ? V3(0.10f, 0.32f, 0.55f) : V3(0.05f, 0.06f, 0.09f), s ? 0.92f : 0.6f); ui.text(px + 40, y + 9, 2.5f, s ? (newArmed ? V3(1, 0.35f, 0.3f) : yel) : dim, newArmed ? "NEW GAME  -  ENTER AGAIN TO START OVER" : "NEW GAME  -  START THE STORY AGAIN"); continue; }
         ui.rect(px + 16, y, 828, 38, s ? V3(0.10f, 0.32f, 0.55f) : V3(0.05f, 0.06f, 0.09f), s ? 0.92f : 0.6f);
         if (fp) { ui.text(px + 40, y + 9, 2.5f, s ? yel : V3(0.5f, 0.9f, 1), "FREE PLAY  -  ANY CAR, ANY TRACK, ANY MODE"); continue; }
         bool dn = (done[sel] >> e) & 1, op = evOpen(sel, e);
@@ -234,8 +274,17 @@ static void draw(float Wd, float Hd) {
         ui.text(px + 66, y + 9, 2.5f, op ? (s ? white : V3(0.85f, 0.87f, 0.9f)) : dim, evName(sel, e));
         ui.text(px + 820, y + 9, 2.4f, dn ? green : op ? yel : dim, dn ? "DONE" : op ? "READY" : "LOCKED", 2);
     }
-    if (T - msgT < 4) ui.text(Wd / 2, 562, 3.2f, org, msg, 1, clampf((4 - (T - msgT)) * 2, 0, 1));
-    snprintf(b, sizeof b, "YOUR CAR: %s", SPECS[selCar].name); ui.text(Wd / 2, 604, 2.2f, dim, b, 1);
+    if (T - msgT < 4) ui.text(Wd / 2, 602, 3.2f, org, msg, 1, clampf((4 - (T - msgT)) * 2, 0, 1));
+    snprintf(b, sizeof b, "YOUR CAR: %s   %s", SPECS[selCar].name, upg::stagesOn(selCar) ? "" : "(STOCK)"); ui.text(Wd / 2, 640, 2.2f, dim, b, 1);
     if (!touchOn) ui.text(Wd / 2, Hd - 56, 2.3f, white, P("LEFT / RIGHT: DISTRICT     UP / DOWN: EVENT     ENTER: GO     ESC: TITLE", "{DPAD} DISTRICT AND EVENT     {A} GO     {B} TITLE"), 1);
 }
 }   // namespace camp
+// 5.5.0 the AI racers' pace (upgrades.h): through the campaign 0.93 in the first district to 1.05 at the finale; the
+// career's five races 0.95 to 1.05 (full parts are worth about a tenth off a lap: by the finale a stock car is that far behind). Anything else (and online) as it was. Points come from the campaign and the career
+static float aiLevelNow() {
+    if (netRace) return 1.0f;
+    if (camp::on && camp::curD >= 0) return 0.93f + 0.02f * camp::curD + 0.006f * std::max(0, camp::curE);
+    if (career::on && career::cur >= 0) return 0.95f + 0.025f * career::cur;
+    return 1.0f;
+}
+static void racePoints() { if (!netRace && ((camp::on && camp::curD >= 0) || (career::on && career::cur >= 0))) upg::earn(finalPlace, aiLevelNow()); }

@@ -722,6 +722,7 @@ static void printJSON(FILE* o) {
     { fprintf(o, "\"courses\":[%d,%d", W.courses(), W.curCourse); for (const World::Course& k : W.crs) fprintf(o, ",%d,%d", k.kind, (int)k.ts.size()); fprintf(o, "],"); }   // (5.0 how many, the one raced, each other's kind and length)
     fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills);
     fprintf(o, "\"campAt\":[%d,%d,%d,%d],", camp::sel, camp::row, camp::curD, camp::curE);
+    fprintf(o, "\"upg\":[%d,%d,%d,%d,%.3f,%d,%d],", upg::pts, upg::got, upg::gotTotal, upg::bought, aiLevelNow(), upg::stagesOn(selCar), camp::garage ? 1 : 0);   // 5.5.0 points, the last race's, all earned, stages bought, the AI's pace, your car's stages, the garage open
     fprintf(o, "\"campDone\":[%d,%d,%d,%d,%d,%d,%d],", camp::done[0], camp::done[1], camp::done[2], camp::done[3], camp::done[4], camp::done[5], camp::done[6]);
     fprintf(o, "\"campEvents\":%d,", camp::events);
     fprintf(o, "\"campTaken\":%d,", camp::taken);

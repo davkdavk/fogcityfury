@@ -267,9 +267,10 @@ static void drawCar(const Car& c, Prog& p, bool lit) {
     carMesh[c.type].draw();
     if (lit && carTex[c.type]) gfx::bind(9, whiteTex);   // (the wheels have no baked shading)
     for (int w = 0; w < 4; w++) {
-        float x = (w & 1 ? 1 : -1) * S.tw, z = w < 2 ? S.wbF : -S.wbR, k = cm ? S.wr / cm->wheelR : 0;
+        const bool hb = cm && cm->hub; const float R = hb ? cm->wheelR * cm->scale : S.wr;   // (5.5.0 hb: where the model has its wheels)
+        float x = (w & 1 ? 1 : -1) * (hb ? cm->hub[0] * cm->scale : S.tw), z = w < 2 ? (hb ? cm->hub[2] * cm->scale : S.wbF) : -(hb ? cm->hub[2] * cm->scale : S.wbR), k = cm ? R / cm->wheelR : 0;
         M4 sc = cm ? scale(k, k, k) : scale(c.type == 2 ? 0.19f : 0.16f, S.wr, S.wr);
-        p.m4("uModel", mul(M, mul(translate(V3(x, S.wr - c.heave - c.droop + c.wy[w] - c.ride, z)), mul(rotY(w < 2 ? c.steer * 0.42f : 0), mul(rotX(c.wheelRot), sc)))));
+        p.m4("uModel", mul(M, mul(translate(V3(x, R - c.heave - c.droop + c.wy[w] - c.ride, z)), mul(rotY(w < 2 ? c.steer * 0.42f : 0), mul(rotX(c.wheelRot), sc)))));
         (cm ? carWheel[c.type][x < 0 ? 1 : 0] : wheelMesh).draw();
     }
 }

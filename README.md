@@ -92,14 +92,21 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.4.2
+## What's new in 5.5.0
 
-- **50 bots in the battle royale** (51 in the plane, you included). The gauntlet's queue holds six bots at most, so a
-  match still ends in about seven and a half minutes; every bot finds its way and climbs ladders (the bots' path finding
-  had room for 32).
-- **Cars left anyhow.** Twenty cars across the island, most of them out in the fields and lots, at any angle; one in
-  four somewhere near a road. Bots look further for one when they have a long way to go.
-- **Parked cars no longer copy your braking and accelerating** (they kept your car's nose dip and squat).
+- **New car models, made in Blender.** The Stallion GT is your own saloon; the Katana RS (a low wedge with a wing), the
+  Bruiser 4x4 (a pickup with a bull bar, light bar and snorkel) and the Ripdog (a wide rally hatch with a light pod)
+  are built from code with a new kit (`models/carkit.py`), as the Ronin was. The Ronin, the Cubano and the Banana stay
+  as they were. The cars drive as before.
+- **Points and parts.** Campaign and career races pay points: more for a better place, and more the further on you
+  are. Spend them in the **garage** (the row under the events on the campaign map): engine (top speed), turbo
+  (pick-up), tyres (grip and turn-in) and gearbox and weight (pick-up and turn-in), in four stages each (street, sport,
+  race, pro), for each car. Online races stay stock.
+- **The field gets faster.** The AI racers' pace climbs through the campaign (0.93 in the first district, 1.05 at the
+  finale) and the career's five races (0.95 to 1.05). Full parts are worth about a tenth off a lap: by the finale a
+  stock car is that far behind. Free races are as they were.
+- **MANIC is a time trial again.** It had been a plain race since 5.1.7 (a line of code had slipped into a comment).
+  The same kind of slip had kept a track's place out of its world-cache key since 3.7.6: maps rebuild their cache once.
 
 ## For developers and AI models
 

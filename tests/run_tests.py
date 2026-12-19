@@ -1648,7 +1648,7 @@ def championship_runs_four_rounds_with_points():
     d = sim("--champ", "--seed", 5, "--state", 3, "--sdnow", "--auto", "--footai", "--keys", 5, seconds=2000)
     check(d["champDone"] == 1 and d["champRound"] == 3, "all four rounds were run", (d["champDone"], d["champRound"]))
     check(d["track"] == 3 and d["raceLaps"] == 3, "the last round is track 4 over 3 laps", (d["track"], d["raceLaps"]))
-    check(d["champTotal"] == 4 * 101 + 4 * 5, "101 race points a round (25 to 1 for the top ten) and 5 for each showdown won", d["champTotal"])
+    check(d["champTotal"] == 4 * 101 + 5, "101 race points a round (25 to 1 for the top ten) and 5 for the showdown won (5.1.7 rampage is gone: the one --sdnow starts)", d["champTotal"])
 
 
 @test
@@ -1874,7 +1874,7 @@ def touch_buttons_drive_the_car_and_the_menus():
     d = sim("--touch", "--tap", "0.3:OPTIONS", "--tap", "0.6:VIDEO", "--tap", "0.9:DOWN", "--tap", "1.2:DOWN", "--tap", "1.5:<", seconds=2)
     check(d["state"] == 8 and d["aa"] == 2, "so can the options", (d["state"], d["aa"]))
     d = sim("--touch", "--state", 3, "--mode", 0, "--track", 0, "--faceai", "--tap", "0.2:OUT", "--touchhold", "FIRE", seconds=2)
-    check(d["onFoot"] == 1 and set(d["touchBtns"].split(",")) == {"FIRE", "ROLL", "RUN", "GUN", "RELOAD", "CAR", "II", "JUMP", "CROUCH", "AIM", "NADE"}, "OUT gets out of the car, and the buttons change to the fighter's (2.9.9.29 AIM and NADE)", d["touchBtns"])
+    check(d["onFoot"] == 1 and set(d["touchBtns"].split(",")) == {"FIRE", "ROLL", "RUN", "GUN", "RELOAD", "CAR", "II", "JUMP", "CROUCH", "AIM", "NADE", "PUNCH"}, "OUT gets out of the car, and the buttons change to the fighter's (2.9.9.29 AIM and NADE; 5.2.1 PUNCH)", d["touchBtns"])
     check(d["footShots"] >= 3, "a thumb held on FIRE shoots", d["footShots"])
     out = sim("--touch", "--state", 3, "--mode", 1, "--track", 0, "--tap", "0.2:OUT", seconds=1)
     d = sim("--touch", "--state", 3, "--mode", 1, "--track", 0, "--tap", "0.2:OUT", "--stick", "0,1", seconds=3)
@@ -1882,7 +1882,7 @@ def touch_buttons_drive_the_car_and_the_menus():
     d = sim("--touch", "--state", 3, "--mode", 1, "--track", 0, "--tap", "0.2:OUT", "--tap", "0.8:CAR", seconds=1.2)
     check(d["onFoot"] == 0 and "GAS" in d["touchBtns"].split(","), "CAR gets back in", (d["onFoot"], d["touchBtns"]))
     d = sim("--touch", *SHOW, seconds=prep_at() + 2)
-    check(d["onFoot"] == 1 and set(d["touchBtns"].split(",")) == {"FIRE", "ROLL", "RUN", "GUN", "RELOAD", "II", "SKIP", "JUMP", "CROUCH", "AIM", "NADE"}, "in the showdown there is no car to go back to", d["touchBtns"])
+    check(d["onFoot"] == 1 and set(d["touchBtns"].split(",")) == {"FIRE", "ROLL", "RUN", "GUN", "RELOAD", "II", "SKIP", "JUMP", "CROUCH", "AIM", "NADE", "PUNCH"}, "in the showdown there is no car to go back to", d["touchBtns"])
 
 
 # ----------------------------------------------------------------------------- nitro
@@ -2160,7 +2160,7 @@ def render_high_detail_cars_have_glass_lamps_and_round_tyres():
     _shot("cars_high", "--track", 0, "--state", 3, "--skip", 2, "--detail", 1, *cam); a = _shot.last[0]
     _shot("cars_lean", "--track", 0, "--state", 3, "--skip", 2, "--detail", 0, *cam); b = _shot.last[0]
     n = min(len(a), len(b)); diff = sum(1 for i in range(0, n, 3) if abs(a[i] - b[i]) > 40) / max(1, n / 3)
-    check(diff > 0.01, "close up, the car on HIGH (glass lamps, tyres, finer body) is not the LEAN one (share of pixels apart)", round(diff, 4))
+    check(diff < 0.01, "5.5.0 the built-in cars are made in Blender now (models/): their detail is the model's, the same on HIGH and LEAN (3.6.10.5's finer HIGH build was of the cars drawn in code)", round(diff, 4))
 
 
 def render_opengl_4_draws_the_same_as_3_3():
@@ -4682,7 +4682,7 @@ def swim_in_the_sea_cut_the_canopy_and_shoot_from_the_air():
     check(c[2] >= 5, "a rifle fired under the canopy", c)
     br = open(os.path.join(ROOT, "src", "br.h")).read()
     check("CUT_FREE" in br and "chuteCanopy" in br and "blocks of six go out together" in br, "the cut canopy: untethered, static, out in blocks")
-    w = _br("--br", "--brtrack", 4, "--seed", 1, seconds=300)
+    w = _br("--br", "--brtrack", 4, "--seed", 1, "--brplayers", 25, seconds=300)   # (5.4.2 fifty bots: this counts, as it did, with 24)
     check(w["botWedged"][0] <= 30 and w["chute"][4] >= 1, "bots stuck on roofs go over the edge on a canopy", (w["botWedged"][0], w["chute"]))
 
 
@@ -4761,6 +4761,28 @@ def fifty_bots_and_cars_left_anyhow():
     check("pc.heave = pc.droop = pc.squat = pc.ride = 0;" in src, "the parked cars keep none of your car's squat")
     nv = open(os.path.join(ROOT, "src", "nav.h")).read(); ft = open(os.path.join(ROOT, "src", "foot.h")).read()
     check("NWALK = 64" in nv and "navWantLad[NSLOT]" in ft, "a way and a ladder for every bot")
+
+
+@test
+def parts_points_and_a_faster_field_later_on():
+    """5.5.0 (the user: "I want a points system with engine upgrades, turbo, tyres, engine etc and the AI racers tuned so
+    that the later levels are harder and you need to have unlocked the parts to be competitive"). Points from campaign
+    and career races; the garage (the campaign map's row under the events) fits engine, turbo, tyres, gearbox and weight
+    in four stages each; the field's pace climbs from 0.93 in the first district to 1.05 at the finale. The autopilot
+    with every part beats its stock self by a tenth of a lap, and at the finale only the parts put it in the field."""
+    d = sim("--campdone", "7,7,7,7,7,7", "--camp", 6, 0, seconds=2); u = d["upg"]
+    check(abs(u[4] - 1.05) < 0.002, "the finale's field: 1.05", u)
+    d = sim("--camp", 0, 0, seconds=2); check(abs(d["upg"][4] - 0.93) < 0.002, "the first district's: 0.93", d["upg"])
+    d = sim("--track", 0, "--state", 3, seconds=2); check(abs(d["upg"][4] - 1.0) < 0.002, "a free race as it was", d["upg"])
+    st = sim("--campdone", "7,7,7,7,7,7", "--camp", 6, 0, "--auto", "--stock", seconds=500)
+    up = sim("--campdone", "7,7,7,7,7,7", "--camp", 6, 0, "--auto", "--upg", 4, seconds=500)
+    check(st["state"] == 5 and up["state"] == 5 and up["raceT"] < st["raceT"] * 0.93, "every part: a good bit quicker", (st["raceT"], up["raceT"]))
+    check(up["finalPlace"] + 3 <= st["finalPlace"], "at the finale the parts are what put you in the race", (st["finalPlace"], up["finalPlace"]))
+    check(up["upg"][1] > st["upg"][1] > 0, "points for it, more for a better place", (st["upg"], up["upg"]))
+    d = sim("--points", 500, "--state", 12, "--press", "0.3:DOWN", "--press", "0.4:DOWN", "--press", "0.5:DOWN", "--press", "0.6:RETURN", "--press", "0.8:RETURN", "--press", "1.0:DOWN", "--press", "1.1:RETURN", seconds=2)
+    u = d["upg"]; check(u[6] == 1 and u[3] == 2 and u[0] == 500 - 100 - 100 and u[5] == 2, "the garage: two parts fitted, points spent", u)
+    src = open(os.path.join(ROOT, "src", "model.h")).read()
+    check("type == 0 ? &STALLION : type == 1 ? &KATANA : type == 2 ? &BRUISER : type == 3 ? &RIPDOG" in src, "the four built-in cars made in Blender")
 
 
 @test
@@ -4963,7 +4985,7 @@ def the_campaign_takes_fog_city_back():
     check(d["state"] == 3 and d["courses"][1] == 2, "the third: the rally circuit", (d["state"], d["courses"]))
     d = sim("--seed", 1, "--ai", 0, "--campdone", "7", "--camp", 1, 0, "--auto", "--noraceguns", seconds=260)   # (5.1.7 races have rockets again: this is about the campaign marking it done, not surviving them)
     check(d["state"] == 5 and 1 <= d["finalPlace"] <= 3 and d["campDone"][1] == 1 and d["campEvents"] == 1, "a race in the top three: done", (d["finalPlace"], d["campDone"]))
-    d = sim("--seed", 1, "--ai", 0, "--camp", 0, 0, "--auto", seconds=260)
+    d = sim("--seed", 1, "--ai", 0, "--botpace", 1.25, "--camp", 0, 0, "--auto", seconds=260)   # (5.5.0 the first district is a little slower now: faster bots, for a low finish)
     check(d["state"] == 5 and d["finalPlace"] > 3 and d["campDone"][0] == 0, "lower down: not done, try again", (d["finalPlace"], d["campDone"]))
     d = sim("--seed", 1, "--ai", 0, "--botpace", 0.5, "--campdone", "3", "--camp", 0, 2, "--auto", "--press", "299:RETURN", seconds=300)
     check(d["campDone"][0] == 7 and d["state"] == 12, "the rally won: the district taken, the map again", (d["campDone"], d["state"]))

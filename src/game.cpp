@@ -476,6 +476,9 @@ static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float 
 #include "collapse.h"   // buildings that come down (a rocket aimed at one, or an event's cue)
 #include "desert.h"     // 2.9.9.17 the desert's dust devils
 #include "dolphin.h"   // dolphins: pods that roam the sea, and leaps (Tarnyloo's Dolphin, CC-BY 3.0)
+#include "upgrades.h"   // 5.5.0 points and parts: engine, turbo, tyres, gearbox and weight for the car you drive
+static float aiLevelNow();   // 5.5.0 the AI racers' pace for this race: higher the further on in the campaign or the career (campaign.h)
+static void racePoints();     // 5.5.0 points for a campaign or career race (campaign.h)
 #include "driving.h"   // respawning, the player's car physics, the computer drivers, cars bumping each other, input, finishing a race
 #include "foot.h"
 #include "nav.h"   // the way round things on foot (Recast & Detour)
@@ -898,7 +901,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--touch") { touchOn = touchMouse = true; } else if (a == "--touchhold") { touchOn = true; touchHoldLabels.push_back(argv[++i]); }
         else if (a == "--tap") { touchOn = true; const char* q = argv[++i]; const char* c = strchr(q, ':'); if (c) taps.push_back({ (float)atof(q), std::string(c + 1) }); }
         else if (a == "--ldr") forceLDR = true; else if (a == "--xsdk-passes") xsdkPasses = std::max(0, std::min(3, atoi(argv[++i])));
-        else if (a == "--rockets") startAmmo = atoi(argv[++i]); else if (a == "--raceguns") raceGuns = true; else if (a == "--noraceguns") raceGuns = false; else if (a == "--botpace" && i + 1 < argc) botPace = (float)atof(argv[++i]); else if (a == "--course" && i + 1 < argc) selCourse = atoi(argv[++i]); else if (a == "--shield") startShield = true; else if (a == "--botrockets") startBotAmmo = atoi(argv[++i]); else if (a == "--nobotguns") botGuns = false;
+        else if (a == "--rockets") startAmmo = atoi(argv[++i]); else if (a == "--raceguns") raceGuns = true; else if (a == "--noraceguns") raceGuns = false; else if (a == "--botpace" && i + 1 < argc) botPace = (float)atof(argv[++i]); else if (a == "--stock") upg::forceStock = true; else if (a == "--upg" && i + 1 < argc) upg::cliLv = atoi(argv[++i]); else if (a == "--points" && i + 1 < argc) upg::pts = atoi(argv[++i]); else if (a == "--course" && i + 1 < argc) selCourse = atoi(argv[++i]); else if (a == "--shield") startShield = true; else if (a == "--botrockets") startBotAmmo = atoi(argv[++i]); else if (a == "--nobotguns") botGuns = false;
         else if (a == "--nomech") mech::on = false;
         else if (a == "--mechat") {
             mech::on = mech::fixed = true;
@@ -987,7 +990,8 @@ int main(int argc, char** argv) { interior::init();
     if (!cliServers.empty()) { servers.clear(); for (auto h : cliServers) srvAdd(h); }   // --server: use exactly these (tests)
     if (cliAA >= 0) vidAA = nearestOpt(AA_OPT, 4, cliAA); if (cliAF >= 0) vidAF = nearestOpt(AF_OPT, 5, cliAF); if (fullSet) vidFull = true; if (!sizeSet) { w = vidW; h = vidH; } windowed = !vidFull;
     auto startGame = [&] {
-        if (cliXp < 0) career::loadOnce(); else xp = cliXp;   // 2.9.8.3 your level and the career's places
+        if (cliXp < 0) career::loadOnce(); else xp = cliXp;
+        { static bool upgLoaded = false; if (!upgLoaded) { upgLoaded = true; upg::load(); } }   // 5.5.0 your points and parts   // 2.9.8.3 your level and the career's places
         initTracks(); stockKeep(); if (!noSave || !tracksDirOverride.empty()) stockLoadAll(); loadSave(); chromeUnlocked = allKeys();
         driveprobe::start();   // (3.6.8 the 360: always, on its own thread; a PC: with --driveprobe)
         tcache::init(noSave);   // (3.6.9 where built tracks are kept: everywhere but the web; a test run that saves nothing only with --trackcache)

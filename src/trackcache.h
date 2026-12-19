@@ -154,7 +154,7 @@ static uint64_t key(int id, const TrackDef& d, bool preview, bool flat) {
 #ifdef FCF_GFX_XSDK
     h = fnv((const uint8_t*)"xsdk", 4, h);
 #endif
-    uint8_t pf[3] = { (uint8_t)preview, (uint8_t)flat, (uint8_t)g_noGL }; h = fnv(pf, 3, h);   // (g_noGL: a run with no graphics keeps no meshes) h = fnv((const uint8_t*)&id, 4, h);   // (id: a stock track's build can go by its place)
+    uint8_t pf[3] = { (uint8_t)preview, (uint8_t)flat, (uint8_t)g_noGL }; h = fnv(pf, 3, h); h = fnv((const uint8_t*)&id, 4, h);   // (g_noGL: a run with no graphics keeps no meshes. id: a stock track's build can go by its place; 5.5.0 that went into the comment in 3.7.6)
     auto F = [&](const void* p, size_t n) { h = fnv((const uint8_t*)p, n, h); };
     auto V = [&](const std::vector<float>& v) { uint32_t n = (uint32_t)v.size(); F(&n, 4); if (n) F(v.data(), n * 4); };
     // (every field the build can read, in binary: a track file's text rounds them)

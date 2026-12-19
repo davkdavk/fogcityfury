@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.4.2
+
+- **50 bots in the battle royale** (51 in the plane, you included). The gauntlet's queue holds six bots at most, so a
+  match still ends in about seven and a half minutes; every bot finds its way and climbs ladders (the bots' path finding
+  had room for 32).
+- **Cars left anyhow.** Twenty cars across the island, most of them out in the fields and lots, at any angle; one in
+  four somewhere near a road. Bots look further for one when they have a long way to go.
+- **Parked cars no longer copy your braking and accelerating** (they kept your car's nose dip and squat).
+
 ## What's new in 5.4.1
 
 - **Swimming is lighter and quicker.** A swimmer leaves a much smaller dent in the water (a third of a wader's push,

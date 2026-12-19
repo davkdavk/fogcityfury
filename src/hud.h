@@ -574,6 +574,7 @@ static void drawHUD() {
             if (bestLapRace > 0) fmtTime(t, bestLapRace); else snprintf(t, 32, "-:--.--"); snprintf(b, sizeof b, "BEST LAP    %s", t); ui.text(Wd / 2, 345, 4, white, b, 1);
             snprintf(b, sizeof b, "KEYS FOUND  %d/%d", keyCount(W.id), NKEYS); ui.text(Wd / 2, 390, 4, yel, b, 1);
             if (xpGot > 0 || levelledUp) { snprintf(b, sizeof b, levelledUp ? "+%d XP   LEVEL %d!   %d ROCKETS" : "+%d XP   LEVEL %d   %d ROCKETS", xpGot, level(), rocketCap()); ui.text(Wd / 2, 262, 2.4f, levelledUp ? V3(0.4f, 1, 0.5f) : V3(0.7f, 0.75f, 0.85f), b, 1); }   // 2.9.8.3
+            if (upg::got > 0) { snprintf(b, sizeof b, "+%d POINTS   %d TO SPEND IN THE GARAGE", upg::got, upg::pts); ui.text(Wd / 2, 290, 2.4f, V3(1, 0.82f, 0.15f), b, 1); }   // 5.5.0
             if (finalPlace == 1 && !timeUp) ui.text(Wd / 2, 440, 4, V3(0.4f, 1, 0.5f), "WINNER!", 1);
             if (rampage && !timeUp && finalPlace > NFIGHT) ui.text(Wd / 2, 440, 3, V3(1, 0.5f, 0.3f), "ONLY THE TOP 5 GO TO THE SHOWDOWN", 1);
             if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 500, 3.5f, white, resultsPrompt(), 1);

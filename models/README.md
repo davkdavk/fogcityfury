@@ -19,6 +19,21 @@ Conventions the conduit relies on (see the top of `tools/blender/fcf_model.py`):
 | Model | Source | Triangles | Licence |
 | --- | --- | --- | --- |
 | Ronin 120 (car 5) | `ronin/ronin.py` | 13k body, 0.7k wheel | made for this game |
+| Stallion GT (car 1, 5.5.0) | `stallion/stallion.blend` (prepared by `stallion/prep.py`: subdivision at level 1, its `roda` objects named `wheel_*`) | 27k body, 4k wheel | made by the user for this game |
+| Katana RS (car 2, 5.5.0) | `katana/katana.py` (with `carkit.py`) | 27k body, 2.9k wheel | made for this game |
+| Bruiser 4x4 (car 3, 5.5.0) | `bruiser/bruiser.py` (with `carkit.py`) | 30k body, 3.1k wheel | made for this game |
+| Ripdog (car 4, 5.5.0) | `ripdog/ripdog.py` (with `carkit.py`) | 29k body, 2.3k wheel | made for this game |
+
+`carkit.py` (5.5.0) builds a car from code the way `ronin.py` does, as a kit: a body lofted from cross-sections (`sec(y)`
+gives each one's heights and widths; creases keep the lines sharp after one level of subdivision; panel gaps are dark
+bands in the loft), lamps and vents that follow the body (`panel`, `nose_panel`), parts (`box`, `cyl`), a cabin seen
+through the glass, and wheels (tyre with tread and sidewall, a rim style, brake disc and calliper). `python3
+models/katana/katana.py -- look /tmp/k` renders four preview views; the conduit makes the header:
+
+    python3 tools/blender/fcf_model.py -- models/katana/katana.py katana
+
+The four built-in cars' models are their wheels where `carspec.h` puts them (x1.12 in the game); the Stallion's spec
+takes its sizes from the user's model.
 
 ## Adding any car: `fcf_car.py` (2.9.8.6)
 
