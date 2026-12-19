@@ -4857,6 +4857,40 @@ def every_bot_has_the_new_body_and_tubes_stay_tubes():
 
 
 @test
+def heads_come_off_and_the_fallen_fall():
+    """5.6.0 (the user: "fallen bots players need to fall over and have a death sequence. headshots need to the head to
+    sometimes blow off onto the ground, explode away and the bot fall to its knees and then fall completely down. The
+    explosions need to be a misture of meat chunks, electric sparks and little cogs"). A killing headshot (--killhead:
+    yours, with the sniper, at the nearest) takes the head: it flies, the neck bursts into meat, cogs and sparks. Downed
+    in the battle royale, a fighter lies where it fell for a moment, still counted, before the gauntlet takes it."""
+    d = sim("--br", "--brplayers", 25, "--killhead", 125, seconds=126); g = d["gore"]
+    check(g[4] == 1 and g[0] >= 1, "the head came off, and burst", g)
+    check(g[1] >= 5 and g[2] >= 4 and g[3] >= 30, "meat, cogs and sparks", g[:4])
+    check(g[5] >= g[1] + g[2], "the pieces lie about, the head among them", g[5])
+    e = sim("--br", "--brplayers", 25, "--killhead", 125, seconds=124); check(d["alive"] >= e["alive"] - 1, "still in the match while it lies there", (e["alive"], d["alive"]))
+    br = open(os.path.join(ROOT, "src", "br.h")).read(); check("takeAt[v] = matchT + FALL_SHOW" in br and "takeFallen();" in br, "the gauntlet takes the fallen after they have fallen")
+    f = open(os.path.join(ROOT, "src", "foot.h")).read(); check("gore::rr(0, 1) < ch" in f and "seed * 1664525u" in open(os.path.join(ROOT, "src", "gore.h")).read(), "which headshots take the head: gore's own numbers, the game's left alone")
+
+
+@test
+def render_a_glass_chest_and_a_heart_that_races():
+    """5.6.0 (the user: "i want the chest to be transparent and beating heart. the heart needs to represent how active in
+    combat the character has been"; a picture of a red mannequin with a clear chest and a heart in it). The torso, waist
+    to collar, is glass, drawn after the solid scene; inside it a heart, its vessels, a steel spine and two cogs. The
+    heart beats at 56 a minute calm and up to 170 in a fight (shots, hits and kills; it ebbs), glowing as it beats; it
+    stops once the body has fallen. A headless body kneels, then falls (--shotpose 12)."""
+    B = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 70, "--cam", -461.5, 10.0, -71.45, -461.6, 9.97, -70.53)
+    _shot("glass_calm", *B, "--shotpose", 0, 0.5, "--shotcombat", 0); a, ra = _shot.last; g = ra["gore"]
+    check(g[5] > 300 and g[6] >= 1 and g[7] >= 1, "the glass chest drawn, a heart in it", g)
+    _shot("glass_solid", *B, "--shotpose", 0, 0.5, "--noglass"); b, rb = _shot.last
+    check(rb["gore"][5] == 0 and rb["gore"][6] == 0, "--noglass: solid", rb["gore"])
+    n = min(len(a), len(b)); diff = sum(1 for i in range(0, n, 3) if abs(a[i] - b[i]) > 12) / max(1, n / 3)
+    check(diff > 0.01, "you see into the chest (share of pixels apart)", round(diff, 4))
+    _shot("glass_race", *B, "--shotpose", 0, 0.5, "--shotcombat", 1); check(_shot.last[1]["gore"][10] > 160, "in a fight it races", _shot.last[1]["gore"][10])
+    _shot("headless", *B, "--shotpose", 12, 0.6); h = _shot.last[1]["gore"]; check(h[8] >= 1 and h[9] >= 1, "headless, it kneels and falls", h)
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3

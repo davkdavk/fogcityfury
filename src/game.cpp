@@ -493,7 +493,7 @@ static void racePoints();     // 5.5.0 points for a campaign or career race (cam
 #include "interior.h"   // 4.0 the interiors built into the game, fitted into the town's buildings
 #include "jetski.h"   // 3.6.10.25 a jetski on Bayside Breaker's lake in free roam
 #include "marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
-namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
+namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static bool canTake(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
 #include "br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
 #include "ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
 #include "elemental.h"   // 2.9.9.20 the Sand Elemental
@@ -928,6 +928,10 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--wsplash") { wsim::cliDrop = true; wsim::dropX = (float)atof(argv[++i]); wsim::dropZ = (float)atof(argv[++i]); }
         else if (a == "--nossr") g_noSSR = true;   // (3.6.10.22 reflections of the sky only, to compare)
         else if (a == "--nowalltex") g_noWallTex = true; else if (a == "--nowallphoto") walltex::off = true; else if (a == "--wallphoto" && i + 1 < argc) walltex::every = atoi(argv[++i]);   // (5.5.1 the drawn walls, to compare)   // (3.8.3 the walls' patterns from the shader, to compare)
+        else if (a == "--noglass") ualb::glassOff = true;   // 5.6.0 the fighters' chests solid, as they were
+        else if (a == "--killhead" && i + 1 < argc) cliKillHead = (float)atof(argv[++i]);   // 5.6.0 tests: a headshot kill, S seconds in
+        else if (a == "--headoff") cliHeadOff = true;   // 5.6.0 tests: every killing headshot takes the head
+        else if (a == "--shotcombat" && i + 1 < argc) shotCombat = (float)atof(argv[++i]);   // 5.6.0 screenshots: you, this far into a fight (the heart)
         else if (a == "--oldbody") ualb::off = true;   // (3.9.0 the old body, its parts posed by code, to compare)
         else if (a == "--oldmove") footOldMove = true;
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)

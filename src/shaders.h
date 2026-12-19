@@ -1184,6 +1184,7 @@ uniform sampler2D uBase, uNrm, uMR;
 #endif
 // 3.4 HIGH detail, material 6: a model's own base colour, normal (x in alpha, y in green) and roughness (g) / metal (b)
 uniform vec3 uPaint; uniform float uBrake, uChrome, uBurnt, uGone;   // uGone: 0 solid .. 1 faded away (wrecks dissolve through a dither pattern)
+uniform float uGlassA;   // 5.6.0 above 0: glass you see through (a fighter's chest, ualbody.h drawGlass), this clear head on, more at a slant
 void main(){
   vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
   // 3.4 material 6: the surface's own maps. Read for every pixel (a texture read inside a branch has no mip level to go
@@ -1224,6 +1225,7 @@ void main(){
     col = (base + metal)*(1.0-F) + env*(F + 0.07) + sunSpec;
     col = mix(col, env*mix(vec3(1.0),uPaint,0.75)*1.05 + sunSpec, uChrome);
   } else if(m==2){
+    if(uGlassA > 0.0){ float Fg = 0.04 + 0.96*pow(1.0 - ndv, 5.0); col = env*(0.3 + 0.7*Fg) + sunSpec*1.6 + vec3(0.55,0.7,0.8)*0.04*amb; finish(applyFog(col, vP), clamp(uGlassA + Fg*0.75, 0.0, 0.92)); return; }
     col = vec3(0.012,0.016,0.02)*amb + env*(0.22+0.78*F) + sunSpec;
   } else if(m==3){
     col = vC*2.1 + env*0.3;

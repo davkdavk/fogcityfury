@@ -86,6 +86,7 @@ static void next() {
 }
 // downed for the first time (br::killed): into the gauntlet. False: not this time (out as usual)
 static const int QCAP = 6;   // (5.4.2 the most waiting their turn)
+static bool canTake(int v) { return ready && v >= 0 && v < br::players && !used[v] && (v == 0 || (int)wq.size() < QCAP); }   // (5.6.0 br.h: it would take them, once they have fallen)
 static bool take(int v) {
     if (!ready || v < 0 || v >= br::players || used[v]) return false;
     if (v != 0 && (int)wq.size() >= QCAP) return false;   // 5.4.2 fifty bots: a bot downed with the queue full is out (you always get your place). Uncapped, the island emptied into the queue and a match ran 18 minutes
@@ -213,5 +214,5 @@ static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++)
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else
-namespace gnt { static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
+namespace gnt { static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static bool canTake(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
 #endif

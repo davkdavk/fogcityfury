@@ -90,7 +90,10 @@ static bool driving(int i); static bool inVehicle(int i);
 static bool hidden(int i) { return on && i >= 0 && i < NSLOT && air_[i].ph == P_PLANE; }
 static bool air(int i) { return on && i >= 0 && i < NSLOT && air_[i].ph != P_GROUND; }
 static bool over() { return on && stage == S_OVER; }   // the match is decided: nobody is hurt any more (a shell still in the air cannot take the win away)
-static int alive() { int n = 0; for (int i = 0; i < players; i++) if ((fighters[i].on || driving(i)) && fighters[i].alive) n++; return n; }
+// 5.6.0 (the user: "fallen bots players need to fall over and have a death sequence"): downed, a fighter falls and lies a
+// moment (its death plays out where it fell) before the gauntlet takes it; till then it still counts as in the match
+static const float FALL_SHOW = 3.0f; static float takeAt[NSLOT];
+static int alive() { int n = 0; for (int i = 0; i < players; i++) if (((fighters[i].on || driving(i)) && fighters[i].alive) || takeAt[i] > 0) n++; return n; }
 static bool land(V3 p) { return W.H(p.x, p.z) > 0.6f && !W.dry(p.x, p.z) && overMap(p); }   // dry ground a person can stand on, in the map
 
 // what a downed fighter drops, round where they fell: each gun they carried, a box of rounds, their armour. Online each
@@ -113,10 +116,15 @@ static void killed(int v, int by) {
     if (by >= 0 && by != v) snprintf(b, sizeof b, "%s  (%s)  %s", fighters[by].name, GN[fighters[by].gun % NGUNS], t.name);
     else { snprintf(b, sizeof b, "%s WAS TAKEN BY THE FOG", t.name); fogDeaths++; }
     addFeed(b, v == 0 || by == 0);
-    if (mode == 0 && !net && gnt::take(v)) { char g[64]; snprintf(g, sizeof g, "%s GOES TO THE GAUNTLET", t.name); addFeed(g, v == 0); return; }   // (5.0 downed once: the gauntlet)
+    if (by == 0 && v != 0) { char k[48]; snprintf(k, sizeof k, "YOU DOWNED %s", t.name); say(k, SAY_GOOD, 1.6f); }
+    if (mode == 0 && !net && gnt::canTake(v)) { takeAt[v] = matchT + FALL_SHOW; return; }   // (5.0 downed once: the gauntlet; 5.6.0 once it has fallen: step)
     if (mode == 1) backAt[v] = matchT + DOM_BACK;   // (domination: back in a moment)
     if (v == 0) { myPlaceT = T; tone(160, 0.6f, 0.5f, 2, -60); }
-    if (by == 0 && v != 0) { char k[48]; snprintf(k, sizeof k, "YOU DOWNED %s", t.name); say(k, SAY_GOOD, 1.6f); }
+}
+static void takeFallen() {   // (5.6.0 the fallen whose moment is up: to the gauntlet, or out if it can't take them now)
+    for (int v = 0; v < players; v++) { if (takeAt[v] <= 0 || matchT < takeAt[v]) continue; takeAt[v] = 0;
+        if (gnt::take(v)) { char g[64]; snprintf(g, sizeof g, "%s GOES TO THE GAUNTLET", fighters[v].name); addFeed(g, v == 0); }
+        else if (v == 0) { myPlaceT = T; tone(160, 0.6f, 0.5f, 2, -60); } }
 }
 
 // ---- the loot ----
@@ -743,7 +751,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     player.pos = V3(HALF + 400, -50, HALF + 400); player.vel = V3(); carHidden = true;   // (your car is out of the way, out of sight)
     showdownOn = true; shdCut = true; shdPhase = SH_FIGHT; shdResult = false; shdSpectate = false; drops.clear(); rockets.clear(); shells.clear();
     q3Reset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
-    on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; fistDowns = earlyDowns = fled = 0; firstLandT = -1; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
+    for (float& t : takeAt) t = 0; on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; fistDowns = earlyDowns = fled = 0; firstLandT = -1; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
     layCrates(); layLoot(); bodyDrops = 0; vehCars = vehSkis = 0; layVehicles(); jet::leave();
     for (int i = 0; i < NSLOT; i++) {
         Fighter& f = fighters[i]; f = Fighter(); f.id = i; f.name = NAMES[i]; f.paint = i == 0 ? player.paint : (i * 3 + 1) % NPAINT; f.strafe = (i % 2) ? 1.0f : -1.0f;
@@ -842,7 +850,7 @@ static void domStep(float dt) {
         say(t == team(0) ? "YOUR SIDE WINS!" : "RED WINS", t == team(0) ? SAY_GOOD : SAY_WARN, 6); break; }
 }
 static void finish() { if (state != RACE) return; finished = true; shdResult = true; state = RESULTS; resultsT = 0; footMouseFire = false; }
-static void skip() { if ((stage == S_OVER && overT > 1.5f) || (!me.alive && me.deadT > 1.5f)) finish(); }
+static void skip() { if ((stage == S_OVER && overT > 1.5f) || (!me.alive && me.deadT > 1.5f && takeAt[0] <= 0)) finish(); }
 static void step(float dt) {
     extraCars.clear();   // 5.1.7 (the user: "stop the ability to clip into the cars in BR") its cars are solid to walk into and stand on, as the race's are
     for (CutChute& c : cutChutes) { c.t += dt; c.v.y += (1.2f - c.v.y) * (1 - expf(-2.0f * dt)); c.v.x *= expf(-0.5f * dt); c.v.z *= expf(-0.5f * dt); c.p = c.p + c.v * dt; }   // 5.2.2 a cut canopy: no weight under it, it lifts and drifts
@@ -868,7 +876,7 @@ static void step(float dt) {
     }
     { size_t w = 0; for (size_t i = 0; i < drops.size(); i++) if (drops[i].back <= 0) drops[w++] = drops[i]; drops.resize(w); }   // (taken: gone for good)
     for (auto& b : brain) { if (b.drop >= (int)drops.size()) b.drop = -1; }
-    int n = alive();
+    takeFallen(); int n = alive();
     if (mode == 1) domStep(dt);
     if (!net && mode == 0 && stage != S_OVER && n <= 1 && stage != S_PLANE) {   // (online the server calls it: netbr.h)
         stage = S_OVER; overT = 0; winner = -1; for (int i = 0; i < players; i++) if (fighters[i].alive) { winner = i; fighters[i].place = 1; }
@@ -1122,7 +1130,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
     fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); fprintf(o, ",\"botDrive\":[%d,%d,%d,%d,%.0f]", carHits, carReverses, carBails, carArrived, carDriveT); { int off = 0, skew = 0; for (const Veh& v : vehs) if (v.kind == V_CAR) { if (W.RD(v.p.x, v.p.z) > 30) off++; float best = 9; for (int k = 0; k < W.n; k += 8) if (flatDist(V3(W.ts[k].x, 0, W.ts[k].z), v.p) < 40) { const V3 d(W.ts[(k + 1) % W.n].x - W.ts[k].x, 0, W.ts[(k + 1) % W.n].z - W.ts[k].z); best = std::min(best, fabsf(sinf(v.yaw - atan2f(d.x, d.z)))); } if (best > 0.25f) skew++; }   // 5.4.2 tests: cars more than 30 m from a road; cars not in line with the road by them
         fprintf(o, ",\"vehSpread\":[%d,%d]", off, skew); } if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
-      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, stashFloat, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2]); } fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
+      fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, stashFloat, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2]); } fprintf(o, ",\"gore\":[%d,%d,%d,%d,%d,%d,%.1f,%.1f,%.1f]", gore::bursts, gore::meatThrown, gore::cogsThrown, gore::sparksThrown, headsOff, (int)gibs.size(), lastHeadAt.x, lastHeadAt.y, lastHeadAt.z);   /* (5.6.0 bursts, meat, cogs, sparks, heads blown off, gibs about) */ fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

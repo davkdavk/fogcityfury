@@ -37,7 +37,8 @@ static const float ROCKET_V = 48.0f, ROCKET_LIFE = 3.0f;   // 3.9.6 the rocket l
 static std::vector<Shell> shells;
 // blood: a spray where a shot lands, splats on the ground that fade, and (after a grenade) the pieces
 struct Splat { V3 p; float r, age; };
-struct Gib { V3 p, v; float rx, ry, spinX, spinY, age; int part, paint; bool robot = false; V3 col; };   // robot: a mini Warden's piece (part: a mech::P_ part, col its paint)   // part: 0 torso, 1 helmet, 2 upper arm, 3 forearm, 4 thigh, 5 shin
+enum { K_PART = 0, K_MEAT = 2, K_COG = 3, K_HEAD = 4 };   // (5.6.0 a gib's kind: a body part, a chunk of meat, a cog, a blown-off head)
+struct Gib { V3 p, v; float rx = 0, ry = 0, spinX = 0, spinY = 0, age = 0; int part = 0, paint = 0; bool robot = false; V3 col; int kind = K_PART; };   // (5.6.0 each field its default: a burst's pieces left paint unset, and PAINTS[] was read past its end)   // robot: a mini Warden's piece (part: a mech::P_ part, col its paint)   // part: 0 torso, 1 helmet, 2 upper arm, 3 forearm, 4 thigh, 5 shin
 static std::vector<Splat> splats; static std::vector<Gib> gibs; static int gibCount = 0;   // gibCount: test metric
 static const V3 BLOOD(0.42f, 0.015f, 0.02f);
 
@@ -47,6 +48,7 @@ static V3 yawRight(float yaw) { return V3(-cosf(yaw), 0, sinf(yaw)); }      // t
 static int shdAlive() { int n = 0; for (auto& f : fighters) if (f.on && f.alive) n++; return n; }
 static V3 earPos() { if (shdSpectate && shdWatch >= 0 && shdWatch < NSLOT && fighters[shdWatch].on) return fighters[shdWatch].pos; return me.on ? me.pos : player.pos; }   // where sounds are heard from (5.0.2 watching someone: where they are)
 static void sfx(V3 at, float f, float dur, float vol, int type = 0, float slide = 0, float delay = 0) { if (otherWorld(at)) return; float k = clampf(1.15f - len(at - earPos()) / 70, 0, 1); if (k > 0.03f) tone(f, dur, vol * k, type, slide, delay); }
+#include "gore.h"   // 5.6.0 meat, cogs, sparks; the heart
 // 2.9.9.30 a sample from gunsfx.h, placed: by your ear, louder and on its side, duller further off (heard out to 180 m)
 static bool canSee(V3 a, V3 b, bool cars);
 static int sndOccluded = 0;   // (4.4 the tests: sounds heard through a wall)
@@ -273,13 +275,41 @@ static void gibFighter(Fighter& t, V3 from) {
     for (int i = 0; i < 70; i++) { V3 d = norm(V3(grng.r(-1, 1), grng.r(-0.2f, 1.3f), grng.r(-1, 1))); spawn(c, d * grng.r(2, 12), grng.r(0.5f, 1.3f), grng.r(0.10f, 0.30f), 0, BLOOD * grng.r(0.7f, 1.6f), 1, 0, -14); }   // chunks
     for (int i = 0; i < 6; i++) spawn(c + V3(grng.r(-0.5f, 0.5f), grng.r(-0.4f, 0.6f), grng.r(-0.5f, 0.5f)), V3(grng.r(-1, 1), grng.r(0.5f, 2), grng.r(-1, 1)), grng.r(0.6f, 1.0f), 0.9f, 2.6f, BLOOD * 1.4f, 0.6f, 0, 0.2f);   // a red cloud
     splat(t.pos, 1.5f); for (int i = 0; i < 16; i++) { float a = grng.r(0, 6.28f), r = grng.r(0.6f, 4.5f); splat(t.pos + V3(cosf(a) * r, 0, sinf(a) * r), grng.r(0.2f, 0.7f)); }
+    gore::burst(c, t.pos - from, 1.6f);   // 5.6.0 meat, cogs and sparks with the rest
     sfx(t.pos, 90, 0.5f, 0.8f, 1, -40); sfx(t.pos, 300, 0.25f, 0.5f, 1, -200);
 }
+// 5.6.0 (the user: "headshots need to the head to sometimes blow off onto the ground, explode away and the bot fall to its
+// knees and then fall completely down"): the head flies off the way the shot went, rolls where it lands; the neck bursts
+// (meat, cogs, sparks), and the body kneels and falls (ualbody.h). Which killing headshots: most with a sniper or shotgun,
+// more than half with a rifle, under half otherwise (gore's own numbers); --headoff: every one
+static int headsOff = 0; static bool cliHeadOff = false; static V3 lastHeadAt;   // (lastHeadAt: tests, where the last head came off)
+static void popHead(Fighter& t, V3 dir) {
+    t.headOff = true; headsOff++; lastHeadAt = t.pos;
+    V3 h = t.pos + V3(0, 1.62f - 0.45f * t.crouchK, 0); V3 d = len(V3(dir.x, 0, dir.z)) > 0.1f ? norm(V3(dir.x, 0, dir.z)) : yawDir(t.yaw + (float)M_PI);
+    Gib g; g.p = h + V3(0, 0.05f, 0); g.v = d * gore::rr(4, 7) + V3(gore::rr(-1, 1), gore::rr(3.5f, 5.5f), gore::rr(-1, 1)); g.rx = 0; g.ry = t.yaw;
+    g.spinX = gore::rr(-12, 12); g.spinY = gore::rr(-8, 8); g.age = 0; g.part = 0; g.paint = t.paint; g.kind = K_HEAD; gibs.push_back(g);
+    gore::burst(h - V3(0, 0.1f, 0), d, 1.0f);
+    for (int i = 0; i < 5; i++) splat(t.pos + d * gore::rr(0.6f, 2.8f) + V3(gore::rr(-0.6f, 0.6f), 0, gore::rr(-0.6f, 0.6f)), gore::rr(0.2f, 0.5f));
+}
+static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce);
+static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, you shoot the nearest one standing in the head with the sniper)
 static void stepBlood(float dt) {
+    if (cliKillHead >= 0 && T >= cliKillHead && me.on) { cliKillHead = -1; int best = -1; float bd = 1e9f;
+        for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
+        if (best >= 0) { V3 d = norm(fighters[best].pos - me.pos); shotGun = G_SNIPER; headHit = true; damageFighter(fighters[best], 999, 0, d, false); headHit = false; shotGun = -1; } }
     for (auto& s : splats) s.age += dt; while (!splats.empty() && splats.front().age > 45) splats.erase(splats.begin());
     for (size_t i = 0; i < gibs.size();) {
         Gib& g = gibs[i]; g.age += dt; g.v.y -= 20 * dt; g.p = g.p + g.v * dt; g.rx += g.spinX * dt; g.ry += g.spinY * dt;
         float gr = W.ground(g.p.x, g.p.z, g.p.y + 0.5f) + 0.07f;
+        if (g.kind == K_COG || g.kind == K_MEAT || g.kind == K_HEAD) {   // 5.6.0 (gore.h: its own numbers, not grng) a cog rings and bounces, meat and a head slap down and leave blood
+            const bool cg = g.kind == K_COG;
+            if (g.p.y < gr) { g.p.y = gr; if (!cg && g.v.y < -2.5f) splat(g.p, gore::rr(0.15f, 0.45f)); if (cg && g.v.y < -3.0f) spawn(g.p, V3(gore::rr(-2, 2), gore::rr(1, 3), gore::rr(-2, 2)), 0.2f, 0.03f, 0, V3(4, 2.6f, 0.8f), 1, 1, -10);
+                g.v.y = -g.v.y * (cg ? 0.45f : 0.22f); g.v.x *= cg ? 0.7f : 0.5f; g.v.z *= cg ? 0.7f : 0.5f; g.spinX *= 0.5f; g.spinY *= 0.5f;
+                if (fabsf(g.v.y) < 0.6f) { g.v = V3(g.v.x * 0.8f, 0, g.v.z * 0.8f); g.spinX = 0; g.spinY *= g.kind == K_HEAD ? 0.9f : 0.0f; if (g.kind == K_HEAD) g.rx = g.rx * 0.9f; } }   // (a head rolls a little)
+            else if (!cg && g.age < (g.kind == K_HEAD ? 2.5f : 1.0f) && gore::rr(0, 1) < dt * 25) spawn(g.p, V3(), 0.35f, 0.07f, 0, BLOOD, 1, 0, -6);
+            if (g.age > 14) { gibs[i] = gibs.back(); gibs.pop_back(); } else i++;
+            continue;
+        }
         if (g.p.y < gr) { g.p.y = gr; if (g.v.y < -2.5f) splat(g.p, grng.r(0.15f, 0.4f)); g.v.y = -g.v.y * 0.28f; g.v.x *= 0.55f; g.v.z *= 0.55f; g.spinX *= 0.4f; g.spinY *= 0.4f; if (fabsf(g.v.y) < 0.6f) { g.v = V3(g.v.x * 0.8f, 0, g.v.z * 0.8f); g.spinX = g.spinY = 0; } }
         else if (g.age < 1.2f && grng.f() < dt * 25) spawn(g.p, V3(), 0.35f, 0.07f, 0, BLOOD, 1, 0, -6);   // each piece trails drops
         if (g.age > 14) { gibs[i] = gibs.back(); gibs.pop_back(); } else i++;
@@ -393,7 +423,8 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if (br::over()) return;   // (Pub Dick's BG: the match is decided)
     if (by > 0 && by < NSLOT && fighters[by].bot && shotGun >= 0) { botGunHits++; if (headHit) botHeads++; }   // (5.1.7 tests: how often a bot's hit is the head)
     if (headHit) dmg *= 2;   // a headshot: double
-    float a = pierce || headHit ? 0.0f : std::min(t.armour, dmg * 0.7f); t.armour -= a; t.hp -= dmg - a; t.hurtT = 0.25f;   // (2.9: a vest does not cover the head)
+    float a = pierce || headHit ? 0.0f : std::min(t.armour, dmg * 0.7f); t.armour -= a; t.hp -= dmg - a; t.hurtT = 0.25f;
+    t.combat = std::min(1.0f, t.combat + 0.12f); if (by >= 0 && by < NSLOT && by != t.id) fighters[by].combat = std::min(1.0f, fighters[by].combat + 0.07f + (t.hp <= 0 ? 0.25f : 0.0f));   // 5.6.0 the heart: hurt, hitting, a kill   // (2.9: a vest does not cover the head)
     if (by == 0 && &t != &me) { if (a > 0.5f) dmgNum(t.pos + V3(0, 1.9f, 0), a, 2, t.id); if (dmg - a > 0.05f) dmgNum(t.pos + V3(0, 1.9f, 0), dmg - a, headHit ? 1 : 0, t.id); }
     if (by >= 0 && by != t.id) { t.hitBy = by; t.hitByT = 0; t.vel = t.vel + V3(dir.x, 0, dir.z) * 1.0f; }
     if (t.mini) { for (int i = 0; i < 6; i++) spawn(t.pos + V3(0, 1.1f, 0), V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.3f, 0.07f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9); }   // a mini Warden sparks, it does not bleed
@@ -401,6 +432,7 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if (by == 0 && &t != &me) { me.hits++; hitFlash = 0.2f; if (headHit) { me.heads++; headshots++; headFlash = 0.3f; tone(3300, 0.06f, 0.32f, 2, 900); } else tone(1900, 0.035f, 0.22f, 2); }
     if (mine(t)) { hurtFlash = 0.45f; if (by >= 0) hurtAng = wrapPi(atan2f(-dir.x, -dir.z) - footYaw); shake = std::max(shake, 0.22f); rumble(0.6f, 120); tone(150, 0.12f, 0.45f, 1); }
     else sfx(t.pos, 420, 0.06f, 0.25f, 1);
+    if (t.hp <= 0 && headHit && !t.mini && !pierce && !t.headOff) { float ch = shotGun == G_SNIPER || shotGun == G_SHOTGUN ? 0.85f : shotGun == G_RIFLE ? 0.6f : 0.45f; if (cliHeadOff || gore::rr(0, 1) < ch) popHead(t, dir); }
     if (t.hp <= 0) { if (by == 0 && &t != &me) { killFlash = 0.5f; tone(660, 0.09f, 0.4f, 2); tone(990, 0.18f, 0.4f, 2, 0, 0.08f); } killFighter(t, by); }
 }
 static void hurtCar(Car& c, float dmg, V3 at) {
@@ -480,7 +512,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     if (ads && f.run < 0.4f && f.bloom < 0.05f && g.pellets == 1) s = 0;
     if (!ads && !settled) s = std::max(s, HIP_SPREAD[gi] * (1 - 0.3f * f.crouchK) * (f.air ? 1.5f : 1.0f) * (f.bot ? 1.0f + 1.2f * expf(-f.aimT / 0.5f) : 1.0f));   // 5.1.7 the hip is the hip (a bot that has just seen them, wilder still)
     shotNoHead = (f.bot && !settled) || (!f.bot && !ads && !tAim && !hipMouse && f.target >= 0);   // (5.1.7 the lock's shot or an unsettled bot's: never the head)   // (settled, still, down the sights: the first shot goes exactly where it points)
-    f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0;   // (crouched, it opens less)
+    f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0; f.combat = std::min(1.0f, f.combat + 0.03f);   // (crouched, it opens less)
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
         f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
         gunSound(gi, o); bool hit = false;
@@ -607,6 +639,7 @@ static bool botMaySwim(const Fighter& f) {   // in it already, or the one it is 
 }
 static float botWallT = 0, botCarT = 0;   // (tests) bot-seconds spent walking into a wall, and into a car
 static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canMove) {
+    f.combat = std::max(0.0f, f.combat - dt * 0.033f);   // (5.6.0 the heart settles in half a minute)
     f.sinceShot += dt; if (f.sinceShot > 0.18f) f.bloom = std::max(0.0f, f.bloom - dt * FEEL[f.gun].bloomBack * (f.run < 0.5f ? 1.0f : 0.6f));   // (holding the trigger keeps it open)
     f.cd = std::max(0.0f, f.cd - dt); f.hurtT = std::max(0.0f, f.hurtT - dt); f.kick = std::max(0.0f, f.kick - dt * 7); f.rollCD = std::max(0.0f, f.rollCD - dt); f.hitByT += dt;
     stepHandling(f, dt);
@@ -1285,7 +1318,7 @@ static Pose drawPose(const Fighter& f) {
 }
 static void plantForTests(const Fighter& f) { (void)drawPose(f); }
 // 2.9.9.22 --shotpose N U (screenshots): you, held in one of the poses the pose check uses, U (0..1) through it
-static int shotPose = -1; static float shotPoseU = 0.5f, shotReload = -1;   // (--shotreload U: you, held U of the way through a reload)
+static int shotPose = -1; static float shotPoseU = 0.5f, shotReload = -1, shotCombat = -1;   // (5.6.0 shotCombat: the heart's pace for a screenshot)   // (--shotreload U: you, held U of the way through a reload)
 static void holdPose(Fighter& q, int st, float u) {
     q.stride = u * 6.3f;
     switch (st) {
@@ -1296,8 +1329,11 @@ static void holdPose(Fighter& q, int st, float u) {
     case 6: q.slideT = 0.4f; q.slideK = 1; q.crouchK = 1; q.run = 8; break;
     case 8: q.rollT = ROLL_LEN * (1 - u); break;
     case 10: q.cheer = u; break;
+    case 9: q.alive = false; q.deadT = u * 4; break;   // (5.6.0 down: U of the way through four seconds of falling)
+    case 12: q.alive = false; q.deadT = u * 4; q.headOff = true; break;   // (5.6.0 the head blown off: kneeling, then down)
     default: break;
     }
+    if (shotCombat >= 0) q.combat = shotCombat;
 }
 static void holdPoseFor(Fighter& q, int st, float u) { holdPose(q, st, u); }
 static bool scopeSeen();   // (showdown.h: looking through the AK's scope)
@@ -1396,6 +1432,13 @@ static void drawFighters(Prog& p, bool lit) {
     for (auto& g : gibs) {   // what a grenade leaves
         float gone = clampf((g.age - 11) / 3, 0, 1); if (!lit && gone > 0.5f) continue;
         if (lit) { p.v3("uPaint", PAINTS[g.paint]); p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", gone); }
+        if (g.kind == K_MEAT || g.kind == K_COG || g.kind == K_HEAD) {   // 5.6.0 a chunk of meat (wet: the paint's clear coat), a steel cog, a head
+            gore::build(); const M4 M = mul(translate(g.p), mul(rotY(g.ry), rotX(g.rx)));
+            if (g.kind == K_MEAT) { if (lit) p.v3("uPaint", gore::MEAT); p.m4("uModel", M); gore::meat[g.part % 3].draw(); }
+            else if (g.kind == K_COG) { if (lit) { p.v3("uPaint", gore::STEEL); p.f1("uChrome", 0.7f); } p.m4("uModel", M); gore::cog.draw(); if (lit) p.f1("uChrome", 0); }
+            else ualb::drawHead(p, M);
+            continue;
+        }
         if (g.robot) { if (lit) { p.v3("uPaint", g.col); p.f1("uBurnt", 0.5f); } p.m4("uModel", mul(translate(g.p), mul(rotY(g.ry), mul(rotX(g.rx), scale(mech::MINI, mech::MINI, mech::MINI))))); mech::part[g.part].draw(); if (lit) p.f1("uBurnt", 0); continue; }
         p.m4("uModel", mul(translate(g.p), mul(rotY(g.ry), rotX(g.rx)))); Mesh* part[6] = { &fTorso, &fHead, &fUpperArm, &fForeArm, &fThigh, &fShin }; part[g.part]->draw();
     }

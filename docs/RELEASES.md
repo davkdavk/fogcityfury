@@ -2,6 +2,18 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.5.4
+
+- **Every bot has the new body.** The animated body only had room for 32 fighters, a limit left over from 25-player
+  matches. Since matches went to 51, bots 32 onwards and the jetski riders fell back to the old model. Now all of them
+  get the new one.
+- **The Bruiser, tidied.** Its tubes no longer balloon up close (each is one even diameter), the bull bar is a
+  rectangular frame of square steel, the bumpers are crisp, the headlights are proper lamps with indicators, and the
+  tailgate is flat and square with tail lamps on the corners. The Katana and Ripdog get the same cleaner tubes and
+  bevels.
+- **Jetskis ride over the harbour tunnels.** The tunnel's strip had counted as dry land for the jetski too, a wall
+  across the water. Now you can cross wherever the sea is over the tube's roof.
+
 ## What's new in 5.5.3
 
 - **The Stallion's wheels run true.** The model had its front wheels steered in Blender, and the importer kept one of

@@ -717,6 +717,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         else drawCars(pCar, true, playerCarDrawn());
         carTessPass = false;
     }
+    if (mainPass && (DRAW_MASK & DM_CARS)) { setCommon(pCar, VP, cam, hdr); pCar.i1("uEnv", 1); ualb::drawGlass(pCar); }   // 5.6.0 the fighters' glass chests, over what is in and behind them
     if (mainPass && (DRAW_MASK & DM_WRECKAGE)) {
         traceDraw("wreckage+pickups");
         setCommon(pCar, VP, cam, hdr); pCar.i1("uEnv", 1); drawWreckage(pCar, true);

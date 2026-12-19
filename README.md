@@ -92,17 +92,20 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.5.4
+## What's new in 5.6.0
 
-- **Every bot has the new body.** The animated body only had room for 32 fighters, a limit left over from 25-player
-  matches. Since matches went to 51, bots 32 onwards and the jetski riders fell back to the old model. Now all of them
-  get the new one.
-- **The Bruiser, tidied.** Its tubes no longer balloon up close (each is one even diameter), the bull bar is a
-  rectangular frame of square steel, the bumpers are crisp, the headlights are proper lamps with indicators, and the
-  tailgate is flat and square with tail lamps on the corners. The Katana and Ripdog get the same cleaner tubes and
-  bevels.
-- **Jetskis ride over the harbour tunnels.** The tunnel's strip had counted as dry land for the jetski too, a wall
-  across the water. Now you can cross wherever the sea is over the tube's roof.
+- **Glass chests and beating hearts.** Every fighter's torso, waist to collar, is clear glass. Inside are a heart,
+  its vessels, a steel spine and two brass cogs. The heart beats 56 times a minute when calm and up to 170 in a
+  fight: every shot, hit and kill speeds it up, and it settles over about half a minute. It glows on each beat and
+  stops after death.
+- **Heads come off.** A killing headshot sometimes blows the head off (most sniper and shotgun headshots, over half
+  with a rifle, fewer otherwise). The head flies off and rolls where it lands, the neck bursts into meat chunks,
+  electric sparks and little cogs, and the body drops to its knees, sways, then falls forward flat. Grenade gibs get
+  the same meat, sparks and cogs.
+- **The fallen fall.** In the battle royale a downed fighter now lies where it fell for three seconds before the
+  gauntlet takes it, instead of vanishing on the spot.
+- The glass chest is drawn wherever bodies are bent on the graphics card (everything but `--cpuskin`); `--noglass`
+  shows the solid body.
 
 ## For developers and AI models
 
