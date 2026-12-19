@@ -1232,6 +1232,14 @@ void main(){
   } else if(m==4){
     col = vC*(0.25*(amb+uSunCol*ndl*sh) + 0.25 + uNight*1.2 + uBrake*2.6);
   } else if(m==5){
+    if(vUV.x > 9.0){   // 5.6.1 kevlar (ualbody.h's armour): a two-by-two twill of flat tows a centimetre wide, each raised in its
+      // middle, alternating across and along; the sheen runs along the raised fibres; far off it settles to its mean
+      vec2 q = vec2(vUV.x - 10.0, vUV.y)*95.0; vec2 c = floor(q), fq = fract(q); float along = mod(floor((c.x + c.y)*0.5), 2.0);
+      float raise = sin((along < 0.5 ? fq.y : fq.x)*3.14159); float fade = clamp(1.0 - max(fwidth(q.x), fwidth(q.y))*1.2, 0.0, 1.0);
+      float fib = mix(0.82, 0.62 + 0.42*raise, fade), shine = mix(0.5, raise*raise, fade);
+      col = vC*fib*(amb + uSunCol*ndl*sh) + env*F*0.22*shine + sunSpec*0.9*shine;
+      finish(applyFog(col, vP), 1.0); return;
+    }
     col = vC*(amb + uSunCol*ndl*sh);
 #ifdef FCF_HIGH
   } else if(m==7 || m==8){   // 3.6.10.5 a lamp of glass (cars.h lens): vUV is the lens's own -1..1 across. What is behind

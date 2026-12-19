@@ -56,6 +56,10 @@ struct Fighter {
     // (each shot, hit and kill adds to it; it ebbs in half a minute), the heart's pace from it; headOff: the head blown off
     // by the killing headshot (the body kneels, then falls)
     float combat = 0; bool headOff = false;
+    // 5.6.1 (the user: "Need armour pickups: Flak Jacket, boots, kevlar pants, helmet"). The flak jacket is armour as it
+    // was, taking 70% of a body hit while it lasts. The helmet and the pants have points of their own: the helmet takes
+    // most of a headshot and keeps the head on, the pants a quarter of a body hit. Boots: quicker on foot and in the shallows
+    float helmet = 0, pants = 0; bool boots = false;
     float jetT = 0, jetCD = 0;   // a mini Warden's jetpack: seconds of burst left; seconds till it can fire again
     bool on = false, alive = true, bot = false, mini = false, riding = false, rideGun = false; float rideRoll = 0, ridePitch = 0, rideSteer = 0, rideBump = 0, rideAimRel = 0;   /* (3.6.10.33 rideGun: a gun out on the jetski, held one-handed or both down the sights; rideAimRel: where it points, from the way the ski faces) */   // (3.6.10.25 riding: sat astride the jetski, hands on its bars)   // mini: a mini Warden (free roam, minis.h)
     int id = 0, paint = 0, car = -1; const char* name = "";   // car: -1 the player's, else ai[car]

@@ -4866,7 +4866,7 @@ def heads_come_off_and_the_fallen_fall():
     d = sim("--br", "--brplayers", 25, "--killhead", 125, seconds=126); g = d["gore"]
     check(g[4] == 1 and g[0] >= 1, "the head came off, and burst", g)
     check(g[1] >= 5 and g[2] >= 4 and g[3] >= 30, "meat, cogs and sparks", g[:4])
-    check(g[5] >= g[1] + g[2], "the pieces lie about, the head among them", g[5])
+    check(g[5] >= 14, "the pieces lie about, the head among them (a head's burst: 14 at least; a grenade's, earlier, may have gone)", g[5])
     e = sim("--br", "--brplayers", 25, "--killhead", 125, seconds=124); check(d["alive"] >= e["alive"] - 1, "still in the match while it lies there", (e["alive"], d["alive"]))
     br = open(os.path.join(ROOT, "src", "br.h")).read(); check("takeAt[v] = matchT + FALL_SHOW" in br and "takeFallen();" in br, "the gauntlet takes the fallen after they have fallen")
     f = open(os.path.join(ROOT, "src", "foot.h")).read(); check("gore::rr(0, 1) < ch" in f and "seed * 1664525u" in open(os.path.join(ROOT, "src", "gore.h")).read(), "which headshots take the head: gore's own numbers, the game's left alone")
@@ -4888,6 +4888,24 @@ def render_a_glass_chest_and_a_heart_that_races():
     check(diff > 0.01, "you see into the chest (share of pixels apart)", round(diff, 4))
     _shot("glass_race", *B, "--shotpose", 0, 0.5, "--shotcombat", 1); check(_shot.last[1]["gore"][10] > 160, "in a fight it races", _shot.last[1]["gore"][10])
     _shot("headless", *B, "--shotpose", 12, 0.6); h = _shot.last[1]["gore"]; check(h[8] >= 1 and h[9] >= 1, "headless, it kneels and falls", h)
+
+
+@test
+def armour_helmet_flak_pants_and_boots():
+    """5.6.1 (the user: "Need armour pickups: Flak Jacket, boots, kevlar pants, helmet"). Four pieces in the battle
+    royale's loot and crates and dropped by the downed: the flak jacket (the armour there was: 70% of a body hit), a
+    helmet (most of a headshot, and the head stays on: shot through, it is knocked off), kevlar pants (a quarter off a
+    body hit), boots (quicker, and the shallows slow you less). Each worn piece is the body's own skin pushed out and bent
+    with it; the HUD shows which you have."""
+    d = sim("--br", "--brplayers", 25, "--gear", "--killhead", 125, seconds=126); a, g = d["armour"], d["gore"]
+    check(a[0] == 50 and a[1] == 100 and a[2] == 100 and a[3] == 1, "--gear: all four on you", a)
+    check(a[4] >= 1 and a[5] >= 1 and g[4] == 0, "a headshot on a helmet: it takes the blow, is knocked off, the head stays on", (a, g[4]))
+    br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read()
+    check("D_HELMET, D_BOOTS, D_PANTS" in sd and "LOOT[n % 10]" in br and "kinds.push_back(D_HELMET)" in br, "the pieces are loot, and the downed drop what they wore")
+    B = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 70, "--shotpose", 0, 0.5, "--cam", -461.5, 10.0, -72.6, -461.6, 9.5, -70.53)
+    if RENDER:
+        _shot("armour_on", *B, "--gear"); on = _shot.last[1]["armour"][6]; _shot("armour_off", *B); off = _shot.last[1]["armour"][6]
+        check(on >= 4 and off == 0, "worn, drawn on the body", (on, off))
 
 
 @test
