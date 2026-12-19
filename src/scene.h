@@ -123,6 +123,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
     if (facade::tex) gfx::bind(5, facade::tex); p.i1("uFacade", 5); p.f1("uFacadeOn", facade::tex ? 1.0f : 0.0f);   // (3.6.10.66 the 360: unit 5, the bloom's, free while the world is drawn; its units stop at 9)
 #else
     if (facade::tex) gfx::bind(10, facade::tex); p.i1("uFacade", 10); p.f1("uFacadeOn", facade::tex ? 1.0f : 0.0f); p.f1("uWallTex", facade::tex && !g_noWallTex ? 1.0f : 0.0f); p.f1("uIntBase", (float)facade::INT0); pickIndoors(g_zoneEyeSet ? g_zoneEye : cam); setIndoors(p);
+    walltex::use(p);   // (5.5.1 the walls' photographs)
 #ifndef FCF_GFX_XSDK
     p.f1("uRtBounce", (rt::features() & 2) ? 1.0f : 0.0f);
 #endif   // (3.8.3 the walls' textures; --nowalltex the shader's patterns, to compare)

@@ -698,6 +698,9 @@ static const char* FS_WORLD = R"(
 in vec3 vP, vN, vC; in vec2 vUV; in float vMat;
 uniform sampler2DArray uFacade; uniform float uFacadeOn, uWallTex, uIntBase;   // (3.8.3 uWallTex: the walls' textures are in it, layers 12 on: a PC)   // 3.6.10.57 the façades' layers (facades.h): 1 where they're made (not the 360)
 uniform vec4 uKeySt;         // the backstreet to the key warehouse: x0, z0, x1, z1 (all zero if there is none)
+#ifdef FCF_HIGH
+uniform sampler2DArray uWallPhoto; uniform float uWallPhotoOn; uniform vec4 uPhotoMat, uPhotoSize; uniform float uPhotoMat4, uPhotoSize4;   // 5.5.1 photographed materials (walltex.h): two layers each; the one per wall kind (brick, stone, concrete, steel; board), -1 none; a tile's metres
+#endif
 uniform vec4 uKeyLot;        // the warehouse's plot (min x, min z, max x, max z): one paved yard, no streets through it
 #ifdef FCF_HIGH
 // 3.6.10.22 wet roads mirror the world (HIGH on OpenGL 4.x, in the wet): the mirrored ray is walked through last frame's
@@ -1044,9 +1047,11 @@ void main(){
       float see = uWallTex > 0.5 ? 1.0 - smoothstep(0.10, 0.6, max(fwidth(vUV.x), fwidth(vUV.y))) : 1.0 - smoothstep(0.025, 0.12, max(fwidth(vUV.x), fwidth(vUV.y)));   // (a pixel under about 2.5 cm: all of it; over 12 cm: none. 3.8.3 a texture, mipmapped, holds on to 60 cm)
       vec2 dUx = dFdx(vUV), dUy = dFdy(vUV);   // (3.8.3 the wall's texture is read in a branch: its mip from these)
       see *= uHiMat;
-      if(see > 0.0 && vUV.y >= 0.0){
-        float bh = hash(floor(vC.xy*91.0) + 5.7); bool warm = vC.r > vC.b*1.25;
-        int kind = home ? (bh < 0.72 ? 4 : 0) : warm ? (bh < 0.6 ? 0 : 1) : (bh < 0.55 ? 2 : 3);   // 0 brick, 1 stone, 2 concrete, 3 steel, 4 weatherboard (3.6.10.72 most houses are timber, painted their own colour)
+      float bh = hash(floor(vC.xy*91.0) + 5.7); bool warm = vC.r > vC.b*1.25;
+      int kind = home ? (bh < 0.72 ? 4 : 0) : warm ? (bh < 0.6 ? 0 : 1) : (bh < 0.55 ? 2 : 3);   // 0 brick, 1 stone, 2 concrete, 3 steel, 4 weatherboard (3.6.10.72 most houses are timber, painted their own colour)
+      float pm = uWallPhotoOn > 0.5 && uWallTex > 0.5 ? (kind == 0 ? uPhotoMat.x : kind == 1 ? uPhotoMat.y : kind == 2 ? uPhotoMat.z : kind == 3 ? uPhotoMat.w : uPhotoMat4) : -1.0;   // 5.5.1 a photographed material for this kind: mipmapped, it holds at every distance
+      float seeC = pm >= 0.0 ? uHiMat : see;   // (its colour as far as the wall is seen; its relief fades as the pattern's did)
+      if(seeC > 0.0 && vUV.y >= 0.0){
         vec3 Tw = normalize(cross(vec3(0.0, 1.0, 0.0), n)); vec2 g = vec2(0.0); float tone = 1.0, sp = 0.0, gl = 40.0; vec3 tint = vec3(1.0);
         if(kind == 0){          // brick: courses 10.5 cm high, bricks 29 cm long (a little over life size, to read from the road), every other course shifted half a brick
           vec2 b = vUV/vec2(0.29, 0.105); b.x += 0.5*mod(floor(b.y), 2.0); vec2 bi = floor(b), bf = fract(b);
@@ -1094,7 +1099,16 @@ void main(){
           tint = t0.rgb; g = vec2((hx - t0.a)*sign(su + 1e-6), hy - t0.a)*4.0;
         }
         vec3 wallC = mix(alb, alb*tint*1.25, tone);
-        alb = mix(alb, wallC, see*(1.0 - win));
+        if(pm >= 0.0){   // 5.5.1 the photograph: its own colours (the building's tints them a little, so no two streets match), its normal map, its roughness the shine
+          float ps = kind == 0 ? uPhotoSize.x : kind == 1 ? uPhotoSize.y : kind == 2 ? uPhotoSize.z : kind == 3 ? uPhotoSize.w : uPhotoSize4;
+          vec2 pu = vUV/ps, pgx = dUx/ps, pgy = dUy/ps;
+          vec4 c0 = textureGrad(uWallPhoto, vec3(pu, pm*2.0), pgx, pgy), c1 = textureGrad(uWallPhoto, vec3(pu, pm*2.0 + 1.0), pgx, pgy);
+          float su = dot(dFdx(vP), Tw)*dUx.x + dot(dFdy(vP), Tw)*dUy.x; vec2 nt = c1.rg*2.0 - 1.0;
+          g = -vec2(nt.x*sign(su + 1e-6), nt.y)*1.6;
+          wallC = alb*c0.rgb*(kind == 0 ? 2.1 : 2.4);   // (the photograph's detail on the building's own colour: its mean is 0.5; brick a little deeper, as the drawn one)
+          sp = (1.0 - c1.b)*0.35; gl = mix(70.0, 8.0, c1.b);
+        }
+        alb = mix(alb, wallC, seeC*(1.0 - win));
         n = normalize(n - (Tw*g.x + vec3(0.0, 1.0, 0.0)*g.y)*0.45*see*(1.0 - win));
         spec = max(spec, sp*see*(1.0 - win)); gloss = mix(gloss, gl, see*(1.0 - win));
       }

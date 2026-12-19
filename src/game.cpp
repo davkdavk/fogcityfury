@@ -655,6 +655,7 @@ static int edToolNow() { return -1; }
 #endif
 #include "update.h"   // one step of the game: update(dt)
 #include "facades.h"   // 3.6.10.57 the façades' layers (a texture array drawn at start-up)
+#include "walltex.h"   // 5.5.1 photographed wall materials (a texture array decoded at start-up; a PC)
 #include "scene.h"   // drawing the 3D scene: cars, wreckage, fish, the world cells, grass, drawScene()
 // 3.7.6 a capture (the user: frames from where a bug shows, for me to load back): F12, or three fingers on a phone's
 // screen, saves this frame's picture and a text file: the command line that draws it again (track, mode, weather, ray
@@ -926,7 +927,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--gl33") plat::glForce33 = true;   // (3.6.10.2 the old OpenGL 3.3 path)
         else if (a == "--wsplash") { wsim::cliDrop = true; wsim::dropX = (float)atof(argv[++i]); wsim::dropZ = (float)atof(argv[++i]); }
         else if (a == "--nossr") g_noSSR = true;   // (3.6.10.22 reflections of the sky only, to compare)
-        else if (a == "--nowalltex") g_noWallTex = true;   // (3.8.3 the walls' patterns from the shader, to compare)
+        else if (a == "--nowalltex") g_noWallTex = true; else if (a == "--nowallphoto") walltex::off = true; else if (a == "--wallphoto" && i + 1 < argc) walltex::every = atoi(argv[++i]);   // (5.5.1 the drawn walls, to compare)   // (3.8.3 the walls' patterns from the shader, to compare)
         else if (a == "--oldbody") ualb::off = true;   // (3.9.0 the old body, its parts posed by code, to compare)
         else if (a == "--oldmove") footOldMove = true;
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)
@@ -1234,6 +1235,7 @@ int main(int argc, char** argv) { interior::init();
 
     { unsigned char w[4] = { 255, 255, 255, 255 }; gfx::Sampler s; gfx::tex2D(whiteTex, gfx::RGBA8, 1, 1, w, s); }
     buildCarMeshes();   // (3.6.10.5 the cars and the wheel)
+    walltex::build();   // (5.5.1)
     { uint64_t t0 = prof::now(); facade::build(); facadeMs = (float)((prof::now() - t0) / 1e6);   // (3.6.10.57 the façades' layers; 3.6.10.66 the 360 too, packed in one texture)
 #ifdef FCF_GFX_XSDK
       xsdk_log_write("boot: facades %d ms", (int)facadeMs);
