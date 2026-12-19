@@ -158,7 +158,7 @@ static void stepAI(Car& c, float dt, bool go, float playerProg) {
     int i = ((int)floorf(c.stot) % n + n) % n; float mc = 0; for (int q = 6; q < 90; q += 6) mc = std::max(mc, W.ts[(i + q) % n].curv);
     const jet::SkiSpec& SS = jet::SKIS[s.spec];
     float tgt = std::min(24 * SS.top * (0.99f - 0.012f * k), sqrtf(15.0f / std::max(mc, 1e-4f)));
-    tgt *= clampf(1 + (playerProg - c.stot) * 0.0007f, 0.92f, 1.08f) * AI_PACE[std::max(0, std::min(2, optAI))];
+    tgt *= clampf(1 + (playerProg - c.stot) * 0.0007f, 0.92f, 1.08f) * AI_PACE[std::max(0, std::min(2, optAI))] * aiLevelNow();   // (5.5.0)
     if (c.finishT >= 0) tgt = 12;
     // its line across the water: a lane now and then, round a slower racer close ahead on the side with room
     if (grng.f() < dt * 0.25f) c.latT = grng.r(-4.5f, 4.5f);

@@ -37,7 +37,7 @@ static float tyre(float x) { float a = fabsf(x), y = a < 1 ? sinf(a * 1.5708f) :
 
 static int carThumps = 0; static float carBodyDive = 0, carBodyRock = 0;   // (3.6.10.66 tests)
 static void stepPlayer(Car& c, const Input& in, float dt) {
-    const CarSpec& S = SPECS[c.type];
+    const CarSpec S = upg::specFor(c);   // (5.5.0 yours with its parts on: upgrades.h)
     if (c.dead) { c.deadT -= dt; if (c.deadT <= 0) respawn(c); return; }
     float cy = c.pos.y + 0.4f, gh = W.ground(c.pos.x, c.pos.z, cy), tH = W.H(c.pos.x, c.pos.z), tW = W.HW(c.pos.x, c.pos.z);
     bool gr = c.pos.y - gh < 0.15f, onPlat = gh > tH + 0.3f;
@@ -219,7 +219,7 @@ static void stepAI(Car& c, float dt, bool go, float playerProg) {
                 for (int q = 0; q < (int)br.ts.size() && q < 80 - ahead; q += 6) mc = std::max(mc, br.ts[q].curv); } }
     }
     const float sg = looseGrip(c.pos); float tgt = std::min(c.aiTop * (0.55f + 0.45f * wx().grip) * (0.6f + 0.4f * sg), sqrtf(21.0f * wx().grip * sg / std::max(mc, 1e-4f)));   // (5.0 sg: gravel and dirt hold less)
-    tgt *= clampf(1 + (playerProg - c.stot) * 0.0007f, 0.90f, 1.10f) * AI_PACE[std::max(0, std::min(2, optAI))];   // (2.9.9.3 easy, medium or hard)
+    tgt *= clampf(1 + (playerProg - c.stot) * 0.0007f, 0.90f, 1.10f) * AI_PACE[std::max(0, std::min(2, optAI))] * aiLevelNow();   // (2.9.9.3 easy, medium or hard. 5.5.0 aiLevelNow: faster the further on in the campaign or career)
     if (!go || c.finishT >= 0) tgt = go ? 22 : 0;
     c.speed += clampf(tgt - c.speed, -26 * dt, 12 * dt);
     if (c.brOn) {   // on the alternate route: metres along it, counted as the matching stretch of the loop
@@ -416,6 +416,7 @@ static void finishRace(bool tu) {
     xpGot = 0; levelledUp = false;
     if (!exploreMode) { int lv = level(); xpGot = xpFor(tu ? 0 : trialMode ? 3 : finalPlace); xp += xpGot; levelledUp = level() > lv;   // 2.9.8.3 experience: more the higher you place
         if (levelledUp) { char b[64]; snprintf(b, sizeof b, "LEVEL %d: YOU HOLD %d ROCKETS NOW", level(), rocketCap()); say(b, SAY_GOOD, 3); } career::save(); }
+    upg::got = 0; if (!tu) racePoints();   // (5.5.0)
     if (champOn && !tu) champRaceEnd();
     if (rampage && !tu && !(W.def && W.def->water) && showdownStart(finalPlace)) return;   // (3.6.10.36 a water race: no showdown on foot in the sea)
     if (trialMode && !tu) trialNewRecord = trialSave(W.id, raceLaps, raceT);   // rampage: the showdown takes over from here (you fight if you made the top five, and watch if not)

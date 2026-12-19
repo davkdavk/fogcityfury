@@ -401,7 +401,7 @@ static void startRace() {
     raceLaps = champOn ? CHAMP_LAPS[champRound] : selLaps * std::max(1, W.def->lapMul);
     weather = selWeather; settleWeather();
     exploreMode = selMode == 1;
-    rampage = false && (selMode == 2 || champOn);   // (5.1.7 rockets are back, rampage is not) trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race)
+    rampage = false && (selMode == 2 || champOn); trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race. 5.1.7 rockets are back, rampage is not. 5.5.0 trialMode had gone into that comment: MANIC was a plain race since 5.1.7)
     trialLaps.clear(); for (int k = 0; k < 8; k++) trialSplit[k] = trialBestSplit[k] = 0; trialNewRecord = false;
     if (trialMode) { static bool loaded = false; if (!loaded) { loaded = true; loadTrial(); } trialRecord = trialBestFor(W.id, raceLaps); loadGhost(W.id); ghostCur.clear(); }
     setupCars(!exploreMode);
