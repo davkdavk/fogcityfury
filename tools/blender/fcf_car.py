@@ -328,7 +328,7 @@ hubs, wheel_sets = {}, {}
 for key, lst in corners.items():
     big = max(lst, key=lambda t: max((t[2] - t[1]).y, (t[2] - t[1]).z)); a, b = big[1], big[2]
     for t in lst: a = Vector([min(a[i], t[1][i]) for i in range(3)]); b = Vector([max(b[i], t[2][i]) for i in range(3)])
-    hubs[key] = ((a + b) / 2, max(b.y - a.y, b.z - a.z) / 2); wheel_sets[key] = [t[0] for t in lst]
+    hubs[key] = ((a + b) / 2, (b.z - a.z) / 2); wheel_sets[key] = [t[0] for t in lst]   # (5.5.3 its height: a wheel posed steered is longer than it is round, never taller)
 # loose bits inside a wheel that were not named (a hub cap in the body object...) stay with the body: fine, they don't spin
 log('wheels: radius %.3f m, hubs %s' % (sum(h[1] for h in hubs.values()) / 4, ' '.join('(%.2f %.2f %.2f)' % tuple(h[0]) for h in hubs.values())))
 for ws in wheel_sets.values():
@@ -444,6 +444,21 @@ def join(os_, nm):
     if len(os_) > 1: bpy.ops.object.join()
     o = bpy.context.view_layer.objects.active; o.name = nm; return o
 wheel = join(wset, 'wheel'); wheel.data.transform(Matrix.Translation(-fr[0]))
+# 5.5.3 its axle on X: a model posed with its front wheels steered (the Stallion's were, 15 degrees) gave a wheel that sat
+# toed in and wobbled as the game spun it about X (the user: "the wheels are on crooked and wobbling"). The axle is
+# the direction the wheel is thinnest along (its points' least spread)
+def axle(o):
+    n = len(o.data.vertices); mx = sum((v.co for v in o.data.vertices), Vector()) / max(1, n); C = [[0.0] * 3 for _ in range(3)]
+    for v in o.data.vertices:
+        d = v.co - mx
+        for i in range(3):
+            for j in range(3): C[i][j] += d[i] * d[j]
+    ax = Vector((1, 0, 0))
+    for _ in range(60):   # (the least axis: power iteration on the inverse is fussy; on (trace - C) the least becomes the most)
+        t = C[0][0] + C[1][1] + C[2][2]; w = Vector([sum(((t if i == j else 0) - C[i][j]) * ax[j] for j in range(3)) for i in range(3)]); ax = w.normalized()
+    return ax if ax.x >= 0 else -ax
+ax = axle(wheel); tilt = math.degrees(ax.angle(Vector((1, 0, 0))))
+if tilt > 0.5: wheel.data.transform(ax.rotation_difference(Vector((1, 0, 0))).to_matrix().to_4x4()); log('wheel: its axle %.1f degrees off X (posed steered?): straightened' % tilt)
 body = join(body_objs, 'body')
 def tris(o): o.data.calc_loop_triangles(); return len(o.data.loop_triangles)
 def decimate(o, n):

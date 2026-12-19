@@ -4823,6 +4823,23 @@ def render_walls_carry_stone_plaster_steel_and_board_scans():
 
 
 @test
+def every_cars_wheels_turn_true():
+    """5.5.3 (the user: "the wheels on the new car are on crooked and wobbling as you drive along"): the Stallion's .blend
+    had its front wheels steered 15 degrees, and fcf_car.py kept the front right one as it was, so the game spun a
+    toed-in wheel about X. The importer now straightens a wheel onto its axle (the way it is thinnest) and measures
+    it by its height. Every car's wheel: as tall as it is long, its axle on X."""
+    import glob as _g
+    for f in sorted(_g.glob(os.path.join(ROOT, "src", "model_*.h"))):
+        s = open(f).read(); m = re.search(r"WHEEL_V\[\]\s*=\s*\{([^}]*)\}", s)
+        if not m: continue
+        v = [float(x) for x in m.group(1).replace("f", "").split(",") if x.strip()]; ys, zs = v[1::12], v[2::12]
+        ry, rz = (max(ys) - min(ys)) / 2, (max(zs) - min(zs)) / 2
+        check(abs(ry - rz) < 0.01 * max(ry, rz), "%s: its wheel round about its axle" % os.path.basename(f), (round(ry, 3), round(rz, 3)))
+    src = open(os.path.join(ROOT, "tools", "blender", "fcf_car.py")).read()
+    check("def axle(o):" in src and "(b.z - a.z) / 2" in src, "the importer straightens a wheel posed steered")
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3
