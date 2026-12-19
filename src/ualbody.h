@@ -276,7 +276,7 @@ static void buildGear() {
     V3 hl, hh; boneBox(6, hl, hh); const float headMid = (hl.y + hh.y) * 0.5f, headH = hh.y - hl.y;
     V3 al, ah; boneBox(17, al, ah); const float ankle = ah.y + 0.07f;
     V3 tl, th; boneBox(4, tl, th); V3 sl, sh_; boneBox(3, sl, sh_); const float tz = (std::min(tl.z, sl.z) + std::max(th.z, sh_.z)) * 0.5f, tcx = (tl.x + th.x) * 0.5f, tw = (th.x - tl.x) * 0.5f;
-    V3 ul, uh; boneBox(8, ul, uh); const float armTop = uh.y;
+    V3 ul, uh; boneBox(8, ul, uh); V3 ur, urh; boneBox(12, ur, urh); const float armZ[2] = { (ul.z + uh.z) * 0.5f, (ur.z + urh.z) * 0.5f };
     if (gHalfW <= 0) glassV(bindV[0]);   // (the torso's bounds: gWaist, gCollar)
     auto inGear = [&](int g, const SVt& v) -> bool {
         const int d = domBone(v); const V3& q = v.p;
@@ -284,11 +284,12 @@ static void buildGear() {
         case GR_HELMET: return d == 6 && q.y > headMid - 0.12f * headH;
         case GR_PANTS: return d == 1 || d == 15 || d == 19 || ((d == 16 || d == 20) && q.y > ankle);
         case GR_BOOTS: return d == 17 || d == 18 || d == 21 || d == 22 || ((d == 16 || d == 20) && q.y <= ankle + 0.01f);
-        default: {   // the flak jacket
-            const bool torso = (d == 2 || d == 3 || d == 4 || d == 7 || d == 11) && q.y > gWaist + 0.02f;
-            const bool back = q.z < tz - 0.005f, side = fabsf(q.x - tcx) > tw * 0.78f, strap = q.z >= tz && (fabsf(q.x - tcx - tw * 0.42f) < 0.02f || fabsf(q.x - tcx + tw * 0.42f) < 0.02f);
-            const bool shoulder = ((d == 7 || d == 11) && (q.z < tz || fabsf(q.x - tcx) > tw * 0.62f)) || ((d == 8 || d == 12) && q.y > armTop - 0.07f);   // (the collarbones' skin over the back and the outer shoulder only: over the front it hid the heart)
-            return (torso && (back || side || strap)) || shoulder; }
+        default: {   // the flak jacket (5.6.2 the user: "Needs to cover chest and backs of arms properly"): the whole torso, front
+            // and back, the collarbones, the shoulders, and the back of each upper arm down to the elbow
+            const bool torso = (d == 2 || d == 3 || d == 4 || d == 7 || d == 11) && q.y > gWaist - 0.005f;   // (all the glass and a little more: under the jacket the glass is not drawn)
+            const bool armBack = (d == 8 && q.z < armZ[0] + 0.012f) || (d == 12 && q.z < armZ[1] + 0.012f);
+            const bool cap = (d == 8 && q.y > uh.y - 0.07f) || (d == 12 && q.y > urh.y - 0.07f);
+            return torso || armBack || cap; }
         } };
     const float OFF[NGEAR] = { 0.016f, 0.010f, 0.011f, 0.014f }; const V3 COL[NGEAR] = { HELM, KEV, BOOT, KEV };
     for (int g = 0; g < NGEAR; g++) {
@@ -476,10 +477,10 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     if (skin::gpu) {   // 3.9.2 on the graphics card, every platform the 360 too: two halves of ten bones (what the shaders take), the mesh sent once
         buildGpu(); M4 S[NJ]; for (int j = 0; j < NJ; j++) S[j] = mul(G[j], invB[j]);
         for (int h = 0; h < 2; h++) { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[h][i]]; skin::gpuDraw(p, gm[h], S10, skin::GPU_NB);
-            if (h == 1 && glassTris) { if (!lit) skin::gpuDraw(p, gGlass, S10, skin::GPU_NB);   // (5.6.0 the glass: solid in the shadow; in the picture, drawn after the rest: drawGlass)
+            if (h == 1 && glassTris && f.armour <= 0) { if (!lit) skin::gpuDraw(p, gGlass, S10, skin::GPU_NB);   // (5.6.2 under a flak jacket the chest is covered: no glass, no heart, drawn)   // (5.6.0 the glass: solid in the shadow; in the picture, drawn after the rest: drawGlass)
                 else { memcpy(glassS[slot], S10, sizeof(M4) * skin::GPU_NB); glassAt[slot] = T; glassGone[slot] = f.alive ? 0.0f : clampf((f.deadT - 8) / 2.5f, 0, 1); } } }
         if (len(f.pos - camPos) < 120) drawGear(p, f, S);   // 5.6.1 the armour it wears
-        if (glassTris && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
+        if (glassTris && f.armour <= 0 && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
             buildInner();
             float bpm = 56 + 114 * clampf(f.combat, 0, 1); if (!f.alive) bpm *= clampf(1 - f.deadT / 3.5f, 0, 1);
             if (lit) { float dtc = clampf(T - heartT[slot], 0, 0.1f); heartT[slot] = T; heartPh[slot] += dtc * bpm / 60; }

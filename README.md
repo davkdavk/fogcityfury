@@ -92,17 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.6.1
+## What's new in 5.6.2
 
-- **Armour.** Four pieces in the battle royale's loot and crates, dropped by whoever was wearing them:
-  - **Flak jacket:** takes 70% of a body hit while it lasts.
-  - **Helmet:** takes most of a headshot, and keeps your head on. A shot through it knocks it off.
-  - **Kevlar pants:** take a quarter off body hits.
-  - **Boots:** make you quicker on foot and in the shallows.
-
-  Each piece is woven kevlar, shaped from the body itself and bending with it. The flak jacket leaves the glass chest
-  and heart showing. The HUD shows which pieces you're wearing and how much of each is left.
-- **The spine bends as one column.** It had been three rigid pieces that broke apart in a run.
+- **The flak jacket covers properly.** It now covers the whole torso front and back, the shoulders, and the backs of
+  the upper arms down to the elbow. Under it the glass chest and the heart are hidden (and not drawn, which saves the
+  work); take it off, or go without, to see them.
 
 ## For developers and AI models
 

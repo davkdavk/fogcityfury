@@ -119,6 +119,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.5.4 | New body for every bot; Bruiser tidied; jetskis over the tunnels | ualbody.h, carkit.py, bruiser.py, jetski.h | done |
 | 5.6.0 | Glass chests with beating hearts; heads blown off; death sequences; meat, sparks and cogs | gore.h, ualbody.h, foot.h, br.h | done |
 | 5.6.1 | Armour (flak jacket, helmet, kevlar pants, boots); the spine as one column | ualbody.h, foot.h, showdown.h, br.h, FS_CAR | done |
+| 5.6.2 | The flak jacket covers the chest and the backs of the arms | ualbody.h | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
