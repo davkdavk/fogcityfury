@@ -275,7 +275,6 @@ static void buildGear() {
     if (gearBuilt || g_noGL) return; gearBuilt = true; build();
     V3 hl, hh; boneBox(6, hl, hh); const float headMid = (hl.y + hh.y) * 0.5f, headH = hh.y - hl.y;
     V3 al, ah; boneBox(17, al, ah); const float ankle = ah.y + 0.07f;
-    V3 tl, th; boneBox(4, tl, th); V3 sl, sh_; boneBox(3, sl, sh_); const float tz = (std::min(tl.z, sl.z) + std::max(th.z, sh_.z)) * 0.5f, tcx = (tl.x + th.x) * 0.5f, tw = (th.x - tl.x) * 0.5f;
     V3 ul, uh; boneBox(8, ul, uh); V3 ur, urh; boneBox(12, ur, urh); const float armZ[2] = { (ul.z + uh.z) * 0.5f, (ur.z + urh.z) * 0.5f };
     if (gHalfW <= 0) glassV(bindV[0]);   // (the torso's bounds: gWaist, gCollar)
     auto inGear = [&](int g, const SVt& v) -> bool {
