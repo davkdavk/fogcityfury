@@ -155,7 +155,12 @@ static bool isRiding() { return riding; }
 namespace course { static void show(); static void hide(); }   // (the buoy course, below)
 static bool active() { return br::on ? state == RACE && !W.space : state == RACE && exploreMode && !netRace && !nc.on && !showdownOn && countdown <= 0 && W.id == TRACK && !W.space; }   // (Pub Dick's BG: jetskis at the shore of every island, br.h)
 static float skimT = 0;   // (3.6.10.66 tests: seconds yours has scraped over shallows)
-static bool water(float x, float z) { return W.HW(x, z) < -0.35f && !W.dry(x, z); }
+// 5.5.4 (the user: "you cant pass over the water tunnels with the jetski"): the tunnel's strip is dry for the cars in the
+// tube (World::dry), and it had been dry for the jetski too, a wall across the harbour. Over it the jetski's floor is the
+// tube's roof (its floor, H there, and the tube's height): water wherever that is under the surface, land at the mouths
+// where the roof comes out of the sea
+static float skiFloor(float x, float z) { return W.dry(x, z) ? W.H(x, z) + TUBE_TOP + TUBE_TH : W.H(x, z); }
+static bool water(float x, float z) { return skiFloor(x, z) < -0.35f; }
 
 // the lake: its middle from the water inside the island west of the causeway, then the shore towards the nearest stretch
 // of road, the jetski 4 m out from it on the water, nose to the lake
@@ -250,7 +255,7 @@ static void mount() {
 static bool shoreBy(V3 p, V3& best) {
     float bd = 1e9f;
     for (int a = 0; a < 32; a++) { V3 d(sinf(a * 0.19635f), 0, cosf(a * 0.19635f));
-        for (float r = 1.5f; r <= 9.0f; r += 0.5f) { V3 q = p + d * r; if (W.HW(q.x, q.z) > 0.05f) { if (r < bd) { bd = r; best = q; } break; } } }
+        for (float r = 1.5f; r <= 9.0f; r += 0.5f) { V3 q = p + d * r; if (skiFloor(q.x, q.z) > 0.05f) { if (r < bd) { bd = r; best = q; } break; } } }
     return bd <= 9;
 }
 static bool dismount() {
@@ -669,7 +674,7 @@ static void ride(Ski& s, Input in, float dt, bool rd) {
             if (sp > 6) { s.beachings++; skiTone(s, 160, 0.12f, 0.35f, 2); spray(s, s.pos + fw * 1.2f, 0.6f); }
             s.vel = s.vel * -0.15f; s.yawRate *= 0.3f; np.x = s.pos.x; np.z = s.pos.z;
         } else {   // 3.6.10.66 over a shoal (or any shallows) the hull scrapes: under 75 cm of water it drags, the shallower the more, spray off the bar
-            float dep = -W.HW(np.x, np.z), k = clampf((0.75f - dep) / 0.4f, 0, 1);
+            float dep = -skiFloor(np.x, np.z), k = clampf((0.75f - dep) / 0.4f, 0, 1);
             if (k > 0 && sp > 2) { s.vel = s.vel * expf(-1.8f * k * dt); if (grng.f() < k * 0.5f) spray(s, s.pos - fw * 0.8f, 0.35f * k); if (&s == &mine) skimT += dt; }
         }
     }

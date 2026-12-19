@@ -4840,6 +4840,23 @@ def every_cars_wheels_turn_true():
 
 
 @test
+def every_bot_has_the_new_body_and_tubes_stay_tubes():
+    """5.5.4 (the user: "why are some of the bots the old model"): the animated body had 32 slots, for 25 in a match;
+    since 5.4.2 (you and 50 bots) bots 32 on, and the jetski riders after them, fell back to the old body. Now a slot
+    for every fighter and rider. And (the user: "the tubing on the bruiser doesnt need to baloon out") carkit.py's
+    cylinders have flat ends: smooth all over, the tessellation near the camera blew the tubes up."""
+    ua = open(os.path.join(ROOT, "src", "ualbody.h")).read(); fi = open(os.path.join(ROOT, "src", "fighter.h")).read(); ma = open(os.path.join(ROOT, "src", "marine.h")).read()
+    check("SLOTS = NSLOT + 4 + NAI + 1;" in ua and "NSLOT + 4 + k" in ma, "a slot for every fighter and every rider")
+    # (the user: "you cant pass over the water tunnels with the jetski"): the tube's strip is dry for the cars inside it, and
+    # it was dry for the jetski too, a wall across the water. Now its floor there is the tube's roof
+    for t in (4, 5, 6):
+        d = sim("--track", t, "--state", 3, seconds=0.1); n, w = d["skiOverTube"]
+        check(n > 500 and w > n * 0.6, "track %d: the jetski rides over the tunnel where the sea is over it" % t, (n, w))
+    kit = open(os.path.join(ROOT, "models", "carkit.py")).read()
+    check("not (kind == 'cylinder' and len(p.vertices) > 4)" in kit, "a cylinder's ends flat")
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3

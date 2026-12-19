@@ -131,8 +131,11 @@ PARTS = []
 def part(kind, loc, scale=(1, 1, 1), rot=(0, 0, 0), m='trim', bevel=0.0, seg=2, **kw):
     getattr(bpy.ops.mesh, 'primitive_%s_add' % kind)(location=loc, rotation=rot, **kw); o = bpy.context.active_object; o.scale = scale
     o.data.materials.append(M[m]); bpy.ops.object.transform_apply(scale=True, rotation=True, location=False)
-    if bevel > 0: bv = o.modifiers.new('bv', 'BEVEL'); bv.width = bevel; bv.segments = seg; bv.limit_method = 'ANGLE'
-    for p in o.data.polygons: p.use_smooth = bevel > 0 or kind in ('cylinder', 'uv_sphere', 'torus')
+    if bevel > 0: bv = o.modifiers.new('bv', 'BEVEL'); bv.width = bevel; bv.segments = seg; bv.limit_method = 'ANGLE'; bv.harden_normals = True   # (5.5.4 its faces flat, only the bevel round: a bumper had come out a pillow)
+    for p in o.data.polygons: p.use_smooth = (bevel > 0 or kind in ('cylinder', 'uv_sphere', 'torus')) and not (kind == 'cylinder' and len(p.vertices) > 4)
+    # (5.5.4 a cylinder's ends flat, its sides round: smooth all over, an end's edge took the average of the side and the
+    # end, and the game's tessellation near the camera blew every tube up like a sausage. The user: "the tubing on the
+    # bruiser doesnt need to baloon out")
     PARTS.append(o); return o
 def box(c, half, m='trim', rot=(0, 0, 0), bevel=0.0, seg=2): return part('cube', c, half, rot, m, bevel, seg)
 def cyl(c, r, depth, m='trim', rot=(0, 0, 0), verts=24, bevel=0.0): return part('cylinder', c, (1, 1, 1), rot, m, bevel, 2, radius=r, depth=depth, vertices=verts)

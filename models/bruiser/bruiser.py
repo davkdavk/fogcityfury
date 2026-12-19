@@ -47,16 +47,20 @@ car = Car()
 body = K.loft(car, ns=150, gaps=(-0.82, -0.06, 0.60, 0.64, -0.9))
 
 # the nose: a big grille with bars, square headlamps, a steel bumper with a bull bar and a winch
-nose_panel(car, (-0.52, 0.52), (0.80, 1.04), 'trim', end=-1)
+box((0, car.YF - 0.012, 0.92), (0.52, 0.012, 0.12), 'trim')   # (5.5.4 the grille's back a solid plate: as a patch on the nose it fought it too)
 for k in range(6): box((0, car.YF - 0.03, 0.83 + k * 0.04), (0.50, 0.008, 0.006), 'steel')
-for sx in (-1, 1):
-    nose_panel(car, (sx * 0.58, sx * 0.86), (0.88, 1.02), 'headlight', end=-1)
-    nose_panel(car, (sx * 0.60, sx * 0.84), (0.82, 0.86), 'indicator', end=-1)
+for sx in (-1, 1):   # (5.5.4 the user: "the headlighs on teh bruiser are fucked": thin patches on the bulging nose fought it. A
+    # housing and its lens standing proud of the nose instead, the indicator under it)
+    box((sx * 0.72, car.YF - 0.03, 0.95), (0.15, 0.03, 0.075), 'trim')
+    box((sx * 0.72, car.YF - 0.062, 0.95), (0.13, 0.004, 0.058), 'headlight')
+    box((sx * 0.72, car.YF - 0.025, 0.845), (0.13, 0.025, 0.022), 'trim')
+    box((sx * 0.72, car.YF - 0.052, 0.845), (0.115, 0.004, 0.014), 'indicator')
 box((0, car.YF - 0.10, 0.62), (0.98, 0.08, 0.09), 'steel', bevel=0.02)
 for sx in (-1, 1):
-    cyl((sx * 0.42, car.YF - 0.17, 0.86), 0.03, 0.46, 'steel', verts=12)                         # the bull bar's uprights
+    box((sx * 0.42, car.YF - 0.17, 0.905), (0.03, 0.022, 0.195), 'steel')                         # the bull bar's uprights (5.5.4 the user: "make the bull bar rectangular": square steel, flat faces)
     box((sx * 0.80, car.YF - 0.16, 0.70), (0.09, 0.02, 0.035), 'chrome', bevel=0.01)              # recovery points
-cyl((0, car.YF - 0.17, 1.08), 0.028, 0.86, 'steel', rot=(0, math.pi / 2, 0), verts=12)
+box((0, car.YF - 0.17, 1.078), (0.45, 0.022, 0.022), 'steel')                                     # its top rail
+box((0, car.YF - 0.17, 0.90), (0.39, 0.018, 0.016), 'steel')                                      # and a middle rail
 box((0, car.YF - 0.18, 0.62), (0.22, 0.07, 0.06), 'trim', bevel=0.015)                             # the winch
 cyl((0, car.YF - 0.20, 0.62), 0.05, 0.36, 'chrome', rot=(0, math.pi / 2, 0), verts=16)
 # the roof: a light bar with four lamps; a snorkel up the right-hand pillar
@@ -73,10 +77,14 @@ for sx in (-1, 1): cyl((sx * 0.72, 0.80, 1.45), 0.035, 0.56, 'steel', verts=12)
 cyl((0, 0.80, 1.72), 0.035, 1.48, 'steel', rot=(0, math.pi / 2, 0), verts=12)
 for sx in (-1, 1): cyl((sx * 0.72, 0.98, 1.42), 0.03, 0.45, 'steel', rot=(0.6, 0, 0), verts=12)
 for sx in (-1, 1): box((sx * 0.86, 1.55, 1.21), (0.012, 0.85, 0.012), 'chrome')
+# (5.5.4 the user: "same with the tailgate": it had followed the body's rounded tail, sagging in the middle, the lamps lost
+# in it. A flat tailgate across the bed, square, its handle on it; the lamps in housings on the corners)
+box((0, car.YR + 0.045, 0.935), (0.66, 0.025, 0.235), 'paint')
+box((0, car.YR + 0.072, 1.08), (0.14, 0.006, 0.022), 'trim')
 for sx in (-1, 1):
-    nose_panel(car, (sx * 0.70, sx * 0.90), (0.92, 1.12), 'taillight', end=1)
-    nose_panel(car, (sx * 0.70, sx * 0.90), (0.86, 0.91), 'indicator', end=1)
-box((0, car.YR + 0.01, 1.05), (0.14, 0.012, 0.025), 'trim')
+    box((sx * 0.81, car.YR + 0.035, 0.99), (0.09, 0.03, 0.13), 'trim')
+    box((sx * 0.81, car.YR + 0.067, 1.03), (0.075, 0.004, 0.08), 'taillight')
+    box((sx * 0.81, car.YR + 0.067, 0.90), (0.075, 0.004, 0.03), 'indicator')
 box((0, car.YR + 0.07, 0.62), (0.92, 0.07, 0.07), 'steel', bevel=0.015)                            # the step bumper
 cyl((0, car.YR + 0.12, 0.56), 0.02, 0.12, 'chrome', verts=12)                                       # tow ball
 # mud flaps; mirrors on arms; side steps

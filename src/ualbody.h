@@ -194,7 +194,7 @@ static void feetDepth(const Fighter& f, const Pose& P, float& before, float& aft
         d = std::max(d, std::max(footGround(a, f.pos.y + 0.6f) + ah - a.y, footGround(b, f.pos.y + 0.6f) + ballH() - b.y)); } return d; };
     before = deep(); plantFeet(f, G); after = deep();
 }
-static const int SLOTS = 32; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;   // (Pub Dick's BG: 32, for 25 in a match)
+static const int SLOTS = NSLOT + 4 + NAI + 1; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;   // (5.5.4 the user: "why are some of the bots the old model": 32 had been for 25 in a match; since 5.4.2's 51 the rest, and the jetski riders after them (marine.h: NSLOT + 4 + k), fell back to the old body. Every fighter and rider now)
 // draw a fighter's body; B: the old pose's matrices (the gun and the hands' places on it). false: draw it the old way
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
     if (off || g_noGL || slot < 0 || slot >= SLOTS) return false;
