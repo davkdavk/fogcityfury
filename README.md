@@ -92,13 +92,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.5.1
+## What's new in 5.5.2
 
-- **Photographed walls.** Brick and concrete buildings now carry real material scans (CC0: ambientCG's Bricks074 and
-  Poly Haven's concrete_layers) on a PC on high detail: each brick's variation, worn mortar, stains and pores, with
-  the scan's relief and shine. The building keeps its own colour, so the streets do too. More materials (stone, steel,
-  weatherboard, corrugated iron, plaster, roofs) drop in with `tools/walltex.py`. Android and the 360 keep the drawn
-  walls; `--nowallphoto` shows them on a PC too.
+- **Every wall kind is photographed now.** Stone, plaster, steel and weatherboard join brick and concrete, from CC0
+  Poly Haven scans: stone_brick_wall_001, large_sandstone_blocks, plastered_wall, beige_wall_001, rusty_metal_03 and
+  wood_peeling_paint_weathered. Stone buildings are cut-stone or sandstone blocks; concrete ones are cast or
+  plastered; houses are painted boards or smooth render. Each building picks one of the two. The rusty sheet and the
+  peeling paint lie over the drawn ribs and board laps, so sheds still read as cladding and houses as timber. Each
+  scan's largest stains are evened out so the tiling doesn't show. PC on high detail only, as before.
 
 ## For developers and AI models
 

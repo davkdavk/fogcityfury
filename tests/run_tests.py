@@ -4793,12 +4793,33 @@ def render_walls_carry_photographed_brick_and_concrete():
     mortar and stains, its normal map, its roughness) on the building's own colour. --nowallphoto draws the old way."""
     cam = ("--track", 6, "--state", 3, "--mode", 1, "--weather", 0, "--noeyes", "--rt", 0, "--skip", 300, "--cam", 432, 12.5, 164, 420, 14.5, 170)
     _shot("wallphoto_on", *cam); a, ra = _shot.last[0], _shot.last[1]
-    check(ra["wallPhoto"][0] == 2 and ra["wallPhoto"][1] < 1000, "two materials decoded at start, quickly", ra["wallPhoto"])
+    check(ra["wallPhoto"][0] >= 2 and ra["wallPhoto"][1] < 2000, "the materials decoded at start, quickly", ra["wallPhoto"])
     _shot("wallphoto_off", *cam, "--nowallphoto"); b = _shot.last[0]
     n = min(len(a), len(b)); diff = sum(1 for i in range(0, n, 3) if abs(a[i] - b[i]) > 12) / max(1, n / 3)
     check(diff > 0.02, "the photographed walls are not the drawn ones (share of pixels apart)", round(diff, 4))
     src = open(os.path.join(ROOT, "src", "walltex_data.h")).read()
     check('{ "brick",' in src and '{ "concrete",' in src, "brick and concrete compiled in")
+
+
+@test
+def render_walls_carry_stone_plaster_steel_and_board_scans():
+    """5.5.2 (the user's Poly Haven scans: stone_brick_wall_001, large_sandstone_blocks, plastered_wall, beige_wall_001,
+    rusty_metal_03, wood_peeling_paint_weathered). Every wall kind has a photograph now; a kind given two has the
+    second as its alternate, picked building by building (stone: two; concrete: cast or plastered; a house: boards or
+    render). The rusty sheet and the peeling paint are bare surfaces, laid over the drawn ribs and laps (Mat::over,
+    their size sent negative) rather than in place of them. The houses on Hilltop Heights change with them."""
+    cam = ("--track", 0, "--state", 3, "--mode", 1, "--weather", 0, "--noeyes", "--rt", 0, "--skip", 300, "--cam", 52, 11.5, -548, 44, 14, -553)
+    _shot("wallscan_house", *cam); a, ra = _shot.last[0], _shot.last[1]; w = ra["wallPhoto"]
+    check(w[0] == 8 and min(w[2:7]) >= 0, "eight materials, one for every kind", w)
+    check(w[8] >= 0 and w[9] >= 0 and w[11] >= 0 and w[7] < 0 and w[10] < 0, "alternates for stone, concrete and houses", w)
+    _shot("wallscan_house_off", *cam, "--nowallphoto"); b = _shot.last[0]
+    n = min(len(a), len(b)); diff = sum(1 for i in range(0, n, 3) if abs(a[i] - b[i]) > 10) / max(1, n / 3)
+    check(diff > 0.02, "the houses' boards carry the scan (share of pixels apart)", round(diff, 4))
+    src = open(os.path.join(ROOT, "src", "walltex_data.h")).read()
+    for k, o in (("stone", 0), ("steel", 1), ("board", 1), ("board", 0), ("concrete", 0)):
+        check('{ "%s", ' % k in src and re.search(r'\{ "%s", [0-9.]+f, %d,' % (k, o), src), "%s (over the pattern: %d)" % (k, o))
+    sh = open(os.path.join(ROOT, "src", "shaders.h")).read()
+    check("uPhotoAlt" in sh and "g*over" in sh, "the shader picks the alternate and keeps the drawn relief under a bare surface")
 
 
 @test

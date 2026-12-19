@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.5.1
+
+- **Photographed walls.** Brick and concrete buildings now carry real material scans (CC0: ambientCG's Bricks074 and
+  Poly Haven's concrete_layers) on a PC on high detail: each brick's variation, worn mortar, stains and pores, with
+  the scan's relief and shine. The building keeps its own colour, so the streets do too. More materials (stone, steel,
+  weatherboard, corrugated iron, plaster, roofs) drop in with `tools/walltex.py`. Android and the 360 keep the drawn
+  walls; `--nowallphoto` shows them on a PC too.
+
 ## What's new in 5.5.0
 
 - **New car models, made in Blender.** The Stallion GT is your own saloon; the Katana RS (a low wedge with a wing), the
