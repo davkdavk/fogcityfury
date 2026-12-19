@@ -2,6 +2,17 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.4.1
+
+- **Swimming is lighter and quicker.** A swimmer leaves a much smaller dent in the water (a third of a wader's push,
+  smaller rings, none floating still), and swims about 15% faster at every pace.
+- **Bots drive better.** They pick their way by what is clear ahead (walls, trees, water, drops, the map's edge),
+  keep to the roads where they can, brake before things and for sharp turns, turn like a car instead of on the spot,
+  and back out of a dead end before giving up. Over six test matches 38 drives in 54 got where they were going
+  (7 in 60 before), and 14 ended stuck (53 before).
+- **No more supply boxes floating in the sky.** The rooftop rooms were kept from the last world built, so the battle
+  royale put its roof stashes in mid-air over buildings that weren't there (and left the new map's rooms out).
+
 ## What's new in 5.4.0
 
 - **Proper swimming.** You float at the surface with your head out, riding the swell, with a breaststroke, or a faster

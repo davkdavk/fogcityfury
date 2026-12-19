@@ -191,7 +191,7 @@ static void step(float dt) {
     // carries four, so one group at a time there
     if (spawnT <= 0 && !director::roamMinis) spawnT = GAP_MIN;   // (2.9.7 the track's event file turned them off)
     if (spawned > 0 && alive() == 0 && objNeedWardens() && spawnT > 20) spawnT = 20;   // 3.6.10.48 none left and your objectives want more: the next lot within 20 s
-    if (spawnT <= 0) { int cap = netRace ? 4 : NSLOT - 1; if (alive() + GROUP <= cap) land(GROUP); spawnT = grng.r(GAP_MIN, GAP_MAX); }
+    if (spawnT <= 0) { int cap = netRace ? 4 : 24;   /* (5.4.2 24, as it was: the slots grew to 51 for the battle royale) */ if (alive() + GROUP <= cap) land(GROUP); spawnT = grng.r(GAP_MIN, GAP_MAX); }
     for (int i = 1; i < NSLOT; i++) {
         Fighter& f = fighters[i]; if (!f.on || !f.mini) continue;
         f.jetCD = std::max(0.0f, f.jetCD - dt);

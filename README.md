@@ -92,16 +92,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.4.1
+## What's new in 5.4.2
 
-- **Swimming is lighter and quicker.** A swimmer leaves a much smaller dent in the water (a third of a wader's push,
-  smaller rings, none floating still), and swims about 15% faster at every pace.
-- **Bots drive better.** They pick their way by what is clear ahead (walls, trees, water, drops, the map's edge),
-  keep to the roads where they can, brake before things and for sharp turns, turn like a car instead of on the spot,
-  and back out of a dead end before giving up. Over six test matches 38 drives in 54 got where they were going
-  (7 in 60 before), and 14 ended stuck (53 before).
-- **No more supply boxes floating in the sky.** The rooftop rooms were kept from the last world built, so the battle
-  royale put its roof stashes in mid-air over buildings that weren't there (and left the new map's rooms out).
+- **50 bots in the battle royale** (51 in the plane, you included). The gauntlet's queue holds six bots at most, so a
+  match still ends in about seven and a half minutes; every bot finds its way and climbs ladders (the bots' path finding
+  had room for 32).
+- **Cars left anyhow.** Twenty cars across the island, most of them out in the fields and lots, at any angle; one in
+  four somewhere near a road. Bots look further for one when they have a long way to go.
+- **Parked cars no longer copy your braking and accelerating** (they kept your car's nose dip and squat).
 
 ## For developers and AI models
 
