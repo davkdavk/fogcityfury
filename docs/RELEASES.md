@@ -2,6 +2,19 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.7.0
+
+- **Gunfire on the map.** Every shot marks the map for three seconds, so you can see where a fight is. A suppressed gun
+  leaves no mark.
+- **A compass.** A strip under the fog clock shows which way you face, with gunfire ticked on it in red.
+- **Attachments.** Three new pickups in the loot and crates, and dropped by the fallen:
+  - A **holographic sight**: a red ring and dot, and a little more zoom.
+  - An **IR scope**: more zoom, and the world in heat. Cold things go black and blue, warm ones purple and orange, and
+    fighters glow white hot.
+  - A **suppressor**: your shots are a quiet cough and don't show on the map.
+- **Airstrikes.** Every fifth kill in a row earns one. Press **B** to throw red smoke where you aim. Four seconds
+  later a jet comes over and drops seven bombs along the line. Bots earn and call them too.
+
 ## What's new in 5.6.4
 
 - **See-through silver armour.** Worn armour is now see-through silver that mirrors the sky and sun, with the weave

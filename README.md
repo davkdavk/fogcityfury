@@ -92,18 +92,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.7.0
+## What's new in 5.7.1
 
-- **Gunfire on the map.** Every shot marks the map for three seconds, so you can see where a fight is. A suppressed gun
-  leaves no mark.
-- **A compass.** A strip under the fog clock shows which way you face, with gunfire ticked on it in red.
-- **Attachments.** Three new pickups in the loot and crates, and dropped by the fallen:
-  - A **holographic sight**: a red ring and dot, and a little more zoom.
-  - An **IR scope**: more zoom, and the world in heat. Cold things go black and blue, warm ones purple and orange, and
-    fighters glow white hot.
-  - A **suppressor**: your shots are a quiet cough and don't show on the map.
-- **Airstrikes.** Every fifth kill in a row earns one. Press **B** to throw red smoke where you aim. Four seconds
-  later a jet comes over and drops seven bombs along the line. Bots earn and call them too.
+- **Attachments come off.** Anything you pick up goes in your bag. **U** swaps your sight (holographic, IR, or none)
+  and **J** puts the suppressor on or takes it off. The HUD shows what you carry. The fallen drop everything they had.
+- **Rarer scopes.** About four holographic sights, three suppressors and two IR scopes lie around a map. Ordinary
+  crates hold an attachment one time in twenty. The best crates still always have one, most often an IR scope or a suppressor.
+- **The IR scope stays in heat** when a rifle's own scope comes up. Before, it went back to the normal view. Fighters
+  glow whiter.
+- **Gunfire only shows within 60 m of you**, on the map and on the compass.
 
 ## For developers and AI models
 

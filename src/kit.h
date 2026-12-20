@@ -35,7 +35,8 @@ static void drawOn(Prog& p, const Fighter& f, int g, const M4& gunM) {
 }
 // the view: how much more zoom it adds aiming down the sights; whether you see in heat
 static float adsZoom(const Fighter& f, int g) { return scoped(g) ? 1.0f : f.optic == 1 ? 0.86f : f.optic == 2 ? 0.5f : 1.0f; }
-static bool thermalView = false, cliHeat = false; static int thermalFrames = 0;   // (set each frame by showdown.h's camera: aiming with the IR scope; tests)
+static bool thermalView = false, cliHeat = false; static int thermalFrames = 0, swaps = 0;   // (swaps, 5.7.1 tests: U and J pressed)
+   // (set each frame by showdown.h's camera: aiming with the IR scope; tests)
 // ---- the airstrike ----
 struct Strike { V3 at, dir; float t; int by; int dropped; };
 static std::vector<Strike> strikes; static int called = 0, bombs = 0;
