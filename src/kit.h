@@ -12,6 +12,7 @@
 #pragma once
 static float scopeK();   // (showdown.h)
 namespace kit {
+static const float HOLO_HW = 0.0106f, HOLO_HH = 0.0083f;   // (5.8.2 the holo's window, half its width and height: the model and FS_POST's amber glass, hud.h)
 // ---- attachments ----
 static Mesh holoM, holoVM, irM, suppM, gogM; static bool built = false;   // (gogM: 5.8.0 the IR goggles lying as a pick-up)
 static void build() {
@@ -23,13 +24,14 @@ static void build() {
         MB m; const V3 btn(0.085f, 0.085f, 0.095f), arc(0.05f, 0.05f, 0.055f), amber(1.0f, 0.82f, 0.35f);
         m.abox(V3(0, 0.009f, 0.002f), V3(0.0135f, 0.009f, 0.024f), dark, 5);   // the base
         for (int sd = -1; sd <= 1; sd += 2) m.abox(V3(sd * 0.0125f, 0.0025f, -0.006f), V3(0.0025f, 0.0025f, 0.006f), steel, 5);   // the rail clamp
-        const float wy = 0.0285f, hw = 0.0092f, hh = 0.0072f, t = 0.0017f;   // (5.7.3 the user: "make the frame and the lens housing thinner": half as thick)
+        const float wy = 0.0285f, hw = HOLO_HW, hh = HOLO_HH, t = 0.0005f;   // (5.8.2 the user: "the holo sight lens needs to be slightly bigger and the lens frame about 30% width so its more of a thick pinstripe")   // (5.7.3 the user: "make the frame and the lens housing thinner": half as thick)
           // the window: its middle's height, half width and height; the frame's thickness
         {   // the hood: one rounded frame round the window, from its back to its front (as in the user's picture)
             auto rr = [&](float ex, float r, std::vector<V3>& o) { o.clear(); const int N = 6;   // a rounded rectangle, ex out from the window's edge, anticlockwise
                 for (int c = 0; c < 4; c++) { float ox = (c == 0 || c == 3) ? hw - 0.0028f : -hw + 0.0028f, oy = c < 2 ? hh - 0.0028f : -hh + 0.0028f;
                     for (int k = 0; k <= N; k++) { float an = (c * 90.0f + 90.0f * k / N) * 0.0174533f; o.push_back(V3(ox + cosf(an) * r, wy + oy + sinf(an) * r, 0)); } } };
-            std::vector<V3> in, out; rr(0, 0.0028f, in); rr(t, 0.0028f + t, out); const float z0 = -0.0045f, z1 = 0.0205f; const size_t n = in.size();
+            std::vector<V3> in, out; rr(0, 0.0028f, in); rr(t, 0.0028f + t, out); const float z0 = 0.0145f, z1 = 0.0205f;   // (5.8.2 a shallow ring round the glass: a deep hood showed its inside walls as a thick dark band)
+            const size_t n = in.size();
             for (size_t i = 0; i < n; i++) { size_t j = (i + 1) % n; auto Z = [](V3 v, float z) { return V3(v.x, v.y, z); };
                 m.quad(Z(out[i], z1), Z(out[j], z1), Z(in[j], z1), Z(in[i], z1), dark, 5); m.quad(Z(in[i], z0), Z(in[j], z0), Z(out[j], z0), Z(out[i], z0), dark, 5);
                 m.quad(Z(out[i], z0), Z(out[j], z0), Z(out[j], z1), Z(out[i], z1), dark, 5); m.quad(Z(in[j], z0), Z(in[i], z0), Z(in[i], z1), Z(in[j], z1), dark, 5); }
