@@ -13,7 +13,7 @@
 static float scopeK();   // (showdown.h)
 namespace kit {
 // ---- attachments ----
-static Mesh holoM, holoVM, irM, suppM; static bool built = false;
+static Mesh holoM, holoVM, irM, suppM, gogM; static bool built = false;   // (gogM: 5.8.0 the IR goggles lying as a pick-up)
 static void build() {
     if (built || g_noGL) return; built = true;
     const V3 dark(0.035f, 0.035f, 0.04f), steel(0.1f, 0.1f, 0.11f), glass(0.6f, 0.9f, 1.0f), red(1.0f, 0.15f, 0.1f);
@@ -57,6 +57,13 @@ static void build() {
       m.abox(V3(0, 0.008f, -0.02f), V3(0.006f, 0.01f, 0.008f), steel, 5); m.abox(V3(0, 0.008f, 0.03f), V3(0.006f, 0.01f, 0.008f), steel, 5);
       m.abox(V3(0, 0.03f, 0.0765f), V3(0.017f, 0.017f, 0.001f), V3(0.25f, 0.05f, 0.3f), 2); m.abox(V3(0.02f, 0.03f, 0.0f), V3(0.006f, 0.008f, 0.012f), steel, 5); irM.upload(m); }
     { MB m; gore::tubeAlong(m, { V3(0, 0, 0), V3(0, 0, 0.01f), V3(0, 0, 0.13f), V3(0, 0, 0.14f) }, 0.016f, 0.016f, dark, 5); suppM.upload(m); }   // the suppressor: a dark can
+    {   // 5.8.0 the IR goggles as a pick-up: two round lenses in a frame, the strap a loop behind
+        MB m; const V3 fr(0.05f, 0.05f, 0.055f), lens(0.55f, 0.05f, 0.04f);
+        for (int sd = -1; sd <= 1; sd += 2) { gore::tubeAlong(m, { V3(sd * 0.034f, 0, 0), V3(sd * 0.034f, 0, 0.004f), V3(sd * 0.034f, 0, 0.024f), V3(sd * 0.034f, 0, 0.028f) }, 0.024f, 0.024f, fr, 5);
+            m.abox(V3(sd * 0.034f, 0, 0.0285f), V3(0.017f, 0.017f, 0.001f), lens, 4); }
+        m.abox(V3(0, 0, 0.014f), V3(0.012f, 0.008f, 0.01f), fr, 5);   // (the bridge)
+        std::vector<V3> st; for (int k = 0; k <= 16; k++) { float a = 3.14159f * k / 16; st.push_back(V3(-cosf(a) * 0.06f, 0, -sinf(a) * 0.07f + 0.004f)); }
+        gore::tubeAlong(m, st, 0.004f, 0.004f, fr, 5); gogM.upload(m); }
 }
 static bool scoped(int g) { return g == G_RIFLE || g == G_SNIPER; }
 static bool takesOptic(int g) { return g == G_PISTOL || g == G_SMG || g == G_SHOTGUN; }
@@ -91,7 +98,23 @@ static void call(Fighter& f, V3 at) {
 static const float VM_EYE = 0.13f;   // (5.7.2 the holo held up to your eye: its back frame this far in front of it)
 static V3 holoEyePt(int g) { return V3(0, gunTopY[g] - 0.004f + 0.0285f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f) - 0.003f); }   // (where on the gun your eye looks through: the back of the window, in the gun's frame)
 static void hotRing(Prog& p) { V3 c = heatCentre(); p.v3("uHotRing", V3(c.x * scrW, c.y * scrH, heatR() * scrH)); }   // (5.7.2 the bodies white hot only inside the scope's circle)
+// 5.8.0 (the user: "a pair of glasses you pick up and you can enable a cone out to the world of infrared sight, just like
+// the headlights in midnight ... All in third person view. The glasses glow when used"). IR goggles (bag 8, L): a cone
+// from your eyes the way you look, 32 degrees each side and 45 m long; inside it the world in heat (FS_POST, from the depth)
+// and the fighters white hot; the goggles' lenses glow red while on (ualbody.h). Bots wear theirs on at night
+static const float IR_RANGE = 45, IR_COS = 0.848f;
+static float irK = 0; static V3 irApex, irDir(0, 0, 1); static int irFrames = 0, cliGoggles = 0;   // (irFrames, tests; cliGoggles: --goggles, on from the start)
+static bool gogglesOn(const Fighter& f) { return f.on && f.alive && (f.bag & 8) && f.goggles && !f.headOff; }
+static bool inCone(const Fighter& f) {   // (a body in your cone: drawn white hot)
+    if (irK < 0.3f || &f == &me || !f.on) return false; V3 v = f.pos + V3(0, 1.1f, 0) - irApex; float d = len(v); return d < IR_RANGE && d > 0.01f && dot(v, irDir) > IR_COS * d; }
+static void stepIR(float dt) {
+    if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; }
+    const bool night = W.def && W.def->night; for (auto& f : fighters) if (&f != &me && (f.bag & 8)) f.goggles = night;   // (bots: on at night)
+    irK += ((gogglesOn(me) ? 1.0f : 0.0f) - irK) * std::min(1.0f, dt * 5); if (irK > 0.3f) irFrames++;
+    irApex = me.pos + V3(0, 1.62f, 0); V3 d = vmTgt - vmEye; if (len(d) > 0.01f) irDir = norm(d);
+}
 static void step(float dt) {
+    stepIR(dt);
     if (cliHeat) thermalView = true;   // (--heat, tests: the heat view whatever the camera)
     for (size_t i = 0; i < strikes.size();) {
         Strike& s = strikes[i]; s.t += dt;

@@ -15,10 +15,10 @@ static const float SH_RING0 = net::SD_RING0, SH_RING_MID = net::SD_RING_MID, SH_
 static const float SH_BURN = 6, SH_BURN_EVERY = 0.5f;                                      // health lost each half second outside the ring
 static void nadeStep(float dt); static int nadeMax();   // (grenade.h, 2.9.9.29)
 static_assert(G_LAUNCHER == net::SD_SLOW_KIND, "the server slows the grenade launcher's return by its number");
-enum { D_MED = NGUNS, D_ARMOUR, D_AMMO, D_HELMET, D_BOOTS, D_PANTS, D_HOLO, D_IRSCOPE, D_SUPP };   // (5.7.0 the attachments after them)
-static bool isKit(int k) { return k == D_HOLO || k == D_IRSCOPE || k == D_SUPP; }   // (5.6.1 D_ARMOUR is the flak jacket; the helmet, the boots and the kevlar pants after it)
+enum { D_MED = NGUNS, D_ARMOUR, D_AMMO, D_HELMET, D_BOOTS, D_PANTS, D_HOLO, D_IRSCOPE, D_SUPP, D_GOGGLES };   // (5.8.0 the IR goggles last)   // (5.7.0 the attachments after them)
+static bool isKit(int k) { return k == D_HOLO || k == D_IRSCOPE || k == D_SUPP || k == D_GOGGLES; }   // (5.6.1 D_ARMOUR is the flak jacket; the helmet, the boots and the kevlar pants after it)
 static bool isGear(int k) { return k == D_ARMOUR || k == D_HELMET || k == D_BOOTS || k == D_PANTS; }
-static const char* dropName(int k) { return k == D_MED ? "MEDKIT  +50" : k == D_ARMOUR ? "FLAK JACKET" : k == D_HELMET ? "HELMET" : k == D_BOOTS ? "BOOTS" : k == D_PANTS ? "KEVLAR PANTS" : k == D_AMMO ? "AMMO" : k == D_HOLO ? "HOLOGRAPHIC SIGHT" : k == D_IRSCOPE ? "IR SCOPE" : k == D_SUPP ? "SUPPRESSOR" : ""; }
+static const char* dropName(int k) { return k == D_MED ? "MEDKIT  +50" : k == D_ARMOUR ? "FLAK JACKET" : k == D_HELMET ? "HELMET" : k == D_BOOTS ? "BOOTS" : k == D_PANTS ? "KEVLAR PANTS" : k == D_AMMO ? "AMMO" : k == D_HOLO ? "HOLOGRAPHIC SIGHT" : k == D_IRSCOPE ? "IR SCOPE" : k == D_SUPP ? "SUPPRESSOR" : k == D_GOGGLES ? "IR GOGGLES  [L]" : ""; }
 static V3 gearCol(int k) { return isKit(k) ? V3(2.8f, 0.9f, 2.4f) : k == D_HELMET ? V3(1.2f, 2.6f, 1.0f) : k == D_BOOTS ? V3(2.6f, 1.6f, 0.6f) : k == D_PANTS ? V3(1.0f, 1.8f, 2.6f) : V3(0.6f, 1.6f, 3); }   // (each piece's sparks and its mark on the map)   // (D_AMMO: 2.4, out in the town: a box of rounds for every gun you have)                                                          // pick-ups: a gun (its Gun number), a medkit, body armour
 struct Drop { V3 p; int kind; int idx = -1; float back = 0; int rar = 0; };   // rar: a gun's rarity (2.7, dropRar)   // idx: its number (online, on the server); back: seconds until it is there again (0: it is there)
 static std::vector<Drop> drops;
@@ -59,7 +59,7 @@ static void shdDrops() {
 }
 // may this fighter take this pick-up? A gun needs its keys; a medkit or armour is only for someone who needs it
 static bool ammoRoom(const Fighter& f) { if (f.on && &f == &me && f.nades < nadeMax()) return true; for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0)) && f.ammo[g] < GUNS[g].clip * (br::on ? 2 : 3)) return true; return false; }   // (Pub Dick's BG: rounds only for the guns you carry)
-static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_HELMET ? f.helmet < 60 : d.kind == D_PANTS ? f.pants < 60 : d.kind == D_BOOTS ? !f.boots : d.kind == D_HOLO ? !(f.bag & 1) : d.kind == D_IRSCOPE ? !(f.bag & 2) : d.kind == D_SUPP ? !(f.bag & 4) : d.kind == D_AMMO ? ammoRoom(f) : gunUnlocked(d.kind)); }
+static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_HELMET ? f.helmet < 60 : d.kind == D_PANTS ? f.pants < 60 : d.kind == D_BOOTS ? !f.boots : d.kind == D_HOLO ? !(f.bag & 1) : d.kind == D_IRSCOPE ? !(f.bag & 2) : d.kind == D_SUPP ? !(f.bag & 4) : d.kind == D_GOGGLES ? !(f.bag & 8) : d.kind == D_AMMO ? ammoRoom(f) : gunUnlocked(d.kind)); }
 // 2.4: pick-ups out in the town, for when you are on foot in a race or free roam: ammunition and medkits on the paths
 // between the buildings (beside a building, off the road, on dry ground, 40 m or more apart), two boxes of rounds to
 // each medkit, back 40 s after they are taken. Where they lie comes from the track: the same every time
@@ -629,7 +629,7 @@ static void stepShowdown(float dt) {
 static void takeDrop(Fighter& f, const Drop& d) {
     if (!f.remote) { if (d.kind == D_MED) f.hp = std::min(100.0f, f.hp + 50); else if (d.kind == D_ARMOUR) f.armour = 50;
         else if (d.kind == D_HELMET) f.helmet = 100; else if (d.kind == D_PANTS) f.pants = 100; else if (d.kind == D_BOOTS) f.boots = true;   // (5.6.1)
-        else if (d.kind == D_HOLO) { f.bag |= 1; f.optic = 1; } else if (d.kind == D_IRSCOPE) { f.bag |= 2; f.optic = 2; } else if (d.kind == D_SUPP) { f.bag |= 4; f.suppressor = true; }   // (5.7.1 into your bag, and on: U swaps the sight, J the suppressor)   // (5.7.0 an optic replaces the one you had)
+        else if (d.kind == D_HOLO) { f.bag |= 1; f.optic = 1; } else if (d.kind == D_IRSCOPE) { f.bag |= 2; f.optic = 2; } else if (d.kind == D_SUPP) { f.bag |= 4; f.suppressor = true; } else if (d.kind == D_GOGGLES) f.bag |= 8;   // (5.8.0 worn, off: L turns them on)   // (5.7.1 into your bag, and on: U swaps the sight, J the suppressor)   // (5.7.0 an optic replaces the one you had)
         else if (d.kind == D_AMMO) { if (f.nades < nadeMax()) f.nades++;   // (2.9.9.29 and a grenade)
             for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0))) f.ammo[g] = std::min(GUNS[g].clip * (br::on ? 2 : 3), f.ammo[g] + GUNS[g].clip); }   // (Pub Dick's BG: rounds only for the guns you carry)
         else { bool had = f.ammo[d.kind] > 0; f.ammo[d.kind] += br::on ? (GUNS[d.kind].clip * 2 + 2) / 3 : GUNS[d.kind].clip; if (!GUNS[d.kind].clip && br::on) f.ammo[d.kind] = 1;   /* (the pistol: never runs out once you have it) */ f.rar[d.kind] = std::max(f.rar[d.kind], d.rar); if (!had) fillMag(f, d.kind); if (d.kind > f.gun) selectGun(f, d.kind); } }   // (a gun comes loaded; the better rarity is kept)
@@ -854,7 +854,7 @@ static void drawShowdown(Prog& p, bool lit) {
         else if (d.kind == D_ARMOUR) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); vestMesh.draw(); }
         else if (d.kind == D_AMMO) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); ammoMesh.draw(); }
         else if (d.kind == D_HELMET || d.kind == D_BOOTS || d.kind == D_PANTS) { if (lit) p.v3("uPaint", V3(0.5f, 0.5f, 0.5f)); ualb::drawPickup(p, d.kind == D_HELMET ? ualb::GR_HELMET : d.kind == D_BOOTS ? ualb::GR_BOOTS : ualb::GR_PANTS, mul(translate(q), mul(rotY(spin), scale(1.6f, 1.6f, 1.6f)))); }   // (5.6.1 the piece itself)
-        else if (isKit(d.kind)) { kit::build(); p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(4.5f, 4.5f, 4.5f)))); (d.kind == D_HOLO ? kit::holoM : d.kind == D_IRSCOPE ? kit::irM : kit::suppM).draw(); }   // (5.7.0 an attachment, big enough to see)
+        else if (isKit(d.kind)) { kit::build(); p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(4.5f, 4.5f, 4.5f)))); (d.kind == D_HOLO ? kit::holoM : d.kind == D_IRSCOPE ? kit::irM : d.kind == D_GOGGLES ? kit::gogM : kit::suppM).draw(); }   // (5.7.0 an attachment, big enough to see)
         else { p.m4("uModel", mul(translate(q), mul(rotY(spin), mul(rotX(-0.35f), scale(2.3f, 2.3f, 2.3f))))); gunMesh[d.kind].draw(); }
     }
 }
@@ -979,7 +979,7 @@ static void drawFootHUD(float Hb) {
           gx += 44;
       }
       { snprintf(b, sizeof b, "%s GRENADES %d", touchOn ? "" : padUI ? "{DPAD}" : "G:", me.nades); ui.text(x + 12, y - 18, 1.6f, me.nades ? white : dim, b, 0, me.nades ? 0.9f : 0.5f); }   // (2.9.9.29)
-      { char k2[96] = ""; if (me.bag & 3) strcat(k2, me.optic == 1 ? "HOLO [U]  " : me.optic == 2 ? "IR SCOPE [U]  " : "NO SIGHT [U]  "); if (me.bag & 4) strcat(k2, me.suppressor ? "SUPPRESSOR [J]" : "SUPPRESSOR OFF [J]"); if (k2[0]) ui.text(x + 12, y - 36, 1.5f, V3(0.95f, 0.6f, 1.0f), k2, 0, 0.9f); }   // (5.7.0 your attachments)
+      { char k2[128] = ""; if (me.bag & 3) strcat(k2, me.optic == 1 ? "HOLO [U]  " : me.optic == 2 ? "IR SCOPE [U]  " : "NO SIGHT [U]  "); if (me.bag & 4) strcat(k2, me.suppressor ? "SUPPRESSOR [J]  " : "SUPPRESSOR OFF [J]  "); if (me.bag & 8) strcat(k2, me.goggles ? "IR GOGGLES ON [L]" : "IR GOGGLES [L]"); if (k2[0]) ui.text(x + 12, y - 36, 1.5f, V3(0.95f, 0.6f, 1.0f), k2, 0, 0.9f); }   // (5.7.0 your attachments)
       if (me.strikes > 0) { snprintf(b, sizeof b, "AIRSTRIKE READY  [B]%s", me.strikes > 1 ? "  x2" : ""); ui.text(x + 12, y - 56, 2.0f, fmodf(T, 0.8f) < 0.5f ? V3(1, 0.4f, 0.2f) : white, b, 0, 0.95f); }   // (5.7.0)
       else if (me.alive) { snprintf(b, sizeof b, "AIRSTRIKE  %d / 5 KILLS", me.streak % 5); ui.text(x + 12, y - 56, 1.4f, dim, b, 0, 0.6f); }
       // the same ring round the crosshair (or the target), where your eyes are

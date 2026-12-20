@@ -4976,6 +4976,28 @@ def grind_built_in_heat_in_the_scope_a_holo_at_your_eye_and_night_in_the_battle_
 
 
 @test
+def ir_goggles_throw_a_cone_of_heat_and_glow():
+    """5.8.0 (the user: "a pair of glasses you pick up and you can enable a cone out to the world of infrared sight, just
+    like the headlights in midnight ... but it's IR ... All in third person view. The glasses glow when used"). IR goggles
+    (loot, bag 8, L on and off): a cone from your eyes the way you look, the world in heat inside it (FS_POST from the
+    depth), the fighters in it white hot; worn on the head, the lenses glowing red while on; bots wear theirs on at night."""
+    d = sim("--br", "--brplayers", 25, "--goggles", "--press", "60:L", seconds=70); g = d["goggles"]
+    check(g[0] == 1 and g[1] == 0, "--goggles worn, L took them off (still carried)", g)
+    br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read(); kt = open(os.path.join(ROOT, "src", "kit.h")).read()
+    check("n % 50 == 19 || (night && n % 50 == 31) ? D_GOGGLES" in br and "if (f.bag & 8) kinds.push_back(D_GOGGLES);" in br, "two goggles on the ground, four at night; the fallen drop theirs")
+    check("D_GOGGLES ? !(f.bag & 8)" in sd and "f.goggles = night;" in kt, "taken once; bots wear theirs on at night")
+    if RENDER:
+        V = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 3)
+        def bluer(px):   # (the road ahead of you, in the cone: blue over green)
+            v = [px[((359 - y) * 640 + x) * 3:((359 - y) * 640 + x) * 3 + 3] for y in range(120, 200, 3) for x in range(250, 330, 3)]
+            return sum(c[0] - c[1] for c in v) / len(v)
+        _shot("goggles_off", *V); a = bluer(_shot.last[0])
+        _shot("goggles_on", *V, "--goggles"); b = bluer(_shot.last[0]); gg = _shot.last[1]["goggles"]
+        check(b > a + 30, "on: the road ahead in heat", (round(a), round(b)))
+        check(gg[2] > 0 and gg[3] > 0, "the cone showed and the goggles were drawn", gg)
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3

@@ -62,7 +62,8 @@ struct Fighter {
     float helmet = 0, pants = 0; bool boots = false;
     // 5.7.0 (the user: "Can we do weapon attachments as well, like holographic scopes, IR scopes" and a suppressor): the
     // optic on your guns, 0 iron sights, 1 holographic, 2 infrared; the suppressor quiets them and keeps them off the map
-    int optic = 0; bool suppressor = false; int bag = 0;   // (5.7.1 attachments carried, on or off: 1 holo, 2 IR scope, 4 suppressor)
+    int optic = 0; bool suppressor = false; int bag = 0; bool goggles = false;   // (5.8.0 goggles: the IR goggles on, bag 8)
+      // (5.7.1 attachments carried, on or off: 1 holo, 2 IR scope, 4 suppressor)
     int streak = 0, strikes = 0;   // (5.7.0 kills this life; airstrikes to call: one each fifth kill)
     float jetT = 0, jetCD = 0;   // a mini Warden's jetpack: seconds of burst left; seconds till it can fire again
     bool on = false, alive = true, bot = false, mini = false, riding = false, rideGun = false; float rideRoll = 0, ridePitch = 0, rideSteer = 0, rideBump = 0, rideAimRel = 0;   /* (3.6.10.33 rideGun: a gun out on the jetski, held one-handed or both down the sights; rideAimRel: where it points, from the way the ski faces) */   // (3.6.10.25 riding: sat astride the jetski, hands on its bars)   // mini: a mini Warden (free roam, minis.h)
