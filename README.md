@@ -92,10 +92,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.7.3
+## What's new in 5.8.0
 
-- **A slimmer holographic sight.** The frame round the lens and the protective arch over it are half as thick, so the
-  sight blocks less of your view.
+- **IR goggles.** A new pickup. Press **L** to switch them on and a cone of infrared sight reaches out from your eyes,
+  the way you're looking, like a car's headlights at night. Everything in the cone shows in heat, and fighters in it
+  glow white hot. The rest of the world stays normal, all in third person.
+- **The goggles glow.** Whoever wears them has round lenses and a strap on their head, and the lenses glow red while
+  they're on. Bots wear theirs switched on at night, so you can spot them coming.
+- **Rare, but more at night.** Two pairs lie around a map, four on a night match. Crates sometimes hold a pair, and the
+  fallen drop theirs.
 
 ## For developers and AI models
 

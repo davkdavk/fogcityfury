@@ -2,6 +2,11 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.7.3
+
+- **A slimmer holographic sight.** The frame round the lens and the protective arch over it are half as thick, so the
+  sight blocks less of your view.
+
 ## What's new in 5.7.2
 
 - **Grind, a gauntlet map for everyone.** headshot's map Grind is now built into the game. Every player gets a

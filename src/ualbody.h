@@ -55,7 +55,7 @@ static void globals(const PoseL& P, M4 G[NJ]) {
 }
 // the clips by name
 // tests
-static struct Stats { int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; int glassBodies = 0, hearts = 0, kneels = 0, headless = 0; float bpm = 0; } stats;   // (5.6.0 glassBodies: drawn through their glass chests; hearts: hearts drawn; kneels: frames a headless body knelt or fell; bpm: your heart's pace)   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
+static struct Stats { int goggles = 0; int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; int glassBodies = 0, hearts = 0, kneels = 0, headless = 0; float bpm = 0; } stats;   // (5.6.0 glassBodies: drawn through their glass chests; hearts: hearts drawn; kneels: frames a headless body knelt or fell; bpm: your heart's pace)   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
 // 3.9.7 (the user, marking a screenshot: "his feet need to go at the lowest green dot. bum on the line above and hands where
 // the top dot is on the handle grips"): where on the jetski the rider sits, puts his feet and holds on, in the ski's own
 // frame (x to its left, y up, z forward), measured from its model's vertices (jetski.h sets them for the model drawn);
@@ -313,6 +313,27 @@ static void drawGear(Prog& p, int on, const M4 S10[2][10]) {
     buildGear();
     for (int g = 0; g < NGEAR; g++) if (on & (1 << g)) for (int h = 0; h < 2; h++) if (gearSkin[g][h].n) { skin::gpuDraw(p, gearSkin[g][h], S10[h], skin::GPU_NB); gearDrawn++; }
 }
+// 5.8.0 the IR goggles worn (kit.h): two round lenses on a frame across the eyes and a strap round the head, made in the
+// skin's own pose from the head's bounds and drawn with the head bone; the lenses glow red while they're on
+static Mesh gogFrame, gogLensOn, gogLensOff; static bool gogBuilt = false;
+static void buildGoggles() {
+    if (gogBuilt) return; gogBuilt = true; V3 hl, hh; boneBox(6, hl, hh);
+    const float w = hh.x - hl.x, cx = (hl.x + hh.x) * 0.5f, cz = (hl.z + hh.z) * 0.5f, ey = hl.y + 0.6f * (hh.y - hl.y), fz = hh.z - 0.012f, r = 0.15f * w;
+    const V3 fr(0.04f, 0.04f, 0.045f), red(1.0f, 0.04f, 0.02f), dim(0.18f, 0.03f, 0.03f);
+    MB f, on, off;
+    auto disc = [&](MB& m, V3 c, float rad, V3 col, int mat) { const int N = 14; for (int k = 0; k < N; k++) { float a = 6.2832f * k / N, b = 6.2832f * (k + 1) / N;
+        m.quad(c, c + V3(cosf(a) * rad, sinf(a) * rad, 0), c + V3(cosf(b) * rad, sinf(b) * rad, 0), c, col, mat); } };
+    for (int sd = -1; sd <= 1; sd += 2) { const float lx = cx + sd * 0.25f * w; const int N = 14;
+        for (int k = 0; k < N; k++) { float a = 6.2832f * k / N, b = 6.2832f * (k + 1) / N;   // (each lens's rim: a short tube out from the face)
+            V3 p0(lx + cosf(a) * (r + 0.004f), ey + sinf(a) * (r + 0.004f), 0), p1(lx + cosf(b) * (r + 0.004f), ey + sinf(b) * (r + 0.004f), 0);
+            f.quad(V3(p0.x, p0.y, fz - 0.01f), V3(p1.x, p1.y, fz - 0.01f), V3(p1.x, p1.y, fz + 0.016f), V3(p0.x, p0.y, fz + 0.016f), fr, 5); }
+        disc(f, V3(lx, ey, fz + 0.016f), r + 0.004f, fr, 5); disc(on, V3(lx, ey, fz + 0.0175f), r, red, 4); disc(off, V3(lx, ey, fz + 0.0175f), r, dim, 5); }
+    f.abox(V3(cx, ey + 0.002f, fz + 0.004f), V3(0.012f, 0.007f, 0.01f), fr, 5);   // (the bridge)
+    {   const float rx = 0.5f * w + 0.007f, rz = 0.5f * (hh.z - hl.z) + 0.004f; const int N = 20;   // (the strap round the head)
+        for (int k = 0; k < N; k++) { float a = 6.2832f * k / N, b = 6.2832f * (k + 1) / N; V3 p0(cx + cosf(a) * rx, 0, cz + sinf(a) * rz), p1(cx + cosf(b) * rx, 0, cz + sinf(b) * rz);
+            f.quad(V3(p1.x, ey - 0.011f, p1.z), V3(p0.x, ey - 0.011f, p0.z), V3(p0.x, ey + 0.011f, p0.z), V3(p1.x, ey + 0.011f, p1.z), fr, 5); } }
+    gogFrame.upload(f); gogLensOn.upload(on); gogLensOff.upload(off);
+}
 static void drawPickup(Prog& p, int g, const M4& M) { buildGear(); p.m4("uModel", M); pickup[g].draw(); }   // (showdown.h: an armour pick-up; a helmet shot off)
 static void drawHead(Prog& p, const M4& M) { buildInner(); p.m4("uModel", M); headMesh.draw(); }   // (foot.h: a blown-off head where it flies and lands)
 // the heart's beat: a lub and a dub, at its pace (56 a minute calm, 170 in the thick of it), slowing to a stop as the body falls
@@ -483,6 +504,9 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         if (len(f.pos - camPos) < 120 && gearOn(f)) {   // 5.6.1 the armour it wears (5.6.4 see-through silver: in the picture after the solid scene, drawGlass)
             M4 G10[2][10]; for (int h = 0; h < 2; h++) for (int i = 0; i < skin::GPU_NB; i++) G10[h][i] = S[HALF[h][i]];
             if (!lit) drawGear(p, gearOn(f), G10); else { memcpy(gearS[slot], G10, sizeof G10); gearHas[slot] = gearOn(f); gearAt[slot] = T; } }
+        if ((f.bag & 8) && !f.headOff && len(f.pos - camPos) < 120) {   // 5.8.0 the IR goggles worn, their lenses glowing while on
+            buildGoggles(); const bool on = f.goggles && f.alive; p.m4("uModel", S[6]); gogFrame.draw();
+            if (lit && on) p.f1("uBrake", 0.85f); (on ? gogLensOn : gogLensOff).draw(); if (lit && on) p.f1("uBrake", 0); stats.goggles++; }
         if (glassTris && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
             buildInner();
             float bpm = 56 + 114 * clampf(f.combat, 0, 1); if (!f.alive) bpm *= clampf(1 - f.deadT / 3.5f, 0, 1);

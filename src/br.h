@@ -16,6 +16,7 @@
 #pragma once
 static void drawMap(float cx, float cy, float sc, bool cars);   // (hud.h)
 namespace br {
+static bool night = false;   // (5.7.2 this match is at night: start)
 enum Ph { P_PLANE, P_FALL, P_CHUTE, P_GROUND };
 enum Stage { S_OFF, S_PLANE, S_FIGHT, S_OVER };
 #ifdef FCF_GFX_XSDK
@@ -101,14 +102,14 @@ static bool land(V3 p) { return W.H(p.x, p.z) > 0.6f && !W.dry(p.x, p.z) && over
 static void dropBody(Fighter& f) {
     std::vector<int> kinds; for (int g = G_PISTOL; g < NGUNS && kinds.size() < 6; g++) if (f.ammo[g] > 0) kinds.push_back(g);
     if (!kinds.empty()) kinds.push_back(D_AMMO); if (f.armour > 10) kinds.push_back(D_ARMOUR); if (f.helmet > 10) kinds.push_back(D_HELMET); if (f.pants > 10) kinds.push_back(D_PANTS); if (f.boots) kinds.push_back(D_BOOTS);   // (5.6.1 what armour they wore)
-    if (f.bag & 1) kinds.push_back(D_HOLO); if (f.bag & 2) kinds.push_back(D_IRSCOPE); if (f.bag & 4) kinds.push_back(D_SUPP);   // (5.7.0 and their attachments)
+    if (f.bag & 1) kinds.push_back(D_HOLO); if (f.bag & 2) kinds.push_back(D_IRSCOPE); if (f.bag & 4) kinds.push_back(D_SUPP); if (f.bag & 8) kinds.push_back(D_GOGGLES);   // (5.7.0 and their attachments)
     int slot = net ? netSlotOf(f.id) : -1;
     for (size_t k = 0; k < kinds.size() && k < 8; k++) {
         float a = f.yaw + 0.4f + k * (2 * (float)M_PI / kinds.size()); V3 p = f.pos + V3(sinf(a), 0, cosf(a)) * 1.4f; p.y = W.ground(p.x, p.z, f.pos.y + 1.0f);
         if (fabsf(p.y - f.pos.y) > 1.5f || solidAt(p + V3(0, 0.8f, 0), false)) p = f.pos;
         Drop d = { p, kinds[k] }; d.rar = kinds[k] < NGUNS && !f.remote ? f.rar[kinds[k]] : dropRar(d); d.idx = slot >= 0 ? net::BR_BODY + slot * 8 + (int)k : -1; drops.push_back(d); bodyDrops++;
     }
-    for (int g = 0; g < NGUNS; g++) f.ammo[g] = 0; f.armour = 0; f.helmet = f.pants = 0; f.boots = false; f.optic = 0; f.suppressor = false; f.bag = 0; f.strikes = 0;
+    for (int g = 0; g < NGUNS; g++) f.ammo[g] = 0; f.armour = 0; f.helmet = f.pants = 0; f.boots = false; f.optic = 0; f.suppressor = false; f.bag = 0; f.goggles = false; f.strikes = 0;
 }
 static void addFeed(const char* t, bool mine) { if (feed.size() >= 6) feed.erase(feed.begin()); Feed f; snprintf(f.text, sizeof f.text, "%s", t); f.t = T; f.mine = mine; feed.push_back(f); }
 static void killed(int v, int by) {
@@ -140,9 +141,9 @@ static void openCrate(Crate& c, Fighter* to = nullptr) {
     int gun = best ? (s < 0.40f ? G_RIFLE : s < 0.65f ? G_SNIPER : s < 0.85f ? G_SMG : G_LAUNCHER)
                        : r < 24 ? G_PISTOL : r < 46 ? G_SMG : r < 66 ? G_SHOTGUN : r < 88 ? G_RIFLE : r < 95 ? G_SNIPER : G_LAUNCHER;
     kinds.push_back(gun); kinds.push_back(D_AMMO);
-    if (best) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); kinds.push_back(grng.f() < 0.5f ? D_HELMET : D_PANTS); { float a = grng.f(); kinds.push_back(a < 0.45f ? D_IRSCOPE : a < 0.80f ? D_SUPP : D_HOLO); } }   // (5.6.1 and a piece of armour; 5.7.0 an attachment)
+    if (best) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); kinds.push_back(grng.f() < 0.5f ? D_HELMET : D_PANTS); { float a = grng.f(); kinds.push_back(a < 0.35f ? D_IRSCOPE : a < 0.62f ? D_SUPP : a < 0.80f ? D_GOGGLES : D_HOLO); } }   // (5.6.1 and a piece of armour; 5.7.0 an attachment)
     if (c.tier == 2) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(grng.f() < 0.5f ? G_LAUNCHER : G_SNIPER); }   // (the climb is worth it: a second gun, more armour, another medkit)
-    else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) { static const int PIECE[4] = { D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS }; kinds.push_back(PIECE[(int)(grng.f() * 3.999f)]); } else if (u < 0.75f) { float a = grng.f(); kinds.push_back(a < 0.55f ? D_HOLO : a < 0.85f ? D_SUPP : D_IRSCOPE); } }   // (5.6.1 the armour: any of the four; 5.7.1 an attachment in one crate in twenty: a holo most often, the IR scope least)
+    else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) { static const int PIECE[4] = { D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS }; kinds.push_back(PIECE[(int)(grng.f() * 3.999f)]); } else if (u < 0.75f) { float a = grng.f(); kinds.push_back(a < 0.5f ? D_HOLO : a < 0.75f ? D_SUPP : a < 0.88f ? D_GOGGLES : D_IRSCOPE); } }   // (5.6.1 the armour: any of the four; 5.7.1 an attachment in one crate in twenty: a holo most often, the IR scope least)
     for (size_t k = 0; k < kinds.size(); k++) {
         float a = c.yaw + 0.6f + k * (2 * (float)M_PI / kinds.size()); V3 p = c.p + V3(sinf(a), 0, cosf(a)) * (c.tier == 2 ? 0.9f : 1.7f); p.y = W.ground(p.x, p.z, c.p.y + 1.0f);   // (5.2.1 in a roof room: inside it)
         if (fabsf(p.y - c.p.y) > 1.5f || solidAt(p + V3(0, 0.8f, 0), false)) { p = c.p; }
@@ -189,7 +190,7 @@ static void layLoot() {
         else p = V3(grng.r(-HALF + 70, HALF - 70), 0, grng.r(-HALF + 70, HALF - 70));
         p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f); if (!clear(p)) continue;
         static const int LOOT[9] = { D_MED, D_MED, D_MED, D_MED, D_MED, D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS };   // (5.7.1 the attachments rarer: of the hundred, four holo sights, three suppressors, two IR scopes)   // (5.6.1 medkits, the four pieces of armour; 5.7.0 the three attachments)
-        Drop d = { p, n % 25 == 12 ? D_HOLO : n % 34 == 21 ? D_SUPP : n % 50 == 44 ? D_IRSCOPE : LOOT[n % 9] }; d.rar = R_COMMON; d.idx = net ? net::BR_LOOT + n : -1; drops.push_back(d); n++;
+        Drop d = { p, n % 25 == 12 ? D_HOLO : n % 34 == 21 ? D_SUPP : n % 50 == 44 ? D_IRSCOPE : n % 50 == 19 || (night && n % 50 == 31) ? D_GOGGLES : LOOT[n % 9] }; d.rar = R_COMMON; d.idx = net ? net::BR_LOOT + n : -1; drops.push_back(d); n++;   // (5.8.0 two IR goggles, four at night)
     }
     lootLaid = n;
     // 5.0 the shops sell nothing but keep their stock: a box of rounds on the floor of every shop room at street level
@@ -743,7 +744,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
 // 5.7.2 (the user: "some night and different weather events in BR"): a match is at night one time in four (the night
 // island's sky borrowed, the island's own given back after), and offline the weather turns every two minutes or so,
 // as the race director's does: clear to fog or rain, rain to a storm or clearing, a storm easing back to rain
-static bool night = false; static int wxTurns = 0; static float wxNextT = 0; static int cliNight = -1;   // (--brnight 0/1, tests)
+static int wxTurns = 0; static float wxNextT = 0; static int cliNight = -1;   // (--brnight 0/1, tests)
 static TrackDef skyKeep; static int skyKept = -1;
 static void skyBack() { if (skyKept < 0 || skyKept >= (int)TRACKS.size()) { skyKept = -1; return; } TrackDef& d = TRACKS[skyKept];
     d.sun = skyKeep.sun; d.sunCol = skyKeep.sunCol; d.skyTop = skyKeep.skyTop; d.skyHor = skyKeep.skyHor; d.fogDen = skyKeep.fogDen; d.night = skyKeep.night; skyKept = -1; }
@@ -1168,7 +1169,8 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
         fprintf(o, ",\"vehSpread\":[%d,%d]", off, skew); } if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
       fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, stashFloat, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2]); } fprintf(o, ",\"kit\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", me.optic, me.suppressor ? 1 : 0, kit::called, kit::bombs, (int)shotPings.size(), me.streak, me.strikes, kit::thermalFrames, pingsNear, pingsFar, me.bag, kit::swaps);   /* (5.7.0 your optic and suppressor; airstrikes called, bombs dropped; gunfire marks; your streak, strikes in hand) */ fprintf(o, ",\"armour\":[%.0f,%.0f,%.0f,%d,%d,%d]", me.armour, me.helmet, me.pants, me.boots ? 1 : 0, helmetHits, helmetsOff);   /* (5.6.1 yours, and helmets hit and knocked off) */ fprintf(o, ",\"gore\":[%d,%d,%d,%d,%d,%d,%.1f,%.1f,%.1f]", gore::bursts, gore::meatThrown, gore::cogsThrown, gore::sparksThrown, headsOff, (int)gibs.size(), lastHeadAt.x, lastHeadAt.y, lastHeadAt.z);   /* (5.6.0 bursts, meat, cogs, sparks, heads blown off, gibs about) */ fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
-      fprintf(o, ",\"brSky\":[%d,%d,%d]", night ? 1 : 0, weather, wxTurns);   // 5.7.2 at night, the weather now, how often it turned
+      fprintf(o, ",\"brSky\":[%d,%d,%d]", night ? 1 : 0, weather, wxTurns);
+      fprintf(o, ",\"goggles\":[%d,%d,%d,%d,%.2f,%.2f,%.2f]", (me.bag & 8) ? 1 : 0, me.goggles ? 1 : 0, kit::irFrames, ualb::stats.goggles, me.pos.x, me.pos.y, me.pos.z);   // 5.8.0 (as input.h's)   // 5.7.2 at night, the weather now, how often it turned
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

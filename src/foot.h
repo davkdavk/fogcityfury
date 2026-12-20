@@ -1481,7 +1481,8 @@ static void runReloadAudit() {
 namespace marine { static void drawRiders(Prog& p, bool lit); }
 static void drawFighters(Prog& p, bool lit) {
     if (lit && kit::thermalView) { p.f1("uHot", 1.0f); kit::hotRing(p); }   // (5.7.0 through the IR scope: the bodies, the riders, white hot)
-    for (auto& f : fighters) drawFighter(p, f, lit);
+    for (auto& f : fighters) { const bool hot = lit && !kit::thermalView && kit::inCone(f); if (hot) { p.f1("uHot", 1.0f); p.v3("uHotRing", V3(0, 0, 1e9f)); }   // (5.8.0 in your IR goggles' cone: white hot)
+        drawFighter(p, f, lit); if (hot) p.f1("uHot", 0.0f); }
     marine::drawRiders(p, lit);
     if (lit) p.f1("uHot", 0.0f); kit::draw(p, lit);   // (3.6.10.36 a water race: the racers on their jetskis)
     for (auto& g : gibs) {   // what a grenade leaves

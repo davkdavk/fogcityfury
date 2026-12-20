@@ -1646,6 +1646,7 @@ vec3 scopeRing(vec2 p, float r, float R, vec3 bg){
   return mix(c, bg, smoothstep(0.75, 1.0, t));   // (the cup's edge, soft, into the blurred world beyond)
 }
 uniform float uThermal;   // 5.7.0 seeing through the IR scope (kit.h): the picture in heat
+uniform vec4 uIRApex, uIRDir; uniform float uIRK;   // 5.8.0 the IR goggles' cone: where it starts and how far it reaches, which way and how wide (its cosine), how far on
 uniform vec4 uHolo; uniform float uHoloK;   // 5.7.2 the holographic sight's amber glass: its window's middle (0 to 1), half width and height as shares of the height, and how far up it is
 uniform vec3 uHeat;   // 5.7.2 only inside the scope: its circle's centre (0 to 1) and radius (a share of the height)
 vec3 tonemap(vec3 c){ c *= 0.64*(uBright > 0.01 ? uBright : 1.0); c = (c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); return pow(clamp(c,0.0,1.0), vec3(1.0/2.2)); }
@@ -1746,6 +1747,16 @@ void main(){
     if(uHoloK > 0.001){   // 5.7.2 through the holo's glass (the user: "the yellow tinge enhancement"): amber, a little more contrast, inside its rounded window
       float rr = min(uHolo.z, uHolo.w)*0.3; vec2 q = abs((uv - uHolo.xy)*vec2(uAsp, 1.0)) - uHolo.zw + rr; float inside = 1.0 - smoothstep(-0.002, 0.002, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr);
       vec3 am = clamp((c - 0.5)*1.12 + 0.5, 0.0, 1.0)*vec3(1.08, 1.0, 0.62) + vec3(0.04, 0.032, 0.0); c = mix(c, am, inside*uHoloK);
+    }
+    if(uIRK > 0.001){   // 5.8.0 (the user: "a cone out to the world of infrared sight, just like the headlights ... but it's IR"): each
+      // pixel back into the world from the depth; inside the goggles' cone, softly edged and fading at its far end, the
+      // world in the same heat palette as the IR scope's
+      float dz = texture(uDep, uv).r; vec4 wp = uInvVP*vec4(uv*2.0 - 1.0, dz*2.0 - 1.0, 1.0); wp /= wp.w;
+      vec3 v = wp.xyz - uIRApex.xyz; float d = length(v), ca = dot(v, uIRDir.xyz)/max(d, 0.001);
+      float cone = smoothstep(uIRDir.w, uIRDir.w + 0.035, ca)*(1.0 - smoothstep(uIRApex.w*0.75, uIRApex.w, d))*smoothstep(0.4, 1.2, d)*uIRK;
+      float l = dot(c, vec3(0.3, 0.59, 0.11)), t = clamp(0.8*pow(max(l, 0.0), 1.25) + 0.3*smoothstep(0.78, 0.96, l), 0.0, 1.0);
+      vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
+      c = mix(c, pal, cone);
     }
     if(uThermal > 0.5){   // 5.7.0 heat, last of all (after the scope, which took the picture afresh and lost it): how bright the
       // picture is, as an infrared camera's palette (cold black and blue, warm purple and orange, hot yellow and white: the
