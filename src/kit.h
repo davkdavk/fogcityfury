@@ -75,6 +75,7 @@ static void drawOn(Prog& p, const Fighter& f, int g, const M4& gunM, bool eyeVie
 }
 // the view: how much more zoom it adds aiming down the sights; whether you see in heat
 static float adsZoom(const Fighter& f, int g) { return scoped(g) ? 1.0f : f.optic == 1 ? 0.86f : f.optic == 2 ? 0.5f : 1.0f; }
+static float thermalK = 0;   // (5.8.1 how far the IR scope's heat is in: only once it's at your eye, showdown.h)
 static bool thermalView = false, cliHeat = false; static int thermalFrames = 0, swaps = 0;   // (swaps, 5.7.1 tests: U and J pressed)
 static float scrW = 1280, scrH = 720, heatU = 0.5f, heatV = 0.5f;   // (5.7.2 the scene's size this frame, hud.h; where the IR sight's circle is, 0 to 1 from the bottom left, showdown.h)
 static float cliHeatR = 9;   // (--heatring R, tests: --heat's circle, a share of the height)
@@ -97,7 +98,6 @@ static void call(Fighter& f, V3 at) {
 }
 static const float VM_EYE = 0.13f;   // (5.7.2 the holo held up to your eye: its back frame this far in front of it)
 static V3 holoEyePt(int g) { return V3(0, gunTopY[g] - 0.004f + 0.0285f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f) - 0.003f); }   // (where on the gun your eye looks through: the back of the window, in the gun's frame)
-static void hotRing(Prog& p) { V3 c = heatCentre(); p.v3("uHotRing", V3(c.x * scrW, c.y * scrH, heatR() * scrH)); }   // (5.7.2 the bodies white hot only inside the scope's circle)
 // 5.8.0 (the user: "a pair of glasses you pick up and you can enable a cone out to the world of infrared sight, just like
 // the headlights in midnight ... All in third person view. The glasses glow when used"). IR goggles (bag 8, L): a cone
 // from your eyes the way you look, 32 degrees each side and 45 m long; inside it the world in heat (FS_POST, from the depth)
@@ -105,17 +105,26 @@ static void hotRing(Prog& p) { V3 c = heatCentre(); p.v3("uHotRing", V3(c.x * sc
 static const float IR_RANGE = 45, IR_COS = 0.848f;
 static float irK = 0; static V3 irApex, irDir(0, 0, 1); static int irFrames = 0, cliGoggles = 0;   // (irFrames, tests; cliGoggles: --goggles, on from the start)
 static bool gogglesOn(const Fighter& f) { return f.on && f.alive && (f.bag & 8) && f.goggles && !f.headOff; }
-static bool inCone(const Fighter& f) {   // (a body in your cone: drawn white hot)
-    if (irK < 0.3f || &f == &me || !f.on) return false; V3 v = f.pos + V3(0, 1.1f, 0) - irApex; float d = len(v); return d < IR_RANGE && d > 0.01f && dot(v, irDir) > IR_COS * d; }
+// 5.8.1 (the user: "Should the effect be light dependant?"): the heat views read temperatures, not light. While one is on
+// (heatOut), every solid thing drawn into the scene writes its own (FS_COMMON finish, into the alpha) and FS_POST shades
+// from those: the world its own even warmth (cooler at night), the living white hot, the dead cooling over a minute and a
+// half, a car as warm as it has been driven, wreckage hot as it burns and cooling after; sky and sea cold, flame hot
+static bool heatOut = false; static float ambT = 0.3f, diedAt[64];
+static float bodyTemp(const Fighter& f) { if (f.alive) return 0.95f; float a = T - diedAt[f.id & 63]; return ambT + (0.9f - ambT) * expf(-a / 35.0f); }
+static float carTemp(float heat) { return ambT + (0.92f - ambT) * heat * 0.85f; }
+static float wreckTemp(float age) { return ambT + (0.97f - ambT) * expf(-age / 45.0f); }
+static void temp(Prog& p, float t) { if (heatOut && p.has("uTemp")) p.f1("uTemp", t); }
 static void stepIR(float dt) {
     if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; }
     const bool night = W.def && W.def->night; for (auto& f : fighters) if (&f != &me && (f.bag & 8)) f.goggles = night;   // (bots: on at night)
     irK += ((gogglesOn(me) ? 1.0f : 0.0f) - irK) * std::min(1.0f, dt * 5); if (irK > 0.3f) irFrames++;
+    for (auto& f : fighters) { static bool was[64]; if (was[f.id & 63] && !f.alive) diedAt[f.id & 63] = T; was[f.id & 63] = f.alive; }   // (5.8.1 when each fell: their body cools)
+    ambT = W.def && W.def->night ? 0.2f : 0.3f; heatOut = irK > 0.01f || thermalView;
     irApex = me.pos + V3(0, 1.62f, 0); V3 d = vmTgt - vmEye; if (len(d) > 0.01f) irDir = norm(d);
 }
 static void step(float dt) {
     stepIR(dt);
-    if (cliHeat) thermalView = true;   // (--heat, tests: the heat view whatever the camera)
+    if (cliHeat) { thermalView = true; thermalK = 1; }   // (--heat, tests: the heat view whatever the camera)
     for (size_t i = 0; i < strikes.size();) {
         Strike& s = strikes[i]; s.t += dt;
         if (s.t < MARK_T && gore::rr(0, 1) < dt * 22) spawn(s.at + V3(gore::rr(-0.3f, 0.3f), 0.2f, gore::rr(-0.3f, 0.3f)), V3(gore::rr(-0.4f, 0.4f), gore::rr(1.5f, 3.0f), gore::rr(-0.4f, 0.4f)), 2.2f, 0.5f, 1.4f, V3(0.9f, 0.12f, 0.08f), 0.7f, 0, 0.6f);   // the red smoke

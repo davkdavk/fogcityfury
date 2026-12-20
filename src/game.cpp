@@ -218,6 +218,7 @@ struct Car {
     float latV = 0, wob = 0, wobV = 0;             // a bot knocked sideways: drift across the road (m/s), and a yaw wobble that springs back
     int botAmmo = 0, botRLap = -99, botSLap = -99, botShields = 0; float botFireCD = 0;   // (2.9.9.15 botShields: one a lap, raised against a rocket)   // a bot's rockets: how many, the lap it last took a crate, time till it may fire
     float hp = 100;   // shot damage on foot: a car with no hp left is wrecked
+    mutable float heat = 0, heatT = -1;   // 5.8.1 the engine's warmth, 0 cold to 1 hot, and when it was last reckoned (drawing only: the heat views)
     bool hardKnock = false;   // 2.9.4 a computer driver drifting from a hard knock (it may leave the road), not a nudge
     float hurtShow = 0, offT = 0;   // 2.9.2 a computer driver: seconds its health bar stays up after a knock; how long it has been off the road
 };

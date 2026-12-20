@@ -72,7 +72,8 @@ static VkPipelineCache pcache = VK_NULL_HANDLE;
 static VkDeviceSize uboAlign = 256, pendingStaging = 0;
 // state
 static Target cur = 0; static int vpW = 1, vpH = 1; static bool rendering = false;
-static bool dTest = true, dWrite = true, cullOn = false; static Blend blendM = B_OFF; static float offF = 0, offU = 0;
+static bool dTest = true, dWrite = true, cullOn = false, keepA = false; static Blend blendM = B_OFF;   // (keepA, 5.8.1: blending leaves the alpha, gfx::keepAlpha)
+    static float offF = 0, offU = 0;
 static int curProg = 0; static Tex units[NUNITS] = {};
 static VkPipeline boundPipe = VK_NULL_HANDLE; static bool dynDirty = true;
 static VkBuffer readBuf = VK_NULL_HANDLE; static VkDeviceMemory readMem = VK_NULL_HANDLE; static VkDeviceSize readSize = 0;
@@ -335,7 +336,7 @@ static int colorIdx(VkFormat f) { return f == VK_FORMAT_R8G8B8A8_UNORM ? 1 : f =
 static const VkFormat COLORS[6] = { VK_FORMAT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8_UNORM, VK_FORMAT_R16_SFLOAT, VK_FORMAT_R32G32B32A32_SFLOAT };   // (5: the ray tracer's positions)
 // vl: the vertex layout (3: none, drawFull). key: program 16 bits, layout 2, blend 3, colour format 3, depth 1, samples 5, patches 1, second colour's format 3
 static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int samples, bool patches, VkFormat cf2 = VK_FORMAT_UNDEFINED) {
-    uint64_t key = (uint64_t)prog | (uint64_t)vl << 16 | (uint64_t)blendM << 18 | (uint64_t)colorIdx(cf) << 21 | (uint64_t)hasDepth << 24 | (uint64_t)samples << 25 | (uint64_t)patches << 30 | (uint64_t)colorIdx(cf2) << 31;
+    uint64_t key = (uint64_t)prog | (uint64_t)vl << 16 | (uint64_t)blendM << 18 | (uint64_t)colorIdx(cf) << 21 | (uint64_t)hasDepth << 24 | (uint64_t)samples << 25 | (uint64_t)patches << 30 | (uint64_t)colorIdx(cf2) << 31 | (uint64_t)(keepA && blendM != B_OFF) << 40;
     auto it = pipes.find(key); if (it != pipes.end()) return it->second;
     ProgObj& p = progs[prog];
     VkPipelineShaderStageCreateInfo st[4]; int ns = 0;
@@ -363,6 +364,7 @@ static VkPipeline pipeline(int prog, int vl, VkFormat cf, bool hasDepth, int sam
         ba[0].blendEnable = VK_TRUE; ba[0].colorBlendOp = ba[0].alphaBlendOp = VK_BLEND_OP_ADD;
         ba[0].srcColorBlendFactor = ba[0].srcAlphaBlendFactor = blendM == B_ALPHA ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
         ba[0].dstColorBlendFactor = ba[0].dstAlphaBlendFactor = blendM == B_ADD ? VK_BLEND_FACTOR_ONE : blendM == B_FOG ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        if (keepA) { ba[0].srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; ba[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; }
     }
     ba[1] = ba[0]; const VkFormat cfs[2] = { cf, cf2 }; const uint32_t nc = cf ? (cf2 ? 2 : 1) : 0;   // (as GL: one blend for every colour drawn)
     VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; cb.attachmentCount = nc; cb.pAttachments = ba;
@@ -751,6 +753,7 @@ static void drawFull() { if (!vk::skipDraw && vk::prepare(3, false)) vkCmdDraw(v
 static void depthTest(bool on) { if (vk::dTest != on) { vk::dTest = on; vk::dynDirty = true; } }
 static void depthWrite(bool on) { if (vk::dWrite != on) { vk::dWrite = on; vk::dynDirty = true; } }
 static void blend(Blend m) { vk::blendM = m; }
+static void keepAlpha(bool on) { vk::keepA = on; }
 static void offset(float factor, float units) { vk::offF = factor; vk::offU = units; vk::dynDirty = true; }
 static void cull(bool on) { if (vk::cullOn != on) { vk::cullOn = on; vk::dynDirty = true; } }
 static void readRGBA(int w, int h, unsigned char* out) {   // the screen, bottom row first (its row 0 is: no flip)

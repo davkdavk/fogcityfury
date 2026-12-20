@@ -1410,7 +1410,7 @@ static void drawFighter(Prog& p, const Fighter& f0, bool lit, int slot = -1) {  
     const bool anim = ualb::draw(p, f, P, B, sl, lit);   // (3.9.0 the animated body first: the plain mannequin, no number or gear on it)
     if (!anim && !skin::draw(p, sl, B, T)) for (int i = 0; i < B.n; i++) { p.m4("uModel", B.m[i]); parts[B.mesh[i]]->draw(); }
     if (lit && !anim) { int n = fighterNumber(f); p.m4("uModel", mul(B.number, translate(V3(0.034f, 0, 0)))); fDigit[n / 10 % 10].draw(); p.m4("uModel", mul(B.number, translate(V3(-0.034f, 0, 0)))); fDigit[n % 10].draw(); }   // (the number: not in the shadow)
-    if (gunInHand(f) != G_FISTS && (!f.riding || f.rideGun) && f.ladder < 0 && !f.qLadder) { p.m4("uModel", B.gun); gtex::bind(gtex::gun[gunInHand(f)]); gunMesh[gunInHand(f)].draw(); kit::drawOn(p, f, gunInHand(f), B.gun); }   // (5.7.0 and its attachments)   // (2.7: mid-swap, the one going away or coming up)
+    if (gunInHand(f) != G_FISTS && (!f.riding || f.rideGun) && f.ladder < 0 && !f.qLadder) { if (lit) kit::temp(p, kit::ambT + 0.15f); p.m4("uModel", B.gun); gtex::bind(gtex::gun[gunInHand(f)]); gunMesh[gunInHand(f)].draw(); kit::drawOn(p, f, gunInHand(f), B.gun); if (lit) kit::temp(p, kit::bodyTemp(f)); }   // (5.8.1 the gun lukewarm metal in heat, not the body's warmth)   // (5.7.0 and its attachments)   // (2.7: mid-swap, the one going away or coming up)
     {   // 3.6.10.24 the magazine: in the gun, in the left hand on its way out or in, or falling; a shotgun's shell in the hand
         int g = gunInHand(f); float ru = g == f.gun && !P.gunFree ? reloadU(f) : -1.0f, fall = 0; int st = magState(f, ru, &fall);
         V3 well = xfP(B.gun, gunWell(g)); auto carried = [&](V3 at) { M4 m = B.gun; m.m[12] += at.x - well.x; m.m[13] += at.y - well.y; m.m[14] += at.z - well.z; p.m4("uModel", m); gunMag[g].draw(); };
@@ -1480,11 +1480,11 @@ static void runReloadAudit() {
 }
 namespace marine { static void drawRiders(Prog& p, bool lit); }
 static void drawFighters(Prog& p, bool lit) {
-    if (lit && kit::thermalView) { p.f1("uHot", 1.0f); kit::hotRing(p); }   // (5.7.0 through the IR scope: the bodies, the riders, white hot)
-    for (auto& f : fighters) { const bool hot = lit && !kit::thermalView && kit::inCone(f); if (hot) { p.f1("uHot", 1.0f); p.v3("uHotRing", V3(0, 0, 1e9f)); }   // (5.8.0 in your IR goggles' cone: white hot)
-        drawFighter(p, f, lit); if (hot) p.f1("uHot", 0.0f); }
+    for (auto& f : fighters) { if (lit) kit::temp(p, kit::bodyTemp(f));   // (5.8.1 in the heat views: the living white hot, the dead cooling)   // (5.8.0 in your IR goggles' cone: white hot)
+        drawFighter(p, f, lit); }
+    if (lit) kit::temp(p, kit::ambT);
     marine::drawRiders(p, lit);
-    if (lit) p.f1("uHot", 0.0f); kit::draw(p, lit);   // (3.6.10.36 a water race: the racers on their jetskis)
+    kit::draw(p, lit);   // (3.6.10.36 a water race: the racers on their jetskis)
     for (auto& g : gibs) {   // what a grenade leaves
         float gone = clampf((g.age - 11) / 3, 0, 1); if (!lit && gone > 0.5f) continue;
         if (lit) { p.v3("uPaint", PAINTS[g.paint]); p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", gone); }

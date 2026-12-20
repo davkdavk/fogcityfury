@@ -551,6 +551,7 @@ static XsdkDepthStencilState depthStates[4]; static bool depthReady[4]={};
 static void applyDepth(){ int i=(depthTestOn?2:0)+(depthWriteOn?1:0); if(!depthReady[i]){depthStates[i]=depthState(depthTestOn,depthWriteOn);depthReady[i]=true;} xsdk_gpu_set_depth_stencil(&depthStates[i]); }
 static void depthTest(bool on){ depthTestOn=on; applyDepth(); }
 static void depthWrite(bool on){ depthWriteOn=on; applyDepth(); }
+static void keepAlpha(bool) {}   // (5.8.1 the heat views aren't on the 360)
 static void blend(Blend mode){
     static XsdkBlendState states[4]; static bool ready[4]={};
     if (!ready[mode]) {

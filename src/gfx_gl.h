@@ -165,9 +165,12 @@ static void drawFull() { glBindVertexArray(gl::emptyVAO); glDrawArrays(GL_TRIANG
 // ---- state ----
 static void depthTest(bool on) { if (on) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST); }
 static void depthWrite(bool on) { glDepthMask(on ? GL_TRUE : GL_FALSE); }
+static bool keepA = false;   // (5.8.1 blending leaves the target's alpha as it was: the scene's, which holds the temperatures, FS_COMMON finish)
+static void keepAlpha(bool on) { keepA = on; }
 static void blend(Blend m) {
     if (m == B_OFF) { glDisable(GL_BLEND); return; }
-    glEnable(GL_BLEND); glBlendFunc(m == B_ALPHA ? GL_SRC_ALPHA : GL_ONE, m == B_ADD ? GL_ONE : m == B_FOG ? GL_SRC_ALPHA : GL_ONE_MINUS_SRC_ALPHA);
+    const GLenum sf = m == B_ALPHA ? GL_SRC_ALPHA : GL_ONE, df = m == B_ADD ? GL_ONE : m == B_FOG ? GL_SRC_ALPHA : GL_ONE_MINUS_SRC_ALPHA;
+    glEnable(GL_BLEND); if (keepA) glBlendFuncSeparate(sf, df, GL_ZERO, GL_ONE); else glBlendFunc(sf, df);
 }
 static void offset(float factor, float units) { if (factor == 0 && units == 0) { glDisable(GL_POLYGON_OFFSET_FILL); return; } glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(factor, units); }
 static void cull(bool on) { if (on) { glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glFrontFace(GL_CCW); } else glDisable(GL_CULL_FACE); }
