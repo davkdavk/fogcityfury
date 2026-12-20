@@ -92,22 +92,10 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.8.1
+## What's new in 5.8.2
 
-- **Heat views read temperature, not light.** The IR scope and the IR goggles now see what's warm, like a real thermal
-  camera, so they work the same by day or night:
-  - The living glow white hot, and fallen bodies cool over a minute or so.
-  - Cars are as warm as they've been driven: a running engine is warm, a car that was just driven hard is hot, and a
-    parked one is cold.
-  - Burning wrecks are hot and cool off.
-  - Tarmac is warmer than grass and earth, and keeps its warmth at night.
-  - Lamps and flames are hot. The sky and the sea are cold.
-  - Faint outlines and grain show shapes.
-  - Guns are lukewarm metal.
-- **The IR scope's heat waits for your eye.** The heat fades in only once the scope or IR sight is fully up, not while
-  you're still raising it.
-- **The gauntlet closes** when the zone's second-to-last phase begins. Nobody new goes in, anyone still waiting for a
-  turn is out, and a duel already under way finishes, with its winner dropped back in as before.
+- **A cleaner holographic sight.** The glass is bigger and its frame is a thin pinstripe, about a third of the
+  thickness it was, so there's more view and less sight.
 
 ## For developers and AI models
 
