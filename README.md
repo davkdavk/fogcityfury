@@ -92,11 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.6.3
+## What's new in 5.6.4
 
-- **`--log`** writes everything the game reports into `fogcityfury.log` beside the game: the graphics card, its
-  driver's vendor and version, and any warnings. A Windows build has no console to show these, so this is the way to
-  send them when something draws wrong on a particular card.
+- **See-through silver armour.** Worn armour is now see-through silver that mirrors the sky and sun, with the weave
+  caught in its sheen. It's clearer head-on and more silver at a slant. The body, the glass chest and the beating heart
+  show through, even under the flak jacket. Pickups lying on the ground, and a helmet shot off, are solid silver.
 
 ## For developers and AI models
 

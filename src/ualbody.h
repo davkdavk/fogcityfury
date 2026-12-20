@@ -306,10 +306,12 @@ static void buildGear() {
     }
 }
 static int gearDrawn = 0;   // (tests: pieces of armour drawn on bodies)
-static void drawGear(Prog& p, const Fighter& f, const M4* S) {
-    buildGear(); const bool has[NGEAR] = { f.helmet > 0 && !f.headOff, f.pants > 0, f.boots, f.armour > 0 };
-    M4 S10[2][skin::GPU_NB]; for (int h = 0; h < 2; h++) for (int i = 0; i < skin::GPU_NB; i++) S10[h][i] = S[HALF[h][i]];
-    for (int g = 0; g < NGEAR; g++) if (has[g]) for (int h = 0; h < 2; h++) if (gearSkin[g][h].n) { skin::gpuDraw(p, gearSkin[g][h], S10[h], skin::GPU_NB); gearDrawn++; }
+// 5.6.4 (the user: "can we make the armour transparent silver"): worn, it is see-through silver, drawn with the glass after
+// everything solid (drawGlass), and solid in the shadow. drawGear draws the pieces, gearOn says which a body wears
+static int gearOn(const Fighter& f) { return (f.helmet > 0 && !f.headOff ? 1 : 0) | (f.pants > 0 ? 2 : 0) | (f.boots ? 4 : 0) | (f.armour > 0 ? 8 : 0); }
+static void drawGear(Prog& p, int on, const M4 S10[2][10]) {
+    buildGear();
+    for (int g = 0; g < NGEAR; g++) if (on & (1 << g)) for (int h = 0; h < 2; h++) if (gearSkin[g][h].n) { skin::gpuDraw(p, gearSkin[g][h], S10[h], skin::GPU_NB); gearDrawn++; }
 }
 static void drawPickup(Prog& p, int g, const M4& M) { buildGear(); p.m4("uModel", M); pickup[g].draw(); }   // (showdown.h: an armour pick-up; a helmet shot off)
 static void drawHead(Prog& p, const M4& M) { buildInner(); p.m4("uModel", M); headMesh.draw(); }   // (foot.h: a blown-off head where it flies and lands)
@@ -332,7 +334,7 @@ static void kneelFall(const Fighter& f, M4 G[NJ], float t) {
     stats.kneels++;
 }
 static const int SLOTS = NSLOT + 4 + NAI + 1; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;
-static M4 glassS[SLOTS][10]; static float glassAt[SLOTS], glassGone[SLOTS];   // (5.6.0 each body's chest bones as it was drawn this frame, for the glass after)
+static M4 glassS[SLOTS][10]; static float glassAt[SLOTS], glassGone[SLOTS]; static M4 gearS[SLOTS][2][10]; static int gearHas[SLOTS]; static float gearAt[SLOTS];   // (5.6.4 gearS, gearHas, gearAt: the armour's bones and pieces as drawn this frame, for the glass pass)   // (5.6.0 each body's chest bones as it was drawn this frame, for the glass after)
 static_assert(SLOTS <= 64 + NSLOT, "a heart for every body");   // (5.5.4 the user: "why are some of the bots the old model": 32 had been for 25 in a match; since 5.4.2's 51 the rest, and the jetski riders after them (marine.h: NSLOT + 4 + k), fell back to the old body. Every fighter and rider now)
 // draw a fighter's body; B: the old pose's matrices (the gun and the hands' places on it). false: draw it the old way
 static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot, bool lit) {
@@ -476,10 +478,12 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     if (skin::gpu) {   // 3.9.2 on the graphics card, every platform the 360 too: two halves of ten bones (what the shaders take), the mesh sent once
         buildGpu(); M4 S[NJ]; for (int j = 0; j < NJ; j++) S[j] = mul(G[j], invB[j]);
         for (int h = 0; h < 2; h++) { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[h][i]]; skin::gpuDraw(p, gm[h], S10, skin::GPU_NB);
-            if (h == 1 && glassTris && f.armour <= 0) { if (!lit) skin::gpuDraw(p, gGlass, S10, skin::GPU_NB);   // (5.6.2 under a flak jacket the chest is covered: no glass, no heart, drawn)   // (5.6.0 the glass: solid in the shadow; in the picture, drawn after the rest: drawGlass)
+            if (h == 1 && glassTris) { if (!lit) skin::gpuDraw(p, gGlass, S10, skin::GPU_NB);   // (5.6.2 under a flak jacket the chest is covered: no glass, no heart, drawn)   // (5.6.0 the glass: solid in the shadow; in the picture, drawn after the rest: drawGlass)
                 else { memcpy(glassS[slot], S10, sizeof(M4) * skin::GPU_NB); glassAt[slot] = T; glassGone[slot] = f.alive ? 0.0f : clampf((f.deadT - 8) / 2.5f, 0, 1); } } }
-        if (len(f.pos - camPos) < 120) drawGear(p, f, S);   // 5.6.1 the armour it wears
-        if (glassTris && f.armour <= 0 && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
+        if (len(f.pos - camPos) < 120 && gearOn(f)) {   // 5.6.1 the armour it wears (5.6.4 see-through silver: in the picture after the solid scene, drawGlass)
+            M4 G10[2][10]; for (int h = 0; h < 2; h++) for (int i = 0; i < skin::GPU_NB; i++) G10[h][i] = S[HALF[h][i]];
+            if (!lit) drawGear(p, gearOn(f), G10); else { memcpy(gearS[slot], G10, sizeof G10); gearHas[slot] = gearOn(f); gearAt[slot] = T; } }
+        if (glassTris && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
             buildInner();
             float bpm = 56 + 114 * clampf(f.combat, 0, 1); if (!f.alive) bpm *= clampf(1 - f.deadT / 3.5f, 0, 1);
             if (lit) { float dtc = clampf(T - heartT[slot], 0, 0.1f); heartT[slot] = T; heartPh[slot] += dtc * bpm / 60; }
@@ -512,10 +516,13 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
 // 5.6.0 the chests' glass: after everything solid is drawn (scene.h), each body drawn this frame, blended, writing no
 // depth (what is in it and behind it shows through)
 static void drawGlass(Prog& p) {
-    stats.glassBodies = 0; if (!glassTris) return; int n = 0;
-    for (int sl = 0; sl < SLOTS; sl++) { if (glassAt[sl] != T || glassGone[sl] >= 1) continue;
+    stats.glassBodies = 0; int n = 0;
+    for (int sl = 0; sl < SLOTS && glassTris; sl++) { if (glassAt[sl] != T || glassGone[sl] >= 1) continue;
         if (!n) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); p.f1("uGlassA", 0.14f); p.f1("uBrake", 0); p.f1("uChrome", 0); p.f1("uBurnt", 0); }
         p.f1("uGone", glassGone[sl]); skin::gpuDraw(p, gGlass, glassS[sl], skin::GPU_NB); n++; }
+    for (int sl = 0; sl < SLOTS; sl++) { if (gearAt[sl] != T || !gearHas[sl] || glassGone[sl] >= 1) continue;   // (5.6.4 the armour, over the chest: see-through silver)
+        if (!n) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); p.f1("uBrake", 0); p.f1("uChrome", 0); p.f1("uBurnt", 0); }
+        p.f1("uGlassA", 0.36f); p.f1("uGone", glassAt[sl] == T ? glassGone[sl] : 0.0f); drawGear(p, gearHas[sl], gearS[sl]); n++; }
     if (n) { p.f1("uGlassA", 0); p.f1("uGone", 0); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
     stats.glassBodies = n;
 }
