@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.6.3
+
+- **`--log`** writes everything the game reports into `fogcityfury.log` beside the game: the graphics card, its
+  driver's vendor and version, and any warnings. A Windows build has no console to show these, so this is the way to
+  send them when something draws wrong on a particular card.
+
 ## What's new in 5.6.2
 
 - **The flak jacket covers properly.** It now covers the whole torso front and back, the shoulders, and the backs of

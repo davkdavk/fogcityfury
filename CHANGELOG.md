@@ -7,6 +7,7 @@ releases keep these milestones only. Full notes for each version are in the READ
 
 | Version | Game | Engine |
 | --- | --- | --- |
+| 5.6.4 | **Armour**: see-through silver (FS_CAR m==5 u > 9: silver mirroring env with the twill in its sheen, alpha from uGlassA and a Fresnel term); worn pieces cached per body (gearS, gearHas) and drawn in ualb::drawGlass after the chests, solid in the shadow; the glass chest and heart drawn under the flak jacket again |
 | 5.6.3 | **Diagnostics**: --log (stderr to fogcityfury.log beside the game, unbuffered); the GL vendor and driver version string logged at start |
 | 5.6.2 | **Flak jacket**: the whole torso (from just under the glass's waist), the collarbones, shoulder caps and the back half of each upper arm; with it on, no glass chest or insides drawn |
 | 5.6.1 | **Armour**: D_HELMET, D_BOOTS, D_PANTS after D_AMMO (D_ARMOUR now the flak jacket); Fighter helmet/pants/boots; damageFighter: a helmet takes 65% of a headshot and keeps the head on (knocked off as a K_HELMET gib when worn through), pants 25% of a body hit; boots 7% quicker, less slowed wading; loot (LOOT[n % 10]), crates, dropBody; ualbody.h buildGear: each piece the body's skin pushed out and skinned with its bones, the same shell as the pick-up; FS_CAR m==5 with u > 9: a kevlar twill; HUD rows. --gear; dump armour. **Spine**: one skinned column (innerSkin) on a smooth curve through the spine bones. Test armour_helmet_flak_pants_and_boots |
