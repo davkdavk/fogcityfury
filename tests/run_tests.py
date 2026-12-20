@@ -4929,7 +4929,7 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
     check(k[0] == 0 and k[1] == 0 and k[10] == 6 and k[11] == 2, "U took the IR scope off, J the suppressor; both still in the bag", k)
     check("5.7.0 (the user: \"there needs to be a compass\")" in br, "the compass strip")
     sh = open(os.path.join(ROOT, "src", "shaders.h")).read()
-    check(sh.index("// @scope-end") < sh.index("if(uThermal > 0.5)"), "5.7.1 the heat last, after the scope (which took the picture afresh and lost it)")
+    check(sh.index("// @scope-end") < sh.index("if(uThermal > 0.001)"), "5.7.1 the heat last, after the scope (which took the picture afresh and lost it)")
     if RENDER:
         B = ("--track", 1, "--state", 3, "--mode", 1, "--onfoot", "--gun", 2, "--cam", -512.9, 3.55, -355.0, -514.0, 3.0, -355.45, "--shotpose", 3, 0.4, "--skip", 120)
         _shot("heat_off", *B); a = _shot.last[0]; _shot("heat_on", *B, "--heat"); b = _shot.last[0]
@@ -4995,6 +4995,41 @@ def ir_goggles_throw_a_cone_of_heat_and_glow():
         _shot("goggles_on", *V, "--goggles"); b = bluer(_shot.last[0]); gg = _shot.last[1]["goggles"]
         check(b > a + 30, "on: the road ahead in heat", (round(a), round(b)))
         check(gg[2] > 0 and gg[3] > 0, "the cone showed and the goggles were drawn", gg)
+
+
+@test
+def heat_views_read_temperature_not_light():
+    """5.8.1 (the user: "Should the effect be light dependant?"; no, as a real infrared camera). While the IR scope or
+    goggles are on, every solid thing writes its temperature into the scene's alpha (FS_COMMON finish; blending leaves the
+    alpha alone, gfx::keepAlpha) and FS_POST shades from that (heatAt): the living white hot, the dead cooling, cars as warm
+    as they've been driven, wrecks cooling, earth cooler and tarmac warmer, lamps and flame hot, sky and sea cold."""
+    sh = open(os.path.join(ROOT, "src", "shaders.h")).read(); kt = open(os.path.join(ROOT, "src", "kit.h")).read()
+    check("a = 0.9 + 0.09*clamp(uTemp + gHeat, 0.0, 1.0);" in sh and sh.count("heatAt(") >= 3, "temperatures in the alpha, read by both heat views")
+    check("dot(c, vec3(0.3, 0.59, 0.11)), t = clamp(0.8*pow(" not in sh, "no heat from how bright the picture is")
+    for f in ("gfx_gl.h", "gfx_vk.h"):
+        g = open(os.path.join(ROOT, "src", f)).read()
+        check("keepAlpha" in g and ("GL_ZERO, GL_ONE" in g or "VK_BLEND_FACTOR_ZERO" in g), f + ": blending can leave the alpha")
+    check("expf(-a / 35.0f)" in kt and "expf(-age / 45.0f)" in kt, "the fallen and the wrecks cool")
+    if RENDER:
+        _shot("heat_body", "--track", 1, "--state", 3, "--mode", 1, "--onfoot", "--gun", 2, "--cam", -512.9, 3.55, -355.0, -514.0, 3.0, -355.45, "--shotpose", 3, 0.4, "--skip", 120, "--heat"); px = _shot.last[0]
+        def mean(x0, x1, y0, y1):
+            v = [px[((359 - y) * 640 + x) * 3:((359 - y) * 640 + x) * 3 + 3] for y in range(y0, y1, 3) for x in range(x0, x1, 3)]
+            return sum(sum(c) / 3 for c in v) / len(v)
+        body, sky = mean(170, 240, 200, 260), mean(200, 440, 2, 14)   # (the crouched body's middle; the top edge of the sky)
+        check(body > 190, "the fighter white hot", round(body))
+        check(sky < 45, "the sky cold", round(sky))
+
+
+@test
+def the_gauntlet_closes_at_the_second_to_last_phase():
+    """5.8.1 (the user: "gauntlet has to close on second to last phase"). When the zone's second-to-last phase begins, the
+    gauntlet shuts: nobody new goes in (downed after that, out), those still waiting their turn are out, and a duel already
+    on finishes, its winner still dropped back."""
+    d = sim("--br", "--brplayers", 51, "--seed", 3, seconds=420); g = d["gauntletShut"]
+    check(g[0] == 1 and g[1] == 5, "closed when the phase before the last began", g)
+    check(d["gauntletQ"][0] == 0, "nobody left waiting a turn", d["gauntletQ"])
+    gt = open(os.path.join(ROOT, "src", "gauntlet.h")).read()
+    check("br::phase >= br::NPHASE - 2" in gt and "if (closed) { refused++; return false; }" in gt, "the downed are out once it's shut")
 
 
 @test

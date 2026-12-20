@@ -114,7 +114,7 @@ static void pickCarFeet(V3 cam) {
     g_carFootN = 0; for (auto& q : cs) { if (g_carFootN >= 8) break; float* o = &g_carFoot[g_carFootN++ * 4]; o[0] = q.second->pos.x; o[1] = q.second->pos.y; o[2] = q.second->pos.z; o[3] = q.second->yaw; }
 }
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
-    const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident()); if (p.has("uHot")) p.f1("uHot", 0);   // (5.7.0 only the fighters glow in heat)
+    const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident()); if (p.has("uHeatOut")) { p.f1("uHeatOut", kit::heatOut ? 1.0f : 0.0f); p.f1("uTemp", kit::ambT); }   // (5.8.1 the heat views: the world's own warmth)
 #ifndef FCF_GFX_XSDK
     if (g_carFootFrame != (uint64_t)frameNo) { g_carFootFrame = (uint64_t)frameNo; pickCarFeet(g_zoneEyeSet ? g_zoneEye : cam); }
     p.i1("uCarFeet", g_carFootN); if (g_carFootN) p.v4n("uCarFoot", g_carFootN, g_carFoot);   // (4.5.2 after use(): set before it, they went to the program still bound and left a GL error the ray tracer took for its own, and turned itself off)
@@ -256,6 +256,8 @@ static void drawCar(const Car& c, Prog& p, bool lit) {
     if (c.dead) return; const CarSpec& S = SPECS[c.type];
     M4 M = mul(translate(c.pos + V3(0, 0.03f + c.heave + c.ride, 0)), mul(rotY(c.yaw), mul(rotX(-c.pitch - c.squat), rotZ(c.roll + c.lean))));
     p.m4("uModel", M);
+    { const bool racer = &c == &player || (&c >= ai && &c < ai + NAI); float v = fabsf(c.vf); if (c.heatT < 0 && v > 3) c.heat = 0.75f; if (racer) c.heat = std::max(c.heat, 0.35f);   // (one already going when first seen: hot; a racer's engine is running)
+      float dt = c.heatT < 0 ? 0 : clampf(T - c.heatT, 0, 1); c.heatT = T; c.heat += (v > 1.5f ? dt * (0.012f + 0.0009f * v) * (1 - c.heat) : 0) - dt * 0.004f * c.heat; if (lit) kit::temp(p, kit::carTemp(c.heat)); }   // (5.8.1 warmer the more it's driven, cooling slowly parked)
     if (lit) { p.v3("uPaint", PAINTS[c.paint]); p.f1("uChrome", c.paint == 7 ? 1.0f : 0.0f); p.f1("uBrake", c.braking ? 1.0f : 0.0f); }
     const CarModel* cm = carModel(c.type);
     if (lit) gfx::bind(9, carTex[c.type] ? carTex[c.type] : whiteTex);
@@ -406,7 +408,7 @@ static void drawWreckage(Prog& p, bool lit) {
     for (auto& w : wrecks) {
         const CarSpec& S = SPECS[w.type]; M4 M = mul(translate(w.pos + V3(0, -0.07f, 0)), mul(rotY(w.yaw), mul(rotX(w.pitch), rotZ(w.roll))));
         float gone = goneOf(w.age); if (!lit && gone > 0.5f) continue;          // no shadow once it is mostly gone
-        if (lit) { p.f1("uBurnt", w.age < 7 ? 2.0f : 1.0f); p.f1("uGone", gone); }   // embers glow for a while; then it fades out
+        if (lit) { p.f1("uBurnt", w.age < 7 ? 2.0f : 1.0f); p.f1("uGone", gone); kit::temp(p, kit::wreckTemp(w.age)); }   // (5.8.1 hot as it burns, cooling after)   // embers glow for a while; then it fades out
         p.m4("uModel", M); if (lit) gfx::bind(9, carTex[w.type] ? carTex[w.type] : whiteTex); carMesh[w.type].draw(); if (lit) gfx::bind(9, whiteTex);
         for (int k = 0; k < 4; k++) if (w.wheels >> k & 1) { p.m4("uModel", mul(M, mul(translate(V3((k & 1 ? 1 : -1) * S.tw, S.wr * 0.8f, k < 2 ? S.wbF : -S.wbR)), scale(w.type == 2 ? 0.19f : 0.16f, S.wr, S.wr)))); wheelMesh.draw(); }
     }

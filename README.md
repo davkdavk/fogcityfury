@@ -92,15 +92,22 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.8.0
+## What's new in 5.8.1
 
-- **IR goggles.** A new pickup. Press **L** to switch them on and a cone of infrared sight reaches out from your eyes,
-  the way you're looking, like a car's headlights at night. Everything in the cone shows in heat, and fighters in it
-  glow white hot. The rest of the world stays normal, all in third person.
-- **The goggles glow.** Whoever wears them has round lenses and a strap on their head, and the lenses glow red while
-  they're on. Bots wear theirs switched on at night, so you can spot them coming.
-- **Rare, but more at night.** Two pairs lie around a map, four on a night match. Crates sometimes hold a pair, and the
-  fallen drop theirs.
+- **Heat views read temperature, not light.** The IR scope and the IR goggles now see what's warm, like a real thermal
+  camera, so they work the same by day or night:
+  - The living glow white hot, and fallen bodies cool over a minute or so.
+  - Cars are as warm as they've been driven: a running engine is warm, a car that was just driven hard is hot, and a
+    parked one is cold.
+  - Burning wrecks are hot and cool off.
+  - Tarmac is warmer than grass and earth, and keeps its warmth at night.
+  - Lamps and flames are hot. The sky and the sea are cold.
+  - Faint outlines and grain show shapes.
+  - Guns are lukewarm metal.
+- **The IR scope's heat waits for your eye.** The heat fades in only once the scope or IR sight is fully up, not while
+  you're still raising it.
+- **The gauntlet closes** when the zone's second-to-last phase begins. Nobody new goes in, anyone still waiting for a
+  turn is out, and a duel already under way finishes, with its winner dropped back in as before.
 
 ## For developers and AI models
 

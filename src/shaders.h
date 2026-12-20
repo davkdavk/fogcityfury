@@ -673,10 +673,11 @@ vec3 headlights(vec3 wp, vec3 n){
 #endif
   return r;
 }
-uniform float uHot;   // 5.7.0 a body seen in heat (kit.h's IR scope): it glows white hot
-uniform vec3 uHotRing;   // 5.7.2 only inside the scope's circle: its centre and radius in pixels (kit::hotRing)
+float gHeat = 0.0;   // (5.8.1 a material's own difference from uTemp, set by its shader: FS_WORLD's earth cooler, tarmac warmer, lamps hot)
+uniform float uHeatOut, uTemp;   // 5.8.1 while a heat view is on (kit::heatOut): a solid surface's temperature (0 cold to 1 hot, set per thing drawn) written into the alpha,
+// 0.9 to 0.99 (the scene's alpha is read by nothing else; blended passes leave it as it was, gfx::keepAlpha)
 void finish(vec3 c, float a){
-  if(uHot > 0.0 && length(gl_FragCoord.xy - uHotRing.xy) < uHotRing.z) c = vec3(30.0*uHot);
+  if(uHeatOut > 0.5 && a > 0.995) a = 0.9 + 0.09*clamp(uTemp + gHeat, 0.0, 1.0);
 #ifdef FCF_GLAPI
   c *= 1.0 + 0.35*min(uCamIn, 1.0);   // (4.0 the eye, indoors: opened up to the room's light; the windows glare, as they do)
   if(uCamIn > 1.5 && uCamIn < 2.5) c = vec3(gIn, length(indoorLight(gWP, vec3(0.0,1.0,0.0)))*0.3, 0.0);   // (FCF_DEBUG_INDOOR=2: inside red, the lamps' light green)
@@ -750,6 +751,7 @@ void main(){
   vec3 V = normalize(uCamPos-vP); float dist = length(uCamPos-vP);
   vec3 alb = vC; float spec = 0.0; float gloss = 40.0; vec3 emis = vec3(0.0); vec3 refl = vec3(0.0); float alpha = 1.0;
   int m = int(vMat+0.5);
+  gHeat = m == 0 ? -0.06 : m == 1 ? 0.08 + 0.02*uNight : m == 6 ? 0.6 : 0.0;   // (5.8.1 the heat views: earth cooler, tarmac warmer and still warm at night, lamps hot)
   if(m==9){
     // The space road: green slime you can see through. Its surface heaves slowly (the normal follows a drifting noise),
     // it shines like something wet, and inside it hang gold and silver stars at three depths, which shift against
@@ -1655,6 +1657,31 @@ vec3 tonemap(vec3 c){ c *= 0.64*(uBright > 0.01 ? uBright : 1.0); c = (c*(2.51*c
 // jagged once it is tone-mapped. This finds such edges in the finished picture and blends along them.
 vec3 fin(vec2 p){ return tonemap(texture(uTex, p).rgb + texture(uBloom, p).rgb*0.38); }
 float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+uniform float uAmbT, uSeaY, uSeaOn;   // 5.8.1 the heat views: the world's own warmth (night cooler), where the sea is (cold), whether there is one
+float heatAt(vec2 h){   // 5.8.1 (the user: "Should the effect be light dependant?" No): how warm what is at h is, 0 cold to 1 hot, from what
+  // it is rather than how lit it is. Solid things wrote their temperature in the alpha (FS_COMMON finish, 0.9 to 0.99), the
+  // rest is the world's own warmth; flame and lamps (very bright) are hot; the sky and the sea cold; edges a little
+  // brighter from the depth, as an infrared camera's picture shows shapes
+  vec4 s = texture(uTex, h); float t = s.a > 0.898 && s.a < 0.995 ? (s.a - 0.9)/0.09 : uAmbT;
+  t = max(t, 0.92*smoothstep(5.0, 14.0, dot(s.rgb, vec3(0.3, 0.59, 0.11))));
+#ifdef FCF_GLAPI
+  if(uHasDep > 0.5){   // (GL and Vulkan only: the 360's pixel shader has no registers to spare, and no heat views)
+    vec2 px = uPx; float dz = texture(uDep, h).r;   // (uPx: a pixel, the final pass's; the depth is the scene's size)
+    vec4 wp = uInvVP*vec4(h*2.0 - 1.0, dz*2.0 - 1.0, 1.0); wp /= wp.w;
+    if(uSeaOn > 0.5 && wp.y < uSeaY + 0.3) t = min(t, 0.08);
+    vec4 wr = uInvVP*vec4((h + vec2(px.x, 0.0))*2.0 - 1.0, texture(uDep, h + vec2(px.x, 0.0)).r*2.0 - 1.0, 1.0); wr /= wr.w;
+    vec4 wu = uInvVP*vec4((h + vec2(0.0, px.y))*2.0 - 1.0, texture(uDep, h + vec2(0.0, px.y)).r*2.0 - 1.0, 1.0); wu /= wu.w;
+    float d = length(wp.xyz - uEye), g = max(abs(length(wr.xyz - uEye) - d), abs(length(wu.xyz - uEye) - d))/max(d, 0.1);
+    t += 0.14*smoothstep(0.012, 0.06, g);
+    vec2 cell = floor(wp.xz*1.5 + wp.y*0.7); t += 0.035*(fract(sin(dot(cell, vec2(12.9898, 78.233)))*43758.5453) - 0.5);   // (a faint grain, from where it is in the world)
+    if(dz > 0.99995) t = 0.02;   // (the sky: cold. One return only: the 360's compiler takes no early ones)
+  }
+#endif
+  return clamp(t, 0.0, 1.0);
+}
+vec3 heatPal(float t){   // (cold black and blue, warm purple and orange, hot yellow and white)
+  return t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
+}
 void main(){
   vec2 uv = vNdc*0.5+0.5;
   if(uMode==0){
@@ -1713,6 +1740,7 @@ void main(){
     // eye off the axis the tube's shadow eats in from one side. Round it, the eyepiece itself, in 3D.
     // (last in main, so nothing of it is held through the blur above: the 360 has few registers. The 360 builds its own
     //  plainer scope between these markers: xenon/transform.py SCOPE_360)
+    vec2 heatUV = uv;   // (5.8.1 where the heat is read: inside the rifle's scope, where its glass looks)
     // @scope-begin
     {
       float ks = smoothstep(0.55, 1.0, uScope);   // (the glass coming up to your eye, late in the move)
@@ -1722,7 +1750,7 @@ void main(){
         if(rn < 1.0){
           float bend = 1.0 + 0.13*rn*rn*rn + 0.04*rn*rn, ca = 0.014*rn*rn;
           vec2 q = p*bend; vec2 uR = q*(1.0 + ca)/vec2(uAsp, 1.0) + 0.5, uG = q/vec2(uAsp, 1.0) + 0.5, uB = q*(1.0 - ca)/vec2(uAsp, 1.0) + 0.5;
-          sc = vec3(texture(uTex, uR).r, texture(uTex, uG).g, texture(uTex, uB).b);
+          sc = vec3(texture(uTex, uR).r, texture(uTex, uG).g, texture(uTex, uB).b); heatUV = uG;
           sc = mix(sc, texture(uBloom, uG).rgb*1.6 + sc*0.3, smoothstep(0.80, 1.0, rn)*0.55);   // (softer toward the edge)
           sc += texture(uBloom, uG).rgb*0.38;
           sc = tonemap(sc)*vec3(0.95, 1.0, 0.97);   // (the coatings' green-blue cast)
@@ -1748,24 +1776,25 @@ void main(){
       float rr = min(uHolo.z, uHolo.w)*0.3; vec2 q = abs((uv - uHolo.xy)*vec2(uAsp, 1.0)) - uHolo.zw + rr; float inside = 1.0 - smoothstep(-0.002, 0.002, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr);
       vec3 am = clamp((c - 0.5)*1.12 + 0.5, 0.0, 1.0)*vec3(1.08, 1.0, 0.62) + vec3(0.04, 0.032, 0.0); c = mix(c, am, inside*uHoloK);
     }
+#ifdef FCF_GLAPI
     if(uIRK > 0.001){   // 5.8.0 (the user: "a cone out to the world of infrared sight, just like the headlights ... but it's IR"): each
       // pixel back into the world from the depth; inside the goggles' cone, softly edged and fading at its far end, the
       // world in the same heat palette as the IR scope's
       float dz = texture(uDep, uv).r; vec4 wp = uInvVP*vec4(uv*2.0 - 1.0, dz*2.0 - 1.0, 1.0); wp /= wp.w;
       vec3 v = wp.xyz - uIRApex.xyz; float d = length(v), ca = dot(v, uIRDir.xyz)/max(d, 0.001);
       float cone = smoothstep(uIRDir.w, uIRDir.w + 0.035, ca)*(1.0 - smoothstep(uIRApex.w*0.75, uIRApex.w, d))*smoothstep(0.4, 1.2, d)*uIRK;
-      float l = dot(c, vec3(0.3, 0.59, 0.11)), t = clamp(0.8*pow(max(l, 0.0), 1.25) + 0.3*smoothstep(0.78, 0.96, l), 0.0, 1.0);
-      vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
+      float t = heatAt(uv);
+      vec3 pal = heatPal(t);
       c = mix(c, pal, cone);
     }
-    if(uThermal > 0.5){   // 5.7.0 heat, last of all (after the scope, which took the picture afresh and lost it): how bright the
-      // picture is, as an infrared camera's palette (cold black and blue, warm purple and orange, hot yellow and white: the
-      // bodies drawn white hot, FS_COMMON uHot), its grain moving
-      float l = dot(c, vec3(0.3, 0.59, 0.11)), t = clamp(0.8*pow(max(l, 0.0), 1.25) + 0.3*smoothstep(0.78, 0.96, l), 0.0, 1.0);
-      vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
+#endif
+    if(uThermal > 0.001){   // 5.7.0 heat, last of all (after the scope, which took the picture afresh and lost it): how bright the
+      // picture is, as an infrared camera's palette (5.8.1 from what things are, not their light: heatAt), its grain moving
+      float t = heatAt(heatUV);   // (5.8.1 through the rifle's scope, where its glass looks)
+      vec3 pal = heatPal(t);
       float gr = fract(sin(dot(uv*vec2(1733.0, 977.0) + uTime*37.0, vec2(12.9898, 78.233)))*43758.5453);
       float inside = 1.0 - smoothstep(uHeat.z*0.985, uHeat.z, length((uv - uHeat.xy)*vec2(uAsp, 1.0)));   // (5.7.2 the user: "only the purple and heat in the scope")
-      c = mix(c, pal*(0.92 + 0.16*gr), inside);
+      c = mix(c, pal*(0.92 + 0.16*gr), inside*uThermal);   // (5.8.1 faded in once the scope is at your eye)
     }
     oCol = vec4(mix(c, uFlashCol, uFlash), 1.0);
   }

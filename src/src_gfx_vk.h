@@ -304,6 +304,7 @@ inline void drawFull() {}
 inline void depthTest(bool) {}
 inline void depthWrite(bool) {}
 inline void blend(Blend) {}
+inline void keepAlpha(bool) {}
 inline void offset(float, float) {}
 inline void cull(bool) {}
 inline void readRGBA(int, int, unsigned char*) {}

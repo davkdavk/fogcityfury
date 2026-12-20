@@ -26,6 +26,7 @@ static int duels = 0, redeploys = 0, outs = 0, pathed = 0, straight = 0, unreach
 static uint8_t lastG[net::BR_MAX] = {}; static int laidDuel = 0;   // (online: each place's gauntlet as the server said last; the duels whose guns are laid)
 static const float COUNT = 3, DUEL_MAX = 90, SUDDEN = 45; static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
 static int cliNow = 0, cliMap = -1; static void setCli(int n) { cliNow = n; } static void setMap(int n) { cliMap = n; }   // (--gauntletmap N: that map, of them sorted by name)   // (--gauntlet N, tests and shots: you straight in at the start; 2: a bot too, a duel)
+static bool closed = false; static int closedAtPhase = -1, refused = 0;   // 5.8.1 (the user: "gauntlet has to close on second to last phase"): shut when the zone's second-to-last phase begins (refused: downed after, out as usual)
 static bool queued(int i) { return std::find(wq.begin(), wq.end(), i) != wq.end(); }
 static bool in(int i) { return ready && i >= 0 && i < NSLOT && (queued(i) || i == duel[0] || i == duel[1]); }
 static bool live() { return duel[0] >= 0 && duel[1] >= 0; }
@@ -47,6 +48,7 @@ static V3 origin(const q2::Ent& e) { float q[3] = { 0, 0, 0 }; sscanf(q2::str(e,
 static V3 floorAt(V3 p) { float y = W.ctFloor(p.x, p.z, p.y + 0.5f); return V3(p.x, y > p.y - 4 ? y : p.y, p.z); }
 // a match begins (br::start): a map at random, read and its spots found. Not there, or not a duel map: no gauntlet
 static void begin() {
+    closed = false; closedAtPhase = -1; refused = 0;
     for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; wq.clear(); turns = maxQ = 0; qWatch = false; duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
     findMaps(); if (maps.empty()) return;
     mapNo = (int)(grng.f() * maps.size()) % (int)maps.size(); if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
@@ -89,9 +91,10 @@ static void next() {
 }
 // downed for the first time (br::killed): into the gauntlet. False: not this time (out as usual)
 static const int QCAP = 6;   // (5.4.2 the most waiting their turn)
-static bool canTake(int v) { return ready && v >= 0 && v < br::players && !used[v] && (v == 0 || (int)wq.size() < QCAP); }   // (5.6.0 br.h: it would take them, once they have fallen)
+static bool canTake(int v) { return ready && !closed && v >= 0 && v < br::players && !used[v] && (v == 0 || (int)wq.size() < QCAP); }   // (5.6.0 br.h: it would take them, once they have fallen)
 static bool take(int v) {
     if (!ready || v < 0 || v >= br::players || used[v]) return false;
+    if (closed) { refused++; return false; }   // (5.8.1 the gauntlet shut: downed now is out)
     if (v != 0 && (int)wq.size() >= QCAP) return false;   // 5.4.2 fifty bots: a bot downed with the queue full is out (you always get your place). Uncapped, the island emptied into the queue and a match ran 18 minutes
     Fighter& f = fighters[v]; used[v] = true;
     if (v == 0 && br::myVeh >= 0 && br::myVeh < (int)br::vehs.size()) { br::Veh& c = br::vehs[br::myVeh]; if (c.kind == br::V_CAR) { c.p = player.pos; c.yaw = player.yaw; } c.rider = -1; br::myVeh = -1; br::hideCar(); }   // (downed at the wheel: out of the car first)
@@ -147,6 +150,9 @@ static void step(float dt) {
     if (!ready || !br::on || br::mode != 0) return;
     if (br::net) { netSync(dt); q2::inside = in(0); q2In = q2::inside; if (countT > 0 && live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (!g.remote) { g.vel = V3(); g.pos = g.lastPos; } } return; }   // (online: the server runs it)
     q2::inside = in(0); q2In = q2::inside;   // (you in the gauntlet: its light, its walls)
+    if (!closed && br::phase >= br::NPHASE - 2) {   // 5.8.1 the zone's second-to-last phase: the gauntlet closes. Nobody new; those still queued never get a turn and are out, a duel on finishes and its winner is still dropped back
+        closed = true; closedAtPhase = br::phase; std::vector<int> q = wq; wq.clear(); for (int i : q) out(i);
+        say(in(0) ? "THE GAUNTLET IS CLOSING  -  WIN THIS ONE" : "THE GAUNTLET HAS CLOSED  -  NO MORE SECOND CHANCES", SAY_WARN, 3); }
     next();
     if (live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (g.remote || !g.alive) continue; float lo = 1e9f; for (const V3& p : spawns) lo = std::min(lo, p.y);   // 5.0.5 out through the floor (a wall missed): back at the nearest start, not falling for ever
         if (lo < 1e8f && g.pos.y < lo - 30) { V3 b = spawns[0]; for (const V3& p : spawns) if (len(p - g.pos) < len(b - g.pos)) b = p; g.pos = b; g.vel = V3(); g.air = false; g.lastPos = b; rescues++; } }
@@ -213,7 +219,7 @@ static void spectate() {
 }
 static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; wq.clear(); if (qWatch) { qWatch = false; shdSpectate = false; } duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else
