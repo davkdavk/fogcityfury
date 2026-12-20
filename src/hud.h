@@ -875,6 +875,7 @@ static void render(int fbw, int fbh) {
           pPost.f2("uCarUV", w > 0.01f ? x / w * 0.5f + 0.5f : -9.0f, w > 0.01f ? y / w * 0.5f + 0.5f : -9.0f); }
         pPost.f1("uDof", dofK * 0.12f); pPost.f1("uFocus", len(fo - eye)); prevVP = VP; prevEye = eye;
     }
+    pPost.f1("uThermal", kit::thermalView && (kit::cliHeat || me.on && me.alive) ? 1.0f : 0.0f);   // (5.7.0 the IR scope's heat)
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
     if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }

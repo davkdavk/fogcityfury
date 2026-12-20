@@ -933,7 +933,8 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--nowalltex") g_noWallTex = true; else if (a == "--nowallphoto") walltex::off = true; else if (a == "--wallphoto" && i + 1 < argc) walltex::every = atoi(argv[++i]);   // (5.5.1 the drawn walls, to compare)   // (3.8.3 the walls' patterns from the shader, to compare)
         else if (a == "--noglass") ualb::glassOff = true;   // 5.6.0 the fighters' chests solid, as they were
         else if (a == "--killhead" && i + 1 < argc) cliKillHead = (float)atof(argv[++i]);   // 5.6.0 tests: a headshot kill, S seconds in
-        else if (a == "--gear") cliGear = true;   // 5.6.1 tests: everyone in all four pieces of armour
+        else if (a == "--gear") cliGear = true;
+        else if (a == "--optic" && i + 1 < argc) cliOptic = atoi(argv[++i]); else if (a == "--supp") cliSupp = true; else if (a == "--heat") kit::cliHeat = true; else if (a == "--strike" && i + 1 < argc) cliStrike = (float)atof(argv[++i]);   // 5.7.0 tests   // 5.6.1 tests: everyone in all four pieces of armour
         else if (a == "--headoff") cliHeadOff = true;   // 5.6.0 tests: every killing headshot takes the head
         else if (a == "--shotcombat" && i + 1 < argc) shotCombat = (float)atof(argv[++i]);   // 5.6.0 screenshots: you, this far into a fight (the heart)
         else if (a == "--oldbody") ualb::off = true;   // (3.9.0 the old body, its parts posed by code, to compare)

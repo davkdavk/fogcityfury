@@ -4901,11 +4901,40 @@ def armour_helmet_flak_pants_and_boots():
     check(a[0] == 50 and a[1] == 100 and a[2] == 100 and a[3] == 1, "--gear: all four on you", a)
     check(a[4] >= 1 and a[5] >= 1 and g[4] == 0, "a headshot on a helmet: it takes the blow, is knocked off, the head stays on", (a, g[4]))
     br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read()
-    check("D_HELMET, D_BOOTS, D_PANTS" in sd and "LOOT[n % 10]" in br and "kinds.push_back(D_HELMET)" in br, "the pieces are loot, and the downed drop what they wore")
+    check("D_HELMET, D_BOOTS, D_PANTS" in sd and "LOOT[n % 12]" in br and "kinds.push_back(D_HELMET)" in br, "the pieces are loot, and the downed drop what they wore")
     B = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 70, "--shotpose", 0, 0.5, "--cam", -461.5, 10.0, -72.6, -461.6, 9.5, -70.53)
     if RENDER:
         _shot("armour_on", *B, "--gear"); on = _shot.last[1]["armour"][6]; _shot("armour_off", *B); off = _shot.last[1]["armour"][6]
         check(on >= 4 and off == 0, "worn, drawn on the body", (on, off))
+
+
+@test
+def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
+    """5.7.0 (the user: "gunfire needs to show play position on the map briefly and there needs to be a compass ... weapon
+    attachments ... holographic scopes, IR scopes ... call in an airstrike after 5 kills"). A shot marks the map for three
+    seconds (not a suppressed one); a compass strip under the fog clock, gunfire ticked on it; a holo sight (a little closer)
+    and an IR scope (closer again, and the world in heat: the bodies white hot); a suppressor (quiet, and no mark); every
+    fifth kill in a row an airstrike (B): red smoke where you aim, then a jet and seven bombs along the line."""
+    d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--strike", 125, seconds=134); k = d["kit"]
+    check(k[0] == 2 and k[1] == 1, "--optic 2 --supp: the IR scope and the suppressor on you", k)
+    check(k[2] == 1 and k[3] == 7, "an airstrike called: seven bombs", k)
+    check(k[4] >= 5, "gunfire marked on the map", k)
+    ft = open(os.path.join(ROOT, "src", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read()
+    check("suppressed(f) ||" in ft and "% 5 == 0" in ft, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
+    check("LOOT[n % 12]" in br and "D_HOLO" in sd and "D_IRSCOPE" in sd and "D_SUPP" in sd, "the attachments are loot")
+    check("5.7.0 (the user: \"there needs to be a compass\")" in br, "the compass strip")
+    sh = open(os.path.join(ROOT, "src", "shaders.h")).read()
+    check("uFxaa > 0.5 && uThermal < 0.5" in sh, "no edge smoothing in heat (it painted the scene back over it)")
+    if RENDER:
+        B = ("--track", 1, "--state", 3, "--mode", 1, "--onfoot", "--gun", 2, "--cam", -512.9, 3.55, -355.0, -514.0, 3.0, -355.45, "--shotpose", 3, 0.4, "--skip", 120)
+        _shot("heat_off", *B); a = _shot.last[0]; _shot("heat_on", *B, "--heat"); b = _shot.last[0]
+        def centre(img):   # (the mean of the middle of the 640 x 360 picture, where the body stands)
+            px = [img[(y * 640 + x) * 3:(y * 640 + x) * 3 + 3] for y in range(108, 252, 4) for x in range(192, 384, 4)]
+            return sum(sum(p) / 3 for p in px) / len(px)
+        la, lb = centre(a), centre(b)
+        check(lb > la + 25, "in heat the body is white hot", (round(la), round(lb)))
+        _shot("ir_scope", "--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 3, "--ads", "--optic", 2)
+        check(_shot.last[1]["kit"][7] > 0, "aiming with the IR scope turns the heat on", _shot.last[1]["kit"])
 
 
 @test
