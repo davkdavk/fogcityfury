@@ -23,7 +23,8 @@ static void build() {
         MB m; const V3 btn(0.085f, 0.085f, 0.095f), arc(0.05f, 0.05f, 0.055f), amber(1.0f, 0.82f, 0.35f);
         m.abox(V3(0, 0.009f, 0.002f), V3(0.0135f, 0.009f, 0.024f), dark, 5);   // the base
         for (int sd = -1; sd <= 1; sd += 2) m.abox(V3(sd * 0.0125f, 0.0025f, -0.006f), V3(0.0025f, 0.0025f, 0.006f), steel, 5);   // the rail clamp
-        const float wy = 0.0285f, hw = 0.0092f, hh = 0.0072f, t = 0.0034f;   // the window: its middle's height, half width and height; the frame's thickness
+        const float wy = 0.0285f, hw = 0.0092f, hh = 0.0072f, t = 0.0017f;   // (5.7.3 the user: "make the frame and the lens housing thinner": half as thick)
+          // the window: its middle's height, half width and height; the frame's thickness
         {   // the hood: one rounded frame round the window, from its back to its front (as in the user's picture)
             auto rr = [&](float ex, float r, std::vector<V3>& o) { o.clear(); const int N = 6;   // a rounded rectangle, ex out from the window's edge, anticlockwise
                 for (int c = 0; c < 4; c++) { float ox = (c == 0 || c == 3) ? hw - 0.0028f : -hw + 0.0028f, oy = c < 2 ? hh - 0.0028f : -hh + 0.0028f;
@@ -34,7 +35,7 @@ static void build() {
                 m.quad(Z(out[i], z0), Z(out[j], z0), Z(out[j], z1), Z(out[i], z1), dark, 5); m.quad(Z(in[j], z0), Z(in[i], z0), Z(in[i], z1), Z(in[j], z1), dark, 5); }
         }
         {   // the arch over it all: a flat band up each side and over the top, its top corners rounded (the tube builder can't run straight up)
-            std::vector<V3> c; const float ax = 0.0168f, y0 = 0.010f, yt = 0.0475f, r = 0.0085f, bw = 0.0042f, z0 = 0.0025f, z1 = 0.0125f;
+            std::vector<V3> c; const float ax = 0.0168f, y0 = 0.010f, yt = 0.0475f, r = 0.0085f, bw = 0.0024f, z0 = 0.0035f, z1 = 0.0115f;
             c.push_back(V3(-ax, y0, 0)); for (int k = 0; k <= 6; k++) { float an = (180.0f - 90.0f * k / 6) * 0.0174533f; c.push_back(V3(-ax + r + cosf(an) * r, yt - r + sinf(an) * r, 0)); }
             for (int k = 0; k <= 6; k++) { float an = (90.0f - 90.0f * k / 6) * 0.0174533f; c.push_back(V3(ax - r + cosf(an) * r, yt - r + sinf(an) * r, 0)); } c.push_back(V3(ax, y0, 0));
             std::vector<V3> in, out; for (size_t i = 0; i < c.size(); i++) { V3 tg = norm(c[std::min(i + 1, c.size() - 1)] - c[i > 0 ? i - 1 : 0]), nn(tg.y, -tg.x, 0); out.push_back(c[i] + nn * (bw * 0.5f)); in.push_back(c[i] - nn * (bw * 0.5f)); }

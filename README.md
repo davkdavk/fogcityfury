@@ -92,17 +92,10 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.7.2
+## What's new in 5.7.3
 
-- **Grind, a gauntlet map for everyone.** headshot's map Grind is now built into the game. Every player gets a
-  gauntlet without needing Quake 2 installed, and the game draws its own textures on it.
-- **A holographic sight you hold up to your eye.** Aiming with the holo brings the camera to your eye. The gun and
-  sight sit in front of you, lit by the world: the hooded window, the arch over it, the base with its buttons, a red dot,
-  and amber glass that warms and sharpens the view.
-- **Heat only in the scope.** The IR scope's purple heat view and the white-hot bodies now stay inside the scope's
-  circle. The world round it looks normal.
-- **Night and weather in the battle royale.** About one match in four is at night. In offline matches the weather
-  changes every two minutes or so: fog rolling in, rain, a storm breaking, the sky clearing.
+- **A slimmer holographic sight.** The frame round the lens and the protective arch over it are half as thick, so the
+  sight blocks less of your view.
 
 ## For developers and AI models
 
