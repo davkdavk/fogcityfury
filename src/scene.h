@@ -114,7 +114,7 @@ static void pickCarFeet(V3 cam) {
     g_carFootN = 0; for (auto& q : cs) { if (g_carFootN >= 8) break; float* o = &g_carFoot[g_carFootN++ * 4]; o[0] = q.second->pos.x; o[1] = q.second->pos.y; o[2] = q.second->pos.z; o[3] = q.second->yaw; }
 }
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
-    const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident());
+    const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident()); if (p.has("uHot")) p.f1("uHot", 0);   // (5.7.0 only the fighters glow in heat)
 #ifndef FCF_GFX_XSDK
     if (g_carFootFrame != (uint64_t)frameNo) { g_carFootFrame = (uint64_t)frameNo; pickCarFeet(g_zoneEyeSet ? g_zoneEye : cam); }
     p.i1("uCarFeet", g_carFootN); if (g_carFootN) p.v4n("uCarFoot", g_carFootN, g_carFoot);   // (4.5.2 after use(): set before it, they went to the program still bound and left a GL error the ray tracer took for its own, and turned itself off)

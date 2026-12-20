@@ -142,7 +142,8 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         br::vehActed = false; if (bindHit(B_EXIT, sc)) footToggle();
         if (bindHit(B_WEAPON, sc)) { if (jet::isRiding()) jet::holster(); else lastGunToggle(); }   // (3.6.10.33 on the jetski Q draws and holsters)   // (2.7: Q is the quick toggle; the wheel and 1-5 pick)
         if (me.on && k >= SDLK_1 && k < SDLK_1 + NGSLOT) slotGun((int)(k - SDLK_1) + 1);
-        if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();   // (2.9.9.29 on foot: G throws a grenade, H moves you to the other side of the screen)
+        if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();
+        if (wasOnFoot && me.on && me.alive && k == SDLK_b && me.strikes > 0) kit::call(me, footAdsK > 0.3f || len(footAimPt - me.pos) < 400 ? footAimPt : me.pos + yawDir(footYaw) * 60);   // (5.7.0 B calls the airstrike where you aim)   // (2.9.9.29 on foot: G throws a grenade, H moves you to the other side of the screen)
         if (me.on && me.alive && bindHit(B_RELOAD, sc)) reloadMe();   // on foot R reloads; in the car it is still BACK ON TRACK
         else if (bindHit(B_RESET, sc)) doReset();
         if (bindHit(B_ITEM, sc) && !me.on) useItem(); if (bindHit(B_ITEMSEL, sc) && !me.on) switchItem();   // 2.9.8.3 the shield or ghost you hold
@@ -856,6 +857,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"camMoments\":[%d,%d,%.2f,%.2f],", crashCams, camPulls, camAir, camSlide);
     fprintf(o, "\"camfx\":[%d,%d],", optMB, optDof);
     fprintf(o, "\"facadeLayers\":%d,", facade::layersMade);
+    fprintf(o, "\"kit\":[%d,%d,%d,%d,%d,%d,%d,%d],", me.optic, me.suppressor ? 1 : 0, kit::called, kit::bombs, (int)shotPings.size(), me.streak, me.strikes, kit::thermalFrames);   // 5.7.0 your optic and suppressor, airstrikes called and bombs dropped, gunfire marks, your streak and strikes, frames seen in heat
     fprintf(o, "\"armour\":[%.0f,%.0f,%.0f,%d,%d,%d,%d],", me.armour, me.helmet, me.pants, me.boots ? 1 : 0, helmetHits, helmetsOff, ualb::gearDrawn);   // 5.6.1 your flak jacket, helmet, pants, boots; helmet hits and helmets knocked off; pieces drawn on bodies
     fprintf(o, "\"gore\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.0f,%d],", gore::bursts, gore::meatThrown, gore::cogsThrown, gore::sparksThrown, headsOff, ualb::glassTris, ualb::stats.glassBodies, ualb::stats.hearts, ualb::stats.kneels, ualb::stats.headless, ualb::stats.bpm, (int)gibs.size());   // 5.6.0 bursts, meat and cogs thrown, sparks, heads blown off; the glass chest's triangles, bodies drawn through it this frame, hearts drawn, frames knelt or fallen headless, headless frames, the last heart's pace, gibs about
     fprintf(o, "\"ualBody\":[%d,%d,%d,%d,%.3f,%d,%d,%d,%d,%d,%d,%d],", ualb::stats.drawn, ualb::stats.posed, ualb::stats.bad, ualb::stats.lastClip, ualb::stats.handErr, ualb::stats.gpu, ualb::halfTris[0], ualb::halfTris[1], ualb::stats.backs, ualb::stats.lastDir, ualb::stats.carried, ualb::stats.rtBodies);   // (3.9.2 drawn on the graphics card, its halves' triangles, poses backing away)   // 3.9.0 the animated body: drawn, posed, bad vertices, the main clip last posed, how far the right hand fell short of the gun

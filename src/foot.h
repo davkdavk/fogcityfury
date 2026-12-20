@@ -70,6 +70,9 @@ static void gunSound(int g, V3 at) {
     else if (g == G_SNIPER) { sfx(at, 2400, 0.22f, 0.8f, 1, -2000); sfx(at, 95, 0.30f, 0.7f, 0, -25); sfx(at, 600, 0.6f, 0.12f, 1, -500); }   // (2.9.9.29 a crack, a boom, a long tail)
     else { sfx(at, 700, 0.5f, 0.5f, 1, 1500); sfx(at, 120, 0.25f, 0.5f, 0, -50); }
 }
+static bool suppressed(const Fighter& f);
+static void gunSoundOf(const Fighter& f, int g, V3 at) {   // (5.7.0 suppressed: a soft cough, a quarter as loud, dull)
+    if (suppressed(f)) { sfx(at, 1100, 0.05f, 0.22f, 2, -700); sfx(at, 220, 0.06f, 0.18f, 0, -60); return; } gunSound(g, at); }
 static int fakeKeys = -1;                                                    // --keys N (tests): as if that many keys had been found
 static int totalKeys() { if (fakeKeys >= 0) return fakeKeys; int n = 0; for (int t = 0; t < NTRACKS_KEYS; t++) n += keyCount(t); return n; }
 static bool gunUnlocked(int g) { return br::on || totalKeys() >= GUNS[g].keys; }   // (5.0 the battle royale, Pub Dick's BG: no keys to find; every gun can be picked up)
@@ -292,9 +295,22 @@ static void popHead(Fighter& t, V3 dir) {
     for (int i = 0; i < 5; i++) splat(t.pos + d * gore::rr(0.6f, 2.8f) + V3(gore::rr(-0.6f, 0.6f), 0, gore::rr(-0.6f, 0.6f)), gore::rr(0.2f, 0.5f));
 }
 static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce);
+// 5.7.0 (the user: "gunfire needs to show play position on the map briefly"): each shot heard marks where it came from on
+// the map for three seconds (one mark a fighter each half second; a suppressed gun leaves none)
+struct ShotPing { V3 p; float t; int who; }; static std::vector<ShotPing> shotPings; static float pingAt[64];
+static bool suppressed(const Fighter& f);   // (attachments)
+static void notePing(const Fighter& f) { if (f.id < 0 || f.id >= 64 || suppressed(f) || T - pingAt[f.id] < 0.5f) return; pingAt[f.id] = T; shotPings.push_back({ f.pos, T, f.id }); if (shotPings.size() > 200) shotPings.erase(shotPings.begin(), shotPings.begin() + 50); }
+namespace kit { static void step(float dt); static void call(Fighter& f, V3 at); }   // (5.7.0 kit.h, below)
 static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, you shoot the nearest one standing in the head with the sniper)
 static bool cliGear = false;   // (5.6.1 tests: --gear, everyone in all four pieces of armour, once they are on their feet)
+static bool suppressed(const Fighter& f) { return f.suppressor && f.gun != G_FISTS && f.gun != G_LAUNCHER; }
+static int cliOptic = -1; static bool cliSupp = false; static float cliStrike = -1;   // (5.7.0 tests: --optic N and --supp on you; --strike S: S seconds in, an airstrike on the nearest one standing)
 static void stepBlood(float dt) {
+    if (me.on && me.alive) { if (cliOptic >= 0) me.optic = cliOptic; if (cliSupp) me.suppressor = true; }
+    if (cliStrike >= 0 && T >= cliStrike && me.on && me.alive) { cliStrike = -1; int best = -1; float bd = 1e9f; for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
+        if (best >= 0) { me.strikes++; kit::call(me, fighters[best].pos); } }
+    kit::step(dt);
+    for (int i = 1; i < NSLOT; i++) { Fighter& o = fighters[i]; if (o.strikes > 0 && o.on && o.alive && !o.remote && o.target >= 0 && o.target < NSLOT && fighters[o.target].alive && flatDist(fighters[o.target].pos, o.pos) < 250) kit::call(o, fighters[o.target].pos); }   // (5.7.0 a bot with an airstrike calls it on its target)
     if (cliGear) { static bool given[NSLOT]; for (int i = 0; i < NSLOT; i++) { Fighter& o = fighters[i]; if (!o.on || !o.alive || given[i] || o.mini) continue; given[i] = true; o.armour = 50; o.helmet = o.pants = 100; o.boots = true; } }
     if (cliKillHead >= 0 && T >= cliKillHead && me.on) { cliKillHead = -1; int best = -1; float bd = 1e9f;
         for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
@@ -402,6 +418,7 @@ static void stepHandling(Fighter& f, float dt) {   // the clocks, and the dip ea
 }
 static void killFighter(Fighter& t, int by) {
     t.hp = 0; t.alive = false; t.deadT = 0; t.target = -1; t.rollT = 0; if (by >= 0 && by != t.id) fighters[by].kills++;
+    t.streak = 0; if (by >= 0 && by < NSLOT && by != t.id && ++fighters[by].streak % 5 == 0) { fighters[by].strikes++; if (by == 0) say("AIRSTRIKE READY  [B]", SAY_GOOD, 2.0f); }   // 5.7.0 five kills in a life: an airstrike
     if (showdownOn) t.place = shdAlive() + 1;
     sfx(t.pos, 110, 0.5f, 0.6f, 0, -40);
     if (br::on) { br::killed(t.id, by); if (mine(t)) say("YOU ARE DOWN", SAY_WARN, 2.5f); return; }   // (Pub Dick's BG: the kill feed, br.h)
@@ -522,10 +539,10 @@ static void fireGun(Fighter& f, float aimYaw) {
     if (ads && f.run < 0.4f && f.bloom < 0.05f && g.pellets == 1) s = 0;
     if (!ads && !settled) s = std::max(s, HIP_SPREAD[gi] * (1 - 0.3f * f.crouchK) * (f.air ? 1.5f : 1.0f) * (f.bot ? 1.0f + 1.2f * expf(-f.aimT / 0.5f) : 1.0f));   // 5.1.7 the hip is the hip (a bot that has just seen them, wilder still)
     shotNoHead = (f.bot && !settled) || (!f.bot && !ads && !tAim && !hipMouse && f.target >= 0);   // (5.1.7 the lock's shot or an unsettled bot's: never the head)   // (settled, still, down the sights: the first shot goes exactly where it points)
-    f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0; f.combat = std::min(1.0f, f.combat + 0.03f);   // (crouched, it opens less)
+    f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0; f.combat = std::min(1.0f, f.combat + 0.03f); notePing(f);   // (crouched, it opens less)
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
         f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
-        gunSound(gi, o); bool hit = false;
+        gunSoundOf(f, gi, o); bool hit = false;
         for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; dd.y = 0; float L = len(dd);
             if (L < g.range && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; sfx(t.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; } }
         if (!hit) for (int k = 0; k < jetdrop::count(); k++) { V3 dd = jetdrop::posOf(k) - f.pos; float L = flatDist(jetdrop::posOf(k), f.pos);   // (a mini Warden that jetted down: a punch too)
@@ -544,7 +561,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     shotNoHead = false;
     if (usesMag(f) && --f.mag[gi] <= 0) { f.mag[gi] = 0; if (!gsfx::smp[gsfx::S_DRY].empty()) placedSfx(gsfx::S_DRY, o, 0.8f); else sfx(o, 2100, 0.025f, 0.30f, 2, -700, 0.06f); if (&f == &me) dryClicks++; }   // the last round: a dry click (the reload follows by itself)
     if (g.clip && --f.ammo[gi] <= 0) { f.ammo[gi] = 0; f.mag[gi] = 0; selectGun(f, bestGun(f)); }
-    gunSound(gi, o);
+    gunSoundOf(f, gi, o);
     spawn(o + fw * 0.25f, fw * 2.0f, 0.06f, 0.30f + 0.2f * g.kick, 0, V3(5, 3.6f, 1.4f), 1, 1, 0);                                            // muzzle flash
     spawn(o - fw * 0.2f, rt * grng.r(1.5f, 2.5f) + V3(0, grng.r(1.5f, 2.5f), 0), 0.5f, 0.035f, 0, V3(0.9f, 0.7f, 0.25f), 1, 0, -14);       // spent case
     if (&f == &me) { footKick = std::min(1.5f, footKick + g.kick); shake = std::max(shake, 0.07f * g.kick); rumble(0.25f + 0.3f * g.kick, 70);
@@ -1050,11 +1067,15 @@ static bool gunScoped(int g) { return g == G_RIFLE || g == G_SNIPER; }   // (the
 static float scopeFovOf(int g) { return g == G_SNIPER ? 12.0f : 24.0f; }  // (degrees through it, of the usual 60: 2.9.9.30 the AK 2.5 times, the sniper 5)
 // 2.9.9.29 a model's own scope (the sniper's): its axis, a little under the scope's top over the stretch z0..z1
 static void noteScope(int g, const MB& m, float z0, float z1, float r) { float top = -9; for (const Vtx& v : m.v) if (v.pz > z0 && v.pz < z1) top = std::max(top, v.py); if (top > -9) gunSightY[g] = top - r; }
+static float gunTopY[NGUNS], gunEndZ[NGUNS], gunMidZ[NGUNS];   // (5.7.0 where an attachment goes: the top of the receiver, its middle, the muzzle)
 static void noteSight(int g, const MB& m) {
     float zmax = -9, zmin = 9; for (const Vtx& v : m.v) { zmax = std::max(zmax, v.pz); zmin = std::min(zmin, v.pz); }
     float win = 0.1f * (zmax - zmin) + 0.02f, y = -9; for (const Vtx& v : m.v) if (v.pz > zmax - win) y = std::max(y, v.py);
     if (y > -9) gunSightY[g] = y;
+    float top = -9, mid = zmin + 0.45f * (zmax - zmin); for (const Vtx& v : m.v) if (fabsf(v.pz - mid) < 0.25f * (zmax - zmin)) top = std::max(top, v.py);
+    gunTopY[g] = top > -9 ? top : 0.06f; gunEndZ[g] = zmax; gunMidZ[g] = mid;
 }
+#include "kit.h"   // 5.7.0 attachments, the airstrike (after the guns are measured)
 // the AK's scope: a matte tube along the top of the receiver, its bells at either end, on two mounts
 static void addScope(MB& m) {
     float top = -9; for (const Vtx& v : m.v) if (v.pz > -0.02f && v.pz < 0.22f) top = std::max(top, v.py);
@@ -1128,7 +1149,7 @@ static void buildFighter() {
     { MB m; real(G_SMG, gun_models_tex::smg, gun_models::smg, m); splitMag(G_SMG, m, -0.105f, 0.037f, 0.189f, 0.227f); noteSight(G_SMG, m); gunMesh[G_SMG].upload(m); }
     { MB m; real(G_SHOTGUN, gun_models_tex::shotgun, gun_models::shotgun, m); noteSight(G_SHOTGUN, m); gunMesh[G_SHOTGUN].upload(m); }
     { MB m; if (detailHigh()) { gunTexMB(gun_models_tex::sniper, m); gtex::load(gtex::gun[G_SNIPER], gun_models_tex::sniper); } else gunModelMB(gun_models::sniper, m);
-      splitMag(G_SNIPER, m, -0.072f, 0.023f, 0.149f, 0.236f); noteScope(G_SNIPER, m, 0.06f, 0.26f, 0.028f); gunMesh[G_SNIPER].upload(m); }   // (2.9.9.29 the sniper, its scope its own)
+      splitMag(G_SNIPER, m, -0.072f, 0.023f, 0.149f, 0.236f); noteScope(G_SNIPER, m, 0.06f, 0.26f, 0.028f); { float z = -9; for (const Vtx& v : m.v) z = std::max(z, v.pz); gunEndZ[G_SNIPER] = z; } gunMesh[G_SNIPER].upload(m); }   // (2.9.9.29 the sniper, its scope its own)
 }
 
 // every joint angle of a fighter at this instant (radians; a limb hangs along -y, negative x-rotation swings it forward).
@@ -1369,7 +1390,7 @@ static void drawFighter(Prog& p, const Fighter& f0, bool lit, int slot = -1) {  
     const bool anim = ualb::draw(p, f, P, B, sl, lit);   // (3.9.0 the animated body first: the plain mannequin, no number or gear on it)
     if (!anim && !skin::draw(p, sl, B, T)) for (int i = 0; i < B.n; i++) { p.m4("uModel", B.m[i]); parts[B.mesh[i]]->draw(); }
     if (lit && !anim) { int n = fighterNumber(f); p.m4("uModel", mul(B.number, translate(V3(0.034f, 0, 0)))); fDigit[n / 10 % 10].draw(); p.m4("uModel", mul(B.number, translate(V3(-0.034f, 0, 0)))); fDigit[n % 10].draw(); }   // (the number: not in the shadow)
-    if (gunInHand(f) != G_FISTS && (!f.riding || f.rideGun) && f.ladder < 0 && !f.qLadder) { p.m4("uModel", B.gun); gtex::bind(gtex::gun[gunInHand(f)]); gunMesh[gunInHand(f)].draw(); }   // (2.7: mid-swap, the one going away or coming up)
+    if (gunInHand(f) != G_FISTS && (!f.riding || f.rideGun) && f.ladder < 0 && !f.qLadder) { p.m4("uModel", B.gun); gtex::bind(gtex::gun[gunInHand(f)]); gunMesh[gunInHand(f)].draw(); kit::drawOn(p, f, gunInHand(f), B.gun); }   // (5.7.0 and its attachments)   // (2.7: mid-swap, the one going away or coming up)
     {   // 3.6.10.24 the magazine: in the gun, in the left hand on its way out or in, or falling; a shotgun's shell in the hand
         int g = gunInHand(f); float ru = g == f.gun && !P.gunFree ? reloadU(f) : -1.0f, fall = 0; int st = magState(f, ru, &fall);
         V3 well = xfP(B.gun, gunWell(g)); auto carried = [&](V3 at) { M4 m = B.gun; m.m[12] += at.x - well.x; m.m[13] += at.y - well.y; m.m[14] += at.z - well.z; p.m4("uModel", m); gunMag[g].draw(); };
@@ -1439,8 +1460,10 @@ static void runReloadAudit() {
 }
 namespace marine { static void drawRiders(Prog& p, bool lit); }
 static void drawFighters(Prog& p, bool lit) {
+    if (lit && kit::thermalView) p.f1("uHot", 1.0f);   // (5.7.0 through the IR scope: the bodies, the riders, white hot)
     for (auto& f : fighters) drawFighter(p, f, lit);
-    marine::drawRiders(p, lit);   // (3.6.10.36 a water race: the racers on their jetskis)
+    marine::drawRiders(p, lit);
+    if (lit) p.f1("uHot", 0.0f); kit::draw(p, lit);   // (3.6.10.36 a water race: the racers on their jetskis)
     for (auto& g : gibs) {   // what a grenade leaves
         float gone = clampf((g.age - 11) / 3, 0, 1); if (!lit && gone > 0.5f) continue;
         if (lit) { p.v3("uPaint", PAINTS[g.paint]); p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", gone); }

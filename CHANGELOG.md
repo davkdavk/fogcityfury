@@ -7,6 +7,7 @@ releases keep these milestones only. Full notes for each version are in the READ
 
 | Version | Game | Engine |
 | --- | --- | --- |
+| 5.7.0 | **Gunfire marks** on the map for 3 s (shotPings, notePing; none when suppressed) and a **compass** strip under the fog clock with red gunfire ticks; **attachments** (D_HOLO, D_IRSCOPE, D_SUPP in LOOT, crates and drops): holo sight (adsZoom 0.86, ring reticle), IR scope (adsZoom 0.5, heat view: uThermal in FS_POST after tonemap on a log palette, edge smoothing off under it; uHot white-hot bodies in FS_COMMON), suppressor (quiet gunSoundOf); **airstrikes** every 5th kill in a row (B; kit.h: 4 s red smoke, a jet, 7 bombs 8 m apart via explodeShell), bots too; --optic, --supp, --strike, --heat |
 | 5.6.4 | **Armour**: see-through silver (FS_CAR m==5 u > 9: silver mirroring env with the twill in its sheen, alpha from uGlassA and a Fresnel term); worn pieces cached per body (gearS, gearHas) and drawn in ualb::drawGlass after the chests, solid in the shadow; the glass chest and heart drawn under the flak jacket again |
 | 5.6.3 | **Diagnostics**: --log (stderr to fogcityfury.log beside the game, unbuffered); the GL vendor and driver version string logged at start |
 | 5.6.2 | **Flak jacket**: the whole torso (from just under the glass's waist), the collarbones, shoulder caps and the back half of each upper arm; with it on, no glass chest or insides drawn |

@@ -2,6 +2,12 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.6.4
+
+- **See-through silver armour.** Worn armour is now see-through silver that mirrors the sky and sun, with the weave
+  caught in its sheen. It's clearer head-on and more silver at a slant. The body, the glass chest and the beating heart
+  show through, even under the flak jacket. Pickups lying on the ground, and a helmet shot off, are solid silver.
+
 ## What's new in 5.6.3
 
 - **`--log`** writes everything the game reports into `fogcityfury.log` beside the game: the graphics card, its

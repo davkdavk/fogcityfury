@@ -673,7 +673,9 @@ vec3 headlights(vec3 wp, vec3 n){
 #endif
   return r;
 }
+uniform float uHot;   // 5.7.0 a body seen in heat (kit.h's IR scope): it glows white hot
 void finish(vec3 c, float a){
+  if(uHot > 0.0) c = vec3(30.0*uHot);
 #ifdef FCF_GLAPI
   c *= 1.0 + 0.35*min(uCamIn, 1.0);   // (4.0 the eye, indoors: opened up to the room's light; the windows glare, as they do)
   if(uCamIn > 1.5 && uCamIn < 2.5) c = vec3(gIn, length(indoorLight(gWP, vec3(0.0,1.0,0.0)))*0.3, 0.0);   // (FCF_DEBUG_INDOOR=2: inside red, the lamps' light green)
@@ -1642,6 +1644,7 @@ vec3 scopeRing(vec2 p, float r, float R, vec3 bg){
   vec3 c = (base*(0.25 + 1.1*dif) + vec3(0.9, 0.92, 1.0)*spc*mix(mix(0.35, 0.08, cup), 0.8, lip))*kn;
   return mix(c, bg, smoothstep(0.75, 1.0, t));   // (the cup's edge, soft, into the blurred world beyond)
 }
+uniform float uThermal;   // 5.7.0 seeing through the IR scope (kit.h): the picture in heat
 vec3 tonemap(vec3 c){ c *= 0.64*(uBright > 0.01 ? uBright : 1.0); c = (c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); return pow(clamp(c,0.0,1.0), vec3(1.0/2.2)); }
 // Edge smoothing after the tone map (FXAA). Multisampling averages the picture while it is still in its full range of
 // brightness, so an edge between something very bright (a lit window, the sky, a lamp) and something dark stays
@@ -1686,8 +1689,15 @@ void main(){
       c.r += texture(uTex, uv-o-d*uCA).r; c.g += texture(uTex, uv-o).g; c.b += texture(uTex, uv-o+d*uCA).b; }
     c /= float(N);
     c += texture(uBloom, uv).rgb*0.38; c *= 1.0 + 0.10*wetm;
+    vec3 hdr = c;
     c = tonemap(c);
-    if(uFxaa > 0.5){
+    if(uThermal > 0.5){   // 5.7.0 heat: how bright the light was, on a log scale, as an infrared camera's palette (cold black and blue, warm
+      // purple and orange, hot yellow and white; the bodies drawn white hot, FS_COMMON uHot), its grain moving
+      float L = dot(hdr, vec3(0.3, 0.59, 0.11)), t = clamp(log2(1.0 + L*2.0)/3.2, 0.0, 1.0);
+      vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
+      float gr = fract(sin(dot(uv*vec2(1733.0, 977.0) + uTime*37.0, vec2(12.9898, 78.233)))*43758.5453); c = pal*(0.92 + 0.16*gr);
+    }
+    if(uFxaa > 0.5 && uThermal < 0.5){   // (not in heat: it would take every pixel for an edge against the untouched scene round it, and paint the scene back)
       float lNW = lum(fin(uv + vec2(-0.5,-0.5)*uPx)), lNE = lum(fin(uv + vec2(0.5,-0.5)*uPx)), lSW = lum(fin(uv + vec2(-0.5,0.5)*uPx)), lSE = lum(fin(uv + vec2(0.5,0.5)*uPx)), lM = lum(c);
       float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
       if(lMax - lMin > max(0.035, lMax*0.11)){
