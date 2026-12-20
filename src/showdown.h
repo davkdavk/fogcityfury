@@ -59,7 +59,7 @@ static void shdDrops() {
 }
 // may this fighter take this pick-up? A gun needs its keys; a medkit or armour is only for someone who needs it
 static bool ammoRoom(const Fighter& f) { if (f.on && &f == &me && f.nades < nadeMax()) return true; for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0)) && f.ammo[g] < GUNS[g].clip * (br::on ? 2 : 3)) return true; return false; }   // (Pub Dick's BG: rounds only for the guns you carry)
-static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_HELMET ? f.helmet < 60 : d.kind == D_PANTS ? f.pants < 60 : d.kind == D_BOOTS ? !f.boots : d.kind == D_HOLO ? f.optic != 1 : d.kind == D_IRSCOPE ? f.optic != 2 : d.kind == D_SUPP ? !f.suppressor : d.kind == D_AMMO ? ammoRoom(f) : gunUnlocked(d.kind)); }
+static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_HELMET ? f.helmet < 60 : d.kind == D_PANTS ? f.pants < 60 : d.kind == D_BOOTS ? !f.boots : d.kind == D_HOLO ? !(f.bag & 1) : d.kind == D_IRSCOPE ? !(f.bag & 2) : d.kind == D_SUPP ? !(f.bag & 4) : d.kind == D_AMMO ? ammoRoom(f) : gunUnlocked(d.kind)); }
 // 2.4: pick-ups out in the town, for when you are on foot in a race or free roam: ammunition and medkits on the paths
 // between the buildings (beside a building, off the road, on dry ground, 40 m or more apart), two boxes of rounds to
 // each medkit, back 40 s after they are taken. Where they lie comes from the track: the same every time
@@ -629,7 +629,7 @@ static void stepShowdown(float dt) {
 static void takeDrop(Fighter& f, const Drop& d) {
     if (!f.remote) { if (d.kind == D_MED) f.hp = std::min(100.0f, f.hp + 50); else if (d.kind == D_ARMOUR) f.armour = 50;
         else if (d.kind == D_HELMET) f.helmet = 100; else if (d.kind == D_PANTS) f.pants = 100; else if (d.kind == D_BOOTS) f.boots = true;   // (5.6.1)
-        else if (d.kind == D_HOLO) f.optic = 1; else if (d.kind == D_IRSCOPE) f.optic = 2; else if (d.kind == D_SUPP) f.suppressor = true;   // (5.7.0 an optic replaces the one you had)
+        else if (d.kind == D_HOLO) { f.bag |= 1; f.optic = 1; } else if (d.kind == D_IRSCOPE) { f.bag |= 2; f.optic = 2; } else if (d.kind == D_SUPP) { f.bag |= 4; f.suppressor = true; }   // (5.7.1 into your bag, and on: U swaps the sight, J the suppressor)   // (5.7.0 an optic replaces the one you had)
         else if (d.kind == D_AMMO) { if (f.nades < nadeMax()) f.nades++;   // (2.9.9.29 and a grenade)
             for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0))) f.ammo[g] = std::min(GUNS[g].clip * (br::on ? 2 : 3), f.ammo[g] + GUNS[g].clip); }   // (Pub Dick's BG: rounds only for the guns you carry)
         else { bool had = f.ammo[d.kind] > 0; f.ammo[d.kind] += br::on ? (GUNS[d.kind].clip * 2 + 2) / 3 : GUNS[d.kind].clip; if (!GUNS[d.kind].clip && br::on) f.ammo[d.kind] = 1;   /* (the pistol: never runs out once you have it) */ f.rar[d.kind] = std::max(f.rar[d.kind], d.rar); if (!had) fillMag(f, d.kind); if (d.kind > f.gun) selectGun(f, d.kind); } }   // (a gun comes loaded; the better rarity is kept)
@@ -976,7 +976,7 @@ static void drawFootHUD(float Hb) {
           gx += 44;
       }
       { snprintf(b, sizeof b, "%s GRENADES %d", touchOn ? "" : padUI ? "{DPAD}" : "G:", me.nades); ui.text(x + 12, y - 18, 1.6f, me.nades ? white : dim, b, 0, me.nades ? 0.9f : 0.5f); }   // (2.9.9.29)
-      { char k2[64] = ""; if (me.optic == 1) strcat(k2, "HOLO  "); if (me.optic == 2) strcat(k2, "IR SCOPE  "); if (me.suppressor) strcat(k2, "SUPPRESSOR"); if (k2[0]) ui.text(x + 12, y - 36, 1.5f, V3(0.95f, 0.6f, 1.0f), k2, 0, 0.9f); }   // (5.7.0 your attachments)
+      { char k2[96] = ""; if (me.bag & 3) strcat(k2, me.optic == 1 ? "HOLO [U]  " : me.optic == 2 ? "IR SCOPE [U]  " : "NO SIGHT [U]  "); if (me.bag & 4) strcat(k2, me.suppressor ? "SUPPRESSOR [J]" : "SUPPRESSOR OFF [J]"); if (k2[0]) ui.text(x + 12, y - 36, 1.5f, V3(0.95f, 0.6f, 1.0f), k2, 0, 0.9f); }   // (5.7.0 your attachments)
       if (me.strikes > 0) { snprintf(b, sizeof b, "AIRSTRIKE READY  [B]%s", me.strikes > 1 ? "  x2" : ""); ui.text(x + 12, y - 56, 2.0f, fmodf(T, 0.8f) < 0.5f ? V3(1, 0.4f, 0.2f) : white, b, 0, 0.95f); }   // (5.7.0)
       else if (me.alive) { snprintf(b, sizeof b, "AIRSTRIKE  %d / 5 KILLS", me.streak % 5); ui.text(x + 12, y - 56, 1.4f, dim, b, 0, 0.6f); }
       // the same ring round the crosshair (or the target), where your eyes are

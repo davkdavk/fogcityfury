@@ -4901,7 +4901,7 @@ def armour_helmet_flak_pants_and_boots():
     check(a[0] == 50 and a[1] == 100 and a[2] == 100 and a[3] == 1, "--gear: all four on you", a)
     check(a[4] >= 1 and a[5] >= 1 and g[4] == 0, "a headshot on a helmet: it takes the blow, is knocked off, the head stays on", (a, g[4]))
     br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read()
-    check("D_HELMET, D_BOOTS, D_PANTS" in sd and "LOOT[n % 12]" in br and "kinds.push_back(D_HELMET)" in br, "the pieces are loot, and the downed drop what they wore")
+    check("D_HELMET, D_BOOTS, D_PANTS" in sd and "LOOT[n % 9]" in br and "kinds.push_back(D_HELMET)" in br, "the pieces are loot, and the downed drop what they wore")
     B = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 70, "--shotpose", 0, 0.5, "--cam", -461.5, 10.0, -72.6, -461.6, 9.5, -70.53)
     if RENDER:
         _shot("armour_on", *B, "--gear"); on = _shot.last[1]["armour"][6]; _shot("armour_off", *B); off = _shot.last[1]["armour"][6]
@@ -4919,12 +4919,17 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
     check(k[0] == 2 and k[1] == 1, "--optic 2 --supp: the IR scope and the suppressor on you", k)
     check(k[2] == 1 and k[3] == 7, "an airstrike called: seven bombs", k)
     check(k[4] >= 5, "gunfire marked on the map", k)
+    check(k[8] + k[9] >= 5 and k[9] > 0, "only gunfire within 60 m of you shows (some was further off, and left off)", k)
     ft = open(os.path.join(ROOT, "src", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read()
-    check("suppressed(f) ||" in ft and "% 5 == 0" in ft, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
-    check("LOOT[n % 12]" in br and "D_HOLO" in sd and "D_IRSCOPE" in sd and "D_SUPP" in sd, "the attachments are loot")
+    check("suppressed(f) ||" in ft and "% 5 == 0" in ft and "PING_HEARD = 60" in ft and br.count("!pingHeard(q.p)") == 2, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
+    check("n % 25 == 12 ? D_HOLO : n % 34 == 21 ? D_SUPP : n % 50 == 44 ? D_IRSCOPE" in br and "u < 0.75f" in br, "5.7.1 the attachments rarer: of the hundred on the ground four holo, three suppressors, two IR scopes; in one crate in twenty")
+    # 5.7.1 (the user: "needs to be able to be attached and removed"): what you pick up goes in your bag; U swaps the sight (the
+    # next you carry, then none), J the suppressor; the bag stays, and the fallen drop all of it
+    d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--press", "60:U", "--press", "61:J", seconds=70); k = d["kit"]
+    check(k[0] == 0 and k[1] == 0 and k[10] == 6 and k[11] == 2, "U took the IR scope off, J the suppressor; both still in the bag", k)
     check("5.7.0 (the user: \"there needs to be a compass\")" in br, "the compass strip")
     sh = open(os.path.join(ROOT, "src", "shaders.h")).read()
-    check("uFxaa > 0.5 && uThermal < 0.5" in sh, "no edge smoothing in heat (it painted the scene back over it)")
+    check(sh.index("// @scope-end") < sh.index("if(uThermal > 0.5)"), "5.7.1 the heat last, after the scope (which took the picture afresh and lost it)")
     if RENDER:
         B = ("--track", 1, "--state", 3, "--mode", 1, "--onfoot", "--gun", 2, "--cam", -512.9, 3.55, -355.0, -514.0, 3.0, -355.45, "--shotpose", 3, 0.4, "--skip", 120)
         _shot("heat_off", *B); a = _shot.last[0]; _shot("heat_on", *B, "--heat"); b = _shot.last[0]
@@ -4935,6 +4940,9 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
         check(lb > la + 25, "in heat the body is white hot", (round(la), round(lb)))
         _shot("ir_scope", "--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 3, "--ads", "--optic", 2)
         check(_shot.last[1]["kit"][7] > 0, "aiming with the IR scope turns the heat on", _shot.last[1]["kit"])
+        _shot("ir_rifle_scope", "--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 2, "--ads", "--optic", 2); px = _shot.last[0]
+        b = sum(px[0::3][::53]) / len(px[0::3][::53]); g = sum(px[1::3][::53]) / len(px[1::3][::53])
+        check(b > g + 15, "the rifle's own scope up: still in heat (cold blue), not the daylight picture", (round(b), round(g)))
 
 
 @test

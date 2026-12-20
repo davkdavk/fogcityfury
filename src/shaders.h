@@ -1689,15 +1689,8 @@ void main(){
       c.r += texture(uTex, uv-o-d*uCA).r; c.g += texture(uTex, uv-o).g; c.b += texture(uTex, uv-o+d*uCA).b; }
     c /= float(N);
     c += texture(uBloom, uv).rgb*0.38; c *= 1.0 + 0.10*wetm;
-    vec3 hdr = c;
     c = tonemap(c);
-    if(uThermal > 0.5){   // 5.7.0 heat: how bright the light was, on a log scale, as an infrared camera's palette (cold black and blue, warm
-      // purple and orange, hot yellow and white; the bodies drawn white hot, FS_COMMON uHot), its grain moving
-      float L = dot(hdr, vec3(0.3, 0.59, 0.11)), t = clamp(log2(1.0 + L*2.0)/3.2, 0.0, 1.0);
-      vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
-      float gr = fract(sin(dot(uv*vec2(1733.0, 977.0) + uTime*37.0, vec2(12.9898, 78.233)))*43758.5453); c = pal*(0.92 + 0.16*gr);
-    }
-    if(uFxaa > 0.5 && uThermal < 0.5){   // (not in heat: it would take every pixel for an edge against the untouched scene round it, and paint the scene back)
+    if(uFxaa > 0.5){
       float lNW = lum(fin(uv + vec2(-0.5,-0.5)*uPx)), lNE = lum(fin(uv + vec2(0.5,-0.5)*uPx)), lSW = lum(fin(uv + vec2(-0.5,0.5)*uPx)), lSE = lum(fin(uv + vec2(0.5,0.5)*uPx)), lM = lum(c);
       float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
       if(lMax - lMin > max(0.035, lMax*0.11)){
@@ -1747,6 +1740,13 @@ void main(){
       c = mix(c, sc, smoothstep(0.0, 0.3, ks));
     }
     // @scope-end
+    if(uThermal > 0.5){   // 5.7.0 heat, last of all (after the scope, which took the picture afresh and lost it): how bright the
+      // picture is, as an infrared camera's palette (cold black and blue, warm purple and orange, hot yellow and white: the
+      // bodies drawn white hot, FS_COMMON uHot), its grain moving
+      float l = dot(c, vec3(0.3, 0.59, 0.11)), t = clamp(0.8*pow(max(l, 0.0), 1.25) + 0.3*smoothstep(0.78, 0.96, l), 0.0, 1.0);
+      vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
+      float gr = fract(sin(dot(uv*vec2(1733.0, 977.0) + uTime*37.0, vec2(12.9898, 78.233)))*43758.5453); c = pal*(0.92 + 0.16*gr);
+    }
     oCol = vec4(mix(c, uFlashCol, uFlash), 1.0);
   }
 }

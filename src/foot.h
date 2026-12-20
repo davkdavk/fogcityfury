@@ -299,14 +299,17 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce);
 // the map for three seconds (one mark a fighter each half second; a suppressed gun leaves none)
 struct ShotPing { V3 p; float t; int who; }; static std::vector<ShotPing> shotPings; static float pingAt[64];
 static bool suppressed(const Fighter& f);   // (attachments)
-static void notePing(const Fighter& f) { if (f.id < 0 || f.id >= 64 || suppressed(f) || T - pingAt[f.id] < 0.5f) return; pingAt[f.id] = T; shotPings.push_back({ f.pos, T, f.id }); if (shotPings.size() > 200) shotPings.erase(shotPings.begin(), shotPings.begin() + 50); }
+static const float PING_HEARD = 60;   // (5.7.0 the user: "gunfire needs to only be visible in a 60m radius")
+static int pingsNear = 0, pingsFar = 0;   // (tests: marks made within it of you, and beyond it)
+static bool pingHeard(V3 p) { if (!me.on) return false; float dx = p.x - me.pos.x, dz = p.z - me.pos.z; return dx * dx + dz * dz <= PING_HEARD * PING_HEARD; }   // (only gunfire within 60 m shows, on the map and the compass)
+static void notePing(const Fighter& f) { if (f.id < 0 || f.id >= 64 || suppressed(f) || T - pingAt[f.id] < 0.5f) return; pingAt[f.id] = T; shotPings.push_back({ f.pos, T, f.id }); if (f.id != 0) ++(pingHeard(f.pos) ? pingsNear : pingsFar); if (shotPings.size() > 200) shotPings.erase(shotPings.begin(), shotPings.begin() + 50); }
 namespace kit { static void step(float dt); static void call(Fighter& f, V3 at); }   // (5.7.0 kit.h, below)
 static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, you shoot the nearest one standing in the head with the sniper)
 static bool cliGear = false;   // (5.6.1 tests: --gear, everyone in all four pieces of armour, once they are on their feet)
 static bool suppressed(const Fighter& f) { return f.suppressor && f.gun != G_FISTS && f.gun != G_LAUNCHER; }
 static int cliOptic = -1; static bool cliSupp = false; static float cliStrike = -1;   // (5.7.0 tests: --optic N and --supp on you; --strike S: S seconds in, an airstrike on the nearest one standing)
 static void stepBlood(float dt) {
-    if (me.on && me.alive) { if (cliOptic >= 0) me.optic = cliOptic; if (cliSupp) me.suppressor = true; }
+    if (me.on && me.alive) { if (cliOptic > 0 && !(me.bag & cliOptic)) { me.optic = cliOptic; me.bag |= cliOptic; } if (cliSupp && !(me.bag & 4)) { me.suppressor = true; me.bag |= 4; } }   // (5.7.1 once each match: U and J can then take them off)
     if (cliStrike >= 0 && T >= cliStrike && me.on && me.alive) { cliStrike = -1; int best = -1; float bd = 1e9f; for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
         if (best >= 0) { me.strikes++; kit::call(me, fighters[best].pos); } }
     kit::step(dt);
