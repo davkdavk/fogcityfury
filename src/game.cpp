@@ -934,7 +934,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--noglass") ualb::glassOff = true;   // 5.6.0 the fighters' chests solid, as they were
         else if (a == "--killhead" && i + 1 < argc) cliKillHead = (float)atof(argv[++i]);   // 5.6.0 tests: a headshot kill, S seconds in
         else if (a == "--gear") cliGear = true;
-        else if (a == "--optic" && i + 1 < argc) cliOptic = atoi(argv[++i]); else if (a == "--supp") cliSupp = true; else if (a == "--heat") kit::cliHeat = true; else if (a == "--strike" && i + 1 < argc) cliStrike = (float)atof(argv[++i]);   // 5.7.0 tests   // 5.6.1 tests: everyone in all four pieces of armour
+        else if (a == "--optic" && i + 1 < argc) cliOptic = atoi(argv[++i]); else if (a == "--supp") cliSupp = true; else if (a == "--heat") kit::cliHeat = true; else if (a == "--heatring" && i + 1 < argc) { kit::cliHeat = true; kit::cliHeatR = (float)atof(argv[++i]); } else if (a == "--strike" && i + 1 < argc) cliStrike = (float)atof(argv[++i]);   // 5.7.0 tests   // 5.6.1 tests: everyone in all four pieces of armour
         else if (a == "--headoff") cliHeadOff = true;   // 5.6.0 tests: every killing headshot takes the head
         else if (a == "--shotcombat" && i + 1 < argc) shotCombat = (float)atof(argv[++i]);   // 5.6.0 screenshots: you, this far into a fight (the heart)
         else if (a == "--oldbody") ualb::off = true;   // (3.9.0 the old body, its parts posed by code, to compare)
@@ -942,7 +942,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)
 #ifndef FCF_GFX_XSDK
         else if (a == "--brconnect" && i + 1 < argc) { brn::wanted = true; snprintf(brn::host, sizeof brn::host, "%s", argv[++i]); } else if (a == "--brready") brn::autoReady = true; else if (a == "--brnearveh" && i + 1 < argc) br::cliNearVeh = atoi(argv[++i]);
-        else if (a == "--br") cliBr = true; else if (a == "--dom") { cliBr = true; cliDom = true; } else if (a == "--gauntlet" && i + 1 < argc) gnt::setCli(atoi(argv[++i])); else if (a == "--gauntletmap" && i + 1 < argc) gnt::setMap(atoi(argv[++i])); else if (a == "--brend" && i + 1 < argc) br::endAt = (float)atof(argv[++i]); else if (a == "--brtrack" && i + 1 < argc) cliBrTrack = atoi(argv[++i]); else if (a == "--brplayers" && i + 1 < argc) br::players = std::max(1, std::min(NSLOT, atoi(argv[++i])));
+        else if (a == "--br") cliBr = true; else if (a == "--brnight" && i + 1 < argc) br::cliNight = atoi(argv[++i]); else if (a == "--dom") { cliBr = true; cliDom = true; } else if (a == "--gauntlet" && i + 1 < argc) gnt::setCli(atoi(argv[++i])); else if (a == "--gauntletmap" && i + 1 < argc) gnt::setMap(atoi(argv[++i])); else if (a == "--brend" && i + 1 < argc) br::endAt = (float)atof(argv[++i]); else if (a == "--brtrack" && i + 1 < argc) cliBrTrack = atoi(argv[++i]); else if (a == "--brplayers" && i + 1 < argc) br::players = std::max(1, std::min(NSLOT, atoi(argv[++i])));
         else if (a == "--q2" && i + 1 < argc) { q2::dir = argv[++i]; }   // (3.9.9 your Quake 2's baseq2 folder)
         else if (a == "--q2map" && i + 1 < argc) { q2::mapName = argv[++i]; q2::mapGiven = true; }   // (3.9.9 which of its maps: base1 if not said)
         else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)

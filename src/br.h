@@ -740,7 +740,24 @@ static FootIn thinkCore(Fighter& f, float dt) {
 }
 
 // ---- the match ----
-static void stop() { gnt::end(); if (myVeh >= 0 && !me.on) me.on = true; myVeh = -1; vehs.clear(); jet::leave(); on = false; net = false; stage = S_OFF; crates.clear(); feed.clear(); for (auto& a : air_) a = Air(); }
+// 5.7.2 (the user: "some night and different weather events in BR"): a match is at night one time in four (the night
+// island's sky borrowed, the island's own given back after), and offline the weather turns every two minutes or so,
+// as the race director's does: clear to fog or rain, rain to a storm or clearing, a storm easing back to rain
+static bool night = false; static int wxTurns = 0; static float wxNextT = 0; static int cliNight = -1;   // (--brnight 0/1, tests)
+static TrackDef skyKeep; static int skyKept = -1;
+static void skyBack() { if (skyKept < 0 || skyKept >= (int)TRACKS.size()) { skyKept = -1; return; } TrackDef& d = TRACKS[skyKept];
+    d.sun = skyKeep.sun; d.sunCol = skyKeep.sunCol; d.skyTop = skyKeep.skyTop; d.skyHor = skyKeep.skyHor; d.fogDen = skyKeep.fogDen; d.night = skyKeep.night; skyKept = -1; }
+static void skyNight(int t) { skyBack(); TrackDef& d = TRACKS[t]; const TrackDef& n = TRACKS[3]; skyKeep = d; skyKept = t;
+    d.sun = n.sun; d.sunCol = n.sunCol; d.skyTop = n.skyTop; d.skyHor = n.skyHor; d.fogDen = n.fogDen; d.night = 1; }
+static void stepWeather() {
+    if (net || W.space || stage == S_OVER || matchT < wxNextT) return;
+    Rng r; r.s = (uint32_t)wxTurns * 2654435761u ^ (uint32_t)(matchT * 1000) ^ 0x51ED270Bu; r.f();
+    int to; float u = r.f();
+    switch (weather) { case W_CLEAR: to = u < 0.4f ? W_FOG : W_RAIN; break; case W_RAIN: to = u < 0.5f ? W_STORM : W_CLEAR; break; case W_STORM: to = W_RAIN; break; default: to = W_CLEAR; }
+    turnWeather(to, 15); wxTurns++; wxNextT = matchT + 100 + 60 * r.f();
+    static const char* SAYS[4] = { "THE SKY IS CLEARING", "HERE COMES THE RAIN", "FOG IS ROLLING IN", "A STORM IS BREAKING" }; say(SAYS[to % 4], SAY_COOL, 2.4f);
+}
+static void stop() { skyBack(); night = false; gnt::end(); if (myVeh >= 0 && !me.on) me.on = true; myVeh = -1; vehs.clear(); jet::leave(); on = false; net = false; stage = S_OFF; crates.clear(); feed.clear(); for (auto& a : air_) a = Air(); }
 // (online, netbr.h: the server's island, weather and seed; players is already its count)
 static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     static const int POOL[4] = { 0, 1, 5, 4 };   // day tracks with towns: Hilltop Heights, Bayside Breaker, Lagoon Loop, Harbour Deep
@@ -749,6 +766,8 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     selMode = 0; exploreMode = false; rampage = trialMode = champOn = false; netRace = false;
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)
     weather = wx >= 0 ? wx % NWX : grng.f() < 0.75f ? W_CLEAR : (int)(grng.f() * NWX) % NWX; settleWeather();
+    { uint32_t h = net ? netSeed * 2654435761u : grng.s ^ 0x9E3779B9u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;   // (5.7.2 night: from the seed online, so everyone has it; offline without taking a number from grng)
+      night = cliNight >= 0 ? cliNight == 1 : h % 4 == 0; skyBack(); if (night) skyNight(track); wxTurns = 0; wxNextT = 90 + (float)(h >> 8 & 63); }
     raceT = 0; countdown = 0; introT = 0; timeUp = false; wrongT = 0; sayClear(); state = RACE; mech::on = false;
     for (auto& a : ai) { a.dead = true; a.deadT = 1e9f; }   // (no racers: an island of people)
     player.pos = V3(HALF + 400, -50, HALF + 400); player.vel = V3(); carHidden = true;   // (your car is out of the way, out of sight)
@@ -862,7 +881,7 @@ static void step(float dt) {
     for (const Veh& v : vehs) if (v.kind == V_CAR && !v.wrecked && v.rider != 0) { extraCars.emplace_back(); Car& c = extraCars.back(); c.pos = v.p; c.yaw = v.yaw; c.dead = false; }
     for (float adv = net ? netClock(dt) : dt; adv > 1e-6f;) {   // (online: as far as the server's clock has gone; in steps, so a late joiner's fog catches up phase by phase)
         float d = std::min(adv, 0.25f); adv -= d; matchT += d; planeS += PLANE_V * d;   // (the plane flies on out of sight)
-        if (stage != S_OVER && mode == 0) stepZone(d);   // (the winner is not burned while they cheer)
+        if (stage != S_OVER && mode == 0) { stepZone(d); stepWeather(); }   // (the winner is not burned while they cheer)
     }
     for (int i = 0; i < players; i++) { Fighter& f = fighters[i]; const Brain& b = brain[i];   // 5.0.5 a bot at the wheel drives: the foot loop (showdown.h) passes over anyone not on foot, so its car never moved and it never got out
         if (f.bot && !f.remote && !f.on && b.veh >= 0 && b.veh < (int)vehs.size() && vehs[b.veh].rider == i && vehs[b.veh].kind == V_CAR) { const int k = b.veh; const V3 p0 = vehs[k].p; botCar(f, dt); botDriven += flatDist(p0, vehs[k].p); } }
@@ -1149,6 +1168,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
         fprintf(o, ",\"vehSpread\":[%d,%d]", off, skew); } if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
       fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, stashFloat, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2]); } fprintf(o, ",\"kit\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", me.optic, me.suppressor ? 1 : 0, kit::called, kit::bombs, (int)shotPings.size(), me.streak, me.strikes, kit::thermalFrames, pingsNear, pingsFar, me.bag, kit::swaps);   /* (5.7.0 your optic and suppressor; airstrikes called, bombs dropped; gunfire marks; your streak, strikes in hand) */ fprintf(o, ",\"armour\":[%.0f,%.0f,%.0f,%d,%d,%d]", me.armour, me.helmet, me.pants, me.boots ? 1 : 0, helmetHits, helmetsOff);   /* (5.6.1 yours, and helmets hit and knocked off) */ fprintf(o, ",\"gore\":[%d,%d,%d,%d,%d,%d,%.1f,%.1f,%.1f]", gore::bursts, gore::meatThrown, gore::cogsThrown, gore::sparksThrown, headsOff, (int)gibs.size(), lastHeadAt.x, lastHeadAt.y, lastHeadAt.z);   /* (5.6.0 bursts, meat, cogs, sparks, heads blown off, gibs about) */ fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
+      fprintf(o, ",\"brSky\":[%d,%d,%d]", night ? 1 : 0, weather, wxTurns);   // 5.7.2 at night, the weather now, how often it turned
     if (!open) fputs("}\n", o);
 }
 static void printJSONNet(FILE* o) {   // (--sim online: the match's report and netbr's, one line)

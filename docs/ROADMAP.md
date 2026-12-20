@@ -124,6 +124,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.6.4 | See-through silver armour | ualbody.h, FS_CAR | done |
 | 5.7.0 | Gunfire on the map, a compass, holo and IR scopes, a suppressor, airstrikes | kit.h, foot.h, br.h, showdown.h, FS_POST | done |
 | 5.7.1 | Attachments on and off (U, J), rarer scopes, heat through the scope, gunfire within 60 m | showdown.h, br.h, input.h, FS_POST | done |
+| 5.7.2 | Grind built in, the holo at your eye, heat only in the scope, night and weather in the battle royale | grind_bsp.h, foot.h, kit.h, br.h, FS_POST | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

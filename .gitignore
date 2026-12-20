@@ -32,3 +32,5 @@ __pycache__/
 
 # 5.0 the gauntlet's 1v1 maps: community Quake 2 maps the user adds (not shipped until their licences allow)
 /gauntlet/*.bsp
+# 5.7.2 Grind, by headshot: the user's own map, GPL-3.0 with the game (built in: src/grind_bsp.h)
+!/gauntlet/grind.bsp

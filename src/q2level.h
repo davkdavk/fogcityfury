@@ -7,7 +7,9 @@
 // at the level's start brings you back. The 2023 remaster's maps (QBSP) are not read yet: the original's (IBSP 38) are.
 #pragma once
 #ifndef FCF_GFX_XSDK
+#include "grind_bsp.h"   // 5.7.2 Grind, by headshot: the gauntlet map built in (GPL-3.0 with the game)
 namespace q2 {
+static const char* BUILTIN_GRIND = "(built in) grind.bsp";   // (the gauntlet's name for it: q2level reads it from the game itself)
 static const float S = 1.0f / 32;            // Quake units to metres (a player, 56 units, is 1.75 m)
 static const V3 AT(0, -2000, 0);              // where the level is placed: far under the town
 static bool mapGiven = false; static std::string dir, mapName = "base1";   // baseq2's folder (--q2 DIR, or FCF_Q2), the map (--q2map NAME)
@@ -144,7 +146,7 @@ static bool load() {
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
     std::string mn = mapName; for (const char* x : { ".bsp", ".BSP" }) if (mn.size() > 4 && mn.substr(mn.size() - 4) == x) mn = mn.substr(0, mn.size() - 4);
-    bool got = mapIsFile() ? readAll(mapName, b) : false;
+    bool got = mapName == BUILTIN_GRIND ? (b.assign(GRIND_BSP, GRIND_BSP + GRIND_BSP_LEN), true) : mapIsFile() ? readAll(mapName, b) : false;
     if (!got && !mapGiven && !droppedBsp().empty()) got = readAll(droppedBsp(), b);
     if (!got) got = readFile("maps/" + mn + ".bsp", b) || readFile(mn + ".bsp", b);
     for (const auto& g : gameDirs()) if (!got) got = readAll(g + "/" + mn + ".bsp", b) || readAll(g + "/maps/" + mn + ".bsp", b);

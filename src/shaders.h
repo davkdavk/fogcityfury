@@ -674,8 +674,9 @@ vec3 headlights(vec3 wp, vec3 n){
   return r;
 }
 uniform float uHot;   // 5.7.0 a body seen in heat (kit.h's IR scope): it glows white hot
+uniform vec3 uHotRing;   // 5.7.2 only inside the scope's circle: its centre and radius in pixels (kit::hotRing)
 void finish(vec3 c, float a){
-  if(uHot > 0.0) c = vec3(30.0*uHot);
+  if(uHot > 0.0 && length(gl_FragCoord.xy - uHotRing.xy) < uHotRing.z) c = vec3(30.0*uHot);
 #ifdef FCF_GLAPI
   c *= 1.0 + 0.35*min(uCamIn, 1.0);   // (4.0 the eye, indoors: opened up to the room's light; the windows glare, as they do)
   if(uCamIn > 1.5 && uCamIn < 2.5) c = vec3(gIn, length(indoorLight(gWP, vec3(0.0,1.0,0.0)))*0.3, 0.0);   // (FCF_DEBUG_INDOOR=2: inside red, the lamps' light green)
@@ -1645,6 +1646,8 @@ vec3 scopeRing(vec2 p, float r, float R, vec3 bg){
   return mix(c, bg, smoothstep(0.75, 1.0, t));   // (the cup's edge, soft, into the blurred world beyond)
 }
 uniform float uThermal;   // 5.7.0 seeing through the IR scope (kit.h): the picture in heat
+uniform vec4 uHolo; uniform float uHoloK;   // 5.7.2 the holographic sight's amber glass: its window's middle (0 to 1), half width and height as shares of the height, and how far up it is
+uniform vec3 uHeat;   // 5.7.2 only inside the scope: its circle's centre (0 to 1) and radius (a share of the height)
 vec3 tonemap(vec3 c){ c *= 0.64*(uBright > 0.01 ? uBright : 1.0); c = (c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); return pow(clamp(c,0.0,1.0), vec3(1.0/2.2)); }
 // Edge smoothing after the tone map (FXAA). Multisampling averages the picture while it is still in its full range of
 // brightness, so an edge between something very bright (a lit window, the sky, a lamp) and something dark stays
@@ -1740,12 +1743,18 @@ void main(){
       c = mix(c, sc, smoothstep(0.0, 0.3, ks));
     }
     // @scope-end
+    if(uHoloK > 0.001){   // 5.7.2 through the holo's glass (the user: "the yellow tinge enhancement"): amber, a little more contrast, inside its rounded window
+      float rr = min(uHolo.z, uHolo.w)*0.3; vec2 q = abs((uv - uHolo.xy)*vec2(uAsp, 1.0)) - uHolo.zw + rr; float inside = 1.0 - smoothstep(-0.002, 0.002, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr);
+      vec3 am = clamp((c - 0.5)*1.12 + 0.5, 0.0, 1.0)*vec3(1.08, 1.0, 0.62) + vec3(0.04, 0.032, 0.0); c = mix(c, am, inside*uHoloK);
+    }
     if(uThermal > 0.5){   // 5.7.0 heat, last of all (after the scope, which took the picture afresh and lost it): how bright the
       // picture is, as an infrared camera's palette (cold black and blue, warm purple and orange, hot yellow and white: the
       // bodies drawn white hot, FS_COMMON uHot), its grain moving
       float l = dot(c, vec3(0.3, 0.59, 0.11)), t = clamp(0.8*pow(max(l, 0.0), 1.25) + 0.3*smoothstep(0.78, 0.96, l), 0.0, 1.0);
       vec3 pal = t < 0.25 ? mix(vec3(0.0, 0.0, 0.02), vec3(0.05, 0.05, 0.35), t/0.25) : t < 0.5 ? mix(vec3(0.05, 0.05, 0.35), vec3(0.55, 0.05, 0.5), (t - 0.25)/0.25) : t < 0.75 ? mix(vec3(0.55, 0.05, 0.5), vec3(1.0, 0.55, 0.05), (t - 0.5)/0.25) : mix(vec3(1.0, 0.55, 0.05), vec3(1.0, 1.0, 0.9), (t - 0.75)/0.25);
-      float gr = fract(sin(dot(uv*vec2(1733.0, 977.0) + uTime*37.0, vec2(12.9898, 78.233)))*43758.5453); c = pal*(0.92 + 0.16*gr);
+      float gr = fract(sin(dot(uv*vec2(1733.0, 977.0) + uTime*37.0, vec2(12.9898, 78.233)))*43758.5453);
+      float inside = 1.0 - smoothstep(uHeat.z*0.985, uHeat.z, length((uv - uHeat.xy)*vec2(uAsp, 1.0)));   // (5.7.2 the user: "only the purple and heat in the scope")
+      c = mix(c, pal*(0.92 + 0.16*gr), inside);
     }
     oCol = vec4(mix(c, uFlashCol, uFlash), 1.0);
   }

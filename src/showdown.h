@@ -757,7 +757,8 @@ static void footReset() {
 static bool scopeWanted() { return me.on && me.alive && !shdSpectate && gunScoped(gunInHand(me)) && footAdsNow; }
 static float scopeK() { if (!me.on || !me.alive || shdSpectate || !gunScoped(gunInHand(me))) return 0; float u = clampf(scopeEase, 0, 1); return u * u * (3 - 2 * u); }
 static V3 scopeEye() { V3 D(sinf(footYaw) * cosf(footPitch), -sinf(footPitch), cosf(footYaw) * cosf(footPitch)); return me.pos + V3(0, footEyeY(me), 0) + D * 0.2f; }
-static bool scopeSeen() { return scopeK() > 0.62f; }   // (your own body hidden once the camera is up at your head)
+static bool scopeSeen() { return scopeK() > 0.62f; }
+static float holoK() { if (!me.on || !me.alive || shdSpectate || me.optic != 1 || !kit::takesOptic(gunInHand(me))) return 0; float u = clampf((footAdsK - 0.15f) / 0.7f, 0, 1); return u * u * (3 - 2 * u); }   // (5.7.2 the holographic sight up at your eye)   // (your own body hidden once the camera is up at your head)
 // where your eye sits off the scope's axis (in the scope's radii, 0 on it): it lags as you turn, bobs as you move and
 // drifts as you breathe, so the tube's shadow creeps in on that side. scopeByPost: the picture's last pass drew the
 // scope's glass and eyepiece (else the HUD draws a plain mask)
@@ -822,6 +823,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
         V3 se = scopeEye(); eye = eye + (se - eye) * k; tgt = eye + D * 12.0f;
         float kz = clampf((k - 0.25f) / 0.75f, 0, 1); kz = kz * kz * (3 - 2 * kz); fov = expf(logf(std::max(fov, 1.0f)) + (logf(scopeFovOf(gunInHand(me)) + fovKick * 0.2f) - logf(std::max(fov, 1.0f))) * kz);
     }   // (2.9.9.27 through the AK's scope: from your eye, close in)   // (and zoomed)
+    if (float k = holoK(); k > 0.0f) { V3 se = me.pos + V3(0, footEyeY(me), 0); eye = eye + (se - eye) * k; tgt = eye + D * 12.0f; }   // (5.7.2 the holo: up to your eye, as the scope)
 }
 
 // ---- drawing ----
@@ -925,12 +927,13 @@ static void drawFootHUD(float Hb) {
         }
     }
     // down the sights: a crosshair in the middle (red over something it would hit), and how far
+    kit::holoK = 0;   // (5.7.2 the holo's glass: set below while you look through it)
     if (footAdsK > 0.3f && me.alive && !shdSpectate && scopeK() < 0.4f && me.optic && kit::takesOptic(gunInHand(me))) {   // 5.7.0 down an optic: a holographic sight's window, its red ring and dot; the IR scope's round view, a fine green cross
         float cx = Wd / 2, cy = Hd / 2, k = clampf((footAdsK - 0.3f) / 0.5f, 0, 1); if (project(footAimPt, sx, sy, cw)) { cx = sx; cy = sy; } const V3 rc = footAimHot ? V3(1, 0.85f, 0.2f) : V3(1, 0.18f, 0.12f);
-        if (me.optic == 1) { ui.rect(cx - 70, cy - 48, 140, 3, V3(0.05f, 0.05f, 0.06f), 0.85f * k); ui.rect(cx - 70, cy + 45, 140, 3, V3(0.05f, 0.05f, 0.06f), 0.85f * k); ui.rect(cx - 70, cy - 48, 3, 96, V3(0.05f, 0.05f, 0.06f), 0.85f * k); ui.rect(cx + 67, cy - 48, 3, 96, V3(0.05f, 0.05f, 0.06f), 0.85f * k);
-            ui.rect(cx - 67, cy - 45, 134, 90, V3(0.4f, 0.8f, 1.0f), 0.05f * k); for (int i = 0; i < 40; i++) { float a0 = 6.2832f * i / 40, a1 = 6.2832f * (i + 1) / 40; ui.line(cx + cosf(a0) * 16, cy + sinf(a0) * 16, cx + cosf(a1) * 16, cy + sinf(a1) * 16, 2.2f, rc, 0.9f * k); }
-            ui.disc(cx, cy, 2.6f, rc, k); ui.disc(cx, cy, 6, rc, 0.15f * k); }
-        else { for (int i = 0; i < 60; i++) { float a0 = 6.2832f * i / 60, a1 = 6.2832f * (i + 1) / 60; ui.line(cx + cosf(a0) * Hd * 0.34f, cy + sinf(a0) * Hd * 0.34f, cx + cosf(a1) * Hd * 0.34f, cy + sinf(a1) * Hd * 0.34f, 6, V3(0, 0, 0), 0.8f * k); }
+        if (me.optic == 1) {   // 5.7.2 the holo at your eye (foot.h drawHoloView): only its red dot here, in the middle of its window; FS_POST tints the glass
+            kit::holoK = clampf((holoK() - 0.62f) / 0.25f, 0, 1); if (kit::holoK > 0) { ui.disc(Wd / 2, Hd / 2, Hd * 0.0075f, rc, kit::holoK); ui.disc(Wd / 2, Hd / 2, Hd * 0.015f, rc, 0.2f * kit::holoK); } }
+        else { kit::heatU = cx / Wd; kit::heatV = 1 - cy / Hd;   // (5.7.2 the heat inside this ring only)
+            for (int i = 0; i < 60; i++) { float a0 = 6.2832f * i / 60, a1 = 6.2832f * (i + 1) / 60; ui.line(cx + cosf(a0) * Hd * 0.34f, cy + sinf(a0) * Hd * 0.34f, cx + cosf(a1) * Hd * 0.34f, cy + sinf(a1) * Hd * 0.34f, 6, V3(0, 0, 0), 0.8f * k); }
             const V3 g(0.4f, 1.0f, 0.45f); ui.line(cx - 60, cy, cx - 8, cy, 1.5f, g, 0.9f * k); ui.line(cx + 8, cy, cx + 60, cy, 1.5f, g, 0.9f * k); ui.line(cx, cy + 8, cx, cy + 60, 1.5f, g, 0.9f * k); ui.disc(cx, cy, 1.6f, g, k);
             snprintf(b, sizeof b, "IR  %.0f M", len(footAimPt - me.pos)); ui.text(cx + 70, cy + 10, 1.6f, g, b, 0, k); }
     }
