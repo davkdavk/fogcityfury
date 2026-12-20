@@ -26,7 +26,8 @@ static bool loadGL4() { return false; }
     X(LinkProgram, LINKPROGRAM) X(RenderbufferStorage, RENDERBUFFERSTORAGE) X(RenderbufferStorageMultisample, RENDERBUFFERSTORAGEMULTISAMPLE) X(ShaderSource, SHADERSOURCE) \
     X(Uniform1f, UNIFORM1F) X(Uniform1i, UNIFORM1I) X(Uniform2f, UNIFORM2F) X(Uniform3f, UNIFORM3F) X(Uniform4f, UNIFORM4F) X(DrawBuffers, DRAWBUFFERS) X(UniformMatrix4fv, UNIFORMMATRIX4FV) X(UseProgram, USEPROGRAM) \
     X(VertexAttribPointer, VERTEXATTRIBPOINTER) X(TexImage3D, TEXIMAGE3D)   /* (3.6.10.57 the façades' texture array) */ \
-    X(DeleteFramebuffers, DELETEFRAMEBUFFERS) X(DeleteRenderbuffers, DELETERENDERBUFFERS) X(CheckFramebufferStatus, CHECKFRAMEBUFFERSTATUS)   /* (3.9.7 the ray tracer's, on Windows) */
+    X(DeleteFramebuffers, DELETEFRAMEBUFFERS) X(DeleteRenderbuffers, DELETERENDERBUFFERS) X(CheckFramebufferStatus, CHECKFRAMEBUFFERSTATUS)   /* (3.9.7 the ray tracer's, on Windows) */ \
+    X(BlendFuncSeparate, BLENDFUNCSEPARATE)   /* (5.8.1 blending that leaves the scene's alpha: its temperatures) */
 #define X(n, U) static PFNGL##U##PROC gl##n = nullptr;
 FCF_GL_FUNCS(X)
 #undef X
