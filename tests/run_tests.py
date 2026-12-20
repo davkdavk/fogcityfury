@@ -4946,6 +4946,36 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
 
 
 @test
+def grind_built_in_heat_in_the_scope_a_holo_at_your_eye_and_night_in_the_battle_royale():
+    """5.7.2. Grind, the user's own gauntlet map ("its a map i made"), is built into the game (tools/embed_map.py ->
+    src/grind_bsp.h), GPL-3.0 with it, so every build has a gauntlet without a Quake 2. The IR scope's heat only inside
+    the scope's circle (the user: "only want the purple and heat in the scope"), the bodies white hot only there. The
+    holographic sight held up to your eye, drawn in 3D from the camera as in the user's picture (not a flat drawing),
+    its glass tinted amber. A battle royale match is at night one time in four, and offline the weather turns as it goes."""
+    tmp = tempfile.mkdtemp(); b = os.path.join(tmp, os.path.basename(BIN)); shutil.copy(BIN, b)
+    p = subprocess.run([b, "--sim", "--nosave", "--seconds", "90", "--br", "--brtrack", "0", "--gauntlet", "1", "--seed", "5"], capture_output=True, text=True, timeout=400, cwd=tmp)
+    g = json.loads(p.stdout.strip().splitlines()[-1])["gauntlet"]; shutil.rmtree(tmp, ignore_errors=True)
+    check(g[0] == 1 and g[1] == 1 and g[2] >= 1, "no gauntlet folder: Grind, built in, and duels on it", g)
+    check(_gauntlet_maps() >= 1 and open(os.path.join(ROOT, ".gitignore")).read().count("!/gauntlet/grind.bsp") == 1, "gauntlet/grind.bsp is in the repository")
+    cr = open(os.path.join(ROOT, "CREDITS.md")).read()
+    check("Grind" in cr and "headshot" in cr, "Grind credited to headshot")
+    d = sim("--br", "--brplayers", 25, "--brnight", 1, seconds=330); s = d["brSky"]
+    check(s[0] == 1 and s[2] >= 1, "--brnight 1: a night match, the weather turned", s)
+    br = open(os.path.join(ROOT, "src", "br.h")).read()
+    check("static void stop() { skyBack();" in br and "h % 4 == 0" in br, "one match in four at night; the island's own sky given back after")
+    if RENDER:
+        B = ("--track", 1, "--state", 3, "--mode", 1, "--onfoot", "--gun", 2, "--cam", -512.9, 3.55, -355.0, -514.0, 3.0, -355.45, "--shotpose", 3, 0.4, "--skip", 120)
+        _shot("heat_ring", *B, "--heatring", 0.2); px = _shot.last[0]
+        def mean(x0, x1, y0, y1):   # (the BMP's rows from the bottom: y here from the top)
+            v = [px[((359 - y) * 640 + x) * 3:((359 - y) * 640 + x) * 3 + 3] for y in range(y0, y1, 3) for x in range(x0, x1, 3)]
+            return [sum(c[k] for c in v) / len(v) for k in (2, 1, 0)]   # (r, g, b)
+        out, inn = mean(20, 140, 120, 300), mean(300, 340, 160, 200)
+        check(out[2] < out[1] + 25, "outside the circle: the daylight picture", [round(x) for x in out])
+        _shot("holo_eye", "--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 3, "--ads", "--optic", 1)
+        check(_shot.last[1]["holoView"] > 0, "the holo drawn at your eye", _shot.last[1]["holoView"])
+
+
+@test
 def android_runs_vulkan_where_the_phone_can():
     """5.3.0 (the user: "and the android Vulkan"): the APK carries the game twice, libmain.so (OpenGL ES 3.0) and
     libmain_vk.so (the Vulkan renderer), and a little libvkprobe.so. The activity asks the probe for a Vulkan 1.3
@@ -5280,14 +5310,18 @@ def bots_spread_out_and_arm_before_they_fight():
     check(d["armed"] >= 15, "and armed by then", d["armed"])
 
 
+def _gauntlet_maps():
+    """5.7.2 how many maps the gauntlet has: Grind built in, and the other maps in gauntlet/ (a copy of Grind there is the same map)."""
+    gd = os.path.join(ROOT, "gauntlet"); grind = open(os.path.join(gd, "grind.bsp"), "rb").read()
+    return 1 + len([f for f in os.listdir(gd) if f.lower().endswith(".bsp") and open(os.path.join(gd, f), "rb").read() != grind])
+
+
 @test
 def gauntlet_bots_find_their_way_round_the_map():
     """5.0.1 (nav.h buildQ2): the gauntlet's map gets its own walking mesh from its own faces (beside the island's), the
     guns are laid only where they can be walked to, and the duel's bots take the way round its rooms and stairs: on
     every map, every bot step pathed, and the duels settled before sudden death more often than not."""
-    gd = os.path.join(ROOT, "gauntlet")
-    if not os.path.isdir(gd) or not [f for f in os.listdir(gd) if f.lower().endswith(".bsp")]: return "SKIP: no maps in gauntlet/"
-    n = len([f for f in os.listdir(gd) if f.lower().endswith(".bsp")])
+    n = _gauntlet_maps()
     for m in range(n):
         d = _br("--br", "--brtrack", 0, "--gauntletmap", m, seconds=240); g, nv = d["gauntlet"], d["gauntletNav"]   # (polys, pathed, straight, ms, unreachable spots, spots kept)
         check(nv[0] > 100 and nv[5] >= 2, "map %d: a mesh, and somewhere to lay the guns" % m, nv)
@@ -5303,10 +5337,7 @@ def gauntlet_ladders_and_lifts_work():
     whoever is in it; the walking mesh links each ladder's foot to its top and each lift's bottom to its top, and the
     duel's bots take them (on until they are off the other end, waiting beside a lift that is not down for them). Nobody
     falls out of the map for ever. On q2duel2 (map 1, sorted): one ladder, one lift."""
-    gd = os.path.join(ROOT, "gauntlet")
-    maps = sorted(f for f in os.listdir(gd) if f.lower().endswith(".bsp")) if os.path.isdir(gd) else []
-    if not [f for f in maps if f.lower() == "q2duel2.bsp"]: return "SKIP: no q2duel2.bsp in gauntlet/"
-    m = [f.lower() for f in maps].index("q2duel2.bsp")
+    m = 0   # (5.7.2 Grind, the user's map, once q2duel2.bsp: built in, map 0 for everyone)
     d = _br("--br", "--brtrack", 0, "--gauntletmap", m, seconds=240); g, nv, lv = d["gauntlet"], d["gauntletNav"], d["gauntletLevel"]
     check(lv[0] >= 1 and lv[1] == 1, "its ladder and its lift read", lv)
     check(lv[4] == 2, "a link up the ladder and one up the lift", lv)
@@ -5322,10 +5353,7 @@ def gauntlet_feet_stand_on_the_stairs_and_lifts():
     against the floor under its heel and its ball, every fighter in the Quake 2 level every frame (FCF_FEETTEST: no
     graphics needed). Without the plant about 1 frame in 60 had a foot 5 cm or more in a stair; with it, about 1 in 1000,
     never more than 0.3 m. And someone rode the lift, carried with it"""
-    gd = os.path.join(ROOT, "gauntlet")
-    maps = sorted(f for f in os.listdir(gd) if f.lower().endswith(".bsp")) if os.path.isdir(gd) else []
-    if not [f for f in maps if f.lower() == "q2duel2.bsp"]: return "SKIP: no q2duel2.bsp in gauntlet/"
-    m = [f.lower() for f in maps].index("q2duel2.bsp")
+    m = 0   # (5.7.2 Grind, the user's map, once q2duel2.bsp: built in, map 0 for everyone)
     p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "240", "--br", "--brtrack", "0", "--gauntletmap", str(m)], capture_output=True, text=True, timeout=500, cwd=ROOT, env=dict(os.environ, FCF_FEETTEST="1"))
     f = json.loads(p.stdout.strip().splitlines()[-1])["feet"]
     check(f[0] > 20000 and f[1] > f[0] // 100, "enough frames, and the unplanted feet do go into the stairs", f)
@@ -5343,9 +5371,9 @@ def quake2_stairs_are_steps_not_falls():
     """5.0.7 (the user: "When climbing the stairs, the footstep sound sounds like a machine gun"): a Quake 2 stair is
     0.5 m, past the old 0.35 m step down, so each one was a fall and a landing thud. Now down a flight on q2duel2 you stay
     on your feet: no landings, and footsteps at a walk's pace (never faster than one each 0.16 s)."""
-    if not os.path.exists(os.path.join(ROOT, "gauntlet", "q2duel2.bsp")): return "SKIP: no q2duel2.bsp in gauntlet/"
+    # (5.7.2 Grind, once q2duel2.bsp, is in the repository: gauntlet/grind.bsp)
     for z, yaw in ((15, 3.14), (9, 0)):   # down the flight, then up it
-        d = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--q2", "gauntlet", "--q2map", "q2duel2", "--q2at", -17.5, z, yaw, "--hold", "0.5:UP", seconds=4)
+        d = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--q2", "gauntlet", "--q2map", "grind", "--q2at", -17.5, z, yaw, "--hold", "0.5:UP", seconds=4)
         check(d["fLands"] == 0, "no landing thuds on the stairs", d["fLands"])
         check(4 <= sum(d["footSteps"]) <= 16, "footsteps at a walk", d["footSteps"])
 

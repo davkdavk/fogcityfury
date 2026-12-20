@@ -516,7 +516,7 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
 // 5.6.0 the chests' glass: after everything solid is drawn (scene.h), each body drawn this frame, blended, writing no
 // depth (what is in it and behind it shows through)
 static void drawGlass(Prog& p) {
-    stats.glassBodies = 0; int n = 0; p.f1("uHot", kit::thermalView ? 0.5f : 0.0f);   // (5.7.0 in heat the glass and armour warm)
+    stats.glassBodies = 0; int n = 0; p.f1("uHot", kit::thermalView ? 0.5f : 0.0f); if (kit::thermalView) kit::hotRing(p);   // (5.7.0 in heat the glass and armour warm)
     for (int sl = 0; sl < SLOTS && glassTris; sl++) { if (glassAt[sl] != T || glassGone[sl] >= 1) continue;
         if (!n) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); p.f1("uGlassA", 0.14f); p.f1("uBrake", 0); p.f1("uChrome", 0); p.f1("uBurnt", 0); }
         p.f1("uGone", glassGone[sl]); skin::gpuDraw(p, gGlass, glassS[sl], skin::GPU_NB); n++; }

@@ -702,6 +702,7 @@ static void render(int fbw, int fbh) {
     }
     if (!chase) eye = camPos;
     capEye = eye; capTgt = camTgt;   // (3.7.6 for a capture: the camera this frame)
+    kit::vmEye = eye; kit::vmTgt = camTgt;   // (5.7.2 the holo at your eye: drawn from this camera)
     camFovNow = fov; camAspNow = asp; M4 V = lookAt(eye, camTgt, debugTop ? V3(0, 0, -1) : upv), P = perspective(fov * M_PI / 180, asp, 0.3f, 6000); lastVP = mul(P, V);
     scopeByPost = false;
     gfx::bind(0, shadowTex); gfx::bind(1, cubeTex); gfx::bind(2, W.htex);
@@ -790,6 +791,7 @@ static void render(int fbw, int fbh) {
     // scene -> multisampled HDR target
     // the scene is drawn at rw x rh (the chosen resolution when full screen, else the window's own size) and scaled to the screen by the last pass
     int wantH = renderH > 0 ? renderH : vidFull ? vidH : 0, rh = wantH > 0 ? std::min(wantH, fbh * 2) : fbh, rw = wantH > 0 ? std::max(1, (int)lroundf(fbw * (float)rh / fbh)) : fbw, aa = std::min(vidAA, maxAA); static int postAA = -1;
+    kit::scrW = (float)rw; kit::scrH = (float)rh;   // (5.7.2 for the heat's circle)
     lastRW = rw; lastRH = rh;
     if (rw != postW || rh != postH || aa != postAA) {
         postW = rw; postH = rh; postAA = aa;
@@ -828,7 +830,7 @@ static void render(int fbw, int fbh) {
     rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
-    volPass = volOn; drawScene(V, P, eye, true); volPass = false; rtFrameOn = false;
+    volPass = volOn; kit::mainPass = true; drawScene(V, P, eye, true); kit::mainPass = false; volPass = false; rtFrameOn = false;   // (5.7.2 mainPass: the holo at your eye is drawn in this one only)
     gfx::resolve(sceneFBO, resFBO, rw, rh);
     bool haveDep = false;
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
@@ -875,7 +877,7 @@ static void render(int fbw, int fbh) {
           pPost.f2("uCarUV", w > 0.01f ? x / w * 0.5f + 0.5f : -9.0f, w > 0.01f ? y / w * 0.5f + 0.5f : -9.0f); }
         pPost.f1("uDof", dofK * 0.12f); pPost.f1("uFocus", len(fo - eye)); prevVP = VP; prevEye = eye;
     }
-    pPost.f1("uThermal", kit::thermalView && (kit::cliHeat || me.on && me.alive) ? 1.0f : 0.0f);   // (5.7.0 the IR scope's heat)
+    pPost.f1("uThermal", kit::thermalView && (kit::cliHeat || me.on && me.alive) ? 1.0f : 0.0f); { V3 hc = kit::heatCentre(); pPost.v3("uHeat", V3(hc.x, hc.y, kit::heatR())); } { const float d = kit::VM_EYE + 0.0215f, s = P.m[5] * 0.5f / d; pPost.f1("uHoloK", kit::holoK); pPost.v4("uHolo", 0.5f, 0.5f, 0.0092f * s, 0.0072f * s); }   // (5.7.2 the window of the holo at your eye, from the projection: its glass at the front of the hood)   // (5.7.0 the IR scope's heat)
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
     if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }

@@ -10,16 +10,48 @@
 // comes in low four seconds later and lays seven bombs in a line across it. A bot with one calls it on its target.
 // Part of game.cpp; included from foot.h after explodeShell.
 #pragma once
+static float scopeK();   // (showdown.h)
 namespace kit {
 // ---- attachments ----
-static Mesh holoM, irM, suppM; static bool built = false;
+static Mesh holoM, holoVM, irM, suppM; static bool built = false;
 static void build() {
     if (built || g_noGL) return; built = true;
-    const V3 dark(0.06f, 0.06f, 0.07f), steel(0.16f, 0.16f, 0.17f), glass(0.6f, 0.9f, 1.0f), red(1.0f, 0.15f, 0.1f);
-    { MB m; m.abox(V3(0, 0.008f, 0), V3(0.014f, 0.008f, 0.026f), dark, 5);   // the holographic sight: a base, a hood, its window
-      for (int sd = -1; sd <= 1; sd += 2) m.abox(V3(sd * 0.0125f, 0.030f, 0.012f), V3(0.0025f, 0.016f, 0.012f), dark, 5);
-      m.abox(V3(0, 0.047f, 0.012f), V3(0.015f, 0.0025f, 0.012f), dark, 5); m.abox(V3(0, 0.030f, 0.020f), V3(0.010f, 0.014f, 0.0008f), glass, 2);
-      m.abox(V3(0, 0.030f, 0.0205f), V3(0.0012f, 0.0012f, 0.0005f), red, 3); holoM.upload(m); }
+    const V3 dark(0.035f, 0.035f, 0.04f), steel(0.1f, 0.1f, 0.11f), glass(0.6f, 0.9f, 1.0f), red(1.0f, 0.15f, 0.1f);
+    {   // 5.7.2 the holographic sight (the user's picture): a chunky base with two buttons and a knob on its back, a hooded
+        // window (its frame thick, front and back), a protective arch over it, and amber glass (no dot: the hologram is
+        // only seen through it, showdown.h)
+        MB m; const V3 btn(0.085f, 0.085f, 0.095f), arc(0.05f, 0.05f, 0.055f), amber(1.0f, 0.82f, 0.35f);
+        m.abox(V3(0, 0.009f, 0.002f), V3(0.0135f, 0.009f, 0.024f), dark, 5);   // the base
+        for (int sd = -1; sd <= 1; sd += 2) m.abox(V3(sd * 0.0125f, 0.0025f, -0.006f), V3(0.0025f, 0.0025f, 0.006f), steel, 5);   // the rail clamp
+        const float wy = 0.0285f, hw = 0.0092f, hh = 0.0072f, t = 0.0034f;   // the window: its middle's height, half width and height; the frame's thickness
+        {   // the hood: one rounded frame round the window, from its back to its front (as in the user's picture)
+            auto rr = [&](float ex, float r, std::vector<V3>& o) { o.clear(); const int N = 6;   // a rounded rectangle, ex out from the window's edge, anticlockwise
+                for (int c = 0; c < 4; c++) { float ox = (c == 0 || c == 3) ? hw - 0.0028f : -hw + 0.0028f, oy = c < 2 ? hh - 0.0028f : -hh + 0.0028f;
+                    for (int k = 0; k <= N; k++) { float an = (c * 90.0f + 90.0f * k / N) * 0.0174533f; o.push_back(V3(ox + cosf(an) * r, wy + oy + sinf(an) * r, 0)); } } };
+            std::vector<V3> in, out; rr(0, 0.0028f, in); rr(t, 0.0028f + t, out); const float z0 = -0.0045f, z1 = 0.0205f; const size_t n = in.size();
+            for (size_t i = 0; i < n; i++) { size_t j = (i + 1) % n; auto Z = [](V3 v, float z) { return V3(v.x, v.y, z); };
+                m.quad(Z(out[i], z1), Z(out[j], z1), Z(in[j], z1), Z(in[i], z1), dark, 5); m.quad(Z(in[i], z0), Z(in[j], z0), Z(out[j], z0), Z(out[i], z0), dark, 5);
+                m.quad(Z(out[i], z0), Z(out[j], z0), Z(out[j], z1), Z(out[i], z1), dark, 5); m.quad(Z(in[j], z0), Z(in[i], z0), Z(in[i], z1), Z(in[j], z1), dark, 5); }
+        }
+        {   // the arch over it all: a flat band up each side and over the top, its top corners rounded (the tube builder can't run straight up)
+            std::vector<V3> c; const float ax = 0.0168f, y0 = 0.010f, yt = 0.0475f, r = 0.0085f, bw = 0.0042f, z0 = 0.0025f, z1 = 0.0125f;
+            c.push_back(V3(-ax, y0, 0)); for (int k = 0; k <= 6; k++) { float an = (180.0f - 90.0f * k / 6) * 0.0174533f; c.push_back(V3(-ax + r + cosf(an) * r, yt - r + sinf(an) * r, 0)); }
+            for (int k = 0; k <= 6; k++) { float an = (90.0f - 90.0f * k / 6) * 0.0174533f; c.push_back(V3(ax - r + cosf(an) * r, yt - r + sinf(an) * r, 0)); } c.push_back(V3(ax, y0, 0));
+            std::vector<V3> in, out; for (size_t i = 0; i < c.size(); i++) { V3 tg = norm(c[std::min(i + 1, c.size() - 1)] - c[i > 0 ? i - 1 : 0]), nn(tg.y, -tg.x, 0); out.push_back(c[i] + nn * (bw * 0.5f)); in.push_back(c[i] - nn * (bw * 0.5f)); }
+            auto Z = [](V3 v, float z) { return V3(v.x, v.y, z); };
+            for (size_t i = 0; i + 1 < c.size(); i++) { size_t j = i + 1;   // (the path runs clockwise seen from behind: out is its outside)
+                m.quad(Z(in[i], z1), Z(in[j], z1), Z(out[j], z1), Z(out[i], z1), arc, 5); m.quad(Z(out[i], z0), Z(out[j], z0), Z(in[j], z0), Z(in[i], z0), arc, 5);
+                m.quad(Z(out[j], z0), Z(out[i], z0), Z(out[i], z1), Z(out[j], z1), arc, 5); m.quad(Z(in[i], z0), Z(in[j], z0), Z(in[j], z1), Z(in[i], z1), arc, 5);
+                m.quad(Z(out[i], z1), Z(out[j], z1), Z(in[j], z1), Z(in[i], z1), arc, 5); m.quad(Z(in[i], z0), Z(in[j], z0), Z(out[j], z0), Z(out[i], z0), arc, 5);   // (both ways round: two-sided)
+                m.quad(Z(out[i], z0), Z(out[j], z0), Z(out[j], z1), Z(out[i], z1), arc, 5); m.quad(Z(in[j], z0), Z(in[i], z0), Z(in[i], z1), Z(in[j], z1), arc, 5); }
+        }
+        for (int sd = -1; sd <= 1; sd += 2) m.abox(V3(sd * 0.0068f, 0.0075f, -0.0228f), V3(0.0038f, 0.0028f, 0.0012f), btn, 5);   // the buttons on its back
+        { const int N = 12; const float kr = 0.0032f, ky = 0.0128f, kz0 = -0.0236f, kz1 = -0.0215f; V3 cen(0, ky, kz0);   // the knob: a short solid cylinder
+          for (int k = 0; k < N; k++) { float a = 6.2832f * k / N, b = 6.2832f * (k + 1) / N; V3 p0(cosf(a) * kr, ky + sinf(a) * kr, 0), p1(cosf(b) * kr, ky + sinf(b) * kr, 0);
+              m.quad(V3(p0.x, p0.y, kz1), V3(p1.x, p1.y, kz1), V3(p1.x, p1.y, kz0), V3(p0.x, p0.y, kz0), btn, 5); m.quad(cen, V3(p1.x, p1.y, kz0), V3(p0.x, p0.y, kz0), cen, btn, 5); } }
+        holoVM.upload(m);   // (5.7.2 seen from your eye: without its glass, which FS_POST tints instead)
+        m.abox(V3(0, wy, 0.0185f), V3(hw, hh, 0.0006f), amber, 2);   // the glass
+        holoM.upload(m); }
     { MB m; gore::tubeAlong(m, { V3(0, 0.03f, -0.07f), V3(0, 0.03f, -0.045f), V3(0, 0.03f, 0.05f), V3(0, 0.03f, 0.075f) }, 0.022f, 0.026f, dark, 5);   // the IR scope: a fat tube, its mounts, its lens
       m.abox(V3(0, 0.008f, -0.02f), V3(0.006f, 0.01f, 0.008f), steel, 5); m.abox(V3(0, 0.008f, 0.03f), V3(0.006f, 0.01f, 0.008f), steel, 5);
       m.abox(V3(0, 0.03f, 0.0765f), V3(0.017f, 0.017f, 0.001f), V3(0.25f, 0.05f, 0.3f), 2); m.abox(V3(0.02f, 0.03f, 0.0f), V3(0.006f, 0.008f, 0.012f), steel, 5); irM.upload(m); }
@@ -28,14 +60,20 @@ static void build() {
 static bool scoped(int g) { return g == G_RIFLE || g == G_SNIPER; }
 static bool takesOptic(int g) { return g == G_PISTOL || g == G_SMG || g == G_SHOTGUN; }
 // on the gun in the hand (its matrix: grip at the origin, along +z, up +y)
-static void drawOn(Prog& p, const Fighter& f, int g, const M4& gunM) {
+static void drawOn(Prog& p, const Fighter& f, int g, const M4& gunM, bool eyeView = false) {
     if (g == G_FISTS || g == G_LAUNCHER) return; build();
-    if (f.optic && takesOptic(g)) { p.m4("uModel", mul(gunM, translate(V3(0, gunTopY[g] - 0.004f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f))))); (f.optic == 1 ? holoM : irM).draw(); }
+    if (f.optic && takesOptic(g)) { p.m4("uModel", mul(gunM, translate(V3(0, gunTopY[g] - 0.004f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f))))); (f.optic == 1 ? (eyeView ? holoVM : holoM) : irM).draw(); }
     if (f.suppressor) { const float y = gunSightY[g] > -1 ? gunSightY[g] - 0.018f : 0.035f; p.m4("uModel", mul(gunM, translate(V3(0, y, gunEndZ[g] - 0.005f)))); suppM.draw(); }
 }
 // the view: how much more zoom it adds aiming down the sights; whether you see in heat
 static float adsZoom(const Fighter& f, int g) { return scoped(g) ? 1.0f : f.optic == 1 ? 0.86f : f.optic == 2 ? 0.5f : 1.0f; }
 static bool thermalView = false, cliHeat = false; static int thermalFrames = 0, swaps = 0;   // (swaps, 5.7.1 tests: U and J pressed)
+static float scrW = 1280, scrH = 720, heatU = 0.5f, heatV = 0.5f;   // (5.7.2 the scene's size this frame, hud.h; where the IR sight's circle is, 0 to 1 from the bottom left, showdown.h)
+static float cliHeatR = 9;   // (--heatring R, tests: --heat's circle, a share of the height)
+static V3 vmEye, vmTgt; static bool mainPass = false;   // (5.7.2 the camera this frame, hud.h: for the sight held up to your eye)
+static float holoK = 0, holoU = 0.5f, holoV = 0.5f, holoW = 0.15f, holoH = 0.105f;   // (5.7.2 the holo's window this frame: how far up, its middle 0 to 1, its half width and height as shares of the height; showdown.h)
+static float heatR() { if (cliHeat) return cliHeatR; float s = scopeK(); if (s > 0.5f) { float k = clampf((s - 0.55f) / 0.45f, 0, 1); k = k * k * (3 - 2 * k); return 0.46f * (2.6f - 1.6f * k); } return 0.34f; }   // (the heat only inside: the rifle's scope's glass, FS_POST's, or the IR sight's ring)
+static V3 heatCentre() { return scopeK() > 0.5f ? V3(0.5f, 0.5f, 0) : V3(heatU, heatV, 0); }
    // (set each frame by showdown.h's camera: aiming with the IR scope; tests)
 // ---- the airstrike ----
 struct Strike { V3 at, dir; float t; int by; int dropped; };
@@ -49,6 +87,9 @@ static void call(Fighter& f, V3 at) {
     if (&f == &me) say("AIRSTRIKE INBOUND", SAY_GOOD, 1.5f); else if (flatDist(at, me.pos) < 60) say("AIRSTRIKE! GET CLEAR", SAY_WARN, 1.5f);
     sfx(at, 900, 0.2f, 0.3f, 1, -200);
 }
+static const float VM_EYE = 0.13f;   // (5.7.2 the holo held up to your eye: its back frame this far in front of it)
+static V3 holoEyePt(int g) { return V3(0, gunTopY[g] - 0.004f + 0.0285f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f) - 0.003f); }   // (where on the gun your eye looks through: the back of the window, in the gun's frame)
+static void hotRing(Prog& p) { V3 c = heatCentre(); p.v3("uHotRing", V3(c.x * scrW, c.y * scrH, heatR() * scrH)); }   // (5.7.2 the bodies white hot only inside the scope's circle)
 static void step(float dt) {
     if (cliHeat) thermalView = true;   // (--heat, tests: the heat view whatever the camera)
     for (size_t i = 0; i < strikes.size();) {

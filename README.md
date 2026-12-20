@@ -92,15 +92,17 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.7.1
+## What's new in 5.7.2
 
-- **Attachments come off.** Anything you pick up goes in your bag. **U** swaps your sight (holographic, IR, or none)
-  and **J** puts the suppressor on or takes it off. The HUD shows what you carry. The fallen drop everything they had.
-- **Rarer scopes.** About four holographic sights, three suppressors and two IR scopes lie around a map. Ordinary
-  crates hold an attachment one time in twenty. The best crates still always have one, most often an IR scope or a suppressor.
-- **The IR scope stays in heat** when a rifle's own scope comes up. Before, it went back to the normal view. Fighters
-  glow whiter.
-- **Gunfire only shows within 60 m of you**, on the map and on the compass.
+- **Grind, a gauntlet map for everyone.** headshot's map Grind is now built into the game. Every player gets a
+  gauntlet without needing Quake 2 installed, and the game draws its own textures on it.
+- **A holographic sight you hold up to your eye.** Aiming with the holo brings the camera to your eye. The gun and
+  sight sit in front of you, lit by the world: the hooded window, the arch over it, the base with its buttons, a red dot,
+  and amber glass that warms and sharpens the view.
+- **Heat only in the scope.** The IR scope's purple heat view and the white-hot bodies now stay inside the scope's
+  circle. The world round it looks normal.
+- **Night and weather in the battle royale.** About one match in four is at night. In offline matches the weather
+  changes every two minutes or so: fog rolling in, rain, a storm breaking, the sky clearing.
 
 ## For developers and AI models
 

@@ -2,6 +2,16 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.7.1
+
+- **Attachments come off.** Anything you pick up goes in your bag. **U** swaps your sight (holographic, IR, or none)
+  and **J** puts the suppressor on or takes it off. The HUD shows what you carry. The fallen drop everything they had.
+- **Rarer scopes.** About four holographic sights, three suppressors and two IR scopes lie around a map. Ordinary
+  crates hold an attachment one time in twenty. The best crates still always have one, most often an IR scope or a suppressor.
+- **The IR scope stays in heat** when a rifle's own scope comes up. Before, it went back to the normal view. Fighters
+  glow whiter.
+- **Gunfire only shows within 60 m of you**, on the map and on the compass.
+
 ## What's new in 5.7.0
 
 - **Gunfire on the map.** Every shot marks the map for three seconds, so you can see where a fight is. A suppressed gun

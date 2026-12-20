@@ -1373,6 +1373,22 @@ static void holdPose(Fighter& q, int st, float u) {
 }
 static void holdPoseFor(Fighter& q, int st, float u) { holdPose(q, st, u); }
 static bool scopeSeen();   // (showdown.h: looking through the AK's scope)
+static float holoK();   // (showdown.h, 5.7.2: how far the holographic sight is up at your eye)
+// 5.7.2 (the user: "it needs to naturally look a part of holding the weapon up") the gun and its holographic sight held up
+// to your eye: drawn from the camera, lit as the world is, the window on your line of sight. Its own near plane (the
+// camera's is 0.3 m away) and its depth squeezed into the nearest 2%, so it is in front of everything but
+// still sorts against itself; the glass left off, FS_POST tints the window
+static int holoViewFrames = 0;   // (tests)
+static void drawHoloView(Prog& p) {
+    const int g = gunInHand(me); if (g == G_FISTS || g == G_LAUNCHER) return;
+    V3 D = norm(kit::vmTgt - kit::vmEye), R = norm(cross(V3(0, 1, 0), D)), U = cross(D, R), S = kit::holoEyePt(g);
+    V3 Tr = kit::vmEye + D * kit::VM_EYE - (R * S.x + U * S.y + D * S.z);
+    M4 M = ident(); M.m[0] = R.x; M.m[1] = R.y; M.m[2] = R.z; M.m[4] = U.x; M.m[5] = U.y; M.m[6] = U.z; M.m[8] = D.x; M.m[9] = D.y; M.m[10] = D.z; M.m[12] = Tr.x; M.m[13] = Tr.y; M.m[14] = Tr.z;
+    M4 P = perspective(camFovNow * (float)M_PI / 180, camAspNow, 0.02f, 1.5f);
+    for (int c = 0; c < 4; c++) P.m[c * 4 + 2] = 0.04f * P.m[c * 4 + 2] - 0.96f * P.m[c * 4 + 3];   // (its depth: the nearest 2%, fine enough for its buttons, which a hundredth was not)
+    p.m4("uVP", mul(P, lookAt(kit::vmEye, kit::vmTgt, V3(0, 1, 0)))); p.m4("uModel", M); gtex::bind(gtex::gun[g]); gunMesh[g].draw(); kit::drawOn(p, me, g, M, true);
+    p.m4("uVP", lastVP); holoViewFrames++;
+}
 #include "skin.h"   // 2.9.9.22 one smooth body, bent by the parts' matrices
 #include "ualbody.h"   // 3.9.0 the body moved by real animation clips (the user's Universal Animation Library)
 static int skinAuditN = -2; static float skinAuditS = 0;
@@ -1382,6 +1398,7 @@ static float skinAuditStray() { skinAuditRun(); return skinAuditS; }
 static void drawFighter(Prog& p, const Fighter& f0, bool lit, int slot = -1) {   // (slot: its place for the smooth body; -1: its place in fighters. 3.6.10.36 a water race's riders have their own)
     Fighter held; const Fighter* fp = &f0; if ((shotPose >= 0 || shotReload >= 0) && &f0 == &fighters[0]) { held = f0; if (shotPose >= 0) holdPose(held, shotPose, shotPoseU);
         if (shotReload >= 0) { held.reloadLen = MAG[held.gun].reload > 0 ? MAG[held.gun].reload : 1; held.reloadT = held.reloadLen * (1 - shotReload); held.swapT = 0; held.dip = handDipWant(held); } fp = &held; }
+    if (lit && &f0 == &fighters[0] && holoK() > 0.62f) { if (kit::mainPass) drawHoloView(p); return; }   // (5.7.2 the holo up at your eye: the gun in front of you, not your body)
     if (lit && &f0 == &fighters[0] && scopeSeen()) return;   // (2.9.9.27 looking through the AK's scope: you aren't in your own view; your shadow still is)
     const Fighter& f = *fp;
     if (!f.on || f.gibbed || br::hidden(f.id) || br::driving(f.id) || (br::on && len(f.pos - camPos) > 320)) return; float gone = f.alive ? 0.0f : clampf((f.deadT - 8) / 2.5f, 0, 1); if (gone >= 1 || (!lit && gone > 0.5f)) return;   // (Pub Dick's BG: nobody drawn in the plane, nor far off)
@@ -1463,7 +1480,7 @@ static void runReloadAudit() {
 }
 namespace marine { static void drawRiders(Prog& p, bool lit); }
 static void drawFighters(Prog& p, bool lit) {
-    if (lit && kit::thermalView) p.f1("uHot", 1.0f);   // (5.7.0 through the IR scope: the bodies, the riders, white hot)
+    if (lit && kit::thermalView) { p.f1("uHot", 1.0f); kit::hotRing(p); }   // (5.7.0 through the IR scope: the bodies, the riders, white hot)
     for (auto& f : fighters) drawFighter(p, f, lit);
     marine::drawRiders(p, lit);
     if (lit) p.f1("uHot", 0.0f); kit::draw(p, lit);   // (3.6.10.36 a water race: the racers on their jetskis)
