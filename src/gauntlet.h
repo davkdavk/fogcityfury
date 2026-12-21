@@ -73,19 +73,25 @@ static void begin() {
 }
 static void put(Fighter& f, V3 p, float yaw) { f.pos = p; f.lastPos = p; f.vel = V3(); f.yaw = yaw; if (&f == &me) { footYaw = yaw; footPitch = 0.15f; camInit = false; } }
 static void clearGuns() { drops.erase(std::remove_if(drops.begin(), drops.end(), [](const Drop& d) { return d.p.y < q2::AT.y + 400; }), drops.end()); }   // (the last duel's leftovers: not for the next two)
-// a duel: the two starts furthest apart; fists; two guns at two spots, each with its rounds
+// 5.8.4 (the user: "need 2 more guns and some health in the gauntlet") four guns, no two alike, each with its rounds, and two medkits, on the spots in idx's order
+static void layDuel(const std::vector<int>& idx, Rng& r, bool rolled) {
+    int pool[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER }; for (int k = 5; k > 0; k--) std::swap(pool[k], pool[(int)(r.f() * (k + 1)) % (k + 1)]);
+    const int n = (int)idx.size(); if (n == 0) return;
+    for (int k = 0; k < 4; k++) { const V3 p = spots[idx[k % n]] + V3(0, 0, k >= n ? 1.8f : 0.0f); Drop d = { p, pool[k] }; d.rar = rolled ? dropRar(d) : (int)R_COMMON; drops.push_back(d);
+        Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); }
+    for (int k = 0; k < 2; k++) { const int i = 4 + k; const V3 p = spots[idx[i % n]] + V3(i >= n ? -0.9f : 0.0f, 0, i >= n ? -1.8f : 0.0f); Drop m = { p, (int)D_MED }; drops.push_back(m); }   // (a small map: beside the guns)
+}
+// a duel: the two starts furthest apart; fists; four guns and two medkits (5.8.4), each with its rounds
 static void startDuel(int a, int b) {
     duel[0] = a; duel[1] = b; countT = COUNT; duelT = 0; duels++; sudden = false; clearGuns();
     int s0 = 0, s1 = 1; float bd = -1; for (size_t i = 0; i < spawns.size(); i++) for (size_t j = i + 1; j < spawns.size(); j++) { float d = len(spawns[i] - spawns[j]); if (d > bd) { bd = d; s0 = (int)i; s1 = (int)j; } }
     for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; const V3 me2 = spawns[k ? s1 : s0], other = spawns[k ? s0 : s1]; put(g, me2, atan2f(other.x - me2.x, other.z - me2.z));
         for (int q = 0; q < NGUNS; q++) g.ammo[q] = 0; g.gun = G_FISTS; g.hp = 100; g.armour = 0; fillMags(g); br::brain[duel[k]] = br::Brain(); }
-    static const int POOL[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER };
     std::vector<int> idx(spots.size()); for (size_t i = 0; i < idx.size(); i++) idx[i] = (int)i;
     for (size_t i = idx.size(); i > 1; i--) std::swap(idx[i - 1], idx[(size_t)(grng.f() * i) % i]);
     { auto score = [&](int i) { return (nav::reachQ2(spawns[s0], spots[i]) ? 1 : 0) + (nav::reachQ2(spawns[s1], spots[i]) ? 1 : 0); };   // 5.8.3 (on the user's own map the bots "dont know where to go": a gun had been laid on a spot no one could walk to) the guns where both can get to them, else one, last anywhere
       std::stable_sort(idx.begin(), idx.end(), [&](int x, int y) { return score(x) > score(y); }); }
-    for (int k = 0; k < 2 && k < (int)idx.size(); k++) { const V3 p = spots[idx[k]]; Drop d = { p, POOL[(int)(grng.f() * 6) % 6] }; d.rar = dropRar(d); drops.push_back(d);
-        Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); }
+    layDuel(idx, grng, true);
     if (a == 0 || b == 0) { say("THE GAUNTLET  -  YOUR TURN.  WIN AND YOU'RE BACK IN", SAY_WARN, 3); if (qWatch) { shdSpectate = false; qWatch = false; } footYaw = me.yaw; camInit = false; }
 }
 // the next two in the queue, when no duel is on
@@ -142,9 +148,8 @@ static void netSync(float dt) {
     }
     if (brn::st.duelNo > laidDuel && dn >= 2) {   // a new duel's guns, the same in every game
         laidDuel = brn::st.duelNo; clearGuns(); Rng r; r.s = brn::st.seed * 2654435761u + laidDuel * 7919u + 3u; duels++;
-        static const int POOL[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER };
         std::vector<int> idx(spots.size()); for (size_t k = 0; k < idx.size(); k++) idx[k] = (int)k; for (size_t k = idx.size(); k > 1; k--) std::swap(idx[k - 1], idx[(size_t)(r.f() * k) % k]);
-        for (int k = 0; k < 2 && k < (int)idx.size(); k++) { const V3 p = spots[idx[k]]; Drop d = { p, POOL[(int)(r.f() * 6) % 6] }; d.rar = R_COMMON; drops.push_back(d); Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); } }
+        layDuel(idx, r, false); }
     if (countT > 0) countT -= dt;   // (the countdown: frozen till it is over)
     if (getenv("FCF_TRACE") && dn >= 2 && fmodf(T, 5.0f) < dt) for (int k = 0; k < 2; k++) { const Fighter& g = fighters[duel[k]]; fprintf(stderr, "net duel %d: %d remote %d hp %.0f gun %d best %d pos %.1f %.1f %.1f count %.1f drops %d\n", brn::st.duelNo, duel[k], (int)g.remote, g.hp, g.gun, bestGun(g), g.pos.x, g.pos.y, g.pos.z, countT, (int)std::count_if(drops.begin(), drops.end(), [](const Drop& d) { return d.p.y < q2::AT.y + 400; })); }
     for (int i : wq) { Fighter& f = fighters[i]; if (f.remote) continue; if (dn >= 2) { f.pos = f.lastPos = parkAt(i); f.vel = V3(); } else if (parked(f)) put(f, spawns[(size_t)i % spawns.size()], 0); }   // (5.0.2 ours in the queue: kept out of a duel on; none on, back on the map's floor to wait)
@@ -189,6 +194,7 @@ static FootIn think(Fighter& f, float dt) {
     V3 go = op.pos;
     if (bestGun(f) == G_FISTS) { float bd = 1e9f; for (const Drop& d : drops) { if (d.back > 0 || d.kind >= NGUNS || d.p.y > q2::AT.y + 400) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.3 only a gun it can walk to: none, and it goes at them with its fists rather than standing at a wall)
     else if (bestGun(f) != f.gun && f.swapT <= 0) selectGun(f, bestGun(f));
+    if (bestGun(f) != G_FISTS && f.hp < 50 && !(see && td < 8)) { float bd = 25; for (const Drop& d : drops) { if (d.back > 0 || d.kind != D_MED || d.p.y > q2::AT.y + 400) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.4 hurt and armed: a medkit within 25 m it can walk to, unless the fight is on top of it)
     b.wanderT = std::max(0.0f, b.wanderT - dt); b.coverT = std::max(0.0f, b.coverT - dt); if (b.wanderT > 0 && !see) go = b.wander;   // (5.8.3 given up on a goal it couldn't get to: somewhere else for a while)
     {   // 5.8.3 no nearer its goal in 3 s (shuffling at the lip of a pit, say, which a stand-still test misses): give that goal up for 15 s, and make for a start it can walk to
         const float gd = len(go - f.pos); if (flatDist(go, b.lastSeen) > 2.0f) { b.lastSeen = go; b.progBest = gd; b.progT = 0; }
@@ -246,7 +252,7 @@ static void spectate() {
 }
 static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; wq.clear(); if (qWatch) { qWatch = false; shdSpectate = false; } duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size(), nav::q2Drops); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); { int g = 0, m = 0, kinds = 0; for (const Drop& d : drops) { if (d.p.y > q2::AT.y + 400) continue; if (d.kind < NGUNS) { g++; kinds |= 1 << d.kind; } else if (d.kind == D_MED) m++; } fprintf(o, ",\"gauntletLaid\":[%d,%d,%d]", g, m, __builtin_popcount(kinds)); } fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size(), nav::q2Drops); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }   // (5.8.4 the duel's guns, medkits and kinds of gun, those still lying there)
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else

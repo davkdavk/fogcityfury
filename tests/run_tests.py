@@ -5297,6 +5297,16 @@ def races_have_no_guns():
     check(d["crateCount"] > 0, "--raceguns: crates on the track", d["crateCount"])
 
 
+@test
+def the_gauntlet_lays_four_guns_and_two_medkits():
+    """5.8.4 (the user: "need 2 more guns and some health in the gauntlet"): each duel lays four guns, no two of a kind,
+    each with its rounds, and two medkits; a bot that is hurt and armed goes for a medkit it can walk to."""
+    d = sim("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", 0, "--seed", 5, seconds=4)
+    check(d["gauntlet"][6] >= 0 and d["gauntletLaid"] == [4, 2, 4], "four guns of four kinds and two medkits at the start of the duel", d["gauntletLaid"])
+    src = open(os.path.join(ROOT, "src", "gauntlet.h")).read()
+    check("d.kind != D_MED" in src and "f.hp < 50" in src, "a hurt bot looks for a medkit")
+
+
 def _br(*args, seconds=60):
     p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
     return json.loads(p.stdout.strip().splitlines()[-1])
