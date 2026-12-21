@@ -36,3 +36,6 @@ __pycache__/
 !/gauntlet/grind.bsp
 # 5.8.4 amap3: the user's own map made with MAPGEN, GPL-3.0 with the game (built in: src/amap3_bsp.h)
 !/gauntlet/amap3.bsp
+# 5.8.5 the offline texture builder (make fcf_texturize)
+/fcf_texturize
+/fcf_texturize.exe

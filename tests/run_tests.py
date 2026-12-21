@@ -5312,6 +5312,42 @@ def the_gauntlet_lays_four_guns_and_two_medkits():
     check("d.kind != D_MED" in src and "f.hp < 50" in src, "a hurt bot looks for a medkit")
 
 
+@test
+def the_gauntlet_maps_have_textures_of_their_own_and_a_builder():
+    """5.8.5 (the user: "Can you create some textures for the bsps"; "Can i have an offline builder so that i can
+    texturize built bsps"): src/q2tex.h draws a material for every texture Grind and amap3 name, each tiling
+    seamlessly; fcf_texturize lists a map's textures, renames them to our materials and exports them as .tga."""
+    import struct, tempfile
+    r = subprocess.run(["make", "-s", "fcf_texturize"], cwd=ROOT, capture_output=True, text=True)
+    check(r.returncode == 0, "the builder builds", r.stderr[-400:])
+    tool = os.path.join(ROOT, "fcf_texturize")
+    for m in ("grind.bsp", "amap3.bsp"):
+        out = subprocess.run([tool, os.path.join(ROOT, "gauntlet", m), "--list"], capture_output=True, text=True).stdout
+        rows = [l for l in out.splitlines()[1:] if l.strip()]
+        check(rows and not any("stand-in" in l for l in rows), m + ": every texture drawn as ours", [l for l in rows if "stand-in" in l])
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(ROOT, "gauntlet", "amap3.bsp"); dst = os.path.join(td, "a.bsp")
+        out = subprocess.run([tool, src, "--set", "mapgen/wood*=mine08", "--set", "e1u1/ceil1_4=grate", "-o", dst, "--export", td], capture_output=True, text=True).stdout
+        a, b = open(src, "rb").read(), open(dst, "rb").read()
+        off, ln = struct.unpack_from("<ii", b, 8 + 5 * 8)
+        names = {b[off + i * 76 + 40: off + i * 76 + 72].split(b"\0")[0].decode() for i in range(ln // 76)}
+        check(len(a) == len(b) and "fcf/mine08" in names and "fcf/grate" in names and not any(n.startswith("mapgen/wood") for n in names), "renamed in place, nothing else touched", sorted(names))
+        check(sum(x != y for x, y in zip(a, b)) < 32 * (ln // 76), "only the names change")
+        tgas = [os.path.join(dp, f) for dp, _, fs in os.walk(os.path.join(td, "textures")) for f in fs if f.endswith(".tga")]
+        check(len(tgas) >= 8, "the textures exported as .tga", len(tgas))
+        worst = 0
+        for t in tgas:   # seamless: the wrap from the last column to the first no rougher than the steps within it
+            px = open(t, "rb").read()[18:]; W = 128
+            col = lambda x: [sum(px[(y * W + x) * 4: (y * W + x) * 4 + 3]) for y in range(W)]
+            row = lambda y: [sum(px[(y * W + x) * 4: (y * W + x) * 4 + 3]) for x in range(W)]
+            step = lambda p, q: sum(abs(i - j) for i, j in zip(p, q)) / W
+            inner = (step(col(63), col(64)) + step(row(63), row(64)) + 1) / 2
+            worst = max(worst, step(col(127), col(0)) / inner, step(row(127), row(0)) / inner)
+        check(worst < 4, "every texture tiles without a seam", round(worst, 2))
+    src = open(os.path.join(ROOT, "src", "q2level.h")).read()
+    check('q2tex::make(t.name, dst, TW, ww)' in src, "the game draws them")
+
+
 def _br(*args, seconds=60):
     p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
     return json.loads(p.stdout.strip().splitlines()[-1])

@@ -9,6 +9,7 @@
 #ifndef FCF_GFX_XSDK
 #include "grind_bsp.h"   // 5.7.2 Grind, by headshot: the gauntlet map built in (GPL-3.0 with the game)
 #include "amap3_bsp.h"   // 5.8.4 amap3, the user's own map (made with MAPGEN), built in beside Grind
+#include "q2tex.h"   // 5.8.5 the maps' textures, drawn from their names
 namespace q2 {
 static const char* BUILTIN_GRIND = "(built in) grind.bsp";   // (the gauntlet's name for it: q2level reads it from the game itself)
 static const char* BUILTIN_AMAP3 = "(built in) amap3.bsp";   // (5.8.4 the second one built in)
@@ -176,6 +177,7 @@ static bool load() {
             if (t.w > 0 && t.h > 0 && (size_t)off + (size_t)t.w * t.h <= w.size())
                 for (int y = 0; y < TW; y++) for (int x = 0; x < TW; x++) { uint8_t c = w[off + (size_t)(y * t.h / TW) * t.w + (x * t.w / TW)]; uint8_t* p = dst + ((size_t)y * TW + x) * 4; p[0] = pal[c * 3]; p[1] = pal[c * 3 + 1]; p[2] = pal[c * 3 + 2]; p[3] = 255; }
             continue; }
+        int ww = 64; if (q2tex::make(t.name, dst, TW, ww)) { t.w = t.h = ww; continue; }   // (5.8.5 the user: "Can you create some textures for the bsps" a material of our own for the names we know)
         standIn(t.name, dst, TW);   // (5.0 missing, no Quake 2 here: a stand-in made from its name, not a grey check)
     }
     texs = (int)tx.size();

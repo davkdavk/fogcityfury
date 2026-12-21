@@ -98,6 +98,19 @@ in the options.
   missing a shader" and fell back to OpenGL ES, and the message came back after every update. The phone's Vulkan build
   was making its shaders slightly differently from the desktop's, so none matched the prebuilt set. It now makes the
   same ones. The gauntlet, Grind and amap3 included, runs on the phone.
+- **Textures for the gauntlet's maps.** Grind and amap3 now have textures of their own instead of plain colours:
+  - Grind: mine rock, rusty steel girders, tread plate, grates, ceiling panels, machines with lights, vents and lamps.
+  - amap3: plank walls and floors, stone, riveted steel, windows, water and sky.
+  - All of them are drawn by the game itself, so they add almost nothing to the download.
+- **fcf_texturize, a texture builder for your own maps.** Run it on a built Quake 2 map (.bsp), or drag the map onto
+  it on Windows.
+  - It lists the map's textures and asks what each should be: rock, wood, stone, steel, grates, lights, windows,
+    water, sky and more (`--materials` lists all 39).
+  - It writes the new map ready for the gauntlet folder, plus a preview picture.
+  - `--set` and `--plan` do the same from the command line or a file, and `--export` saves the textures as .tga for
+    your map editor.
+  - It's attached to this release for Linux and Windows. `make fcf_texturize` builds it.
+- The gauntlet now says four guns lie in the arena, not two.
 
 ## For developers and AI models
 

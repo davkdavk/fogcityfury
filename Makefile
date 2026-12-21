@@ -120,8 +120,15 @@ test: fogcityfury fogcityfury-server
 test-render: fogcityfury fogcityfury-server
 	python3 tests/run_tests.py --render
 
+# 5.8.5 the offline builder: give a built Quake 2 map our textures (tools/texturize/fcf_texturize.cpp)
+fcf_texturize: tools/texturize/fcf_texturize.cpp src/q2tex.h
+	$(CXX) -O2 -std=c++17 -Isrc -o $@ tools/texturize/fcf_texturize.cpp
+
+fcf_texturize.exe: tools/texturize/fcf_texturize.cpp src/q2tex.h
+	$(MINGW_CXX) -O2 -std=c++17 -Isrc -static -o $@ tools/texturize/fcf_texturize.cpp
+
 clean:
-	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-glrt fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles fogcityfury-vk fogcityfury-vk.exe
+	rm -f web/fcf.js web/fcf.wasm fogcityfury-glnort fogcityfury-glrt fogcityfury-wsbridge fogcityfury-wsbridge-arm64 fogcityfury fogcityfury-server fogcityfury.exe fogcityfury-server.exe fogcityfury-server-arm64 fogcityfury-server-armhf fogcityfury-gles fogcityfury-vk fogcityfury-vk.exe fcf_texturize fcf_texturize.exe
 
 .PHONY: all windows windows-vk vulkan run test test-render clean web vk-shaders
 
