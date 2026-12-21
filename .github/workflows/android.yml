@@ -27,7 +27,7 @@ jobs:
           python3 tools/bake_models.py /tmp/fcf-private/models/jetski.zip
           rm -rf /tmp/fcf-private
       - run: sudo apt-get update && sudo apt-get install -y g++ make pkg-config libsdl2-dev libgl1-mesa-dev libvulkan-dev   # (3.7 libvulkan-dev: the Vulkan headers, so the Linux build has ray-traced lighting; only the headers, the loader is opened at run time)
-      - run: make fogcityfury fogcityfury-vk fogcityfury-server fcfedit fcf_texturize   # (5.8.5 fcf_texturize: the gauntlet maps' texture builder) (5.1 fogcityfury-vk: the game drawn with Vulkan, beside the OpenGL one)
+      - run: make fogcityfury fogcityfury-vk fogcityfury-server fcfedit fcf_texturize fcf_texpaint   # (5.8.5 fcf_texturize: the gauntlet maps' texture builder) (5.1 fogcityfury-vk: the game drawn with Vulkan, beside the OpenGL one)
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -37,6 +37,7 @@ jobs:
             fogcityfury-server
             fcfedit
             fcf_texturize
+            fcf_texpaint
 
   windows:
     name: Windows client + server
@@ -145,6 +146,7 @@ jobs:
           cp artifacts/linux/fcfedit                  release/FCFEdit-Linux          # (2.9.9.13 the editor: since 2.9.9.12 the game has none)
           cp artifacts/windows/fcfedit.exe            release/FCFEdit-Windows.exe
           cp artifacts/linux/fcf_texturize            release/fcf_texturize-Linux    # (5.8.5 the texture builder for gauntlet maps)
+          cp artifacts/linux/fcf_texpaint             release/fcf_texpaint-Linux     # (5.8.6 the same by clicking on the map in 3D)
           cp artifacts/windows/fcf_texturize.exe      release/fcf_texturize-Windows.exe
           cp artifacts/arm64-server/fogcityfury-server-arm64 release/FogCityFury-Server-ARM64
           if [ -f artifacts/apk/app-debug.apk ]; then

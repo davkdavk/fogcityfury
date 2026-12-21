@@ -5348,6 +5348,32 @@ def the_gauntlet_maps_have_textures_of_their_own_and_a_builder():
     check('q2tex::make(t.name, dst, TW, ww)' in src, "the game draws them")
 
 
+@test
+def render_the_map_painter_paints_what_is_clicked():
+    """5.8.6 (the user, of fcf_texturize: "thats not really how i want to work"; then: point and click on the map, on
+    Debian): fcf_texpaint opens a built map in 3D. A click takes a whole wall, a swatch goes on it, a right-click paints,
+    undo and redo go back and forth; saving writes map_tex.bsp with only the texture names and the faces' choice of
+    them changed, and never the map that was opened."""
+    import struct, tempfile, shutil
+    r = subprocess.run(["make", "-s", "fcf_texpaint"], cwd=ROOT, capture_output=True, text=True)
+    check(r.returncode == 0, "the painter builds", r.stderr[-400:])
+    tool = os.path.join(ROOT, "fcf_texpaint")
+    with tempfile.TemporaryDirectory() as td:
+        a = os.path.join(td, "m.bsp"); shutil.copy(os.path.join(ROOT, "gauntlet", "amap3.bsp"), a); was = open(a, "rb").read()
+        go = lambda f, steps: [l for l in subprocess.run([tool, f, "--size", "1280", "720", "--do", steps], capture_output=True, text=True, timeout=240).stdout.splitlines() if l.startswith("faces")]
+        o = go(a, "click 550 330;info;over fcf/mine13;info;sw fcf/brick;info;at 550 330;info;rclick 800 300;key Escape;press 5;at 800 300;info;press 6;at 800 300;info;press 4;info")
+        check(len(o) == 7 and "selected 9 " in o[0] and "dirty 0" in o[1] and "dirty 1" in o[2], "a click takes the whole wall; looking at a swatch changes nothing; clicking it does", o)
+        check("hover fcf/brick" in o[3] and "hover mapgen/wood08" in o[4] and "hover fcf/brick" in o[5] and "dirty 0" in o[6], "painted, undone, redone, saved", o)
+        b = open(os.path.join(td, "m_tex.bsp"), "rb").read(); lump = lambda d, i: d[struct.unpack_from("<i", d, 8 + i * 8)[0]:][:struct.unpack_from("<i", d, 12 + i * 8)[0]]
+        check(open(a, "rb").read() == was and [i for i in range(19) if lump(was, i) != lump(b, i)] == [5, 6], "the original untouched; only texture names and faces differ")
+        fa, fb = lump(was, 6), lump(b, 6); ta, tb = lump(was, 5), lump(b, 5)
+        diff = [i for i in range(len(fa) // 20) if fa[i * 20: i * 20 + 20] != fb[i * 20: i * 20 + 20]]
+        ti = lambda f, i: struct.unpack_from("<h", f, i * 20 + 10)[0]
+        check(len(diff) >= 9 and all(tb[ti(fb, i) * 76: ti(fb, i) * 76 + 32] == ta[ti(fa, i) * 76: ti(fa, i) * 76 + 32] and tb[ti(fb, i) * 76 + 40:].startswith(b"fcf/brick\0") for i in diff), "each painted face keeps its mapping (so its baked light) and has the new name", len(diff))
+        o = go(os.path.join(td, "m_tex.bsp"), "at 800 300;info;click 550 330;sw fcf/window1;press 3;info;press 12;info")
+        check("hover fcf/brick" in o[0] and "modal 1" in o[1] and "modal 0" in o[2] and "open 1" in o[2], "opens again as painted; asks before leaving unsaved changes", o)
+
+
 def _br(*args, seconds=60):
     p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
     return json.loads(p.stdout.strip().splitlines()[-1])

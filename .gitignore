@@ -39,3 +39,4 @@ __pycache__/
 # 5.8.5 the offline texture builder (make fcf_texturize)
 /fcf_texturize
 /fcf_texturize.exe
+/fcf_texpaint

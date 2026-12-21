@@ -121,29 +121,6 @@ static float num(const Ent& e, const char* k, float def) { auto it = e.find(k); 
 static std::string str(const Ent& e, const char* k) { auto it = e.find(k); return it == e.end() ? std::string() : it->second; }
 static bool waterAt(V3 w);
 static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
-// 5.0 a texture's stand-in when there is no Quake 2 to read it from (the gauntlet's maps without one): from the words in
-// its name, a floor's tiles, a wall's bricks, metal plates, a crate, rock, sky, lava, water or a light; its colour nudged
-// by the name so neighbouring walls differ. Our own, drawn here: nothing of id's
-static void standIn(const std::string& name, uint8_t* dst, int TW) {
-    std::string n = name; for (auto& c : n) c = (char)tolower((unsigned char)c); uint32_t h = 2166136261u; for (char c : n) h = (h ^ (uint8_t)c) * 16777619u;
-    auto has = [&](std::initializer_list<const char*> ks) { for (const char* k : ks) if (n.find(k) != std::string::npos) return true; return false; };
-    int kind = has({ "sky" }) ? 1 : has({ "lava" }) ? 2 : has({ "wter", "water", "slime", "bluwtr" }) ? 3 : has({ "light", "lite", "lt", "lamp" }) ? 4 : has({ "flor", "floor", "flr", "grnd", "grate", "stair", "step" }) ? 5
-             : has({ "brk", "brick", "wall", "wslt", "wndw" }) ? 6 : has({ "box", "crate" }) ? 7 : has({ "met", "steel", "pipe", "door", "plate", "tech", "comp" }) ? 8 : has({ "rock", "stone", "cliff", "dirt" }) ? 9 : 0;
-    const float hue = (h % 1000) / 1000.0f; V3 base = kind == 1 ? V3(0.25f, 0.35f, 0.55f) : kind == 2 ? V3(0.95f, 0.4f, 0.08f) : kind == 3 ? V3(0.15f, 0.32f, 0.42f) : kind == 4 ? V3(1.0f, 0.95f, 0.8f)
-             : kind == 5 ? V3(0.42f, 0.40f, 0.36f) : kind == 6 ? V3(0.48f, 0.36f, 0.28f) : kind == 7 ? V3(0.45f, 0.36f, 0.2f) : kind == 8 ? V3(0.38f, 0.40f, 0.42f) : kind == 9 ? V3(0.4f, 0.37f, 0.32f) : V3(0.46f, 0.45f, 0.43f);
-    base = base * (0.85f + 0.3f * hue) + V3(hue - 0.5f, 0.5f - hue, 0) * 0.05f;
-    for (int y = 0; y < TW; y++) for (int x = 0; x < TW; x++) {
-        uint32_t r = (uint32_t)(x * 73856093u) ^ (uint32_t)(y * 19349663u) ^ h; r = r * 1103515245u + 12345u; float nz = ((r >> 16) & 255) / 255.0f;
-        float k = 0.85f + 0.2f * nz, line = 1;
-        if (kind == 5) line = (x % 32 < 2 || y % 32 < 2) ? 0.55f : 1;                                                     // tiles
-        else if (kind == 6) { int row = y / 16, off = (row & 1) * 16; line = (y % 16 < 2 || (x + off) % 32 < 2) ? 0.6f : 1; }   // bricks
-        else if (kind == 8) { line = (x % 64 < 2 || y % 64 < 2) ? 0.55f : ((x % 64 == 6 || x % 64 == 57) && (y % 64 == 6 || y % 64 == 57)) ? 1.5f : 1; }   // plates, rivets
-        else if (kind == 7) line = (x < 4 || y < 4 || x > TW - 5 || y > TW - 5 || abs(x - y) < 3 || abs(x + y - TW) < 3) ? 0.6f : 1;   // a crate's frame
-        else if (kind == 9) k = 0.7f + 0.5f * nz;
-        else if (kind == 2 || kind == 3) k = 0.8f + 0.3f * sinf(x * 0.2f + y * 0.13f) * 0.5f + 0.2f * nz;
-        V3 c = base * (k * line); uint8_t* p = dst + ((size_t)y * TW + x) * 4;
-        p[0] = (uint8_t)clampf(c.x * 255, 0, 255); p[1] = (uint8_t)clampf(c.y * 255, 0, 255); p[2] = (uint8_t)clampf(c.z * 255, 0, 255); p[3] = 255; }
-}
 static bool load() {
     tried = true; movers.clear(); waters.clear(); ladders.clear(); ladBox.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
@@ -178,7 +155,7 @@ static bool load() {
                 for (int y = 0; y < TW; y++) for (int x = 0; x < TW; x++) { uint8_t c = w[off + (size_t)(y * t.h / TW) * t.w + (x * t.w / TW)]; uint8_t* p = dst + ((size_t)y * TW + x) * 4; p[0] = pal[c * 3]; p[1] = pal[c * 3 + 1]; p[2] = pal[c * 3 + 2]; p[3] = 255; }
             continue; }
         int ww = 64; if (q2tex::make(t.name, dst, TW, ww)) { t.w = t.h = ww; continue; }   // (5.8.5 the user: "Can you create some textures for the bsps" a material of our own for the names we know)
-        standIn(t.name, dst, TW);   // (5.0 missing, no Quake 2 here: a stand-in made from its name, not a grey check)
+        q2tex::standIn(t.name, dst, TW);   // (5.0 missing, no Quake 2 here: a stand-in made from its name, not a grey check)
     }
     texs = (int)tx.size();
     // the faces of the world (model 0): each a fan of its edges' corners; its light from the light lump, packed into an atlas

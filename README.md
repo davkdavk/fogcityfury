@@ -92,25 +92,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.8.5
+## What's new in 5.8.6
 
-- **Vulkan works on Android again.** Phones that run the Vulkan version stopped at once with "The Vulkan renderer is
-  missing a shader" and fell back to OpenGL ES, and the message came back after every update. The phone's Vulkan build
-  was making its shaders slightly differently from the desktop's, so none matched the prebuilt set. It now makes the
-  same ones. The gauntlet, Grind and amap3 included, runs on the phone.
-- **Textures for the gauntlet's maps.** Grind and amap3 now have textures of their own instead of plain colours:
-  - Grind: mine rock, rusty steel girders, tread plate, grates, ceiling panels, machines with lights, vents and lamps.
-  - amap3: plank walls and floors, stone, riveted steel, windows, water and sky.
-  - All of them are drawn by the game itself, so they add almost nothing to the download.
-- **fcf_texturize, a texture builder for your own maps.** Run it on a built Quake 2 map (.bsp), or drag the map onto
-  it on Windows.
-  - It lists the map's textures and asks what each should be: rock, wood, stone, steel, grates, lights, windows,
-    water, sky and more (`--materials` lists all 39).
-  - It writes the new map ready for the gauntlet folder, plus a preview picture.
-  - `--set` and `--plan` do the same from the command line or a file, and `--export` saves the textures as .tga for
-    your map editor.
-  - It's attached to this release for Linux and Windows. `make fcf_texturize` builds it.
-- The gauntlet now says four guns lie in the arena, not two.
+- **Paint your gauntlet maps by pointing and clicking.** `fcf_texpaint` (Linux) opens a built Quake 2 map in 3D, drawn
+  as the game draws it, with the map's own lighting.
+  - Click a wall, floor or ceiling and the whole of it is selected. Shift-click adds more.
+  - Move the mouse over a texture to see it on the wall, and click to keep it. Right-click paints straight onto a surface.
+  - One piece, whole wall, or everything with the same texture. Undo, redo, or back to the original.
+  - It saves `yourmap_tex.bsp` next to the map. The map you opened is never changed.
+  - Drop a map on the window, or pick from the list of maps it finds.
 
 ## For developers and AI models
 
