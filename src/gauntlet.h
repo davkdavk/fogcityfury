@@ -43,8 +43,8 @@ static void findMaps() {
         closedir(dp); if (!maps.empty()) break; }
     std::sort(maps.begin(), maps.end());
     // 5.7.2 Grind (the user's own map) is built in, first, for everyone; a copy of it in the folder, under any name, is the same map
-    maps.erase(std::remove_if(maps.begin(), maps.end(), [](const std::string& m) { std::vector<uint8_t> b; return q2::readAll(m, b) && b.size() == GRIND_BSP_LEN && !memcmp(b.data(), GRIND_BSP, b.size()); }), maps.end());
-    maps.insert(maps.begin(), q2::BUILTIN_GRIND);
+    maps.erase(std::remove_if(maps.begin(), maps.end(), [](const std::string& m) { std::vector<uint8_t> b; return q2::readAll(m, b) && ((b.size() == GRIND_BSP_LEN && !memcmp(b.data(), GRIND_BSP, b.size())) || (b.size() == AMAP3_BSP_LEN && !memcmp(b.data(), AMAP3_BSP, b.size()))); }), maps.end());   // (5.8.4 and amap3)
+    maps.insert(maps.begin(), q2::BUILTIN_AMAP3); maps.insert(maps.begin(), q2::BUILTIN_GRIND);   // (5.8.4 Grind first, amap3 second)
 }
 static V3 origin(const q2::Ent& e) { float q[3] = { 0, 0, 0 }; sscanf(q2::str(e, "origin").c_str(), "%f %f %f", &q[0], &q[1], &q[2]); return q2::toWorld(q); }
 static V3 floorAt(V3 p) { float y = W.ctFloor(p.x, p.z, p.y + 0.5f); return V3(p.x, y > p.y - 4 ? y : p.y, p.z); }

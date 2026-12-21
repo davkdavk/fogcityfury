@@ -4955,8 +4955,9 @@ def grind_built_in_heat_in_the_scope_a_holo_at_your_eye_and_night_in_the_battle_
     tmp = tempfile.mkdtemp(); b = os.path.join(tmp, os.path.basename(BIN)); shutil.copy(BIN, b)
     p = subprocess.run([b, "--sim", "--nosave", "--seconds", "90", "--br", "--brtrack", "0", "--gauntlet", "1", "--seed", "5"], capture_output=True, text=True, timeout=400, cwd=tmp)
     g = json.loads(p.stdout.strip().splitlines()[-1])["gauntlet"]; shutil.rmtree(tmp, ignore_errors=True)
-    check(g[0] == 1 and g[1] == 1 and g[2] >= 1, "no gauntlet folder: Grind, built in, and duels on it", g)
-    check(_gauntlet_maps() >= 1 and open(os.path.join(ROOT, ".gitignore")).read().count("!/gauntlet/grind.bsp") == 1, "gauntlet/grind.bsp is in the repository")
+    check(g[0] == 1 and g[1] == 2 and g[2] >= 1, "no gauntlet folder: Grind and amap3 (5.8.4), built in, and duels on them", g)
+    gi = open(os.path.join(ROOT, ".gitignore")).read()
+    check(_gauntlet_maps() >= 2 and gi.count("!/gauntlet/grind.bsp") == 1 and gi.count("!/gauntlet/amap3.bsp") == 1, "gauntlet/grind.bsp and gauntlet/amap3.bsp are in the repository")
     cr = open(os.path.join(ROOT, "CREDITS.md")).read()
     check("Grind" in cr and "headshot" in cr, "Grind credited to headshot")
     d = sim("--br", "--brplayers", 25, "--brnight", 1, seconds=330); s = d["brSky"]
@@ -5403,8 +5404,8 @@ def bots_spread_out_and_arm_before_they_fight():
 
 def _gauntlet_maps():
     """5.7.2 how many maps the gauntlet has: Grind built in, and the other maps in gauntlet/ (a copy of Grind there is the same map)."""
-    gd = os.path.join(ROOT, "gauntlet"); grind = open(os.path.join(gd, "grind.bsp"), "rb").read()
-    return 1 + len([f for f in os.listdir(gd) if f.lower().endswith(".bsp") and open(os.path.join(gd, f), "rb").read() != grind])
+    gd = os.path.join(ROOT, "gauntlet"); built = [open(os.path.join(gd, m), "rb").read() for m in ("grind.bsp", "amap3.bsp")]   # (5.8.4 amap3 built in too)
+    return 2 + len([f for f in os.listdir(gd) if f.lower().endswith(".bsp") and open(os.path.join(gd, f), "rb").read() not in built])
 
 
 @test

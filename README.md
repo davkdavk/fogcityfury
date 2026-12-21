@@ -97,6 +97,8 @@ in the options.
 - **More to fight with in the gauntlet.** Each duel now lays four guns instead of two, no two of the same kind, each
   with its ammo, and two medkits. A bot that's hurt and armed goes for a medkit it can reach, unless the fight is right
   on top of it.
+- **amap3 joins the gauntlet rotation.** It's built into the game beside Grind, so every copy of the game has both maps
+  with no gauntlet folder needed.
 
 ## For developers and AI models
 
