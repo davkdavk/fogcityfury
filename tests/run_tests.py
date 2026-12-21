@@ -5078,10 +5078,14 @@ def android_runs_vulkan_where_the_phone_can():
     # a vk_off left by an older build is cleared when the app is updated
     check("-DFCF_GFX_VK -DFCF_RT" in mk and "(defined(__ANDROID__) && !defined(FCF_GFX_VK))" in open(os.path.join(ROOT, "src", "shaders.h")).read(), "Android's Vulkan shaders are the desktop ones")
     pre = {}
-    for d in ([], ["-D__ANDROID__"]):
+    for d in ([], ["-D__ANDROID__", "-DFCF_MOBILE=1"]):   # (5.8.5 as base.h makes it on Android: FCF_MOBILE too, which 5.3.2 missed)
         p = subprocess.run(["g++", "-std=c++17", "-E", "-P", "-DFCF_GFX_VK", "-DFCF_RT"] + d + ["-Isrc", os.path.join(ROOT, "src", "shaders.h")], capture_output=True, text=True, cwd=ROOT)
         pre[bool(d)] = p.stdout
     check(pre[True] and pre[True] == pre[False], "the shader text is the same on Android", (len(pre[True]), len(pre[False])))
+    # 5.8.5 (the user: "5.8.4 has shader missing android"): base.h defines FCF_MOBILE on Android, and that took the HIGH
+    # code out of the Vulkan game's shaders; and the phones' lean car program (no textures) was not one the desktop makes.
+    # Every program's key differed from vk_shaders.h, so the Vulkan game stopped at once and the phone went to OpenGL ES
+    check("#ifdef __ANDROID__\n#define FCF_MOBILE 1" in open(os.path.join(ROOT, "src", "base.h")).read() and "#if defined(FCF_TEX_LEAN) && !defined(FCF_GFX_VK)" in gm, "the Android Vulkan game makes the desktop's car program")
     check("off.lastModified() < installed" in ja, "an update gets a fresh Vulkan try")
 
 

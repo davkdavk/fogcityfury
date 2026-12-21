@@ -2,6 +2,14 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.8.4
+
+- **More to fight with in the gauntlet.** Each duel now lays four guns instead of two, no two of the same kind, each
+  with its ammo, and two medkits. A bot that's hurt and armed goes for a medkit it can reach, unless the fight is right
+  on top of it.
+- **amap3 joins the gauntlet rotation.** It's built into the game beside Grind, so every copy of the game has both maps
+  with no gauntlet folder needed.
+
 ## What's new in 5.8.3
 
 - **Real recorded sounds.** The guns now fire with real recordings from the Free Firearm Sound Library: a 1911 for the
