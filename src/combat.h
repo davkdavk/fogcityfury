@@ -488,8 +488,9 @@ static void waterSplash(V3 p, float k) {
 }
 static V3 earPos();   // (foot.h)
 static bool otherWorld(V3 p) { return (p.y < -1500) != (earPos().y < -1500); }   // 5.0.2 (the user: "you can hear sound from the gauntlet in the city"): the Quake 2 level, 2 km under the island, and the island: not heard, felt or seen from one in the other
+static void placedSfx(int s, V3 at, float vol);   // (foot.h)
 static void blast(V3 p, V3 vel, float k) {
-    physBlast(p, 4 + 6 * k); fireball(p, vel); if (otherWorld(p)) return; if (p.y < 2.5f && W.HW(p.x, p.z) < -0.03f) waterSplash(p, 1.0f); tone(900, 0.9f, 0.9f * k, 1, -700); tone(70, 0.6f, 0.8f * k, 0, -40);
+    physBlast(p, 4 + 6 * k); fireball(p, vel); if (otherWorld(p)) return; if (p.y < 2.5f && W.HW(p.x, p.z) < -0.03f) waterSplash(p, 1.0f); placedSfx(k > 0.75f ? gsfx::S_BOOM_BIG : ((int)(p.x * 7 + p.z * 3) & 1) ? gsfx::S_BOOM : gsfx::S_BOOM2, p, 1.5f); tone(70, 0.6f, 0.45f * k, 0, -40);   // (5.8.3 a recorded explosion, the big one up close; under it the old rumble, softer)
     shake = std::max(shake, k); flashT = std::max(flashT, 0.7f * k * k); flashCol = V3(1, 0.8f, 0.5f); caT = std::max(caT, k); rumble(k, (int)(600 * k));
 }
 static float nearK(V3 p) { return clampf(1.3f - len(p - player.pos) / 80, 0.12f, 1); }
@@ -537,7 +538,7 @@ static void shieldPop(Car& c) {   // the shield breaks, taking the hit
 static void explode(Car& c) {
     if ((&c == &player || (c.pos.x - player.pos.x) * (c.pos.x - player.pos.x) + (c.pos.z - player.pos.z) * (c.pos.z - player.pos.z) < 3600) && !me.on && crashCam <= 0) { crashCam = 1.0f; crashAt = c.pos; crashCams++;   // (3.6.10.60 seen from the side for a beat)
         V3 v = len(c.vel) > 1 ? norm(V3(c.vel.x, 0, c.vel.z)) : V3(sinf(c.yaw), 0, cosf(c.yaw)); V3 sd(v.z, 0, -v.x); crashSide = dot(sd, player.pos - c.pos) > 0 ? 1.0f : -1.0f; }
-    tm.wrecks++; c.dead = true; c.sunk = false; c.deadT = 1.7f; blast(c.pos + V3(0, 0.8f, 0), c.vel, 1); leaveWreck(c); c.vel = V3(); c.vf = 0; slowT = 0.5f;
+    tm.wrecks++; c.dead = true; c.sunk = false; c.deadT = 1.7f; blast(c.pos + V3(0, 0.8f, 0), c.vel, 1); placedSfx((rand() & 1) ? gsfx::S_GLASS : gsfx::S_GLASS2, c.pos + V3(0, 1.0f, 0), 1.0f); leaveWreck(c);   /* (5.8.3 its windows going) */ c.vel = V3(); c.vf = 0; slowT = 0.5f;
 }
 static void remoteWreck(const Car& c) { if (len(c.pos - player.pos) < 400) { blast(c.pos + V3(0, 0.8f, 0), c.vel, nearK(c.pos)); leaveWreck(c); } }
 // ---- 2.6.3 car damage: in an offline race your car wears down. Knocks off walls and other cars, the bursts of

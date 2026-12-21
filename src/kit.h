@@ -72,11 +72,11 @@ static bool takesOptic(int g) { return g == G_PISTOL || g == G_SMG || g == G_SHO
 // on the gun in the hand (its matrix: grip at the origin, along +z, up +y)
 static void drawOn(Prog& p, const Fighter& f, int g, const M4& gunM, bool eyeView = false) {
     if (g == G_FISTS || g == G_LAUNCHER) return; build();
-    if (f.optic && takesOptic(g)) { p.m4("uModel", mul(gunM, translate(V3(0, gunTopY[g] - 0.004f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f))))); (f.optic == 1 ? (eyeView ? holoVM : holoM) : irM).draw(); }
-    if (f.suppressor) { const float y = gunSightY[g] > -1 ? gunSightY[g] - 0.018f : 0.035f; p.m4("uModel", mul(gunM, translate(V3(0, y, gunEndZ[g] - 0.005f)))); suppM.draw(); }
+    if (opticOn(f) && takesOptic(g)) { p.m4("uModel", mul(gunM, translate(V3(0, gunTopY[g] - 0.004f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f))))); (opticOn(f) == 1 ? (eyeView ? holoVM : holoM) : irM).draw(); }
+    if (suppressed(f)) { const float y = gunSightY[g] > -1 ? gunSightY[g] - 0.018f : 0.035f; p.m4("uModel", mul(gunM, translate(V3(0, y, gunEndZ[g] - 0.005f)))); suppM.draw(); }
 }
 // the view: how much more zoom it adds aiming down the sights; whether you see in heat
-static float adsZoom(const Fighter& f, int g) { return scoped(g) ? 1.0f : f.optic == 1 ? 0.86f : f.optic == 2 ? 0.5f : 1.0f; }
+static float adsZoom(const Fighter& f, int g) { return scoped(g) ? 1.0f : opticOn(f) == 1 ? 0.86f : opticOn(f) == 2 ? 0.5f : 1.0f; }
 static float thermalK = 0;   // (5.8.1 how far the IR scope's heat is in: only once it's at your eye, showdown.h)
 static bool thermalView = false, cliHeat = false; static int thermalFrames = 0, swaps = 0;   // (swaps, 5.7.1 tests: U and J pressed)
 static float scrW = 1280, scrH = 720, heatU = 0.5f, heatV = 0.5f;   // (5.7.2 the scene's size this frame, hud.h; where the IR sight's circle is, 0 to 1 from the bottom left, showdown.h)
@@ -104,7 +104,7 @@ static V3 holoEyePt(int g) { return V3(0, gunTopY[g] - 0.004f + 0.0285f, gunMidZ
 // the headlights in midnight ... All in third person view. The glasses glow when used"). IR goggles (bag 8, L): a cone
 // from your eyes the way you look, 32 degrees each side and 45 m long; inside it the world in heat (FS_POST, from the depth)
 // and the fighters white hot; the goggles' lenses glow red while on (ualbody.h). Bots wear theirs on at night
-static const float IR_RANGE = 45, IR_COS = 0.848f;
+static const float IR_RANGE = 32, IR_COS = 0.848f;   // (5.8.3 32 m: at 45 the end was so far off that perspective flattened any curve)
 static float irK = 0; static V3 irApex, irDir(0, 0, 1); static int irFrames = 0, cliGoggles = 0;   // (irFrames, tests; cliGoggles: --goggles, on from the start)
 static bool gogglesOn(const Fighter& f) { return f.on && f.alive && (f.bag & 8) && f.goggles && !f.headOff; }
 // 5.8.1 (the user: "Should the effect be light dependant?"): the heat views read temperatures, not light. While one is on
@@ -122,7 +122,7 @@ static void stepIR(float dt) {
     irK += ((gogglesOn(me) ? 1.0f : 0.0f) - irK) * std::min(1.0f, dt * 5); if (irK > 0.3f) irFrames++;
     for (auto& f : fighters) { static bool was[64]; if (was[f.id & 63] && !f.alive) diedAt[f.id & 63] = T; was[f.id & 63] = f.alive; }   // (5.8.1 when each fell: their body cools)
     ambT = W.def && W.def->night ? 0.2f : 0.3f; heatOut = irK > 0.01f || thermalView;
-    irApex = me.pos + V3(0, 1.62f, 0); V3 d = vmTgt - vmEye; if (len(d) > 0.01f) irDir = norm(d);
+    irApex = me.pos + V3(0, 1.62f, 0); V3 d = vmTgt - vmEye; if (len(d) > 0.01f) { d = norm(d); irDir = norm(V3(d.x, clampf(d.y, -0.6f, 0.3f) * 0.35f - 0.06f, d.z)); }   // (5.8.3 nearly level, as headlights: the camera looks down over your shoulder, and a beam that steep ended in its own straight top edge)
 }
 static void step(float dt) {
     stepIR(dt);

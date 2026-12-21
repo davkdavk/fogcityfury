@@ -8,11 +8,13 @@
 // few percent of pitch either way so a burst isn't one sound copied. Fists and a grenade's pin are still made here.
 #pragma once
 #include "sounds_guns.h"
+#include "sounds_fx.h"   // 5.8.3 the shots from The Free Firearm Sound Library, and explosions, punches, glass, a squelch, sparks, a charge and a heal (CC0: tools/sounds/fcf_fxsounds.py)
 namespace gsfx {
 
 enum { S_FISTS, S_PISTOL, S_RIFLE, S_SMG, S_SHOTGUN, S_LAUNCHER, S_SNIPER, S_DRY, S_PIN,
        S_PISTOL_OUT, S_PISTOL_IN, S_AK_OUT, S_AK_IN, S_308_OUT, S_308_IN, S_SHELL, S_AK_RACK, S_PISTOL_RACK, S_PUMP, S_BOLT,
-       S_STEP, S_STEP_END = S_STEP + 10, NS = S_STEP_END };   // 3.6.10.64 footsteps: five grounds (hard, grass, sand, water, metal), two each (made here)
+       S_STEP, S_STEP_END = S_STEP + 10,
+       S_BOOM_BIG = S_STEP_END, S_BOOM, S_BOOM2, S_BLAST, S_PUNCH, S_PUNCH2, S_PUNCH3, S_GLASS, S_GLASS2, S_SQUELCH, S_SPARKS, S_CHARGE, S_HEAL, NS };   // (5.8.3 recorded, sounds_fx.h)   // 3.6.10.64 footsteps: five grounds (hard, grass, sand, water, metal), two each (made here)
 static std::vector<float> smp[NS]; static float smpRate[NS];   // (each sound's own sample rate: the recordings are 32 kHz)
 struct Voice { int s = -1; double pos = 0; float rate = 1, gL = 0, gR = 0, lpK = 1, lp = 0, lp2 = 0, side = 0; unsigned age = 0; };   // (4.4 side: -1 all left .. 1 all right, for the far ear's lag and shadow)
 static Voice vo[16]; static unsigned ageNow = 0; static int played = 0;   // (played: tests)
@@ -52,7 +54,7 @@ static void finish(std::vector<float>& o, float peak) {   // to a set loudness, 
     for (float& v : o) v = tanhf(v * g) / tanhf(1.4f);
     int fade = std::min((int)o.size(), SR / 100); for (int i = 0; i < fade; i++) o[o.size() - 1 - i] *= (float)i / fade;
 }
-static void unpack(int id, const gun_sounds::Snd& d) {   // 4-bit IMA ADPCM (two samples a byte, low nibble first) to floats
+template <class D> static void unpack(int id, const D& d) {   // 4-bit IMA ADPCM (two samples a byte, low nibble first) to floats
     static const int ST[89] = { 7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767 };
     static const int IX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
     std::vector<float>& o = smp[id]; o.resize(d.n); smpRate[id] = (float)d.rate; int pred = 0, idx = 0;
@@ -71,6 +73,14 @@ static void build() {
     unpack(S_LAUNCHER, G::launcher); unpack(S_DRY, G::dry); unpack(S_PISTOL_OUT, G::pistol_out); unpack(S_PISTOL_IN, G::pistol_in);
     unpack(S_AK_OUT, G::ak_out); unpack(S_AK_IN, G::ak_in); unpack(S_308_OUT, G::mag308_out); unpack(S_308_IN, G::mag308_in); unpack(S_SHELL, G::shell);
     unpack(S_AK_RACK, G::ak_rack); unpack(S_PISTOL_RACK, G::pistol_rack); unpack(S_PUMP, G::pump); unpack(S_BOLT, G::bolt);
+    {   // 5.8.3 the shots from The Free Firearm Sound Library (a 1911, an AK-47, a PPSh, a Winchester Model 12 and a Mosin Nagant), the
+        // shotgun's pump and the sniper's bolt worked after them, as before. And the rest of sounds_fx.h
+        namespace X = fx_sounds; unpack(S_PISTOL, X::pistol); unpack(S_RIFLE, X::rifle); unpack(S_SMG, X::smg); unpack(S_SHOTGUN, X::shotgun); unpack(S_SNIPER, X::sniper);
+        auto after = [](int shot, int mech, float at, float g) { std::vector<float>& o = smp[shot]; const std::vector<float>& m = smp[mech]; const size_t a = (size_t)(at * smpRate[shot]);
+            if (o.size() < a + m.size()) o.resize(a + m.size(), 0.0f); for (size_t i = 0; i < m.size(); i++) o[a + i] += m[i] * g; };
+        after(S_SHOTGUN, S_PUMP, 0.42f, 0.32f); after(S_SNIPER, S_BOLT, 0.75f, 0.30f);
+        unpack(S_BOOM_BIG, X::boom_big); unpack(S_BOOM, X::boom); unpack(S_BOOM2, X::boom2); unpack(S_BLAST, X::blast); unpack(S_PUNCH, X::punch); unpack(S_PUNCH2, X::punch2); unpack(S_PUNCH3, X::punch3);
+        unpack(S_GLASS, X::glass); unpack(S_GLASS2, X::glass2); unpack(S_SQUELCH, X::squelch); unpack(S_SPARKS, X::sparks); unpack(S_CHARGE, X::charge); unpack(S_HEAL, X::heal); }
     const Shot F = { 0.18f, 0.1f, 700, 0.8f, 0.015f, 0.5f, 110, 55, 0.030f, 0.80f, 600, 0.03f, 0.05f, 0.0f };   // fists: a thud (made here)
     smp[S_FISTS] = make(F); finish(smp[S_FISTS], 0.55f); smpRate[S_FISTS] = (float)SR;
     smp[S_PIN] = std::vector<float>((size_t)(0.3f * SR), 0.0f); click(smp[S_PIN], 0.0f, 3800, 0.45f, 0.05f); click(smp[S_PIN], 0.12f, 1400, 0.3f, 0.04f);   // a grenade's pin, and the spoon
@@ -126,7 +136,7 @@ static inline void render(float& L, float& R) {   // (in the audio thread, per s
 // --gunsounds dir: each sound as a WAV (mono, 16-bit), to listen to; and the tests' check that each is there and loud
 static void writeAll(const std::string& dir) {
     static const char* N[NS] = { "fists", "pistol", "rifle", "smg", "shotgun", "launcher", "sniper", "dry", "pin", "pistol_out", "pistol_in", "ak_out", "ak_in", "308_out", "308_in", "shell", "ak_rack", "pistol_rack", "pump", "bolt",
-        "step_hard", "step_hard2", "step_grass", "step_grass2", "step_sand", "step_sand2", "step_water", "step_water2", "step_metal", "step_metal2" };
+        "step_hard", "step_hard2", "step_grass", "step_grass2", "step_sand", "step_sand2", "step_water", "step_water2", "step_metal", "step_metal2", "boom_big", "boom", "boom2", "blast", "punch", "punch2", "punch3", "glass", "glass2", "squelch", "sparks", "charge", "heal" };
     build();
     for (int k = 0; k < NS; k++) {
         std::string p = dir + "/" + N[k] + ".wav"; FILE* f = fopen(p.c_str(), "wb"); if (!f) continue;

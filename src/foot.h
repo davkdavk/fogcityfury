@@ -160,7 +160,8 @@ static float fGround(const Fighter& f, V3 p, float curY) { return f.mini ? W.gro
 // 3.9.12 the collision probe (--colprobe): short level rays at knee and chest height from points round you; where one meets
 // a drawn triangle of the props but nothing solid stops a body before it, that's something walked through. Grouped by
 // the phase of the build that made the triangle; a few of each with where they are and their colour
-static const int Q2_LAD = 10000, Q2_LIFT = 20000;   // (5.0.5 nav.h: a link's id from Q2_LAD up is one of the Quake 2 level's ladders, its box id + Q2_LAD; from Q2_LIFT up one of its lifts)
+static const int Q2_LAD = 10000, Q2_LIFT = 20000, Q2_DROP = 30000;   // (5.8.3 Q2_DROP up: a way down off a ledge, nav.h: walked off, not climbed)
+   // (5.0.5 nav.h: a link's id from Q2_LAD up is one of the Quake 2 level's ladders, its box id + Q2_LAD; from Q2_LIFT up one of its lifts)
 static int navWantLad[NSLOT] = {}; static int qClimb[NSLOT] = {}; static V3 navLadEnd[NSLOT], qEnd[NSLOT]; static float qClimbT[NSLOT] = {}; static int qLift[NSLOT] = {}; static int botLadders = 0;   // (5.4.2 NSLOT long, for fifty bots: 32 before. 3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)). Bots that took one. 5.0.5 qClimb, qEnd, qClimbT: a bot on a Quake 2 ladder, which way, to where (navLadEnd, from nav.h), how long)
 static bool colProbeOn = false; static int colProbeRes[4] = {};   // (rays, met something drawn, walked through something solid-looking, the fullest cell)
 static void colProbe() {
@@ -278,7 +279,7 @@ static void gibFighter(Fighter& t, V3 from) {
     for (int i = 0; i < 70; i++) { V3 d = norm(V3(grng.r(-1, 1), grng.r(-0.2f, 1.3f), grng.r(-1, 1))); spawn(c, d * grng.r(2, 12), grng.r(0.5f, 1.3f), grng.r(0.10f, 0.30f), 0, BLOOD * grng.r(0.7f, 1.6f), 1, 0, -14); }   // chunks
     for (int i = 0; i < 6; i++) spawn(c + V3(grng.r(-0.5f, 0.5f), grng.r(-0.4f, 0.6f), grng.r(-0.5f, 0.5f)), V3(grng.r(-1, 1), grng.r(0.5f, 2), grng.r(-1, 1)), grng.r(0.6f, 1.0f), 0.9f, 2.6f, BLOOD * 1.4f, 0.6f, 0, 0.2f);   // a red cloud
     splat(t.pos, 1.5f); for (int i = 0; i < 16; i++) { float a = grng.r(0, 6.28f), r = grng.r(0.6f, 4.5f); splat(t.pos + V3(cosf(a) * r, 0, sinf(a) * r), grng.r(0.2f, 0.7f)); }
-    gore::burst(c, t.pos - from, 1.6f);   // 5.6.0 meat, cogs and sparks with the rest
+    gore::burst(c, t.pos - from, 1.6f); placedSfx(gsfx::S_SQUELCH, c, 1.3f); placedSfx(gsfx::S_SPARKS, c, 0.8f);   // 5.6.0 meat, cogs and sparks with the rest (5.8.3 heard: a squelch, sparks)
     sfx(t.pos, 90, 0.5f, 0.8f, 1, -40); sfx(t.pos, 300, 0.25f, 0.5f, 1, -200);
 }
 // 5.6.0 (the user: "headshots need to the head to sometimes blow off onto the ground, explode away and the bot fall to its
@@ -291,7 +292,7 @@ static void popHead(Fighter& t, V3 dir) {
     V3 h = t.pos + V3(0, 1.62f - 0.45f * t.crouchK, 0); V3 d = len(V3(dir.x, 0, dir.z)) > 0.1f ? norm(V3(dir.x, 0, dir.z)) : yawDir(t.yaw + (float)M_PI);
     Gib g; g.p = h + V3(0, 0.05f, 0); g.v = d * gore::rr(4, 7) + V3(gore::rr(-1, 1), gore::rr(3.5f, 5.5f), gore::rr(-1, 1)); g.rx = 0; g.ry = t.yaw;
     g.spinX = gore::rr(-12, 12); g.spinY = gore::rr(-8, 8); g.age = 0; g.part = 0; g.paint = t.paint; g.kind = K_HEAD; gibs.push_back(g);
-    gore::burst(h - V3(0, 0.1f, 0), d, 1.0f);
+    gore::burst(h - V3(0, 0.1f, 0), d, 1.0f); placedSfx(gsfx::S_SQUELCH, h, 1.1f); placedSfx(gsfx::S_SPARKS, h, 0.6f);
     for (int i = 0; i < 5; i++) splat(t.pos + d * gore::rr(0.6f, 2.8f) + V3(gore::rr(-0.6f, 0.6f), 0, gore::rr(-0.6f, 0.6f)), gore::rr(0.2f, 0.5f));
 }
 static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce);
@@ -306,7 +307,13 @@ static void notePing(const Fighter& f) { if (f.id < 0 || f.id >= 64 || suppresse
 namespace kit { static void step(float dt); static void call(Fighter& f, V3 at); }   // (5.7.0 kit.h, below)
 static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, you shoot the nearest one standing in the head with the sniper)
 static bool cliGear = false;   // (5.6.1 tests: --gear, everyone in all four pieces of armour, once they are on their feet)
-static bool suppressed(const Fighter& f) { return f.suppressor && f.gun != G_FISTS && f.gun != G_LAUNCHER; }
+// 5.8.3 (the user: "make the suppressor and ir sight come on the higher grade weapons you find rather than a pickup"):
+// a rare gun or better comes suppressed, a legendary one with an IR scope too; they go with the gun (bag 4 and 2 now
+// only --supp and --optic 2). J the suppressor on or off, U the sight (the holo you found, the gun's IR, or none)
+static bool gunSupp(const Fighter& f) { return (f.bag & 4) || (f.gun != G_FISTS && f.gun != G_LAUNCHER && f.rar[f.gun] >= R_RARE); }   // (bag 4: --supp, whatever's in hand)
+static bool gunIR(const Fighter& f) { return (f.bag & 2) || (f.gun != G_FISTS && f.gun != G_LAUNCHER && f.rar[f.gun] >= R_LEGEND); }   // (bag 2: --optic 2)
+static int opticOn(const Fighter& f) { return f.optic == 2 ? (gunIR(f) ? 2 : (f.bag & 1) ? 1 : 0) : f.optic == 1 && !(f.bag & 1) ? 0 : f.optic; }   // (the sight in use: an IR the gun in hand hasn't falls back to your holo)
+static bool suppressed(const Fighter& f) { return f.gun != G_FISTS && f.gun != G_LAUNCHER && gunSupp(f) && (f.bot || f.suppressor); }   // (bots keep theirs on)
 static int cliOptic = -1; static bool cliSupp = false; static float cliStrike = -1;   // (5.7.0 tests: --optic N and --supp on you; --strike S: S seconds in, an airstrike on the nearest one standing)
 static void stepBlood(float dt) {
     if (me.on && me.alive) { if (cliOptic > 0 && !(me.bag & cliOptic)) { me.optic = cliOptic; me.bag |= cliOptic; } if (cliSupp && !(me.bag & 4)) { me.suppressor = true; me.bag |= 4; } }   // (5.7.1 once each match: U and J can then take them off)
@@ -547,7 +554,7 @@ static void fireGun(Fighter& f, float aimYaw) {
         f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
         gunSoundOf(f, gi, o); bool hit = false;
         for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; dd.y = 0; float L = len(dd);
-            if (L < g.range && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; sfx(t.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; } }
+            if (L < g.range && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; placedSfx(gsfx::S_PUNCH + f.punchN % 3, t.pos + V3(0, 1.2f, 0), 1.2f); hit = true; } }   // (5.8.3 a recorded punch, one of three by turns)
         if (!hit) for (int k = 0; k < jetdrop::count(); k++) { V3 dd = jetdrop::posOf(k) - f.pos; float L = flatDist(jetdrop::posOf(k), f.pos);   // (a mini Warden that jetted down: a punch too)
             if (L < g.range + 0.3f && fabsf(dd.y) < 1.5f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { jetdrop::hurt(k, g.dmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), L > 0.01f ? V3(dd.x, 0, dd.z) * (1 / L) : fw); sfx(f.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; break; } }
         { float t2; int k2; if (!hit && q2mon::hitLine(f.pos + V3(0, 1.1f, 0), fw, g.range + 0.4f, t2, k2)) { q2mon::hurt(k2, g.dmg * footDmgMul, fw, &f == &me); hit = true; } }   // (4.6 a Quake 2 monster)
@@ -680,6 +687,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         f.slideT = 0; f.mantleT = -1; f.air = false; f.crouchK *= expf(-8 * dt); f.slideK *= expf(-8 * dt); return;
     }
     if (!canMove) in = FootIn();
+    if (f.cheer > 0.02f) { in = FootIn(); f.vel.x *= expf(-10 * dt); f.vel.z *= expf(-10 * dt); }   // (5.8.3 the user: "plant the feet of the winner as they can move around otherwise doing the celebratory dance": no walking, jumping, crouching or rolling while they dance)
     if (f.mini) in.jump = in.crouch = false;   // (a mini Warden has its jetpack)
     V3 mv(in.mx, 0, in.mz); float ml = len(mv); if (ml > 1) { mv = mv * (1 / ml); ml = 1; }
     if (f.bot && f.id >= 0 && f.id < NSLOT && qClimb[f.id] == 0 && navWantLad[f.id] > Q2_LIFT) { qClimb[f.id] = 2; qEnd[f.id] = navLadEnd[f.id]; qClimbT[f.id] = 0; qLift[f.id] = navWantLad[f.id] - Q2_LIFT - 1; }   // 5.0.5 a bot whose way goes up a Quake 2 lift: onto it, wait to be carried up, off at the top

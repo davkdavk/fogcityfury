@@ -24,7 +24,7 @@ struct Geo { std::vector<float> v; std::vector<int> t; void tri(V3 a, V3 b, V3 c
     void box(V3 c0, V3 ax, V3 az, float hx, float hz, float y0, float y1) { V3 p[4] = { c0 + ax * -hx + az * -hz, c0 + ax * hx + az * -hz, c0 + ax * hx + az * hz, c0 + ax * -hx + az * hz };
         for (int k = 0; k < 4; k++) { V3 a = p[k], b = p[(k + 1) & 3]; quad(V3(a.x, y0, a.z), V3(b.x, y0, b.z), V3(b.x, y1, b.z), V3(a.x, y1, a.z)); }
         quad(V3(p[0].x, y1, p[0].z), V3(p[3].x, y1, p[3].z), V3(p[2].x, y1, p[2].z), V3(p[1].x, y1, p[1].z)); } };
-static int ladderLinks = 0;   // (tests) ladders made links in the last build
+static int ladderLinks = 0, dropLinks = 0;   // (tests) ladders made links in the last build; 5.8.3 ways down off ledges
 static const float Q2_UNDER = -1500;   // (5.0.1 a Quake 2 level lies under this: q2level.h puts it 2 km down)
 static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked cars are in the way too (once everyone has parked). q2: the Quake 2 level's own mesh (buildQ2)
     float HS = HALF_SIZE;
@@ -81,7 +81,7 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
     const int N = (int)(2 * HS / cS), wh = (int)ceilf(AGENT_H / cH), wc = (int)floorf(CLIMB / cH), wr = (int)ceilf(AGENT_R / cS);
     const int TL = 4, T = N / TL, B = wr + 3, TW = T + 2 * B;
     const int nt = (int)g.t.size() / 3;
-    struct TileOut { unsigned char* data = nullptr; int size = 0, polys = 0; bool fail = false; };
+    struct TileOut { unsigned char* data = nullptr; int size = 0, polys = 0, drops = 0; bool fail = false; };
     std::vector<TileOut> tiles(TL * TL);
     jobs::parallelFor(TL * TL, 1, [&](int ta, int tb) { for (int ti = ta; ti < tb; ti++) {
         const int tx = ti % TL, tz = ti / TL; TileOut& out = tiles[ti];
@@ -107,6 +107,20 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
             for (size_t k = 0; k < lid.size(); k++) { const float* a = &lv[k * 6]; float ex0 = bmin[0] + tx * T * cS, ex1 = ex0 + T * cS, ez0 = bmin[2] + tz * T * cS, ez1 = ez0 + T * cS;
                 if (a[0] < ex0 || a[0] >= ex1 || a[2] < ez0 || a[2] >= ez1) continue;
                 for (int q = 0; q < 6; q++) ov.push_back(a[q]); orad.push_back(lid[k] >= Q2_LIFT ? 0.6f : 1.0f); odir.push_back(lid[k] >= Q2_LIFT ? 0 : DT_OFFMESH_CON_BIDIR); oarea.push_back(0); ofl.push_back(2); oid.push_back((unsigned)lid[k]); }
+            if (q2) {   // 5.8.3 (the user: "allow bots to jump from ledges in gauntlet"; on a map of their own the bots "dont know where to go"):
+                // a way down off each ledge. Along every edge of this tile's floor with no floor beside it, every 2 m: if a
+                // floor lies 1.3 to 9 m below just past it, and nothing stands in the way at the waist, a link one way from the
+                // edge to there. Walkers simply walk off (the id from Q2_DROP up isn't climbed)
+                std::vector<V3> took; const int nvp = pm->nvp;
+                for (int i = 0; i < pm->npolys; i++) { const unsigned short* P = &pm->polys[i * 2 * nvp]; int nv = 0; V3 cen; while (nv < nvp && P[nv] != RC_MESH_NULL_IDX) { const unsigned short* v = &pm->verts[P[nv] * 3]; cen = cen + V3(pm->bmin[0] + v[0] * cS, pm->bmin[1] + v[1] * cH, pm->bmin[2] + v[2] * cS); nv++; } if (nv < 3) continue; cen = cen * (1.0f / nv);
+                    for (int j = 0; j < nv; j++) { if (P[nvp + j] != RC_MESH_NULL_IDX) continue;   // (a neighbour, or the tile's edge: not a ledge)
+                        const unsigned short* va = &pm->verts[P[j] * 3]; const unsigned short* vb = &pm->verts[P[(j + 1) % nv] * 3];
+                        const V3 A(pm->bmin[0] + va[0] * cS, pm->bmin[1] + va[1] * cH, pm->bmin[2] + va[2] * cS), Bv(pm->bmin[0] + vb[0] * cS, pm->bmin[1] + vb[1] * cH, pm->bmin[2] + vb[2] * cS);
+                        V3 e = Bv - A; e.y = 0; const float L = len(e); if (L < 0.6f) continue; V3 n = norm(V3(e.z, 0, -e.x)); const V3 mid = (A + Bv) * 0.5f; if (dot(n, mid - cen) < 0) n = n * -1.0f;
+                        for (float s = std::min(1.0f, L * 0.5f); s < L; s += 2.0f) { const V3 m = A + (Bv - A) * (s / L); bool near = false; for (const V3& t : took) if (flatDist(t, m) < 2.5f && fabsf(t.y - m.y) < 1.0f) near = true; if (near) continue;
+                            if (W.ctRay(V3(m.x, m.y + 0.9f, m.z), n, 1.7f) < 1.65f) continue;   // (a wall: no way off here)
+                            const V3 o = m + n * 1.3f; const float fl = W.ctFloor(o.x, o.z, m.y - 1.2f); const float drop = m.y - fl; if (drop < 1.3f || drop > 9.0f) continue;
+                            const float a[6] = { m.x - n.x * 0.25f, m.y, m.z - n.z * 0.25f, o.x, fl, o.z }; for (float f : a) ov.push_back(f); orad.push_back(0.9f); odir.push_back(0); oarea.push_back(0); ofl.push_back(2); oid.push_back((unsigned)(Q2_DROP + out.drops)); out.drops++; took.push_back(m); } } } }
             dtNavMeshCreateParams p; memset(&p, 0, sizeof p);
             p.verts = pm->verts; p.vertCount = pm->nverts; p.polys = pm->polys; p.polyAreas = pm->areas; p.polyFlags = pm->flags; p.polyCount = pm->npolys; p.nvp = pm->nvp;
             p.walkableHeight = AGENT_H; p.walkableRadius = AGENT_R; p.walkableClimb = CLIMB; rcVcopy(p.bmin, pm->bmin); rcVcopy(p.bmax, pm->bmax); p.cs = cS; p.ch = cH; p.buildBvTree = true;
@@ -117,7 +131,7 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
         } while (false);
         rcFreeHeightField(hf); rcFreeCompactHeightfield(chf); rcFreeContourSet(cs); rcFreePolyMesh(pm);
     } });
-    ladderLinks = (int)lid.size();
+    ladderLinks = (int)lid.size(); dropLinks = 0; for (const TileOut& t : tiles) dropLinks += t.drops;
     bool good = false;
     do {
         int total = 0; bool failed = false; for (const TileOut& t : tiles) { failed |= t.fail; total += t.polys; }
@@ -148,7 +162,7 @@ static bool corners(V3 a, V3 b, Walk& w) {
     float end[3] = { nb[0], nb[1], nb[2] }; if (path[np - 1] != rb) query->closestPointOnPoly(path[np - 1], nb, end, nullptr);   // (a way only part of the way: to where it ends)
     unsigned char fl[16]; dtPolyRef pr[16]; int nc = 0;
     if (dtStatusFailed(query->findStraightPath(na, end, path, np, w.c, fl, pr, &nc, 16)) || nc == 0) { fails++; return false; }
-    for (int i = 0; i < nc; i++) { w.lad[i] = -1; if (fl[i] & DT_STRAIGHTPATH_OFFMESH_CONNECTION) { const dtOffMeshConnection* oc = mesh->getOffMeshConnectionByRef(pr[i]); if (oc) w.lad[i] = (int)oc->userId; } }
+    for (int i = 0; i < nc; i++) { w.lad[i] = -1; if (fl[i] & DT_STRAIGHTPATH_OFFMESH_CONNECTION) { const dtOffMeshConnection* oc = mesh->getOffMeshConnectionByRef(pr[i]); if (oc && oc->userId < (unsigned)Q2_DROP) w.lad[i] = (int)oc->userId; } }   // (5.8.3 a drop off a ledge: just walked)
     w.n = nc; w.good = true; return true;
 }
 // which way to go now from p to get to goal (id: the walker, 0..31, whose path is kept). left: metres still to go
@@ -185,10 +199,10 @@ static bool clearWalk(V3 a, V3 b) {
 // built from its own faces when it is read, kept beside the island's (the battle royale's bots need that one while the
 // gauntlet's duel goes on under them). Its calls swap it in for theirs and back.
 struct State { dtNavMesh* mesh = nullptr; dtNavMeshQuery* query = nullptr; V3 site = V3(1e9f, 0, 1e9f); bool ok = false; int polys = 0; Walk walks[NWALK]; };
-static State qs; static int q2Links = 0; static int q2Polys = 0, q2Builds = 0; static float q2Ms = 0;
+static State qs; static int q2Drops = 0; static int q2Links = 0; static int q2Polys = 0, q2Builds = 0; static float q2Ms = 0;
 static void swapQ() { std::swap(mesh, qs.mesh); std::swap(query, qs.query); std::swap(site, qs.site); std::swap(ok, qs.ok); std::swap(polys, qs.polys); for (int i = 0; i < NWALK; i++) std::swap(walks[i], qs.walks[i]); }
 static unsigned q2Gen = ~0u;
-static bool buildQ2(unsigned gen) { if (gen == q2Gen && qs.ok) return true; q2Gen = gen; swapQ(); const float ms = buildMs; const int ll = ladderLinks; bool r = build(V3(), false, true); q2Polys = r ? polys : 0; q2Links = r ? ladderLinks : 0; ladderLinks = ll; q2Ms = buildMs; buildMs = ms; q2Builds++; swapQ(); return r; }
+static bool buildQ2(unsigned gen) { if (gen == q2Gen && qs.ok) return true; q2Gen = gen; swapQ(); const float ms = buildMs; const int ll = ladderLinks; bool r = build(V3(), false, true); q2Drops = dropLinks; q2Polys = r ? polys : 0; q2Links = r ? ladderLinks : 0; ladderLinks = ll; q2Ms = buildMs; buildMs = ms; q2Builds++; swapQ(); return r; }
 static bool okQ2() { return qs.ok; }
 static bool wayQ2(int id, V3 p, V3 goal, V3& dir, float* left = nullptr) { if (!qs.ok) return false; swapQ(); bool r = way(id, p, goal, dir, left); swapQ(); return r; }
 // can someone at a walk from a to b (b on the mesh, and the way all the way there)?
@@ -197,6 +211,7 @@ static bool reaches(V3 a, V3 b) {
     dtQueryFilter f; dtPolyRef path[256]; int np = 0; dtStatus st = query->findPath(ra, rb, na, nb, &f, path, &np, 256);
     return dtStatusSucceed(st) && np > 0 && path[np - 1] == rb;
 }
+static bool nearQ2(V3 p, V3& q) { if (!qs.ok) return false; swapQ(); dtPolyRef r; float n[3]; const bool got = ok && polyAt(p, r, n); swapQ(); if (got) q = V3(n[0], n[1], n[2]); return got; }   // (5.8.3 the nearest spot on the Quake 2 level's mesh)
 static bool reachQ2(V3 a, V3 b) { if (!qs.ok) return true; swapQ(); bool r = reaches(a, b); swapQ(); return r; }
 static void clearQ2() { swapQ(); clear(); swapQ(); q2Polys = 0; q2Gen = ~0u; }
 }

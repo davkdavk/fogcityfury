@@ -143,10 +143,10 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         if (bindHit(B_WEAPON, sc)) { if (jet::isRiding()) jet::holster(); else lastGunToggle(); }   // (3.6.10.33 on the jetski Q draws and holsters)   // (2.7: Q is the quick toggle; the wheel and 1-5 pick)
         if (me.on && k >= SDLK_1 && k < SDLK_1 + NGSLOT) slotGun((int)(k - SDLK_1) + 1);
         if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();
-        if (wasOnFoot && me.on && me.alive && k == SDLK_u && (me.bag & 3)) { int o = me.optic; do o = (o + 1) % 3; while (o && !(me.bag & o)); me.optic = o; kit::swaps++;   // (5.7.1 U: the next sight you carry, then none)
+        if (wasOnFoot && me.on && me.alive && k == SDLK_u && ((me.bag & 1) || gunIR(me))) { int o = opticOn(me); do o = (o + 1) % 3; while (o && !(o == 1 ? (me.bag & 1) : gunIR(me))); me.optic = o; kit::swaps++;   // (5.7.1 U: the next sight you carry, then none)
             say(o == 1 ? "HOLOGRAPHIC SIGHT ON" : o == 2 ? "IR SCOPE ON" : "SIGHT OFF", V3(0.95f, 0.6f, 1.0f), 1.2f); }
-        if (wasOnFoot && me.on && me.alive && k == SDLK_l && (me.bag & 8)) { me.goggles = !me.goggles; kit::swaps++; say(me.goggles ? "IR GOGGLES ON" : "IR GOGGLES OFF", V3(1.0f, 0.35f, 0.25f), 1.2f); }   // (5.8.0 L: the IR goggles on or off)
-        if (wasOnFoot && me.on && me.alive && k == SDLK_j && (me.bag & 4)) { me.suppressor = !me.suppressor; kit::swaps++; say(me.suppressor ? "SUPPRESSOR ON" : "SUPPRESSOR OFF", V3(0.95f, 0.6f, 1.0f), 1.2f); }   // (5.7.1 J: the suppressor on or off)
+        if (wasOnFoot && me.on && me.alive && k == SDLK_l && (me.bag & 8)) { me.goggles = !me.goggles; kit::swaps++; if (me.goggles) placedSfx(gsfx::S_CHARGE, me.pos + V3(0, 1.6f, 0), 0.6f); say(me.goggles ? "IR GOGGLES ON" : "IR GOGGLES OFF", V3(1.0f, 0.35f, 0.25f), 1.2f); }   // (5.8.0 L: the IR goggles on or off)
+        if (wasOnFoot && me.on && me.alive && k == SDLK_j && gunSupp(me)) { me.suppressor = !me.suppressor; kit::swaps++; say(me.suppressor ? "SUPPRESSOR ON" : "SUPPRESSOR OFF", V3(0.95f, 0.6f, 1.0f), 1.2f); }   // (5.7.1 J: the suppressor on or off)
         if (wasOnFoot && me.on && me.alive && k == SDLK_b && me.strikes > 0) kit::call(me, footAdsK > 0.3f || len(footAimPt - me.pos) < 400 ? footAimPt : me.pos + yawDir(footYaw) * 60);   // (5.7.0 B calls the airstrike where you aim)   // (2.9.9.29 on foot: G throws a grenade, H moves you to the other side of the screen)
         if (me.on && me.alive && bindHit(B_RELOAD, sc)) reloadMe();   // on foot R reloads; in the car it is still BACK ON TRACK
         else if (bindHit(B_RESET, sc)) doReset();
