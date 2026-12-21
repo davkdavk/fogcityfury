@@ -132,6 +132,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.8.3 | Recorded sounds; attachments on better guns; night and wet weather, longer rings; a rounded goggles beam; the winner planted; gauntlet bots off ledges | gunsfx.h, sounds_fx.h, foot.h, br.h, nav.h, gauntlet.h | done |
 | 5.8.4 | Four guns and two medkits in each gauntlet duel; amap3 built in | gauntlet.h, q2level.h, amap3_bsp.h | done |
 | 5.8.5 | Vulkan on Android finds its shaders (the gauntlet on the phone); textures for the gauntlet maps; fcf_texturize | shaders.h, game.cpp, q2tex.h, q2level.h, tools/texturize | done |
+| 5.8.6 | A point-and-click texture painter for gauntlet maps | tools/texturize/fcf_texpaint.cpp, q2tex.h | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |
