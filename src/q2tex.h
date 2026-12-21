@@ -61,7 +61,7 @@ static C3 weather(C3 c, float u, float v, uint32_t s, float rust, float grime) {
     return c * (1 - grime * (0.6f * streak + 0.4f * r) * 0.5f);
 }
 
-enum Kind { K_NONE, K_ROCK, K_GIRDER, K_GRATE, K_TREAD, K_CONCRETE, K_CEIL, K_TECH, K_STATION, K_LIGHT, K_VENT, K_PLATFORM, K_BUTTON, K_PLATE, K_WOOD, K_STONE, K_WINDOW, K_WATER, K_SKY };
+enum Kind { K_NONE, K_CLAD, K_ROCK, K_GIRDER, K_GRATE, K_TREAD, K_CONCRETE, K_CEIL, K_TECH, K_STATION, K_LIGHT, K_VENT, K_PLATFORM, K_BUTTON, K_PLATE, K_WOOD, K_STONE, K_WINDOW, K_WATER, K_SKY };
 struct Mat { Kind k; C3 a, b; float p; };   // two colours and one number, each kind's own use
 
 // the names Grind and amap3 use, then words for other maps
@@ -80,7 +80,8 @@ static Mat matFor(const std::string& n) {
     if (has("floor")) return { K_TREAD, hex(0x5e6266), hex(0x8a9096), 0 };
     if (has("flat")) return { K_CONCRETE, hex(0x6e6a64), hex(0x8a857c), 0 };
     if (has("ceil")) return { K_CEIL, hex(0x6a6e70), hex(0x8c9296), 0 };
-    if (has("grnx") || has("panel")) return { K_TECH, hex(0x4c5a52), hex(0x6f8378), has("panel") ? 1.0f : 0.0f };
+    if (has("panel")) return { K_CLAD, hex(0x8a8478), hex(0xa29c90), 0 };   // (5.8.5 the user: "The computer terminal texture is in amap3 is out of place": a wall's panelling, not a machine)
+    if (has("grnx")) return { K_TECH, hex(0x4c5a52), hex(0x6f8378), 0 };
     if (has("station")) return { K_STATION, hex(0x3f4a50), hex(0x5c6c74), 0 };
     if (has("laserbut") || has("button")) return { K_BUTTON, hex(0x4a4e52), n.back() == '0' || n.back() == '2' ? hex(0xd02818) : hex(0x28c040), 0 };
     if (has("redlt")) return { K_LIGHT, hex(0x3a3a3c), hex(0xff5030), 0 };
@@ -106,6 +107,13 @@ static Mat matFor(const std::string& n) {
 static C3 pixel(const Mat& m, int x, int y, int TW, uint32_t s) {
     const float u = (x + 0.5f) / TW, v = (y + 0.5f) / TW;
     switch (m.k) {
+    case K_CLAD: {   // wall panelling: tall panels, each in a raised frame, painted; scuffed low down
+        const int PW = 32, PH = 64; int gx = wrap(x, PW), gy = wrap(y, PH); C3 c = mixc(m.a, m.b, 0.4f + 0.3f * fbm(u, v, 4, 4, 4, s)) * (0.96f + 0.06f * hash2(x / PW, y / PH, s));
+        if (gx < 1 || gy < 1) c = c * 0.62f; else if (gx < 2 || gy < 2) c = c * 1.12f;   // (the joint, then the frame's lit edge)
+        else if (gx >= 5 && gx < PW - 4 && gy >= 6 && gy < PH - 5) { int ix = gx - 5, iy = gy - 6, iw = PW - 9, ih = PH - 11; c = c * (ix == 0 || iy == 0 ? 0.8f : ix == iw - 1 || iy == ih - 1 ? 1.12f : 0.97f); }   // (the sunk field, shadowed at its top and left)
+        else if (gx == PW - 1 || gy == PH - 1) c = c * 0.85f;
+        c = c * (1 - 0.07f * clamp01((fbm(u, v, 8, 8, 4, s + 30) - 0.5f) * 3));
+        return c * (0.97f + 0.05f * hash2(x, y, s + 2)); }
     case K_ROCK: {   // rock face: big masses, strata, fine grain, a few wavering cracks; lit from above by its own slope
         auto warp = [&](float uu, float vv, float& wu, float& wv) { wu = uu + 0.06f * (fbm(uu, vv, 4, 4, 3, s + 11) - 0.5f); wv = vv + 0.06f * (fbm(uu, vv, 4, 4, 3, s + 13) - 0.5f); };
         auto ht = [&](float uu, float vv) { float wu, wv; warp(uu, vv, wu, wv); float f1, f2; uint32_t id; cells(wu, wv, 3, s + 31, f1, f2, id);
@@ -218,7 +226,7 @@ static const Named CATALOGUE[] = {
     { "fcf/grate", "steel grating" }, { "fcf/plat", "lift deck, hazard stripes" }, { "fcf/ceil", "ceiling panels" },
     { "fcf/support", "steel girder" }, { "fcf/wsupprt", "steel girder, banded" }, { "fcf/wswall", "steel wall plates" },
     { "fcf/wall1", "steel wall plates, warm" }, { "fcf/metal", "riveted plate, rusty" }, { "fcf/grnx", "machine panels" },
-    { "fcf/panel", "machine panels with a screen" }, { "fcf/station", "control station" }, { "fcf/vent", "vent slats" },
+    { "fcf/panel", "wall panelling, painted" }, { "fcf/station", "control station" }, { "fcf/vent", "vent slats" },
     { "fcf/button0", "button, red" }, { "fcf/button1", "button, green" }, { "fcf/light", "light, white" }, { "fcf/redlt", "light, red" },
     { "fcf/wood02", "wood, light" }, { "fcf/wood05", "wood, medium" }, { "fcf/wood06", "wood, red" }, { "fcf/wood08", "wood, weathered grey" },
     { "fcf/wood10_dk", "wood, dark" }, { "fcf/wood", "wood, plain" }, { "fcf/window1", "window, four panes" },
