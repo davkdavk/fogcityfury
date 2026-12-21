@@ -92,24 +92,11 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.8.3
+## What's new in 5.8.4
 
-- **Real recorded sounds.** The guns now fire with real recordings from the Free Firearm Sound Library: a 1911 for the
-  pistol, an AK-47, a PPSh for the SMG, a Winchester Model 12 for the shotgun and a Mosin Nagant for the sniper.
-  Explosions, punches, breaking car glass, the squelch and sparks of a body blown apart, the goggles' charge-up and a
-  medkit's heal are recorded too. All CC0, credited in CREDITS.md.
-- **Attachments come on better guns.** Suppressors and IR scopes no longer lie about as pickups. A rare or better gun
-  comes suppressed, and a legendary one has an IR scope too. **J** and **U** still switch them, and a dropped gun keeps
-  its attachments for whoever picks it up.
-- **Night and weather.** Three battle royale matches in four are at night. The weather is mostly rain, fog or storm,
-  only occasionally clear, and changes as the match goes on. The zone's rings give you a fifth more time.
-- **Rounder goggles beam.** The IR goggles' cone sits nearly level, like headlights, and ends in a rounded curve.
-- **The winner stands still to dance.** No more sliding around during the celebration.
-- **Smarter gauntlet bots:**
-  - They jump down off ledges and hop kerbs.
-  - The duel's guns go where both fighters can walk to them.
-  - A bot that can't reach its goal tries somewhere else.
-  - Stuck bots find a way out, which helps on maps made with MAPGEN.
+- **More to fight with in the gauntlet.** Each duel now lays four guns instead of two, no two of the same kind, each
+  with its ammo, and two medkits. A bot that's hurt and armed goes for a medkit it can reach, unless the fight is right
+  on top of it.
 
 ## For developers and AI models
 
