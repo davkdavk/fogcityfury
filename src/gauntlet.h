@@ -22,6 +22,8 @@ static int rescues = 0;   // (5.0.5 tests: fighters put back after falling out o
 static std::vector<V3> spawns, spots;   // the map's deathmatch starts; where its items lay (the guns go on two of these)
 static bool used[NSLOT] = {}; static std::vector<int> wq; static int duel[2] = { -1, -1 }; static float countT = 0, duelT = 0;   // (5.0.2 wq: the queue, first come first in; the next two go in when a duel is over)
 static int turns = 0, maxQ = 0; static bool qWatch = false;   // (tests: duels started from the queue; its longest. qWatch: you, queued, watching the duel on)
+static int kerbHops = 0, givenUp = 0, gapJumps = 0, escapes = 0;   // (givenUp, 5.8.3 tests: goals bots gave up as out of reach)
+   // (5.8.3 tests: kerbs jumped by bots)
 static int duels = 0, redeploys = 0, outs = 0, pathed = 0, straight = 0, unreachable = 0;   // (tests; pathed / straight: bot steps the way was found on the mesh / not)
 static uint8_t lastG[net::BR_MAX] = {}; static int laidDuel = 0;   // (online: each place's gauntlet as the server said last; the duels whose guns are laid)
 static const float COUNT = 3, DUEL_MAX = 90, SUDDEN = 45; static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
@@ -80,6 +82,8 @@ static void startDuel(int a, int b) {
     static const int POOL[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER };
     std::vector<int> idx(spots.size()); for (size_t i = 0; i < idx.size(); i++) idx[i] = (int)i;
     for (size_t i = idx.size(); i > 1; i--) std::swap(idx[i - 1], idx[(size_t)(grng.f() * i) % i]);
+    { auto score = [&](int i) { return (nav::reachQ2(spawns[s0], spots[i]) ? 1 : 0) + (nav::reachQ2(spawns[s1], spots[i]) ? 1 : 0); };   // 5.8.3 (on the user's own map the bots "dont know where to go": a gun had been laid on a spot no one could walk to) the guns where both can get to them, else one, last anywhere
+      std::stable_sort(idx.begin(), idx.end(), [&](int x, int y) { return score(x) > score(y); }); }
     for (int k = 0; k < 2 && k < (int)idx.size(); k++) { const V3 p = spots[idx[k]]; Drop d = { p, POOL[(int)(grng.f() * 6) % 6] }; d.rar = dropRar(d); drops.push_back(d);
         Drop am = { p + V3(0.9f, 0, 0), (int)D_AMMO }; drops.push_back(am); }
     if (a == 0 || b == 0) { say("THE GAUNTLET  -  YOUR TURN.  WIN AND YOU'RE BACK IN", SAY_WARN, 3); if (qWatch) { shdSpectate = false; qWatch = false; } footYaw = me.yaw; camInit = false; }
@@ -183,14 +187,37 @@ static FootIn think(Fighter& f, float dt) {
     const int o = duel[0] == f.id ? duel[1] : duel[0]; const Fighter& op = fighters[o]; br::Brain& b = br::brain[f.id];
     V3 eye = f.pos + V3(0, 1.45f, 0); const bool see = op.alive && canSee(eye, op.pos + V3(0, 1.1f, 0), true); const float td = flatDist(f.pos, op.pos);
     V3 go = op.pos;
-    if (bestGun(f) == G_FISTS) { float bd = 1e9f; for (const Drop& d : drops) { if (d.back > 0 || d.kind >= NGUNS || d.p.y > q2::AT.y + 400) continue; float dd = len(d.p - f.pos); if (dd < bd) { bd = dd; go = d.p; } } }
+    if (bestGun(f) == G_FISTS) { float bd = 1e9f; for (const Drop& d : drops) { if (d.back > 0 || d.kind >= NGUNS || d.p.y > q2::AT.y + 400) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.3 only a gun it can walk to: none, and it goes at them with its fists rather than standing at a wall)
     else if (bestGun(f) != f.gun && f.swapT <= 0) selectGun(f, bestGun(f));
+    b.wanderT = std::max(0.0f, b.wanderT - dt); b.coverT = std::max(0.0f, b.coverT - dt); if (b.wanderT > 0 && !see) go = b.wander;   // (5.8.3 given up on a goal it couldn't get to: somewhere else for a while)
+    {   // 5.8.3 no nearer its goal in 3 s (shuffling at the lip of a pit, say, which a stand-still test misses): give that goal up for 15 s, and make for a start it can walk to
+        const float gd = len(go - f.pos); if (flatDist(go, b.lastSeen) > 2.0f) { b.lastSeen = go; b.progBest = gd; b.progT = 0; }
+        else if (gd < b.progBest - 1.0f) { b.progBest = gd; b.progT = 0; } else if ((b.progT += dt) > 3.0f && gd > 2.0f && !(see && f.gun != G_FISTS)) {
+            b.cover = go; b.coverT = 15; b.progT = 0; givenUp++; for (int k = 0; k < (int)spawns.size(); k++) { const V3& sp = spawns[(k + f.id + givenUp) % spawns.size()]; if (flatDist(sp, f.pos) > 6 && nav::reachQ2(f.pos, sp)) { b.wander = sp; b.wanderT = 5; go = sp; break; } } } }
     f.target = see ? o : -1;
     V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); float L = len(d); if (L > 0.01f) d = d * (1 / L);
     if (see && f.gun != G_FISTS && td < 14) d = V3(d.z, 0, -d.x) * f.strafe;   // (in range: round them)
     else if (!see || bestGun(f) == G_FISTS) { V3 nd; if (nav::wayQ2(f.id, f.pos, go, nd)) { if (len(nd) > 0.01f) d = nd; pathed++; } else straight++; }   // 5.0.1 not in sight, or after a gun: the way there through the map's rooms (its own mesh), not straight into a wall
+    {   // 5.8.3 trapped: within a metre of one spot for 4 s however it tries (perched on the lip of a pit on the user's own map, neither up
+        // nor down): out the first clear way with floor beyond, a drop included, for 1.5 s; its way is found again from wherever that is
+        static V3 trapAt[NSLOT]; static float trapT[NSLOT], escT[NSLOT]; static int tries[NSLOT]; static V3 escD[NSLOT]; const int i = f.id;
+        if (i >= 0 && i < NSLOT) {
+            if (escT[i] > 0) { escT[i] -= dt; d = escD[i]; }
+            else if (flatDist(f.pos, trapAt[i]) > 1.0f || (see && f.gun != G_FISTS)) { trapAt[i] = f.pos; trapT[i] = 0; tries[i] = 0; }   // (not f.air: one standing on a lift counts as in the air)
+            else if ((trapT[i] += dt) > 4.0f && ++tries[i] > 2) { trapT[i] = 0; tries[i] = 0; V3 sb = spawns[0]; for (const V3& sp : spawns) if (len(sp - f.pos) < len(sb - f.pos)) sb = sp; put(f, sb, f.yaw); qClimb[i] = 0; rescues++; }   // (still there after two tries: back to the nearest start, as one fallen out of the map is)
+            else if (trapT[i] > 4.0f) { trapT[i] = 0; for (int k = 0; k < 8; k++) { const float a = 6.2832f * ((k * 3 + i) % 8) / 8; const V3 dn(sinf(a), 0, cosf(a));
+                    if (W.ctRay(f.pos + V3(0, 0.9f, 0), dn, 1.6f) < 1.5f) continue; const V3 q = f.pos + dn * 1.4f; const float fl = W.ctFloor(q.x, q.z, f.pos.y + 0.3f); if (fl < f.pos.y - 8.0f) continue;
+                    escD[i] = dn; escT[i] = 1.5f; d = dn; qClimb[i] = 0; escapes++; break; } } } }
     if (f.id >= 0 && f.id < NSLOT && qClimb[f.id] != 0) b.stuckT = 0;   // (5.0.5 on a ladder or waiting for a lift: not stuck)
-    b.stuckT += dt; if (b.stuckT > 0.7f) { if (flatDist(f.pos, b.last) < 0.4f) { f.strafe = -f.strafe; b.jumpT = 0.3f; b.sideT = 0.8f; } b.last = f.pos; b.stuckT = 0; }
+    // 5.8.3 (the user: "they seem to get stuck ... jiggling left and right without moving"): the map's mesh steps up 0.8 m, more
+    // than a stride takes, so a way can run over a knee-high kerb. Something knee high just ahead with room above it: jump it,
+    // straight on. Stuck all the same: first a jump straight on, only then (still stuck) a step to the side and back the other way
+    if (len(d) > 0.1f && !f.air && b.jumpT <= 0) { const V3 dn = norm(V3(d.x, 0, d.z)); if (W.ctRay(f.pos + V3(0, 0.3f, 0), dn, 0.9f) < 0.85f && W.ctRay(f.pos + V3(0, 1.25f, 0), dn, 1.2f) > 1.15f) { b.jumpT = 0.25f; kerbHops++; }
+        else { const float near = W.ctFloor(f.pos.x + dn.x * 0.8f, f.pos.z + dn.z * 0.8f, f.pos.y + 0.3f), far = W.ctFloor(f.pos.x + dn.x * 2.0f, f.pos.z + dn.z * 2.0f, f.pos.y + 0.6f);   // (5.8.3 a gap: the ground just ahead falls away, the floor beyond at about this height: jump across, as a bot on a narrow ledge must)
+            if (near < f.pos.y - 1.0f && fabsf(far - f.pos.y) < 0.7f && W.ctRay(f.pos + V3(0, 1.0f, 0), dn, 2.2f) > 2.1f) { b.jumpT = 0.3f; gapJumps++; } } }
+    b.stuckT += dt; if (b.stuckT > 0.7f) { if (flatDist(f.pos, b.last) < 0.4f) { if (++b.stuckN % 2) b.jumpT = 0.3f; else { f.strafe = -f.strafe; b.jumpT = 0.3f; b.sideT = 0.8f; }
+            if (b.stuckN >= 4) {   // 5.8.3 still stuck after jumping and stepping both ways (some 3 s): give that goal up for 15 s and make for a start it can walk to
+                b.cover = go; b.coverT = 15; b.stuckN = 0; givenUp++; for (int k = 0; k < (int)spawns.size(); k++) { const V3& sp = spawns[(k + f.id + givenUp) % spawns.size()]; if (flatDist(sp, f.pos) > 6 && nav::reachQ2(f.pos, sp)) { b.wander = sp; b.wanderT = 5; break; } } } } else b.stuckN = 0; b.last = f.pos; b.stuckT = 0; }
     b.sideT = std::max(0.0f, b.sideT - dt); b.jumpT = std::max(0.0f, b.jumpT - dt); if (b.sideT > 0) d = norm(d + V3(d.z, 0, -d.x) * (f.strafe * 1.4f));
     in.mx = d.x; in.mz = d.z; in.sprint = !see; in.jump = b.jumpT > 0; f.wantMove = true;
     if (see && td < GUNS[f.gun].range * 0.9f && (f.gun != G_FISTS || td < 2.2f)) in.fire = f.gun == G_SMG ? fmodf(T + f.id * 0.37f, 1.2f) < 0.7f : true;
@@ -219,7 +246,7 @@ static void spectate() {
 }
 static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; wq.clear(); if (qWatch) { qWatch = false; shdSpectate = false; } duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size()); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size(), nav::q2Drops); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else

@@ -2,6 +2,11 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.8.2
+
+- **A cleaner holographic sight.** The glass is bigger and its frame is a thin pinstripe, about a third of the
+  thickness it was, so there's more view and less sight.
+
 ## What's new in 5.8.1
 
 - **Heat views read temperature, not light.** The IR scope and the IR goggles now see what's warm, like a real thermal

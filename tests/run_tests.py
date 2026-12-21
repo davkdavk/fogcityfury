@@ -4922,7 +4922,7 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
     check(k[8] + k[9] >= 5 and k[9] > 0, "only gunfire within 60 m of you shows (some was further off, and left off)", k)
     ft = open(os.path.join(ROOT, "src", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "showdown.h")).read()
     check("suppressed(f) ||" in ft and "% 5 == 0" in ft and "PING_HEARD = 60" in ft and br.count("!pingHeard(q.p)") == 2, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
-    check("n % 25 == 12 ? D_HOLO : n % 34 == 21 ? D_SUPP : n % 50 == 44 ? D_IRSCOPE" in br and "u < 0.75f" in br, "5.7.1 the attachments rarer: of the hundred on the ground four holo, three suppressors, two IR scopes; in one crate in twenty")
+    check("n % 25 == 12 ? D_HOLO : n % 50 == 19" in br and "u < 0.75f" in br, "the holo rare on the ground and in one crate in twenty (5.8.3 the suppressor and IR scope come on better guns instead)")
     # 5.7.1 (the user: "needs to be able to be attached and removed"): what you pick up goes in your bag; U swaps the sight (the
     # next you carry, then none), J the suppressor; the bag stays, and the fallen drop all of it
     d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--press", "60:U", "--press", "61:J", seconds=70); k = d["kit"]
@@ -4962,7 +4962,7 @@ def grind_built_in_heat_in_the_scope_a_holo_at_your_eye_and_night_in_the_battle_
     d = sim("--br", "--brplayers", 25, "--brnight", 1, seconds=330); s = d["brSky"]
     check(s[0] == 1 and s[2] >= 1, "--brnight 1: a night match, the weather turned", s)
     br = open(os.path.join(ROOT, "src", "br.h")).read()
-    check("static void stop() { skyBack();" in br and "h % 4 == 0" in br, "one match in four at night; the island's own sky given back after")
+    check("static void stop() { skyBack();" in br and "h % 4 != 0" in br, "5.8.3 three matches in four at night; the island's own sky given back after")
     if RENDER:
         B = ("--track", 1, "--state", 3, "--mode", 1, "--onfoot", "--gun", 2, "--cam", -512.9, 3.55, -355.0, -514.0, 3.0, -355.45, "--shotpose", 3, 0.4, "--skip", 120)
         _shot("heat_ring", *B, "--heatring", 0.2); px = _shot.last[0]
@@ -5025,11 +5025,35 @@ def the_gauntlet_closes_at_the_second_to_last_phase():
     """5.8.1 (the user: "gauntlet has to close on second to last phase"). When the zone's second-to-last phase begins, the
     gauntlet shuts: nobody new goes in (downed after that, out), those still waiting their turn are out, and a duel already
     on finishes, its winner still dropped back."""
-    d = sim("--br", "--brplayers", 51, "--seed", 3, seconds=420); g = d["gauntletShut"]
+    d = sim("--br", "--brplayers", 51, "--seed", 3, seconds=500); g = d["gauntletShut"]
     check(g[0] == 1 and g[1] == 5, "closed when the phase before the last began", g)
     check(d["gauntletQ"][0] == 0, "nobody left waiting a turn", d["gauntletQ"])
     gt = open(os.path.join(ROOT, "src", "gauntlet.h")).read()
     check("br::phase >= br::NPHASE - 2" in gt and "if (closed) { refused++; return false; }" in gt, "the downed are out once it's shut")
+
+
+@test
+def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds():
+    """5.8.3. The suppressor and IR scope come on the better guns you find, not as pickups (the user: "make the supressor
+    and ir sight come on the higher grade weapons"): rare and better suppressed, legendary with an IR scope too. The
+    gauntlet's bots take ways down off ledges, hop kerbs, get guns they can walk to, and give up a goal they can't reach
+    (the user: "allow bots to jump from ledges in gauntlet"; on their own map they "dont know where to go"). Night three
+    matches in four, mostly wet weather, the rings a fifth longer. The goggles' cone rounded at its end. The winner's feet
+    planted while they dance. And the recorded sounds the user sent (CC0): the guns' shots, explosions, punches, glass,
+    a squelch, sparks, a charge and a heal."""
+    ft = open(os.path.join(ROOT, "src", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "br.h")).read(); gt = open(os.path.join(ROOT, "src", "gauntlet.h")).read()
+    sh = open(os.path.join(ROOT, "src", "shaders.h")).read(); nv = open(os.path.join(ROOT, "src", "nav.h")).read()
+    check("f.rar[f.gun] >= R_RARE" in ft and "f.rar[f.gun] >= R_LEGEND" in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, the IR scope on legendary ones, neither lying about")
+    check("if (f.cheer > 0.02f) { in = FootIn();" in ft, "no moving while the winner dances")
+    check("h % 4 != 0" in br and "u < 0.15f ? W_CLEAR" in br and "{ 96, 58, 560, 2 }" in br, "night three in four, clear one in seven, the rings longer")
+    check("reach = uIRApex.w*(0.22 + 0.78*(1.0 - rel*rel))" in sh, "the goggles' cone rounded at its end")
+    check("Q2_DROP + out.drops" in nv and "kerbHops++" in gt and "givenUp++" in gt and "nav::reachQ2(spawns[s0], spots[i])" in gt, "ways down off ledges, kerbs hopped, guns where they can be got to, goals given up")
+    d = sim("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", 0, "--seed", 5, seconds=120); n = d["gauntletNav"]
+    check(n[6] > 10, "Grind has ways down off its ledges", n)
+    p = subprocess.run([BIN, "--gunsounds", tempfile.mkdtemp()], capture_output=True, text=True, timeout=120)
+    got = {l.split()[0]: float(l.split()[-1]) for l in p.stdout.splitlines() if " peak " in l}
+    for k in ("boom_big", "boom", "punch", "glass", "squelch", "sparks", "charge", "heal"): check(got.get(k, 0) > 0.3, "the recorded " + k, got.get(k))
+    check(got.get("shotgun", 0) > 0.5 and got.get("sniper", 0) > 0.5, "the guns' shots", (got.get("shotgun"), got.get("sniper")))
 
 
 @test
@@ -5300,8 +5324,8 @@ def the_battle_royale_plays_out():
     The shops hold rounds; bots take cars and drive them."""
     d = _br("--br", "--brtrack", 0, seconds=30)
     check(d["players"] == 51 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50 and d["vehCars"] == 20, "51 places (5.4.2: 50 bots), loot laid, rounds in the shops, twenty cars about", (d["players"], d["shopAmmo"], d["lootLaid"]))
-    d = _br("--br", "--brtrack", 0, seconds=420)
-    check(d["jumped"] == 51 and d["alive"] <= 6, "everyone out of the plane; most of them down by seven minutes (5.4.2 the gauntlet queue capped at six bots)", (d["jumped"], d["alive"]))
+    d = _br("--br", "--brtrack", 0, seconds=505)   # (5.8.3 the rings a fifth longer: the seven minutes this was, a fifth more)
+    check(d["jumped"] == 51 and d["alive"] <= 6, "everyone out of the plane; most of them down by eight and a half minutes (5.4.2 the gauntlet queue capped at six bots; 5.8.3 the rings a fifth longer)", (d["jumped"], d["alive"]))
     check(d["botDrives"] >= 1, "bots took cars", d["botDrives"])
     check(d["botDriven"] > 100, "5.0.5 (the user: \"Bots just sit in cars and don't drive\"): and drove them, metres driven", d["botDriven"])
 

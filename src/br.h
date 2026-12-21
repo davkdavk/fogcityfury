@@ -65,7 +65,7 @@ static V3 domGoal(const Fighter& f); static void domStep(float dt); static bool 
 static bool ally(int a, int b) { return on && mode == 1 && a >= 0 && b >= 0 && a < NSLOT && b < NSLOT && a != b && team(a) == team(b); }
 struct Phase { float wait, shrink, r, dmg; };   // seconds before the fog moves, seconds it takes, the radius it closes to, health lost each half second in it
 // (1.1: the waits and closes four fifths of 1.0's, for Fog City Fury 3.6's automatic AK, grenades and quicker feet: fights end sooner, so the fog moves sooner)
-static const Phase PHASES[] = { { 80, 48, 560, 2 }, { 44, 36, 330, 3 }, { 36, 32, 190, 4 }, { 28, 26, 105, 6 }, { 22, 21, 50, 8 }, { 18, 19, 18, 11 }, { 15, 24, 0, 15 } };
+static const Phase PHASES[] = { { 96, 58, 560, 2 }, { 53, 43, 330, 3 }, { 43, 38, 190, 4 }, { 34, 31, 105, 6 }, { 26, 25, 50, 8 }, { 22, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
 static const int NPHASE = sizeof(PHASES) / sizeof(PHASES[0]);
 
 static int stage = S_OFF, phase = 0, track = 0, winner = -1, supplies = 0, cratesOpened = 0, fogDeaths = 0, landedN = 0, waterSaves = 0;
@@ -102,7 +102,7 @@ static bool land(V3 p) { return W.H(p.x, p.z) > 0.6f && !W.dry(p.x, p.z) && over
 static void dropBody(Fighter& f) {
     std::vector<int> kinds; for (int g = G_PISTOL; g < NGUNS && kinds.size() < 6; g++) if (f.ammo[g] > 0) kinds.push_back(g);
     if (!kinds.empty()) kinds.push_back(D_AMMO); if (f.armour > 10) kinds.push_back(D_ARMOUR); if (f.helmet > 10) kinds.push_back(D_HELMET); if (f.pants > 10) kinds.push_back(D_PANTS); if (f.boots) kinds.push_back(D_BOOTS);   // (5.6.1 what armour they wore)
-    if (f.bag & 1) kinds.push_back(D_HOLO); if (f.bag & 2) kinds.push_back(D_IRSCOPE); if (f.bag & 4) kinds.push_back(D_SUPP); if (f.bag & 8) kinds.push_back(D_GOGGLES);   // (5.7.0 and their attachments)
+    if (f.bag & 1) kinds.push_back(D_HOLO); if (f.bag & 8) kinds.push_back(D_GOGGLES);   // (5.7.0 and their attachments)
     int slot = net ? netSlotOf(f.id) : -1;
     for (size_t k = 0; k < kinds.size() && k < 8; k++) {
         float a = f.yaw + 0.4f + k * (2 * (float)M_PI / kinds.size()); V3 p = f.pos + V3(sinf(a), 0, cosf(a)) * 1.4f; p.y = W.ground(p.x, p.z, f.pos.y + 1.0f);
@@ -141,9 +141,9 @@ static void openCrate(Crate& c, Fighter* to = nullptr) {
     int gun = best ? (s < 0.40f ? G_RIFLE : s < 0.65f ? G_SNIPER : s < 0.85f ? G_SMG : G_LAUNCHER)
                        : r < 24 ? G_PISTOL : r < 46 ? G_SMG : r < 66 ? G_SHOTGUN : r < 88 ? G_RIFLE : r < 95 ? G_SNIPER : G_LAUNCHER;
     kinds.push_back(gun); kinds.push_back(D_AMMO);
-    if (best) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); kinds.push_back(grng.f() < 0.5f ? D_HELMET : D_PANTS); { float a = grng.f(); kinds.push_back(a < 0.35f ? D_IRSCOPE : a < 0.62f ? D_SUPP : a < 0.80f ? D_GOGGLES : D_HOLO); } }   // (5.6.1 and a piece of armour; 5.7.0 an attachment)
+    if (best) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); kinds.push_back(grng.f() < 0.5f ? D_HELMET : D_PANTS); { float a = grng.f(); kinds.push_back(a < 0.5f ? D_GOGGLES : D_HOLO);   /* (5.8.3 the suppressor and IR scope come on the crate's gun instead) */ } }   // (5.6.1 and a piece of armour; 5.7.0 an attachment)
     if (c.tier == 2) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(grng.f() < 0.5f ? G_LAUNCHER : G_SNIPER); }   // (the climb is worth it: a second gun, more armour, another medkit)
-    else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) { static const int PIECE[4] = { D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS }; kinds.push_back(PIECE[(int)(grng.f() * 3.999f)]); } else if (u < 0.75f) { float a = grng.f(); kinds.push_back(a < 0.5f ? D_HOLO : a < 0.75f ? D_SUPP : a < 0.88f ? D_GOGGLES : D_IRSCOPE); } }   // (5.6.1 the armour: any of the four; 5.7.1 an attachment in one crate in twenty: a holo most often, the IR scope least)
+    else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) { static const int PIECE[4] = { D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS }; kinds.push_back(PIECE[(int)(grng.f() * 3.999f)]); } else if (u < 0.75f) { float a = grng.f(); kinds.push_back(a < 0.75f ? D_HOLO : D_GOGGLES); } }   // (5.6.1 the armour: any of the four; 5.7.1 an attachment in one crate in twenty: a holo most often, the IR scope least)
     for (size_t k = 0; k < kinds.size(); k++) {
         float a = c.yaw + 0.6f + k * (2 * (float)M_PI / kinds.size()); V3 p = c.p + V3(sinf(a), 0, cosf(a)) * (c.tier == 2 ? 0.9f : 1.7f); p.y = W.ground(p.x, p.z, c.p.y + 1.0f);   // (5.2.1 in a roof room: inside it)
         if (fabsf(p.y - c.p.y) > 1.5f || solidAt(p + V3(0, 0.8f, 0), false)) { p = c.p; }
@@ -190,7 +190,7 @@ static void layLoot() {
         else p = V3(grng.r(-HALF + 70, HALF - 70), 0, grng.r(-HALF + 70, HALF - 70));
         p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f); if (!clear(p)) continue;
         static const int LOOT[9] = { D_MED, D_MED, D_MED, D_MED, D_MED, D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS };   // (5.7.1 the attachments rarer: of the hundred, four holo sights, three suppressors, two IR scopes)   // (5.6.1 medkits, the four pieces of armour; 5.7.0 the three attachments)
-        Drop d = { p, n % 25 == 12 ? D_HOLO : n % 34 == 21 ? D_SUPP : n % 50 == 44 ? D_IRSCOPE : n % 50 == 19 || (night && n % 50 == 31) ? D_GOGGLES : LOOT[n % 9] }; d.rar = R_COMMON; d.idx = net ? net::BR_LOOT + n : -1; drops.push_back(d); n++;   // (5.8.0 two IR goggles, four at night)
+        Drop d = { p, n % 25 == 12 ? D_HOLO : n % 50 == 19 || (night && n % 50 == 31) ? D_GOGGLES : LOOT[n % 9] }; d.rar = R_COMMON; d.idx = net ? net::BR_LOOT + n : -1; drops.push_back(d); n++;   // (5.8.0 two IR goggles, four at night)
     }
     lootLaid = n;
     // 5.0 the shops sell nothing but keep their stock: a box of rounds on the floor of every shop room at street level
@@ -754,7 +754,11 @@ static void stepWeather() {
     if (net || W.space || stage == S_OVER || matchT < wxNextT) return;
     Rng r; r.s = (uint32_t)wxTurns * 2654435761u ^ (uint32_t)(matchT * 1000) ^ 0x51ED270Bu; r.f();
     int to; float u = r.f();
-    switch (weather) { case W_CLEAR: to = u < 0.4f ? W_FOG : W_RAIN; break; case W_RAIN: to = u < 0.5f ? W_STORM : W_CLEAR; break; case W_STORM: to = W_RAIN; break; default: to = W_CLEAR; }
+    switch (weather) {   // (5.8.3 mostly wet: clear doesn't last, and comes back only now and then)
+    case W_CLEAR: to = u < 0.4f ? W_RAIN : u < 0.75f ? W_FOG : W_STORM; break;
+    case W_RAIN: to = u < 0.4f ? W_STORM : u < 0.75f ? W_FOG : W_CLEAR; break;
+    case W_FOG: to = u < 0.5f ? W_RAIN : u < 0.75f ? W_STORM : W_CLEAR; break;
+    default: to = u < 0.6f ? W_RAIN : u < 0.85f ? W_FOG : W_CLEAR; }
     turnWeather(to, 15); wxTurns++; wxNextT = matchT + 100 + 60 * r.f();
     static const char* SAYS[4] = { "THE SKY IS CLEARING", "HERE COMES THE RAIN", "FOG IS ROLLING IN", "A STORM IS BREAKING" }; say(SAYS[to % 4], SAY_COOL, 2.4f);
 }
@@ -766,9 +770,10 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     track = t >= 0 ? t : POOL[(int)(grng.f() * 4) % 4];
     selMode = 0; exploreMode = false; rampage = trialMode = champOn = false; netRace = false;
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)
-    weather = wx >= 0 ? wx % NWX : grng.f() < 0.75f ? W_CLEAR : (int)(grng.f() * NWX) % NWX; settleWeather();
+    { float u = wx >= 0 ? 0.0f : grng.f(); weather = wx >= 0 ? wx % NWX : u < 0.15f ? W_CLEAR : u < 0.45f ? W_RAIN : u < 0.75f ? W_FOG : W_STORM; } settleWeather();   // (5.8.3 the user: "rain/fog/stormy and occasionally clear")
     { uint32_t h = net ? netSeed * 2654435761u : grng.s ^ 0x9E3779B9u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;   // (5.7.2 night: from the seed online, so everyone has it; offline without taking a number from grng)
-      night = cliNight >= 0 ? cliNight == 1 : h % 4 == 0; skyBack(); if (night) skyNight(track); wxTurns = 0; wxNextT = 90 + (float)(h >> 8 & 63); }
+      night = cliNight >= 0 ? cliNight == 1 : h % 4 != 0;   // (5.8.3 the user: "make night BR 75 likelyhood")
+      skyBack(); if (night) skyNight(track); wxTurns = 0; wxNextT = 90 + (float)(h >> 8 & 63); }
     raceT = 0; countdown = 0; introT = 0; timeUp = false; wrongT = 0; sayClear(); state = RACE; mech::on = false;
     for (auto& a : ai) { a.dead = true; a.deadT = 1e9f; }   // (no racers: an island of people)
     player.pos = V3(HALF + 400, -50, HALF + 400); player.vel = V3(); carHidden = true;   // (your car is out of the way, out of sight)

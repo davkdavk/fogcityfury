@@ -1782,7 +1782,8 @@ void main(){
       // world in the same heat palette as the IR scope's
       float dz = texture(uDep, uv).r; vec4 wp = uInvVP*vec4(uv*2.0 - 1.0, dz*2.0 - 1.0, 1.0); wp /= wp.w;
       vec3 v = wp.xyz - uIRApex.xyz; float d = length(v), ca = dot(v, uIRDir.xyz)/max(d, 0.001);
-      float cone = smoothstep(uIRDir.w, uIRDir.w + 0.035, ca)*(1.0 - smoothstep(uIRApex.w*0.75, uIRApex.w, d))*smoothstep(0.4, 1.2, d)*uIRK;
+      float rel = clamp((1.0 - ca)/(1.0 - uIRDir.w), 0.0, 1.0), reach = uIRApex.w*(0.22 + 0.78*(1.0 - rel*rel));   // (5.8.3 the user: "a rounded curve at the back of the cone": furthest along its middle, less far to its sides, so its end is a dome, not a straight line)
+      float cone = smoothstep(uIRDir.w, uIRDir.w + 0.035, ca)*(1.0 - smoothstep(reach*0.88, reach, d))*smoothstep(0.4, 1.2, d)*uIRK;
       float t = heatAt(uv);
       vec3 pal = heatPal(t);
       c = mix(c, pal, cone);

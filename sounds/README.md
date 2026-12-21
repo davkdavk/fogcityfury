@@ -20,3 +20,27 @@ to mono, levelled, resampled to 32 kHz and squeezed to 4-bit IMA ADPCM (about 25
 | An empty gun | 9mm Pistol Dry Fire |
 
 Fists (a thud) and a grenade's pin are still made in `gunsfx.h`.
+
+## 5.8.3: more recorded sounds (CC0)
+
+`src/sounds_fx.h`, made by `tools/sounds/fcf_fxsounds.py` (numpy, scipy) from two CC0 packs the user sent. Their
+shots are now used in place of the guns' shots above; the reloads, racks and dry click are still Snake's, and the
+shotgun's pump and the sniper's bolt are still mixed in after their shots.
+
+- **The Free Firearm Sound Library** by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney (CC0;
+  https://opengameart.org/content/the-free-firearm-sound-library, the "Prepared SFX Library"):
+
+| In the game | From the library (close takes) |
+|---|---|
+| Pistol | Colt 1911, .45 (A_42P) |
+| AK (rifle) | AK-47, 7.62x39 (C_28P) |
+| SMG | PPSh, 7.62x25 (P_30P) |
+| Shotgun | Winchester Model 12, 12 gauge (K_22P), with the pump after it |
+| Sniper | Mosin Nagant, 7.62x54R (M_21P), with the bolt after it |
+
+- **150 Combat Sound Effects** (CC0; https://opengameart.org, by untamedpixels, gathering sounds by Kenney, CoMiGo,
+  Kronbits and lentikula, each CC0): explosions (Kenney's Sci-fi Sounds: low_frequency_explosion_000,
+  explosion_crunch_003 and _004; CoMiGo's BlastImpact_01), punches (Kenney's Impact Sounds: impact_punch_heavy_000 and
+  _002, impact_punch_medium_001), breaking glass on a car blowing up (CoMiGo's BreakGlass_01 and _02), a squelch when
+  a body is blown apart (Kenney's slime_000) with sparks (Kronbits' Retro Electric Sparks 01), the IR goggles charging
+  up (Kronbits' Retro Charge 07) and a medkit's heal (lentikula's Healing Spell Impact 3).

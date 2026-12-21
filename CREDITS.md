@@ -13,6 +13,8 @@ software under the GNU General Public License, version 3 or (at your option) any
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (Pro) by Quaternius | the people on foot: the mannequin and its animation clips (3.9.0; the Pro pack's eight-way clips 3.9.3), baked by [tools/bake_anims.py](tools/bake_anims.py) into src/anim_ual.h | CC0 1.0 |
 | [Rajdhani](https://fonts.google.com/specimen/Rajdhani) Bold, (c) 2014 Indian Type Foundry | every word on screen (3.6.10.61): [assets/fonts](assets/fonts), baked by tools/bake_font.py into src/font_sdf.h | SIL Open Font License 1.1 ([assets/fonts/Rajdhani-OFL.txt](assets/fonts/Rajdhani-OFL.txt)) |
 | "Grind" by headshot | the gauntlet map built into the game (5.7.2): [gauntlet/grind.bsp](gauntlet/grind.bsp), baked by [tools/embed_map.py](tools/embed_map.py) into src/grind_bsp.h. The layout is the map maker's own; the Quake 2 textures it names are not shipped, the game draws its own in their place | GPL-3.0, with the game |
+| The Free Firearm Sound Library, by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney | the guns' shots (5.8.3): [sounds/README.md](sounds/README.md), src/sounds_fx.h | CC0 |
+| 150 Combat Sound Effects (untamedpixels, gathering Kenney, CoMiGo, Kronbits and lentikula) | explosions, punches, glass, a squelch, sparks, the goggles' charge, a medkit's heal (5.8.3): [sounds/README.md](sounds/README.md), src/sounds_fx.h | CC0 |
 
 Everything else (the cars, the racer, the Wardens, the towns, the sound and the music) is made by the game's own code.
 
