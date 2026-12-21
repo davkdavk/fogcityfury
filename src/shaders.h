@@ -285,7 +285,9 @@ void main(){ vUV = aUV; vC = aC; gl_Position = vec4(aP.x/uScr.x*2.0-1.0, 1.0-aP.
 // shared by every lit fragment shader: sky model, fog, shadows, tonemapping
 // 3.5 the HIGH tier's shader code (FCF_HIGH in GLSL): built in where HIGH can be picked (not the 360, phones or the web)
 // 5.3.2 not left out of the Vulkan build on Android: its shaders are the desktop ones (vk_shaders.h, keyed by their text)
-#if defined(FCF_GFX_XSDK) || defined(FCF_MOBILE) || defined(__EMSCRIPTEN__) || (defined(__ANDROID__) && !defined(FCF_GFX_VK))
+// 5.8.5 (the user: "5.8.4 has shader missing android") base.h defines FCF_MOBILE on Android, so that took the code out of
+// the Vulkan build anyway: every key differed from vk_shaders.h. FCF_MOBILE leaves it out only where there's no Vulkan
+#if defined(FCF_GFX_XSDK) || (defined(FCF_MOBILE) && !defined(FCF_GFX_VK)) || defined(__EMSCRIPTEN__) || (defined(__ANDROID__) && !defined(FCF_GFX_VK))
 #define FCF_GLSL_HIGH ""
 #else
 #define FCF_GLSL_HIGH "#define FCF_HIGH 1\n"

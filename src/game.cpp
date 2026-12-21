@@ -1126,7 +1126,7 @@ int main(int argc, char** argv) { interior::init();
 #ifndef FCF_GFX_XSDK
     FCF_MAKE_PROG(pGrass, "grass", VS_GRASS, FS_COMMON, FS_WORLD);
 #endif
-#ifdef FCF_TEX_LEAN
+#if defined(FCF_TEX_LEAN) && !defined(FCF_GFX_VK)   // 5.8.5 (the user: "5.8.4 has shader missing android") Vulkan on a phone: the desktop's text, which vk_shaders.h has (its cars' colours are in their vertices, so the textures' branch is never taken)
     FCF_MAKE_PROG(pCar, "car", VS_MESH, FS_COMMON, FS_CAR);
 #else
     static const std::string FS_CAR_TEX = std::string("#define FCF_TEXMAT 1\n") + FS_CAR;   // (3.4: material 6, a model's own textures)

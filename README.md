@@ -92,13 +92,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.8.4
+## What's new in 5.8.5
 
-- **More to fight with in the gauntlet.** Each duel now lays four guns instead of two, no two of the same kind, each
-  with its ammo, and two medkits. A bot that's hurt and armed goes for a medkit it can reach, unless the fight is right
-  on top of it.
-- **amap3 joins the gauntlet rotation.** It's built into the game beside Grind, so every copy of the game has both maps
-  with no gauntlet folder needed.
+- **Vulkan works on Android again.** Phones that run the Vulkan version stopped at once with "The Vulkan renderer is
+  missing a shader" and fell back to OpenGL ES, and the message came back after every update. The phone's Vulkan build
+  was making its shaders slightly differently from the desktop's, so none matched the prebuilt set. It now makes the
+  same ones. The gauntlet, Grind and amap3 included, runs on the phone.
 
 ## For developers and AI models
 
