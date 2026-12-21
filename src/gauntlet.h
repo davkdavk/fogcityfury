@@ -240,7 +240,7 @@ static void hud(float Wd, float Hd) {
     snprintf(b, sizeof b, "THE GAUNTLET:  %s  V  %s", fighters[duel[0]].name, fighters[duel[1]].name); ui.text(Wd / 2, 140, 3.0f, yel, b, 1, 1, 0.12f);
     if (countT > 0) { snprintf(b, sizeof b, "%d", (int)ceilf(countT)); ui.text(Wd / 2, Hd / 2 - 80, 12, white, b, 1, 1, 0.14f); }
     else { snprintf(b, sizeof b, sudden ? "SUDDEN DEATH   %d" : "%d", (int)ceilf(std::max(0.0f, DUEL_MAX - duelT))); ui.text(Wd / 2, 176, 2.6f, sudden ? V3(1, 0.4f, 0.3f) : white, b, 1);
-        if (mine2 && bestGun(me) == G_FISTS) ui.text(Wd / 2, 206, 2.2f, white, "TWO GUNS LIE IN HERE.  FIND ONE", 1);
+        if (mine2 && bestGun(me) == G_FISTS) ui.text(Wd / 2, 206, 2.2f, white, "FOUR GUNS LIE IN HERE.  FIND ONE", 1);
         if (mine2) { const Fighter& op = fighters[duel[0] == 0 ? duel[1] : duel[0]]; snprintf(b, sizeof b, "%s  %d HP", op.name, (int)op.hp); ui.text(Wd / 2, 232, 2.0f, V3(1, 0.6f, 0.5f), b, 1); } }
 }
 // out of the match: watch the duel when there is one (the camera on its first fighter standing)
