@@ -5374,6 +5374,53 @@ def render_the_map_painter_paints_what_is_clicked():
         check("hover fcf/brick" in o[0] and "modal 1" in o[1] and "modal 0" in o[2] and "open 1" in o[2], "opens again as painted; asks before leaving unsaved changes", o)
 
 
+@test
+def render_the_map_painter_curves_corners_and_lines_textures_up():
+    """5.8.7 (the user: "could fcf_texpaint also round brushes as well, like corners in rooms"; "the textures need to aligh
+    properly from one surface to the next"; "I want editorial control over this as well"): corners, inside and outside,
+    rounded one at a time and shaped, or all at once; textures carried on over the edges; the edits kept beside the map as
+    edits; the light where it was, and the faces the game reads whole."""
+    import struct, tempfile, shutil
+    r = subprocess.run(["make", "-s", "fcf_texpaint"], cwd=ROOT, capture_output=True, text=True); check(r.returncode == 0, "the painter builds", r.stderr[-400:])
+    tool = os.path.join(ROOT, "fcf_texpaint")
+    with tempfile.TemporaryDirectory() as td:
+        a = os.path.join(td, "m.bsp"); shutil.copy(os.path.join(ROOT, "gauntlet", "amap3.bsp"), a); was = open(a, "rb").read()
+        go = lambda f, steps: [l for l in subprocess.run([tool, f, "--size", "1280", "720", "--do", steps], capture_output=True, text=True, timeout=240).stdout.splitlines() if l.startswith("faces")]
+        n = lambda l, k: int(l.split(" " + k + " ")[1].split()[0])
+        at = "cam 988.6 1536.6 181 -2.2 -0.05;press 15;"   # an outside corner of the main room
+        o = go(a, at + "click 464 330;info;press 18 0 4;info;press 18 1 1;info;press 18 3 0;info;key ctrl+z;info")
+        check(n(o[0], "rounds") == 1 and n(o[0], "selected") >= 8 and n(o[2], "selected") == n(o[0], "selected") + 1 and n(o[3], "rounds") == 0 and n(o[4], "rounds") == 1, "a corner rounded, sized, smoothed, squared and undone", o)
+        o = go(a, "press 19 all;info;press 15;press 17 1;info;press 4;info"); check(n(o[0], "undo") == 1 and n(o[1], "rounds") > 80 and "dirty 0" in o[2], "the whole map lined up and rounded, and saved", o)
+        dst = os.path.join(td, "m_tex.bsp"); b = open(dst, "rb").read(); L = lambda d, i: d[struct.unpack_from("<i", d, 8 + i * 8)[0]:][:struct.unpack_from("<i", d, 12 + i * 8)[0]]
+        F, E, SE, Vx, T, P, Lt, Mo = L(b, 6), L(b, 11), L(b, 12), L(b, 2), L(b, 5), L(b, 1), L(b, 7), L(b, 13); bad = lit = 0; nf = len(F) // 20
+        for i in range(nf):
+            pn, side, fe, ne, ti = struct.unpack_from("<HHiHH", F, i * 20); lofs = struct.unpack_from("<i", F, i * 20 + 16)[0]
+            if ne < 3: continue
+            pts = []
+            for k in range(ne):
+                e = struct.unpack_from("<i", SE, (fe + k) * 4)[0]; v = struct.unpack_from("<HH", E, abs(e) * 4)[1 if e < 0 else 0]; pts.append(struct.unpack_from("<3f", Vx, v * 12))
+            pl = struct.unpack_from("<4f", P, pn * 20); bad += any(abs(sum(x * y for x, y in zip(q, pl)) - pl[3]) > 0.2 for q in pts)
+            tv = struct.unpack_from("<8fi", T, ti * 76)
+            if lofs >= 0 and not tv[8] & 12:
+                lit += 1; ex = []
+                for k in (0, 4):
+                    s2 = [q[0] * tv[k] + q[1] * tv[k + 1] + q[2] * tv[k + 2] + tv[k + 3] for q in pts]; ex.append(-(-max(s2) // 16) - min(s2) // 16 + 1)
+                bad += lofs + ex[0] * ex[1] * 3 > len(Lt)
+        mods = [struct.unpack_from("<ii", Mo, k * 48 + 40) for k in range(len(Mo) // 48)]
+        check(bad == 0 and lit > 3000 and mods[0][1] > 3500 and sum(m[1] for m in mods) == nf and all(x[0] + x[1] == y[0] for x, y in zip(mods, mods[1:])), "every face flat on its plane, lit from inside the light, and each model's faces its own", (bad, lit, nf, mods[:3]))
+        check(open(a, "rb").read() == was, "the original untouched")
+        o = go(dst, "info;press 5;info"); check(n(o[0], "rounds") > 80 and "dirty 0" in o[0] and n(o[1], "rounds") == 0, "opened again: the edits are edits still, and undo is the plain map", o)
+
+
+@test
+def the_gauntlet_map_is_yours_to_set():
+    """5.8.7 (the user: "i want to set the gauntlet map"): a row on the battle royale's menu, random or one of the maps."""
+    menu = lambda *k: sim("--state", 0, *_presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", *k), seconds=3)["gauntletMap"]
+    check(menu()[0] == "RANDOM" and menu("RIGHT")[:2] == ["GRIND", 0] and menu("RIGHT", "RIGHT")[:2] == ["AMAP3", 1] and menu("RIGHT", "LEFT")[0] == "RANDOM", "random, then each map, and back", (menu(), menu("RIGHT"), menu("RIGHT", "RIGHT")))
+    d = sim("--state", 0, *_presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "UP", "UP", "RETURN"), seconds=6)
+    check(d["gauntletMap"][0] == "AMAP3" and d["gauntletMap"][2] == 1, "the match is on the map set", d["gauntletMap"])
+
+
 def _br(*args, seconds=60):
     p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
     return json.loads(p.stdout.strip().splitlines()[-1])
