@@ -82,12 +82,12 @@ static bool heatCone() {   // (6.2 is the IR goggles' cone drawn here? Not on ph
 #endif
 }
 static uint8_t g_zoneNearDark[8];   // (6.2 which of the rooms the shaders know of are dark)
-static bool dayZone(const float* z) { for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; if (fabsf(q[0] + q[3] * q[6] * 0.5f - z[0]) < 0.5f && fabsf(q[1] + q[4] * q[6] * 0.5f - z[2]) < 0.5f) return true; } return false; }   // (6.2 a tower's: lit through its windows)
+static bool dayZone(const float* z) { for (const World::Tower& t : W.twrs) { const V3 d = V3(z[0], 0, z[2]) - (t.O - t.n * (t.D * 0.5f)); if (fabsf(d.x) + fabsf(d.z) < 6.5f && fabsf(dot(d, t.a)) < 0.6f && fabsf(dot(d, t.n)) < t.D * 0.5f - 2) return true; } return false; }   // (6.2 a tower's: lit through its windows. One for each of its steps)
 static void pickIndoors(V3 cam) {
     static int lastEpoch = -1; if (g_zoneGen == W.gen && g_zoneNeon == W.neon.size() && len(cam - g_zoneCam) < 0.05f && lastEpoch == g_zoneEpoch) return; lastEpoch = g_zoneEpoch; g_zoneGen = W.gen; g_zoneNeon = W.neon.size(); g_zoneCam = cam; g_zoneN = g_ilN = 0; g_camIn = 0;   // (once a camera place)
 #ifndef FCF_GFX_XSDK
     const std::vector<float>& Z = W.zones; std::vector<std::pair<float, int>> near;
-    for (size_t i = 0; i + 10 < Z.size(); i += 11) { float d = hypotf(Z[i] - cam.x, Z[i + 2] - cam.z) - std::max(Z[i + 3], Z[i + 4]); if (d < 60) near.push_back({ d, (int)i }); }
+    for (size_t i = 0; i + 10 < Z.size(); i += 11) { float d = hypotf(Z[i] - cam.x, Z[i + 2] - cam.z) - std::max(Z[i + 3], Z[i + 4]); if (d < 60) near.push_back({ d + std::max(0.0f, std::max(Z[i + 5] - cam.y - 6, cam.y - Z[i + 6] - 6)), (int)i }); }   // (and by height: a tower's step far overhead is not one of the eight)
     std::sort(near.begin(), near.end());
     static int zIdx[8]; memset(g_zoneNearDark, 0, sizeof g_zoneNearDark); for (size_t k = 0; k < near.size() && g_zoneN < 8; k++) { zIdx[g_zoneN] = near[k].second / 11; g_zoneNearDark[g_zoneN] = zIdx[g_zoneN] < (int)g_zoneDark.size() && g_zoneDark[zIdx[g_zoneN]]; memcpy(g_zone[g_zoneN], &Z[near[k].second], 11 * sizeof(float)); if (inZone(g_zone[g_zoneN], cam, 0.1f)) g_camIn = dayZone(g_zone[g_zoneN]) ? 0.3f : 1.0f; g_zoneN++; }
     std::vector<std::pair<float, int>> lam;
@@ -374,28 +374,35 @@ static void drawFacade(V3 p, float R) {
 // you are well past. So a town can have two hundred, and costs what a handful do
 namespace tws {
 static const int SLOTS = World::LITE ? 4 : 14; static const float IN = World::LITE ? 45.0f : 95.0f, OUT = World::LITE ? 65.0f : 125.0f;
-struct Near { int id = -1; Mesh solid, glass; }; static Near near_[14]; static std::vector<Mesh> shell; static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0; static float msWorst = 0; static bool fresh = true;
+struct Near { int id = -1; Mesh solid, glass; }; static Near near_[14]; static Mesh shells; static std::vector<gfx::Range> range; static std::vector<int> order; static std::vector<Mesh> shell;   // (shells: every shell in one mesh, by place, range k its part of it: many drawn in a call. shell: each on its own, for the ray tracer only)
+ static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0, runs = 0; static float msWorst = 0; static bool fresh = true;
 static float dist(const World::Tower& t, V3 p) { const V3 c = t.O - t.n * (t.D * 0.5f); return std::max(0.0f, flatDist(c, p) - std::max(t.A, t.D * 0.5f)); }
 static void put(MB& to, const MB& m) { const unsigned b = (unsigned)to.v.size(); to.v.insert(to.v.end(), m.v.begin(), m.v.end()); for (unsigned i : m.idx) to.idx.push_back(b + i); }
 static void step(V3 cam) {   // once a frame, before anything is drawn
     if (g_noGL) return;
-    if (gen != W.gen) { gen = W.gen; fresh = true; for (Near& n : near_) n.id = -1; slot.assign(W.twrs.size(), -1); if (shell.size() < W.twrs.size()) shell.resize(W.twrs.size()); trisShell = 0;
-        for (size_t k = 0; k < W.twrs.size(); k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, (int)k); MB m; put(m, o.mb); put(m, o.shop); put(m, o.fac); shell[k].upload(m); trisShell += (int)m.idx.size() / 3; } }
+    if (gen != W.gen) { gen = W.gen; fresh = true; for (Near& n : near_) n.id = -1; slot.assign(W.twrs.size(), -1); trisShell = 0; const size_t N = W.twrs.size(); range.assign(N, gfx::Range{ 0, 0 }); order.resize(N); for (size_t k = 0; k < N; k++) order[k] = (int)k;
+        std::stable_sort(order.begin(), order.end(), [](int a, int b) { const V3 p = W.twrs[a].O, q = W.twrs[b].O; const int ax = (int)floorf(p.x / 96), bx = (int)floorf(q.x / 96), az = (int)floorf(p.z / 96), bz = (int)floorf(q.z / 96); return ax != bx ? ax < bx : az < bz; });
+        std::vector<MB> parts(N); jobs::parallelFor((int)N, 4, [&](int a, int b) { for (int k = a; k < b; k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, k); put(parts[k], o.mb); put(parts[k], o.shop); put(parts[k], o.fac); } });
+        MB all; for (int k : order) { range[k] = { (int)all.idx.size(), (int)parts[k].idx.size() }; put(all, parts[k]); } if (N) shells.upload(all); trisShell = (int)all.idx.size() / 3;
+        if (g_rtUpload) { if (shell.size() < N) shell.resize(N); for (size_t k = 0; k < N; k++) shell[k].upload(parts[k]); }
+    }
     if (W.twrs.empty()) return;
     std::vector<std::pair<float, int>> want; for (size_t k = 0; k < W.twrs.size(); k++) { const float d = dist(W.twrs[k], cam); if (d < IN) want.push_back({ d, (int)k }); } std::sort(want.begin(), want.end()); if ((int)want.size() > SLOTS) want.resize(SLOTS);
     for (int i = 0; i < SLOTS; i++) { Near& n = near_[i]; if (n.id >= 0 && dist(W.twrs[n.id], cam) > OUT) { slot[n.id] = -1; n.id = -1; } }
-    if (getenv("FCF_TOWERLOG")) { static int every = 0; if (every++ % 5 == 4) { fprintf(stderr, "towers: %d drawn whole (%d triangles), %d shells of %zu (%d triangles in all), %d made, the slowest %.1f ms\n", drawnNear, trisNear, drawnShell, W.twrs.size(), trisShell, made, msWorst); } }
+    if (getenv("FCF_TOWERLOG")) { static int every = 0; if (every++ % 5 == 4) { fprintf(stderr, "towers: %d drawn whole (%d triangles), %d shells of %zu in %d calls (%d triangles in all), %d made, the slowest %.1f ms\n", drawnNear, trisNear, drawnShell, W.twrs.size(), runs, trisShell, made, msWorst); } }
     int budget = fresh ? SLOTS : 1; fresh = false;   // (all at once behind a loading screen; one a frame from then on)
     for (auto& w : want) { if (slot[w.second] >= 0 || budget <= 0) continue; int at = -1; float fd = w.first + 10; for (int i = 0; i < SLOTS; i++) { if (near_[i].id < 0) { at = i; break; } const float d = dist(W.twrs[near_[i].id], cam); if (d > fd) { fd = d; at = i; } } if (at < 0) break;   // (a free one, else the furthest, if it is further than this)
         Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glass.upload(o.glass); n.id = w.second; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
 }
 // what: 1 the solid parts, 2 the glass. From p, no further than R; look: a frustum's planes would be better, a cone behind you does (cos of its half angle, 0: all round)
 static void draw(int what, V3 p, float R, const M4* VP = nullptr) {
-    if (g_noGL || W.twrs.empty() || gen != W.gen) return; if (what == 1) { drawnNear = drawnShell = trisNear = 0; }
-    for (size_t k = 0; k < W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; const float d = dist(t, p); if (d > R) continue; const int s = slot[k]; if (what == 2 && s < 0) continue;
+    if (g_noGL || W.twrs.empty() || gen != W.gen) return; if (what == 1) { drawnNear = drawnShell = trisNear = 0; } static std::vector<gfx::Range> run; run.clear();
+    for (int k : order) { const World::Tower& t = W.twrs[k]; const float d = dist(t, p); if (d > R) continue; const int s = slot[k]; if (what == 2 && s < 0) continue;
         if (VP && d > 2) {   // out of the picture: every corner of its box to one side
             const float r = std::max(t.A, t.D * 0.5f) * 1.45f; const V3 c = t.O - t.n * (t.D * 0.5f); int l = 0, rr = 0, bk = 0, up = 0; for (int q = 0; q < 8; q++) { const V3 v(c.x + (q & 1 ? r : -r), q & 2 ? t.fy + t.N * World::TW_F + 4 : t.lo - 2, c.z + (q & 4 ? r : -r)); const float* m = VP->m; const float x = m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12], y = m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13], w = m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15]; l += x < -w; rr += x > w; bk += w < 0; up += y < -w; } if (l == 8 || rr == 8 || bk == 8 || up == 8) continue; }
-        if (what == 2) near_[s].glass.draw(); else if (s >= 0) { near_[s].solid.draw(); drawnNear++; trisNear += near_[s].solid.n / 3; } else { shell[k].draw(); drawnShell++; } }
+        if (what == 2) near_[s].glass.draw(); else if (s >= 0) { near_[s].solid.draw(); drawnNear++; trisNear += near_[s].solid.n / 3; } else { drawnShell++; if (g_rtRec && g_rtDraw && k < (int)shell.size() && shell[k].rtKey) g_rtDraw((const void*)(uintptr_t)shell[k].rtKey);
+            if (!run.empty() && run.back().first + run.back().count == range[k].first) run.back().count += range[k].count; else run.push_back(range[k]); } }
+    if (!run.empty()) { gfx::drawMeshRanges(shells.buf, run.data(), (int)run.size()); runs = (int)run.size(); }
 }
 static void glass(V3 p, const M4* VP) { if (getenv("FCF_NOGLASS")) return; gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); draw(2, p, 400, VP); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
 }   // namespace tws

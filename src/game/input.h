@@ -780,6 +780,7 @@ static void printJSON(FILE* o) {
 #endif
     { fprintf(o, "\"walkIns\":[%d,%d", W.walkInRooms[0], W.walkInRooms[1]); for (int q = 0; q < 6; q++) fprintf(o, ",%.2f", W.walkIns.size() >= 6 ? W.walkIns[q] : 0.0f); fprintf(o, "],"); }   // (4.4 lobbies, halls, the first one's doorway x y z, way in x z, kind)
     fprintf(o, "\"walkInWorst\":%.3f,", W.walkInWorst);
+    if (getenv("FCF_TOWERS_ALL")) { fprintf(o, "\"towersAll\":["); for (size_t k = 0; k < W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; fprintf(o, "%s[%.2f,%.2f,%.2f,%.3f,%.3f,%d,%.1f,%.1f,%d,%d,%d,%.1f]", k ? "," : "", t.O.x, t.fy, t.O.z, -t.n.x, -t.n.z, t.N, t.A, t.D, t.look, t.shop, t.up[0], t.in[1]); } fprintf(o, "],"); }   // (6.2 tests: every tower: door x y z, way in, storeys, half width, depth, look, a shop, its first step)
     if (getenv("FCF_WALKINS_ALL")) { fprintf(o, "\"walkInsAll\":["); for (size_t q = 0; q < W.walkIns.size(); q++) fprintf(o, "%s%.2f", q ? "," : "", W.walkIns[q]); fprintf(o, "],"); }   // (4.5 tests: every doorway)
     { int gr = 0; for (size_t q = 0; q + 11 <= W.zones.size(); q += 11) { const float* Z = &W.zones[q]; for (float u = -Z[3] + 0.2f; u < Z[3]; u += 0.5f) for (float v = -Z[4] + 0.2f; v < Z[4]; v += 0.5f) { V3 c; float y; if (W.grassAt(Z[0] + Z[7] * u + Z[9] * v, Z[2] + Z[8] * u + Z[10] * v, c, y)) gr++; } } fprintf(o, "\"roomGrass\":%d,", gr); }   // (4.5 places in a room where grass would grow: none)
     { int hall = -1; for (size_t q = 0; q + 6 <= W.walkIns.size(); q += 6) if (W.walkIns[q + 5] > 0.5f) { hall = (int)q; break; }

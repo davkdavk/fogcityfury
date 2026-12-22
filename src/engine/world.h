@@ -2005,7 +2005,7 @@ struct World {
           // (3.8.0 fac: the façade's sills, heads and frames; facX, facZ: where, for its square)
         float spot[5] = {};   // (spot: one shop window's middle x y z, and the way out of it x z)   // (3.7.3 the shops behind its windows, and their glass: a PC only)
         std::vector<float> neon;   // (3.7 its neon lights: x, y, z, r, g, b each)
-        std::vector<V3> col; int fitted = 0; float fitAt[5] = {}; std::vector<float> idoors, iswitches, iprops, tspots, tstock, tlift; bool tower = false, styled = false;   // (6.2 towers.h; styled: a district's own style)   // (4.0 its interiors' doors (hinge x y z, along x z, width, height, thickness, r g b: 11 each), switches (x y z, facing x z: 5), stock (kind, x y z, yaw: 5))
+        std::vector<V3> col; int fitted = 0; float fitAt[5] = {}; std::vector<float> idoors, iswitches, iprops, tspots, tstock, tlift; bool tower = false, styled = false; int style = 0;   // (6.2 towers.h; styled: a district's own style)   // (4.0 its interiors' doors (hinge x y z, along x z, width, height, thickness, r g b: 11 each), switches (x y z, facing x z: 5), stock (kind, x y z, yaw: 5))
         std::vector<float> zones;   // (4.0 its rooms, indoors: middle x y z (on the floor), half width, half depth, floor, ceiling, along x z, in x z: 11 each)   // (4.0 an interior's furniture, solid on foot: three corners a triangle; shops fitted with one)
         void light(float x, float y, float z, V3 c) { neon.insert(neon.end(), { x, y, z, c.x, c.y, c.z }); }
         void box(float cx, float cz, float hx, float hz, float ang, float y0, float top) { boxes.push_back({ cx, cz, hx, hz, ang, 0, y0, top }); }   // (ca holds the angle until it is joined)
@@ -3061,7 +3061,7 @@ struct World {
         if (desert() && br.f() < 0.45f) {   // 3.6.10.49 an adobe pueblo standing whole among the ruins
             bool st4[4]; float dc4 = RD(x, z);
             for (int f = 0; f < 4; f++) { float nx = f == 0 ? 1.f : f == 1 ? -1.f : 0.f, nz = f == 2 ? 1.f : f == 3 ? -1.f : 0.f; st4[f] = frontF >= 0 ? f == frontF : RD(x + nx * (hx + 7), z + nz * (hz + 7)) < dc4 - 3; }
-            styledBuilding(ST_ADOBE, x, z, hx, hz, ht, col, ct, uOff, bo, S, br, y0, gy, ref, st4, false, rich); bo.kinds[B_PLAIN]++; bo.styled = true; styledN[ST_ADOBE]++;
+            styledBuilding(ST_ADOBE, x, z, hx, hz, ht, col, ct, uOff, bo, S, br, y0, gy, ref, st4, false, rich); bo.kinds[B_PLAIN]++; bo.styled = true; bo.style = ST_ADOBE; styledN[ST_ADOBE]++;
 #ifdef FCF_XENOS_CULL
             bo.mb.cellTag = oldTag; bo.small.cellTag = oldSmall;
 #endif
@@ -3099,7 +3099,7 @@ struct World {
         {   // 3.6.10.49 the district's own
             int style = districtStyle(ct, ht, nearSea);
             if (style != ST_NONE && styledBuilding(style, x, z, hx, hz, ht, col, ct, uOff, bo, S, br, y0, gy, ref, street, nearSea, rich)) {
-                bo.kinds[B_PLAIN]++; bo.styled = true; styledN[style]++;
+                bo.kinds[B_PLAIN]++; bo.styled = true; bo.style = style; styledN[style]++;
 #ifdef FCF_XENOS_CULL
                 bo.mb.cellTag = oldTag; bo.small.cellTag = oldSmall;
 #endif

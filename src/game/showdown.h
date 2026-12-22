@@ -160,6 +160,8 @@ static void shdBuildField() {
         V3 c = ffCentre(i, j); float h = W.H(c.x, c.z), y = W.ground(c.x, c.z, std::max(h, 0.0f) + 0.6f); int k = j * FF_N + i;
         g[k] = y; ok[k] = h >= -1.0f && !solidAt(V3(c.x, y + 1.0f, c.z), false) && !solidAt(V3(c.x, y + 0.5f, c.z), false);
     }
+    for (const World::Tower& t : W.twrs) { const V3 c = t.O - t.n * (t.D * 0.5f); const float R = hypotf(t.A, t.D * 0.5f) + FF_CELL; if (flatDist(c, shdSite) > R + FF_CELL * FF_N * 0.75f) continue;   // (6.2 not through a building: its walls fall between two cells. Out of one: by the mesh, nav.h)
+        for (int j = 0; j < FF_N; j++) for (int i = 0; i < FF_N; i++) { const V3 d = ffCentre(i, j) - c; if (fabsf(dot(d, t.a)) < t.A + 0.2f && fabsf(dot(d, t.n)) < t.D * 0.5f + 0.2f) ok[j * FF_N + i] = 0; } }
     std::vector<int> q; q.reserve(N);
     for (int j = 0; j < FF_N; j++) for (int i = 0; i < FF_N; i++) { int k = j * FF_N + i; if (ok[k] && flatDist(ffCentre(i, j), shdSite) < 5.0f) { ffDist[k] = 0; q.push_back(k); } }
     static const int DI[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DJ[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
@@ -195,6 +197,16 @@ static bool ffWay(V3 p, V3& dir) {
     V3 d(goal.x - p.x, 0, goal.z - p.z); float L = len(d); if (L < 0.05f) return false; dir = d * (1 / L); return true;
 }
 
+// 6.2 where no map or mesh reaches (the run from the road to a far ring), straight on, but round a building: not in at its
+// door and up against its back wall. In one already: out by the door
+static V3 roundTowers(V3 p, V3 dir) {
+    if (W.twrs.empty() || len(dir) < 0.1f) return dir;
+    for (int bi : W.cell(p.x, p.z)) { const int h = W.hullOf(bi); if (h < 0) continue; const World::Tower& t = W.twrs[h]; const V3 v = p - t.O; const float s = dot(v, t.a), d = -dot(v, t.n); auto P = [&](float a, float b) { const V3 w = t.O + t.a * a - t.n * b - p; return norm(V3(w.x, 0, w.z)); };
+        if (fabsf(s) < t.A && d > 0 && d < t.D) { if (p.y < t.fy - 0.5f || p.y > t.fy + 2) continue; return fabsf(s) > 0.6f && d > 0.8f ? P(0, std::min(d, 1.6f)) : P(0, -2.5f); }
+        const V3 q = v + dir * 3.0f; const float qs = dot(q, t.a), qd = -dot(q, t.n); if (fabsf(qs) > t.A + 0.8f || qd < -0.9f || qd > t.D + 0.8f) continue;   // (not in its way)
+        const float ds = dot(dir, t.a), dd = -dot(dir, t.n); if (d <= 0.2f || d >= t.D - 0.2f) return P((ds >= 0 ? 1 : -1) * (t.A + 1.6f), d <= 0.2f ? std::min(d, -1.2f) : std::max(d, t.D + 1.2f)); return P((s > 0 ? 1 : -1) * std::max(fabsf(s), t.A + 1.2f), dd >= 0 ? t.D + 1.6f : -1.6f); }
+    return dir;
+}
 // can a runner at p still get back into the ring? (off the walking map counts as no)
 static bool ffReach(V3 p) {
     if (flatDist(ffSite, shdSite) > 0.5f) shdBuildField();
@@ -466,7 +478,7 @@ static FootIn botThink(Fighter& f, float dt) {
     for (size_t i = 0; i < drops.size(); i++) { float v = dropValue(f, drops[i]); if (v <= 0 || flatDist(drops[i].p, shdSite) > shdRing - 2 || !ffReach(drops[i].p)) continue; float sc = v * (fight ? 14.0f : 40.0f) - flatDist(f.pos, drops[i].p); if (sc > bv) { bv = sc; bd = (int)i; } }
     V3 mv; float ringD = flatDist(f.pos, shdSite); Q3Bot& q = q3bot(f);
     auto toward = [&](V3 p) { V3 d(p.x - f.pos.x, 0, p.z - f.pos.z); float L = len(d); return L > 0.01f ? d * (1 / L) : V3(); };
-    auto goTo = [&](V3 p) { V3 d; return nav::way(f.id, f.pos, p, d) ? d : toward(p); };   // round whatever is in the way (nav.h); straight at it if the mesh has no answer
+    auto goTo = [&](V3 p) { V3 d; return nav::way(f.id, f.pos, p, d) ? d : roundTowers(f.pos, toward(p)); };   // round whatever is in the way (nav.h); straight at it if the mesh has no answer
     bool closing = shdRingTgt < shdRing - 0.4f;
     if (tg >= 0 && see) { if (T - q.visT > 1.0f) q.sightT = T; q.visT = T; q.lastSeen = fighters[tg].pos; q.seenWho = tg; }   // (first sight starts the reaction time)
     if (tg != q.seenWho) q.visT = -99;

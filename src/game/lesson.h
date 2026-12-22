@@ -91,7 +91,7 @@ static void step(float dt) {   // each frame (update.h)
     case GO: if (to(player.vf * 3.6f / 80)) done(); break;
     case TURN: { const float d = fabsf(wrapPi(player.yaw - yaw0)); if (v > 5) amount += std::min(d, 0.1f) / 1.2f; yaw0 = player.yaw; if (amount >= 1 && t > 1.5f) done(); break; }
     case STOP: if (player.braking || t > 1) amount = std::max(amount, clampf(1 - v / 20, 0, 1) * (v < 1.2f ? 1.0f : 0.95f)); if (v < 1.2f && t > 0.8f) done(); break;
-    case SLIDE: if (player.hbK > 0.4f && v > 7 && fabsf(player.steer) > 0.08f) amount += dt / 0.8f; if (amount >= 1) done(); break;
+    case SLIDE: if (player.hbK > 0.4f && v > 7 && fabsf(player.steer) > 0.08f) amount += dt / 0.6f; if (amount >= 1) done(); break;   // (6.2 0.6 s of it, not 0.8: the car is round and slow before that)
     case BOOST: if (player.boost > 0.25f) amount += dt / 1.2f; if (amount >= 1 || (tm.boosts > base && player.nitro < 0.3f)) done(); break;
     case ROCKET: ammo = std::max(ammo, 1); if (tm.rocketsFired > base) { ammo = std::max(ammo, 2); done(); } break;
     case ONROAD: if (tm.resets > base) done(); break;
