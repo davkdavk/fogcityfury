@@ -109,7 +109,7 @@ static float rayTowers(V3 o, V3 d, float maxT) {
     float best = maxT;
     for (size_t t = 0; t < of.size(); t++) { const float* q = &K[t * 8]; const V3 c(q[0] + q[3] * q[6] * 0.5f, 0, q[1] + q[4] * q[6] * 0.5f); const float R = hypotf(q[5], q[6] * 0.5f) + 1;
         const float fx = c.x - o.x, fz = c.z - o.z, dl = d.x * d.x + d.z * d.z, u = dl > 1e-8f ? clampf((fx * d.x + fz * d.z) / dl, 0, best) : 0, ex = fx - d.x * u, ez = fz - d.z * u; if (ex * ex + ez * ez > R * R) continue;   // (it goes nowhere near)
-        const float ylo = std::min(o.y, o.y + d.y * best), yhi = std::max(o.y, o.y + d.y * best); if (yhi < q[2] - 3 || ylo > q[2] + q[7] * 3.25f + 4) continue;
+        const float ylo = std::min(o.y, o.y + d.y * best), yhi = std::max(o.y, o.y + d.y * best); if (yhi < q[2] - 3 || ylo > q[2] + q[7] * World::TW_F + 4) continue;
         for (int i : of[t]) { const Box& b = W.boxes[i]; if (b.top < ylo || b.y0 > yhi) continue; const float dx = o.x - b.cx, dz = o.z - b.cz;
             const float ro[3] = { dx * b.ca - dz * b.sa, o.y, dx * b.sa + dz * b.ca }, rd[3] = { d.x * b.ca - d.z * b.sa, d.y, d.x * b.sa + d.z * b.ca }, lo[3] = { -b.hx, b.y0, -b.hz }, hi[3] = { b.hx, b.top, b.hz };
             float t0 = 0, t1 = best; bool hit = true; for (int k = 0; k < 3 && hit; k++) { if (fabsf(rd[k]) < 1e-7f) { hit = ro[k] >= lo[k] && ro[k] <= hi[k]; continue; } float a = (lo[k] - ro[k]) / rd[k], e = (hi[k] - ro[k]) / rd[k]; if (a > e) std::swap(a, e); t0 = std::max(t0, a); t1 = std::min(t1, e); hit = t0 <= t1; }

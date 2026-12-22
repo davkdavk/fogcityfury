@@ -18,6 +18,9 @@ struct Ladder { float x, z, nx, nz, y0, y1; };
 struct ITri { V3 p[3], n[3]; float uv[6]; float mat; V3 col; };
 struct IMark { std::string name; V3 pos, scale{ 1, 1, 1 }, col{ 0.42f, 0.30f, 0.20f }; float yaw = 0; };   // (4.0 a door, a switch, a crate...: where, which way it faces (about +Y), its size)
 struct InteriorTpl { std::string name, kind; float fitW = 0, fitH = 3, fitD = 0, floorMat = 0, wallMat = 0, ceilMat = 0; std::vector<ITri> tris; std::vector<V3> lights, lightCol; std::vector<IMark> marks; };
+static bool inZone(const float* z, V3 p, float pad) { float dx = p.x - z[0], dz = p.z - z[2]; float lx = dx * z[7] + dz * z[8], lz = dx * z[9] + dz * z[10];
+    return fabsf(lx) < z[3] + pad && fabsf(lz) < z[4] + pad && p.y > z[5] - 0.3f && p.y < z[6] + 0.3f; }
+static std::vector<uint8_t> g_zoneDark;   // 6.2 rooms with the power cut (the battle royale's, br.h): pitch black, their lamps out, the switch does nothing
 static std::vector<uint8_t> g_zoneOff; static int g_zoneEpoch = 0;   // (4.1 rooms whose lamps a switch turned off; bumped when one does)
 static std::map<std::string, float> g_kit;   // (6.2 the interiors' textures by name (wood, steel, fabric_grey ...): the shader's material for each, for what is built here in code: towers.h)
 static std::vector<InteriorTpl> g_interiors; static std::vector<std::vector<uint8_t>> g_interiorLayers; static int g_interiorShops = 0; static float g_interiorAt[5] = {};   // (g_interiorShops: tests, shops fitted with one this build)   // (3.9.4 where a person stands to climb it, the wall's outward way, its foot, the roof it reaches)

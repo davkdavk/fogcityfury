@@ -4704,13 +4704,26 @@ def bots_take_cover_and_play_domination_as_a_team():
 
 
 @test
+def the_loot_is_in_the_buildings():
+    """6.2 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the
+    IR goggles to find the loot"): every ground floor that can be walked into has a crate or two in it and none stand beside the
+    walls; about a third have no power; the bots go in by the doors and open them, and are not stuck for it."""
+    for tr in (0, 1):
+        d = _br("--br", "--brtrack", tr, "--seed", 1, seconds=90); n, laid, dark, opened, ways, total = d["rooms"]
+        check(n > 100 and n * 0.9 <= laid <= 2 * n, "one or two to a building", d["rooms"]); check(0.2 * n < dark < 0.5 * n, "about a third are dark", d["rooms"])
+        check(opened >= 20 and d["armed"] >= 12 and d["botWedged"][0] < 12, "the bots go in for them", (d["rooms"], d["armed"], d["botWedged"][:6]))
+        x, y, z, dx, dy, dz, ix, iz = d["darkCrate"]; deep = (x - dx) * ix + (z - dz) * iz; check(1.5 < deep < 20 and abs(y - dy) < 0.3, "inside, on the floor", d["darkCrate"])
+
+
+@test
 def patient_bots_snipe_from_hiding():
     """6.2 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill"): with the sniper
     rifle a bot now and then, by its patience, makes for a spot with cover close by and a long view, waits there, shoots from
     it, and moves off when it is found or has shot a few times. Never more than a quarter of those left at once."""
-    d = _br("--br", "--brtrack", 0, "--seed", 2, seconds=300); c = d["camps"]   # (nests taken, shots from them, left for being found, seconds in them)
-    check(c[0] >= 3 and c[1] >= 3 and c[2] >= 1, "nests taken, shot from, and left when found", c)
-    check(c[3] < 0.25 * 300 * 50, "and not all the time", c)
+    out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "240", "--br", "--brtrack", "0", "--seed", "2"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SNIPERS="1"))   # (everyone given the rifle: who finds one is the loot's luck)
+    c = json.loads(out.stdout.strip().splitlines()[-1])["camps"]   # (nests taken, shots from them, left for being found, seconds in them)
+    check(c[0] >= 12 and c[1] >= 12 and c[2] >= 3, "nests taken, shot from, and left when found", c)
+    check(c[3] < 0.25 * 240 * 50, "and not all the time", c)
     src = open(os.path.join(ROOT, "src", "game", "br.h")).read(); check("std::max(1, left / 4)" in src and "IDEAL[NGUNS] = { 1.0f, 14, 26, 11, 6, 20, 48 }" in src, "a quarter at the most, and the rifle keeps its distance")
 
 
@@ -4937,7 +4950,7 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
     check(k[8] + k[9] >= 5 and k[9] > 0, "only gunfire within 60 m of you shows (some was further off, and left off)", k)
     ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "game", "showdown.h")).read()
     check("suppressed(f) ||" in ft and "% 5 == 0" in ft and "PING_HEARD = 60" in ft and br.count("!pingHeard(q.p)") == 2, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
-    check("n % 25 == 12 ? D_HOLO : n % 50 == 19" in br and "u < 0.75f" in br, "the holo rare on the ground and in one crate in twenty (5.8.3 the suppressor and IR scope come on better guns instead)")
+    check("n % 25 == 12 ? D_HOLO : n % 10 == 9" in br and "u < 0.75f" in br, "the holo rare on the ground and in one crate in twenty (5.8.3 the suppressor and IR scope come on better guns instead)")
     # 5.7.1 (the user: "needs to be able to be attached and removed"): what you pick up goes in your bag; U swaps the sight (the
     # next you carry, then none), J the suppressor; the bag stays, and the fallen drop all of it
     d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--press", "60:U", "--press", "61:J", seconds=70); k = d["kit"]
@@ -5000,7 +5013,7 @@ def ir_goggles_throw_a_cone_of_heat_and_glow():
     d = sim("--br", "--brplayers", 25, "--goggles", "--press", "60:L", seconds=70); g = d["goggles"]
     check(g[0] == 1 and g[1] == 0, "--goggles worn, L took them off (still carried)", g)
     br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "game", "showdown.h")).read(); kt = open(os.path.join(ROOT, "src", "actors", "kit.h")).read()
-    check("n % 50 == 19 || (night && n % 50 == 31) ? D_GOGGLES" in br and "if (f.bag & 8) kinds.push_back(D_GOGGLES);" in br, "two goggles on the ground, four at night; the fallen drop theirs")
+    check("n % 10 == 9 || (night && n % 50 == 31) ? D_GOGGLES" in br and "if (f.bag & 8) kinds.push_back(D_GOGGLES);" in br, "ten goggles on the ground (6.2 dark buildings), more at night; the fallen drop theirs")
     check("D_GOGGLES ? !(f.bag & 8)" in sd and "f.goggles = night;" in kt, "taken once; bots wear theirs on at night")
     if RENDER:
         V = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 3)
@@ -6047,19 +6060,19 @@ def towers_have_floors_stairs_a_lift_and_a_roof():
     door, up both flights, through the door in a glass front, the lift carries you up and brings you down, the roof holds."""
     base = ("--track", 0, "--state", 3, "--mode", 1); d = sim(*base, seconds=1); n, x, y, z, ix, iz, N, A, D = d["towers"]
     check(n >= 3 and N >= 7 and d["lift"][0] == n, "a few to a town, seven storeys or more, a lift in each", (d["towers"], d["lift"]))
-    F = 3.25; c0 = D - 4.6; into = math.atan2(ix, iz); out = into + math.pi
+    check(A >= 9.4 and D >= 18.5, "roomy", (A, D)); F = 4.0; c0 = D - 5.8; into = math.atan2(ix, iz); out = into + math.pi
     def at(s, dd, yy, yaw, *a, seconds=4):
         r = sim(*base, "--onfoot", "--footat", "%.2f" % (x + iz * s + ix * dd), "%.2f" % (z - ix * s + iz * dd), "%.3f" % yaw, "--footy", "%.2f" % yy, *a, seconds=seconds); p = r["mePos"]
         return (p[0] - x) * ix + (p[2] - z) * iz, p[1] - y, r["lift"]
     W = ("--hold", "0.5:W")
     r = at(0, -3, y, into, *W, seconds=3); check(r[0] > 4 and abs(r[1]) < 0.1, "in at the front door", r)
-    r = at(-2.6, c0 - 1.2, y, into, *W); check(abs(r[1] - F / 2) < 0.1, "up the first flight to the landing", r)
-    r = at(-1.2, D - 0.9, y + F / 2, out, *W, seconds=3); check(abs(r[1] - F) < 0.1, "and the second to the floor above", r)
-    r = at(0, c0 - 1.0, y + F, out, *W, seconds=3); check(r[0] < c0 - 3.2 and abs(r[1] - F) < 0.1, "a floor of flats: through the door in its glass front", r)
-    r = at(1.6, c0 - 1.0, y + F, out, *W, seconds=3); check(c0 - 2.7 < r[0], "and not through the glass beside it", r)
-    r = at(-2.6, c0 - 3, y + 2 * F, out, *W, seconds=3); check(r[0] < c0 - 2.9 and abs(r[1] - 2 * F) < 0.1, "the next is open: past where the glass was", r)
-    r = at(1.2, c0 + 1.2, y, out, seconds=10); check(r[1] > 2 * F - 0.3 and r[2][1] >= 2, "the lift: up, a stop at a time, with you in it", r)
-    r = at(1.2, c0 + 1.2, y, out, seconds=20); check(r[1] > 4.5 * F, "and on up", r)
+    r = at(-3.9, c0 - 1.2, y, into, *W); check(abs(r[1] - F / 2) < 0.1, "up the first flight to the landing", r)
+    r = at(-1.7, D - 1.0, y + F / 2, out, *W, seconds=3); check(abs(r[1] - F) < 0.1, "and the second to the floor above", r)
+    r = at(0, c0 - 1.0, y + F, out, *W, seconds=3); check(r[0] < c0 - 4.0 and abs(r[1] - F) < 0.1, "a floor of flats: through the door in its glass front", r)
+    r = at(2.0, c0 - 1.0, y + F, out, *W, seconds=3); check(c0 - 3.5 < r[0], "and not through the glass beside it", r)
+    r = at(-3.9, c0 - 3, y + 2 * F, out, *W, seconds=3); check(r[0] < c0 - 2.9 and abs(r[1] - 2 * F) < 0.1, "the next is open: past where the glass was", r)
+    r = at(1.5, c0 + 1.6, y, out, seconds=10); check(r[1] > 2 * F - 0.3 and r[2][1] >= 2, "the lift: up, a stop at a time, with you in it", r)
+    r = at(1.5, c0 + 1.6, y, out, seconds=20); check(r[1] > 4.5 * F, "and on up", r)
     r = at(3 - A, 3, y + N * F, into, seconds=2); check(abs(r[1] - N * F) < 0.1, "the roof holds you", r)
 
 

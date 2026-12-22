@@ -10,27 +10,36 @@
     // Every solid piece is under 3 m high: the battle royale takes a taller box for a building and lays crates round it.
     std::vector<float> walkUps;   // x, z of the front door, the floor there, the way in x z, half width, depth, storeys: 8 each
     std::vector<float> lifts;    // the lift's middle x z, the way out of it x z, half size, how many stops, then up to 12 heights: 18 each
-    static constexpr float TW_F = 3.25f, TW_C = 2.95f;   // (a storey; its clear height)
+    static constexpr float TW_F = 4.0f, TW_C = 3.65f, TW_CORE = 5.8f;   // (a storey; its clear height; how deep the stairs and the lift are, at the back. The user: "they need to be bigger. its cramped in there for that size human": they were 3.25, 2.95 and 4.6. The shaders know the storey too: shaders.h indoorK)
     bool towerBuild(BOut& bo, BOut* fur, const std::vector<BOut>& outs, int self, const InteriorTpl* tp) {
         int bi = -1; float top0 = -1e9f; for (int i = 0; i < (int)bo.boxes.size(); i++) if (bo.boxes[i].hx * bo.boxes[i].hz > 36 && bo.boxes[i].top > top0) { top0 = bo.boxes[i].top; bi = i; }
         if (bi < 0) return false; int gi = -1; float ga = 0; for (int i = 0; i < (int)bo.boxes.size(); i++) { const Box& q = bo.boxes[i]; if (q.y0 < H(q.cx, q.cz) + 0.6f && q.hx * q.hz > ga) { ga = q.hx * q.hz; gi = i; } } if (gi < 0) return false;
-        const Box b = bo.boxes[gi]; if (std::min(b.hx, b.hz) < 6.4f || std::max(b.hx, b.hz) > 14.0f) return false;
-        const float bc = cosf(b.ca), bs = sinf(b.ca); const V3 ax(bc, 0, -bs), az(bs, 0, bc), ctr(b.cx, 0, b.cz);
+        const Box b = bo.boxes[gi]; if (std::min(b.hx, b.hz) < 5.0f || std::max(b.hx, b.hz) > 14.0f) return false;
+        const float bc = cosf(b.ca), bs = sinf(b.ca); const V3 ax(bc, 0, -bs), az(bs, 0, bc); V3 ctr(b.cx, 0, b.cz);
         // the front: the face nearest the road with level ground before it
         int f = -1; float bd = 1e9f; for (int q = 0; q < 4; q++) { V3 n = q == 0 ? ax : q == 1 ? ax * -1 : q == 2 ? az : az * -1, a(-n.z, 0, n.x), O = ctr + n * (q < 2 ? b.hx : b.hz); const float rd = RD(O.x + n.x * 3, O.z + n.z * 3), g0 = H(O.x + n.x * 2, O.z + n.z * 2); bool ok = g0 > 0.5f;
             std::vector<const Box*> nb; boxesNear(outs, O.x, O.z, 5.0f, self, nb);
             for (float d = 0.3f; d <= 3.4f && ok; d += 0.6f) for (float s = -1.6f; s <= 1.61f && ok; s += 0.4f) { V3 p = O + n * d + a * s; if (fabsf(H(p.x, p.z) - g0) > 0.5f) ok = false; for (const Box* o : nb) if (inBox(*o, p.x, p.z, g0 + 1, 0.3f)) ok = false; }
             if (ok && rd < bd) { bd = rd; f = q; } }
-        if (f < 0) return false; const V3 n = f == 0 ? ax : f == 1 ? ax * -1 : f == 2 ? az : az * -1, a(-n.z, 0, n.x); const float A = f < 2 ? b.hz : b.hx, D = 2 * (f < 2 ? b.hx : b.hz); const V3 O = ctr + n * (D * 0.5f);
+        if (f < 0) return false; const V3 n = f == 0 ? ax : f == 1 ? ax * -1 : f == 2 ? az : az * -1, a(-n.z, 0, n.x); float A = f < 2 ? b.hz : b.hx, D = 2 * (f < 2 ? b.hx : b.hz); V3 O = ctr + n * (D * 0.5f);
+        // 6.2 (the user: "they need to be bigger") more ground than the old block had, back and to the sides, as far as its
+        // neighbours, the road and the lie of the land let it; a plot that can't be made roomy is left as it was
+        { std::vector<const Box*> nb; boxesNear(outs, ctr.x, ctr.z, 32, self, nb); const float g0 = H(O.x, O.z);
+          auto freeAt = [&](V3 p) { const float h = H(p.x, p.z); if (h < 0.5f || fabsf(h - g0) > 2.2f || RD(p.x, p.z) < ROADW + 2.5f || CRD(p.x, p.z) < ROADW + 2.5f || HW(p.x, p.z) < 0.5f) return false; for (const Box* o : nb) if (inBox(*o, p.x, p.z, o->y0 + 0.1f, 2.5f)) return false; return true; };
+          float sl = -A, sr = A; bool go[3] = { true, true, true }; for (int it = 0; it < 90 && (go[0] || go[1] || go[2]); it++) { const int w = it % 3; if (!go[w]) continue; const float st = 0.5f;
+              if (w == 0) { bool ok = D < 25; for (float s = sl; s <= sr + 0.01f && ok; s += 0.8f) ok = freeAt(O + a * s - n * (D + st)); if (ok) D += st; else go[0] = false; }
+              else { const float e = w == 1 ? sr + st : sl - st; bool ok = sr - sl < 25.0f; for (float d = 0; d <= D + 0.01f && ok; d += 0.8f) ok = freeAt(O + a * e - n * d); if (ok) (w == 1 ? sr : sl) = e; else go[w] = false; } }
+          A = (sr - sl) / 2; O = O + a * ((sl + sr) / 2); ctr = O - n * (D * 0.5f); if (A < 9.4f || D < 18.5f) return false;
+          for (float d = 0.3f; d <= 3.4f; d += 0.6f) for (float s = -1.6f; s <= 1.61f; s += 0.4f) { const V3 p = O + n * d + a * s; if (fabsf(H(p.x, p.z) - H(O.x + n.x * 2, O.z + n.z * 2)) > 0.5f) return false; for (const Box* o : nb) if (inBox(*o, p.x, p.z, g0 + 1, 0.3f)) return false; } }
         float hi = -1e9f, lo = 1e9f; for (float s = -A; s <= A; s += 0.5f) for (float d = 0; d <= D; d += 0.5f) { V3 p = O + a * s - n * d; const float h = H(p.x, p.z); hi = std::max(hi, h); lo = std::min(lo, h); }
-        const float front = H(O.x + n.x, O.z + n.z), fy = hi + 0.06f; if (hi - lo > 1.8f || fy - front > 0.7f) return false;
-        const int N = std::max(std::min(11, (int)((top0 - fy) / TW_F + 0.5f)), 7 + (int)(fabsf(b.cx * 3 + b.cz)) % 4);   // (seven storeys at least: something to climb)
+        const float front = H(O.x + n.x, O.z + n.z), fy = hi + 0.06f; if (hi - lo > 3.0f || fy - front > 0.7f) return false;
+        const int N = std::max(std::min(11, (int)((top0 - fy) / TW_F + 0.5f)), 7 + (int)(fabsf(b.cx * 3 + b.cz)) % 3);   // (seven storeys at least: something to climb)
         const float roof = fy + N * TW_F;
         // take the old one down
         const V3 lc = bo.lots.empty() ? V3(0.5f, 0.45f, 0.4f) : bo.lots[0].col, wc = lc; auto kit = [&](const char* n) { auto it = g_kit.find(n); return it == g_kit.end() ? 3.0f : it->second; };
         const InteriorTpl* hall = tp; for (const InteriorTpl& q : g_interiors) if (q.kind == "hall") { hall = &q; break; } const float concM = hall->floorMat, woodM = kit("wood"), darkM = kit("darkwood"), steelM = kit("steel"), blackM = kit("black"), fabM = kit("fabric_grey"), tealM = kit("fabric_teal"), leafM = kit("leaves"), lamM = kit("laminate"), goodsM = kit("goods"); const V3 W1(1, 1, 1);
         for (BOut* o : { &bo, fur }) if (o) { o->mb = MB(); o->small = MB(); o->shop = MB(); o->glass = MB(); o->fac = MB(); o->boxes.clear(); o->neon.clear(); o->col.clear(); o->roofJunk.clear(); o->zones.clear(); o->iprops.clear(); }
-        bo.shops = 0; bo.shopFronts = true; bo.doors = 0; for (Lot& l : bo.lots) l.top = roof;
+        bo.shops = 0; bo.shopFronts = true; bo.doors = 0; for (Lot& l : bo.lots) { l.top = roof; l.x = ctr.x; l.z = ctr.z; l.hx = f < 2 ? D / 2 : A; l.hz = f < 2 ? A : D / 2; }
         MB& M = LITE ? bo.fac : bo.shop; Rng r; r.s = (uint32_t)(int)(b.cx * 13 + b.cz * 7) * 2654435761u + 77u; r.f();
         auto P = [&](float s, float d, float y) { V3 p = O + a * s - n * d; p.y = y; return p; };
         auto quad = [&](MB& m, V3 p0, V3 p1, V3 p2, V3 p3, V3 c, float mat, float u, float v, V3 toward) { V3 nn = norm(::cross(p1 - p0, p3 - p0)); if (dot(nn, toward - p0) < 0) { std::swap(p1, p3); std::swap(u, v); nn = nn * -1; }
@@ -40,15 +49,16 @@
             quad(M, P(s0, d0, y0), P(s1, d0, y0), P(s1, d0, y1), P(s0, d0, y1), c, mat, ws, h, m - DD); quad(M, P(s0, d1, y0), P(s1, d1, y0), P(s1, d1, y1), P(s0, d1, y1), c, mat, ws, h, m + DD);
             quad(M, P(s0, d0, y0), P(s0, d1, y0), P(s0, d1, y1), P(s0, d0, y1), c, mat, wd, h, m - S); quad(M, P(s1, d0, y0), P(s1, d1, y0), P(s1, d1, y1), P(s1, d0, y1), c, mat, wd, h, m + S);
             quad(M, P(s0, d0, y1), P(s1, d0, y1), P(s1, d1, y1), P(s0, d1, y1), c, mat, ws, wd, m + U); quad(M, P(s0, d0, y0), P(s1, d0, y0), P(s1, d1, y0), P(s0, d1, y0), c * 0.8f, mat, ws, wd, m - U); };
-        auto solid = [&](float s0, float s1, float d0, float d1, float y0, float y1) { if (s1 - s0 < 0.02f || d1 - d0 < 0.02f) return; const V3 c = P((s0 + s1) / 2, (d0 + d1) / 2, 0); const float ha = (s1 - s0) / 2, hd = (d1 - d0) / 2; bo.boxes.push_back({ c.x, c.z, f < 2 ? hd : ha, f < 2 ? ha : hd, b.ca, 0, y0, y1 }); };
+        auto solid = [&](float s0, float s1, float d0, float d1, float y0, float y1) { if (s1 - s0 < 0.02f || d1 - d0 < 0.02f) return; const float yTop = y1; if (y1 - y0 > 2.9f) y1 = y0 + (y1 - y0) / 2;   // (the lower half; the upper goes on below)
+            const V3 c = P((s0 + s1) / 2, (d0 + d1) / 2, 0); const float ha = (s1 - s0) / 2, hd = (d1 - d0) / 2; bo.boxes.push_back({ c.x, c.z, f < 2 ? hd : ha, f < 2 ? ha : hd, b.ca, 0, y0, y1 }); if (yTop > y1 + 0.01f) bo.boxes.push_back({ c.x, c.z, f < 2 ? hd : ha, f < 2 ? ha : hd, b.ca, 0, y1, yTop }); };
         auto both = [&](float s0, float s1, float d0, float d1, float y0, float y1, V3 c, float mat = 3) { block(s0, s1, d0, d1, y0, y1, c, mat); solid(s0, s1, d0, d1, y0, y1); };
         auto pane = [&](float s0, float s1, float d0, float d1, float y0, float y1) { const V3 tint(0.75f, 0.85f, 0.9f); const V3 m = P((s0 + s1) / 2, (d0 + d1) / 2, y0); const bool across = s1 - s0 > d1 - d0; const float dm = (d0 + d1) / 2, sm = (s0 + s1) / 2;
             for (int k = -1; k <= 1; k += 2) { const V3 t = m + (across ? n : a) * (9.0f * k); if (across) quad(bo.glass, P(s0, dm, y0), P(s1, dm, y0), P(s1, dm, y1), P(s0, dm, y1), tint, 7, 1, 1, t); else quad(bo.glass, P(sm, d0, y0), P(sm, d1, y0), P(sm, d1, y1), P(sm, d0, y1), tint, 7, 1, 1, t); }
             solid(s0, s1, d0, d1, y0, y1); };
-        const float t = 0.3f, dwN = 1.3f; bo.facX = ctr.x; bo.facZ = ctr.z;
+        const float t = 0.3f, dwN = 1.6f; bo.facX = ctr.x; bo.facZ = ctr.z;
         auto bar = [&](V3 p, V3 q, float h, V3 c, float mat) { const V3 e = norm(q - p), sd = norm(::cross(e, V3(0, 1, 0))) * h, u = norm(::cross(sd, e)) * h, m = (p + q) * 0.5f; quad(M, p + sd + u, q + sd + u, q - sd + u, p - sd + u, c, mat, 1, 1, m + u * 99); quad(M, p + sd - u, q + sd - u, q - sd - u, p - sd - u, c, mat, 1, 1, m - u * 99); quad(M, p + sd + u, q + sd + u, q + sd - u, p + sd - u, c, mat, 1, 1, m + sd * 99); quad(M, p - sd + u, q - sd + u, q - sd - u, p - sd - u, c, mat, 1, 1, m - sd * 99); };
         // the core, against the back wall: the stair well (two flights and a half landing), a wall, the lift
-        const float wellD = 4.3f, c0 = D - t - wellD, w0 = -3.3f, w1 = -0.5f, l0 = 0.1f, l1 = 2.3f, lD = 2.2f; const V3 conc(0.95f, 0.95f, 0.93f), paint(1.0f, 0.97f, 0.92f), steel(0.85f, 0.87f, 0.9f), frame(0.6f, 0.6f, 0.62f), stone = V3(0.72f, 0.70f, 0.67f) * 0.75f + lc * 0.25f;
+        const float c0 = D - TW_CORE, w0 = -5.0f, w1 = -0.6f, l0 = 0.0f, l1 = 3.0f, lD = 3.0f; const V3 conc(0.95f, 0.95f, 0.93f), paint(1.0f, 0.97f, 0.92f), steel(0.85f, 0.87f, 0.9f), frame(0.6f, 0.6f, 0.62f), stone = V3(0.72f, 0.70f, 0.67f) * 0.75f + lc * 0.25f;
         if (A < 5.5f || c0 < 5.5f) return false;   // (checked by the footprint above: never)
         auto flat = [&](int k) { return k > 0 && k < N && k % 2 == 1; };   // (a floor of flats, behind its own glass front and door)
         // the core's walls run on through the floors (the user: "theres gaps in the walls from a floor layer"): drawn to the next floor, solid to the ceiling
@@ -62,26 +72,26 @@
                 slab(-A, A, 0, c0); slab(-A, w0, c0, D); slab(w1, l0, c0, D); slab(l0, l1, c0 + lD, D); slab(l1, A, c0, D);
                 quad(M, P(w0, c0, y0), P(w1, c0, y0), P(w1, c0, y), P(w0, c0, y), conc, concM, 3, 0.3f, P(0, D, y)); }
             else quad(M, P(-A, 0, y), P(A, 0, y), P(A, D, y), P(-A, D, y), V3(1, 1, 1), tp->floorMat, 2 * A, D, P(0, D / 2, y + 9));
-            const float cy = isRoof ? y + 2.6f : y + TW_C;
+            const float cy = isRoof ? y + 2.85f : y + TW_C;
             // the core's walls on this storey (on the roof: the hut they come out of)
-            const float cw = isRoof ? cy : y + TW_F, dh = 2.2f; auto core1 = [&](float s0, float s1, float d0, float d1, float ya, V3 c, float mat) { block(s0, s1, d0, d1, ya, cw, c, mat); solid(s0, s1, d0, d1, ya, cy); };
+            const float cw = isRoof ? cy : y + TW_F, dh = 2.4f; auto core1 = [&](float s0, float s1, float d0, float d1, float ya, V3 c, float mat) { block(s0, s1, d0, d1, ya, cw, c, mat); solid(s0, s1, d0, d1, ya, cy); };
             core1(w0 - 0.2f, w0, c0, D - t, y, paint, tp->wallMat); core1(w1, l0, c0, D - t, y, paint, tp->wallMat); core1(l1, l1 + 0.2f, c0, D - t, y, paint, tp->wallMat); core1(l0, l1, c0 + lD, c0 + lD + 0.2f, y, paint, tp->wallMat);
             core1(l0, l0 + 0.4f, c0, c0 + 0.15f, y, steel, steelM); core1(l1 - 0.4f, l1, c0, c0 + 0.15f, y, steel, steelM); core1(l0 + 0.4f, l1 - 0.4f, c0, c0 + 0.15f, y + dh, steel, steelM);
             if (!isRoof) quad(M, P(w0, D - t - 0.004f, y), P(w1, D - t - 0.004f, y), P(w1, D - t - 0.004f, cw), P(w0, D - t - 0.004f, cw), paint, tp->wallMat, (w1 - w0) / 2, (cw - y) / 2, P(0, 0, y));   // (the well's back wall)
             if (isRoof) { block(w0 - 0.35f, l1 + 0.35f, c0 - 0.35f, D, cy, cy + 0.18f, conc, concM); solid(w0 - 0.35f, l1 + 0.35f, c0 - 0.35f, D, cy, cy + 0.18f); both(w0 - 0.2f, l1 + 0.2f, D - t, D, y, cy, paint, tp->wallMat);
-                block(w0, w1, c0 - 0.03f, c0 + 0.02f, y + 2.25f, y + 2.4f, V3(1.0f, 0.62f, 0.15f), 6); bo.light(P(-1.9f, c0 - 0.6f, y + 2.2f).x, y + 2.2f, P(-1.9f, c0 - 0.6f, 0).z, V3(1.0f, 0.62f, 0.2f)); }
+                block(w0, w1, c0 - 0.03f, c0 + 0.02f, y + 2.25f, y + 2.4f, V3(1.0f, 0.62f, 0.15f), 6); bo.light(P(-2.8f, c0 - 0.6f, y + 2.2f).x, y + 2.2f, P(-2.8f, c0 - 0.6f, 0).z, V3(1.0f, 0.62f, 0.2f)); }
             // the stairs up from this storey: a flight in, a half landing, a flight back
-            if (!isRoof) { const float mid = (w0 + w1) / 2, rise = TW_F / 16, run = 0.36f, land = c0 + 8 * run;
-                for (int i = 0; i < 8; i++) { const float ya = y + (i + 1) * rise, yb = y + (i + 9) * rise; block(w0, mid - 0.05f, c0 + i * run, c0 + (i + 1) * run, ya - 0.3f, ya, conc, concM); solid(w0, mid - 0.05f, c0 + i * run, c0 + (i + 1) * run, ya - 0.42f, ya - rise - 0.02f); block(mid + 0.05f, w1, land - (i + 1) * run, land - i * run, yb - 0.3f, yb, conc, concM); solid(mid + 0.05f, w1, land - (i + 1) * run, land - i * run, yb - 0.42f, yb - rise - 0.02f);
+            if (!isRoof) { const float mid = (w0 + w1) / 2, rise = TW_F / 20, run = 0.36f, land = c0 + 10 * run;
+                for (int i = 0; i < 10; i++) { const float ya = y + (i + 1) * rise, yb = y + (i + 11) * rise; block(w0, mid - 0.05f, c0 + i * run, c0 + (i + 1) * run, ya - 0.3f, ya, conc, concM); solid(w0, mid - 0.05f, c0 + i * run, c0 + (i + 1) * run, ya - 0.42f, ya - rise - 0.02f); block(mid + 0.05f, w1, land - (i + 1) * run, land - i * run, yb - 0.3f, yb, conc, concM); solid(mid + 0.05f, w1, land - (i + 1) * run, land - i * run, yb - 0.42f, yb - rise - 0.02f);
                     block(w0, mid - 0.05f, c0 + i * run - 0.012f, c0 + i * run + 0.03f, ya - 0.035f, ya + 0.004f, V3(0.9f, 0.7f, 0.15f), 3); block(mid + 0.05f, w1, land - i * run - 0.03f, land - i * run + 0.012f, yb - 0.035f, yb + 0.004f, V3(0.9f, 0.7f, 0.15f), 3); }   // (a yellow nosing on each)
                 {   // (the user: "the camera shakes like crazy going up the stairs") walked on as a slope along the steps' noses, not eight little
                     // jumps: the steps themselves are drawn, and solid just under it
                     auto slope = [&](float s0, float s1, float da, float ya, float db, float yb) { const V3 q[4] = { P(s0, da, ya), P(s1, da, ya), P(s1, db, yb), P(s0, db, yb) }; for (int i : { 0, 1, 2, 0, 2, 3 }) bo.col.push_back(q[i]); };
-                    slope(w0, mid - 0.05f, c0 - 0.5f * run, y, land, y + 8 * rise); slope(mid + 0.05f, w1, land + 0.5f * run, y + 8 * rise, c0, y + TW_F); }
-                both(w0, w1, land, D - t, y + 8 * rise - 0.25f, y + 8 * rise, conc, concM);
-                const V3 rl(0.75f, 0.2f, 0.15f); const float hr = 0.95f; bar(P(mid - 0.05f, c0, y + hr), P(mid - 0.05f, land, y + 8 * rise + hr), 0.025f, rl, 3); bar(P(mid + 0.05f, land, y + 8 * rise + hr), P(mid + 0.05f, c0, y + TW_F + hr), 0.025f, rl, 3); bar(P(mid - 0.05f, land, y + 8 * rise + hr), P(mid + 0.05f, land, y + 8 * rise + hr), 0.025f, rl, 3);
-                for (int i = 0; i <= 8; i += 2) { bar(P(mid - 0.05f, c0 + i * run, y + i * rise), P(mid - 0.05f, c0 + i * run, y + i * rise + hr), 0.015f, steel, steelM); if (i) bar(P(mid + 0.05f, land - i * run, y + (8 + i) * rise), P(mid + 0.05f, land - i * run, y + (8 + i) * rise + hr), 0.015f, steel, steelM); }
-                { block((w0 + w1) / 2 - 0.5f, (w0 + w1) / 2 + 0.5f, D - t - 0.03f, D - t, y + 8 * rise + 2.1f, y + 8 * rise + 2.22f, V3(1.0f, 0.97f, 0.9f), 6); const V3 L = P((w0 + w1) / 2, D - t - 0.5f, y + 8 * rise + 2.0f); bo.light(L.x, L.y, L.z, V3(0.8f, 0.8f, 0.75f)); }   // (a lamp on each half landing)
+                    slope(w0, mid - 0.05f, c0 - 0.5f * run, y, land, y + 10 * rise); slope(mid + 0.05f, w1, land + 0.5f * run, y + 10 * rise, c0, y + TW_F); }
+                both(w0, w1, land, D - t, y + 10 * rise - 0.25f, y + 10 * rise, conc, concM);
+                const V3 rl(0.75f, 0.2f, 0.15f); const float hr = 0.95f; bar(P(mid - 0.05f, c0, y + hr), P(mid - 0.05f, land, y + 10 * rise + hr), 0.025f, rl, 3); bar(P(mid + 0.05f, land, y + 10 * rise + hr), P(mid + 0.05f, c0, y + TW_F + hr), 0.025f, rl, 3); bar(P(mid - 0.05f, land, y + 10 * rise + hr), P(mid + 0.05f, land, y + 10 * rise + hr), 0.025f, rl, 3);
+                for (int i = 0; i <= 10; i += 2) { bar(P(mid - 0.05f, c0 + i * run, y + i * rise), P(mid - 0.05f, c0 + i * run, y + i * rise + hr), 0.015f, steel, steelM); if (i) bar(P(mid + 0.05f, land - i * run, y + (10 + i) * rise), P(mid + 0.05f, land - i * run, y + (10 + i) * rise + hr), 0.015f, steel, steelM); }
+                { block((w0 + w1) / 2 - 0.5f, (w0 + w1) / 2 + 0.5f, D - t - 0.03f, D - t, y + 10 * rise + 2.1f, y + 10 * rise + 2.22f, V3(1.0f, 0.97f, 0.9f), 6); const V3 L = P((w0 + w1) / 2, D - t - 0.5f, y + 10 * rise + 2.0f); bo.light(L.x, L.y, L.z, V3(0.8f, 0.8f, 0.75f)); }   // (a lamp on each half landing)
             }
             if (isRoof) {   // its parapet, waist high: cover all round
                 const V3 pc = stone; both(-A, A, 0, 0.3f, y, y + 1.0f, pc, concM); both(-A, -A + 0.3f, 0.3f, D, y, y + 1.0f, pc, concM); both(A - 0.3f, A, 0.3f, D, y, y + 1.0f, pc, concM); both(-A + 0.3f, w0 - 0.2f, D - 0.3f, D, y, y + 1.0f, pc, concM); both(l1 + 0.2f, A - 0.3f, D - 0.3f, D, y, y + 1.0f, pc, concM);
@@ -105,7 +115,7 @@
                 auto wall = [&](float u0, float u1, float ya, float yb) { const V3 q0 = X(u0, 0, 0); (void)q0; if (w == 0) solid(u0, u1, 0, t, ya, yb); else if (w == 1) solid(u0, u1, D - t, D, ya, yb); else if (w == 2) solid(-A, -A + t, u0, u1, ya, yb); else solid(A - t, A, u0, u1, ya, yb); };
                 for (int j = 0; j < nb; j++) { const float u0 = L0 + j * bw, u1 = u0 + bw; const bool door = w == 0 && k == 0 && j == nb / 2, core = w == 1 && u1 > w0 - 0.2f && u0 < l1 + 0.2f;
                     if (core) { flat3(u0, u1, y, yt, stone, concM); wall(u0, u1, y, cy); if (u1 < w0 || u0 > l1) lining(u0, u1, y, cy); else lining(u0, u1, y, cy); continue; }
-                    float g0 = u0 + 0.2f * bw, g1 = u0 + 0.8f * bw, ys = y + 0.28f * TW_F, yh = y + 0.82f * TW_F; if (k == 0) { g0 = u0 + 0.09f * bw; g1 = u1 - 0.09f * bw; ys = y + 0.4f; yh = y + 2.6f; } if (door) { ys = y; yh = y + 2.5f; }
+                    float g0 = u0 + 0.2f * bw, g1 = u0 + 0.8f * bw, ys = y + 0.28f * TW_F, yh = y + 0.82f * TW_F; if (k == 0) { g0 = u0 + 0.09f * bw; g1 = u1 - 0.09f * bw; ys = y + 0.45f; yh = y + 3.1f; } if (door) { ys = y; yh = y + 2.9f; }
                     if (k == 0) { flat3(u0, g0, y, yt, stone, concM); flat3(g1, u1, y, yt, stone, concM); flat3(g0, g1, y, ys, stone, concM); flat3(g0, g1, yh, yt, stone, concM); } else { skin(u0, g0, y, yt); skin(g1, u1, y, yt); skin(g0, g1, y, ys); skin(g0, g1, yh, yt); }
                     lining(u0, g0, y, cy); lining(g1, u1, y, cy); lining(g0, g1, y, ys); lining(g0, g1, yh, cy); wall(u0, g0, y, cy); wall(g1, u1, y, cy); if (ys > y) wall(g0, g1, y, ys); wall(g0, g1, yh, cy);
                     { const V3 rc = k == 0 ? stone * 0.8f : V3(0.62f, 0.61f, 0.58f); const V3 c = X((g0 + g1) / 2, t / 2, (ys + yh) / 2); const float rm = k == 0 ? concM : 3;   // the opening's own sides
@@ -114,17 +124,17 @@
                     if (door) { rail(g0, g0 + 0.08f, ys, yh); rail(g1 - 0.08f, g1, ys, yh); rail(g0, g1, yh - 0.1f, yh); block(g0 - 0.5f, g1 + 0.5f, -1.5f, 0.02f, yh + 0.12f, yh + 0.3f, frame, blackM); block(g0 - 0.4f, g1 + 0.4f, -1.4f, -0.1f, yh + 0.10f, yh + 0.125f, V3(1.0f, 0.95f, 0.85f), 6); const V3 L = P((g0 + g1) / 2, -0.8f, yh); bo.light(L.x, L.y, L.z, V3(1.0f, 0.9f, 0.75f)); continue; }   // (a lit canopy over the door)
                     const bool gone = k > 0 && !flat(k) && (bare || (j + k) % 3 == 1); if (gone && !bare) { rail(g0, g0 + 0.05f, ys, yh); rail(g1 - 0.05f, g1, ys, yh); }
                     if (gone) continue;
-                    rail(g0, g0 + 0.05f, ys, yh); rail(g1 - 0.05f, g1, ys, yh); rail(g0, g1, ys, ys + 0.05f); rail(g0, g1, yh - 0.05f, yh); rail((g0 + g1) / 2 - 0.025f, (g0 + g1) / 2 + 0.025f, ys, yh); if (k > 0) rail(g0, g1, y + 1.95f, y + 2.0f);
+                    rail(g0, g0 + 0.05f, ys, yh); rail(g1 - 0.05f, g1, ys, yh); rail(g0, g1, ys, ys + 0.05f); rail(g0, g1, yh - 0.05f, yh); rail((g0 + g1) / 2 - 0.025f, (g0 + g1) / 2 + 0.025f, ys, yh); if (k > 0) rail(g0, g1, y + 2.35f, y + 2.4f);
                     if (w == 0) pane(g0, g1, gi - 0.02f, gi + 0.02f, ys, yh); else if (w == 1) pane(g0, g1, D - gi - 0.02f, D - gi + 0.02f, ys, yh); else if (w == 2) pane(-A + gi - 0.02f, -A + gi + 0.02f, g0, g1, ys, yh); else pane(A - gi - 0.02f, A - gi + 0.02f, g0, g1, ys, yh); }
                 if (k == 1 && w != 1) facadeFace(bo.fac, X(L0, 0, 0), X(L1, 0, 0), ctr, 0, nb * 3.4f, 3.3f / TW_F, fy, fy + TW_F, roof, V3(0.66f, 0.65f, 0.62f));   // (every sill and head standing off the wall)
                 if (k == 0) { const float e = 0.12f; if (w == 0) block(-A - e, A + e, -e, 0, yt - 0.3f, yt, stone, concM); else if (w == 1) block(-A - e, A + e, D, D + e, yt - 0.3f, yt, stone, concM); else if (w == 2) block(-A - e, -A, 0, D, yt - 0.3f, yt, stone, concM); else block(A, A + e, 0, D, yt - 0.3f, yt, stone, concM); } };
             for (int w = 0; w < 4; w++) side(w);
             // a floor of flats: a glass front across the landing, a door in it (the user: "no doorway in the glass")
-            const float lob = c0 - 2.6f;   // (the landing before the core)
-            if (flat(k)) { const float f0 = w0 - 0.2f, f1 = l1 + 0.2f, e0 = -0.55f, e1 = 0.5f, dg = lob + 0.04f; for (int q = 0; q < 2; q++) { const float a0 = q ? e1 : f0, a1 = q ? f1 : e0; pane(a0, a1, lob + 0.02f, lob + 0.06f, y + 0.12f, y + 2.2f); both(a0, a1, lob, lob + 0.08f, y, y + 0.12f, frame, blackM); }
-                both(f0, f1, lob, lob + 0.08f, y + 2.2f, cy, paint, tp->wallMat); block(f0, f1, lob - 0.01f, lob + 0.09f, y + 2.17f, y + 2.24f, frame, blackM); for (float q : { f0, e0 - 0.06f, e1, f1 - 0.06f }) both(q, q + 0.06f, lob - 0.01f, lob + 0.09f, y, y + 2.2f, frame, blackM);
+            const float lob = c0 - 3.4f;   // (the landing before the core)
+            if (flat(k)) { const float f0 = w0 - 0.2f, f1 = l1 + 0.2f, e0 = -0.75f, e1 = 0.75f, dg = lob + 0.04f; for (int q = 0; q < 2; q++) { const float a0 = q ? e1 : f0, a1 = q ? f1 : e0; pane(a0, a1, lob + 0.02f, lob + 0.06f, y + 0.12f, y + 2.45f); both(a0, a1, lob, lob + 0.08f, y, y + 0.12f, frame, blackM); }
+                both(f0, f1, lob, lob + 0.08f, y + 2.45f, cy, paint, tp->wallMat); block(f0, f1, lob - 0.01f, lob + 0.09f, y + 2.42f, y + 2.49f, frame, blackM); for (float q : { f0, e0 - 0.06f, e1, f1 - 0.06f }) both(q, q + 0.06f, lob - 0.01f, lob + 0.09f, y, y + 2.45f, frame, blackM);
                 for (float q : { f0, l1 + 0.12f }) both(q, q + 0.08f, lob, c0, y, cy, paint, tp->wallMat);
-                const V3 h = P(e0, dg, y + 0.01f); bo.idoors.insert(bo.idoors.end(), { h.x, h.y, h.z, a.x, a.z, e1 - e0, 2.15f, 0.05f, 0.42f, 0.27f, 0.16f }); }
+                const V3 h = P(e0, dg, y + 0.01f); bo.idoors.insert(bo.idoors.end(), { h.x, h.y, h.z, a.x, a.z, e1 - e0, 2.4f, 0.05f, 0.42f, 0.27f, 0.16f }); }
             // what is on it
             const V3 wood(0.95f, 0.85f, 0.72f), dark(0.85f, 0.85f, 0.85f); const float I0 = t + 0.02f;
             auto plant = [&](float x2, float z2) { both(x2 - 0.2f, x2 + 0.2f, z2 - 0.2f, z2 + 0.2f, y, y + 0.45f, dark, blackM); for (int q = 0; q < 3; q++) { const float rr = 0.34f - q * 0.08f; block(x2 - rr, x2 + rr, z2 - rr, z2 + rr, y + 0.5f + q * 0.3f, y + 0.78f + q * 0.3f, W1, leafM); } };
@@ -137,37 +147,39 @@
                 both(s0, s1, d0, d1, y, y + 2.0f, wood, darkM); const float df = fd > 0 ? d1 : d0; for (int q = 0; q < 4; q++) quad(M, P(s0 + 0.05f, df + fd * 0.01f, y + 0.15f + q * 0.46f), P(s1 - 0.05f, df + fd * 0.01f, y + 0.15f + q * 0.46f), P(s1 - 0.05f, df + fd * 0.01f, y + 0.5f + q * 0.46f), P(s0 + 0.05f, df + fd * 0.01f, y + 0.5f + q * 0.46f), W1, goodsM, (s1 - s0) * 0.9f, 0.25f, P((s0 + s1) / 2, df + fd * 9, y)); };
             auto sofa = [&](float s0, float s1, float z2, int fd) { const float zb = z2 + fd * 0.45f; both(s0, s1, std::min(z2, zb), std::max(z2, zb), y + 0.08f, y + 0.42f, W1, fabM); block(s0, s1, std::min(zb, zb + fd * 0.2f), std::max(zb, zb + fd * 0.2f), y + 0.08f, y + 0.85f, W1, fabM); for (float e : { s0, s1 - 0.16f }) block(e, e + 0.16f, std::min(z2, zb), std::max(z2, zb), y + 0.08f, y + 0.62f, W1, fabM); };
             auto table = [&](float s0, float s1, float d0, float d1, float h) { block(s0, s1, d0, d1, y + h - 0.05f, y + h, wood, darkM); for (float e : { s0 + 0.04f, s1 - 0.12f }) for (float g : { d0 + 0.04f, d1 - 0.12f }) block(e, e + 0.08f, g, g + 0.08f, y, y + h - 0.05f, dark, blackM); solid(s0, s1, d0, d1, y, y + h); };
-            // an inside wall along d at s, a doorway 1.2 m wide in it
-            auto inner = [&](float s, float d0, float d1, float dd, bool glassy) { auto bit = [&](float a0, float a1) { if (a1 - a0 < 0.05f) return; if (glassy) { both(s - 0.06f, s + 0.06f, a0, a1, y, y + 0.9f, paint, tp->wallMat); pane(s - 0.02f, s + 0.02f, a0, a1, y + 0.9f, y + 2.2f); both(s - 0.06f, s + 0.06f, a0, a1, y + 2.2f, cy, paint, tp->wallMat); } else both(s - 0.06f, s + 0.06f, a0, a1, y, cy, paint, tp->wallMat); };
-                bit(d0, dd - 0.6f); bit(dd + 0.6f, d1); both(s - 0.06f, s + 0.06f, dd - 0.6f, dd + 0.6f, y + 2.15f, cy, paint, tp->wallMat); for (float e : { dd - 0.66f, dd + 0.6f }) block(s - 0.08f, s + 0.08f, e, e + 0.06f, y, y + 2.2f, wood, darkM); block(s - 0.08f, s + 0.08f, dd - 0.66f, dd + 0.66f, y + 2.15f, y + 2.21f, wood, darkM); };
+            // an inside wall along d at s, a doorway 1.6 m wide in it
+            auto inner = [&](float s, float d0, float d1, float dd, bool glassy) { auto bit = [&](float a0, float a1) { if (a1 - a0 < 0.05f) return; if (glassy) { both(s - 0.06f, s + 0.06f, a0, a1, y, y + 0.9f, paint, tp->wallMat); pane(s - 0.02f, s + 0.02f, a0, a1, y + 0.9f, y + 2.45f); both(s - 0.06f, s + 0.06f, a0, a1, y + 2.45f, cy, paint, tp->wallMat); } else both(s - 0.06f, s + 0.06f, a0, a1, y, cy, paint, tp->wallMat); };
+                bit(d0, dd - 0.8f); bit(dd + 0.8f, d1); both(s - 0.06f, s + 0.06f, dd - 0.8f, dd + 0.8f, y + 2.4f, cy, paint, tp->wallMat); for (float e : { dd - 0.86f, dd + 0.8f }) block(s - 0.08f, s + 0.08f, e, e + 0.06f, y, y + 2.45f, wood, darkM); block(s - 0.08f, s + 0.08f, dd - 0.86f, dd + 0.86f, y + 2.4f, y + 2.46f, wood, darkM); };
             // three rooms abreast, a passage across before the core. (the user: "You have walls going to windows") every inside wall meets the
             // outside at a pier between two windows, never in one: the nearest bay's edge, of the front's bays and the sides'
             const int nf = std::max(3, (int)roundf(2 * A / 3.4f)) | 1, ns = std::max(3, (int)roundf(D / 3.4f)); auto pier = [](float want, float L0, float L, int n2) { const float bw = L / n2; int j = (int)roundf((want - L0) / bw); j = std::max(1, std::min(n2 - 1, j)); return L0 + j * bw; };
-            const float sR = pier(A * 0.44f, -A, 2 * A, nf), sL = -sR; float dEnd = pier(lob - 0.4f, 0, D, ns); if (dEnd > c0 - 1.3f) dEnd -= D / ns;
+            const float sR = pier(A * 0.44f, -A, 2 * A, nf), sL = -sR; float dEnd = pier(lob - 0.4f, 0, D, ns); if (dEnd > c0 - 2.2f) dEnd -= D / ns;
             auto across = [&](float s0, float s1) { both(s0, s1, dEnd - 0.06f, dEnd + 0.06f, y, cy, paint, tp->wallMat); };
             if (k == 0) {   // the lobby: a desk, somewhere to sit, plants, a mat
                 const float rx = A - 2.6f; both(rx - 1.3f, rx + 1.3f, 3.6f, 4.2f, y, y + 1.05f, wood, darkM); block(rx - 1.36f, rx + 1.36f, 3.54f, 4.26f, y + 1.05f, y + 1.1f, W1, lamM); block(rx + 0.2f, rx + 0.7f, 3.95f, 3.99f, y + 1.18f, y + 1.5f, dark, blackM); chair(rx, 5.0f, 1);
-                const float sx = -A + 2.7f; sofa(sx - 1.1f, sx + 1.1f, 2.0f, -1); sofa(sx - 1.1f, sx + 1.1f, 4.2f, 1); table(sx - 0.6f, sx + 0.6f, 2.75f, 3.45f, 0.42f); for (float e : { -A + 0.8f, A - 0.8f }) for (float g : { 0.9f, c0 - 0.8f }) plant(e, g); quad(M, P(-1.2f, 0.5f, y + 0.008f), P(1.2f, 0.5f, y + 0.008f), P(1.2f, 2.0f, y + 0.008f), P(-1.2f, 2.0f, y + 0.008f), W1, kit("rubber"), 2, 1.3f, P(0, 1, y + 9)); }
+                const float sx = -A + 2.7f; sofa(sx - 1.1f, sx + 1.1f, 2.0f, -1); sofa(sx - 1.1f, sx + 1.1f, 4.8f, 1); table(sx - 0.6f, sx + 0.6f, 3.05f, 3.75f, 0.42f); for (float e : { -1.0f, 1.0f }) both(e * A * 0.5f - 0.3f, e * A * 0.5f + 0.3f, c0 * 0.62f, c0 * 0.62f + 0.6f, y, cy, stone, concM); for (float e : { -A + 0.8f, A - 0.8f }) for (float g : { 0.9f, c0 - 0.8f }) plant(e, g); quad(M, P(-1.2f, 0.5f, y + 0.008f), P(1.2f, 0.5f, y + 0.008f), P(1.2f, 2.0f, y + 0.008f), P(-1.2f, 2.0f, y + 0.008f), W1, kit("rubber"), 2, 1.3f, P(0, 1, y + 9)); }
             else if (bare) {   // being fitted out: bare columns, crates, pallets, a stack of boards
-                for (float e : { -A * 0.45f, A * 0.45f }) both(e - 0.22f, e + 0.22f, c0 * 0.45f, c0 * 0.45f + 0.44f, y, cy, conc, concM);
+                for (float e : { -A * 0.45f, A * 0.45f }) for (float g : { c0 * 0.3f, c0 * 0.68f }) both(e - 0.25f, e + 0.25f, g, g + 0.5f, y, cy, conc, concM);
                 // its boxes and barrels are the physics ones (actors/physobj.h: shoved, shot and blown about), not drawn: crates, some
                 // with one on top, and a drum or two
                 auto stock = [&](int kind, float s, float d) { const V3 c = P(s, d, y); bo.iprops.insert(bo.iprops.end(), { (float)(100 + kind), c.x, y, c.z, atan2f(a.z, a.x) + r.r(-0.3f, 0.3f) }); };
-                for (int i = 0; i < 7; i++) { const float s = r.r(-A + 1.2f, A - 2.4f), d = 1.3f + i * (lob - 2.6f) / 7; if (fabsf(s + 0.6f) < 0.9f && d > lob - 2.2f) continue;
+                for (int i = 0; i < 9; i++) { const float s = r.r(-A + 1.2f, A - 2.4f), d = 1.3f + i * (lob - 2.6f) / 9; if (fabsf(s + 0.6f) < 1.4f && d > lob - 2.2f) continue;
                     if (i % 3 == 2) { stock(3, s, d); stock(3, s + 1.15f, d + r.r(-0.1f, 0.2f)); } else { stock(2, s, d); if (r.f() < 0.5f) stock(12, s, d); if (r.f() < 0.4f) stock(r.f() < 0.5f ? 2 : 3, s + 1.2f, d); } } }
             else if (k % 4 == 1) {   // a flat: the living room, a bedroom either side
-                inner(sL, I0, dEnd, 2.6f, false); inner(sR, I0, dEnd, 4.2f, false); across(-A + t, sL); across(sR, A - t);
+                inner(sL, I0, dEnd, dEnd - 2.4f, false); inner(sR, I0, dEnd, dEnd - 1.6f, false); across(-A + t, sL); across(sR, A - t);
                 { const float a0 = sL + 0.75f, a1 = a0 + 0.5f; both(a0 - 0.2f, a1, 1.7f, 4.1f, y + 0.08f, y + 0.42f, W1, fabM); block(a0 - 0.4f, a0 - 0.2f, 1.7f, 4.1f, y + 0.08f, y + 0.85f, W1, fabM); for (float g : { 1.7f, 3.94f }) block(a0 - 0.4f, a1, g, g + 0.16f, y + 0.08f, y + 0.62f, W1, fabM); }   // the sofa, its back to one wall
                 table(-0.5f, 0.3f, 2.3f, 3.5f, 0.4f); quad(M, P(-1.7f, 1.6f, y + 0.01f), P(1.7f, 1.6f, y + 0.01f), P(1.7f, 3.5f, y + 0.01f), P(-1.7f, 3.5f, y + 0.01f), V3(0.9f, 0.6f, 0.5f), fabM, 3, 2, P(0, 2, y + 9)); both(sR - 0.5f, sR - 0.1f, 1.0f, 2.8f, y, y + 0.5f, wood, darkM); block(sR - 0.16f, sR - 0.1f, 1.1f, 2.7f, y + 0.8f, y + 1.7f, dark, blackM); plant(sL + 0.6f, 0.9f);   // (the television on the other)
-                
+                if (dEnd > 8.5f) {   // a kitchen along the wall behind it, and a table to eat at
+                    const float k0 = 5.2f, k1 = std::min(dEnd - 3.0f, 8.6f); both(sR - 0.7f, sR - 0.08f, k0, k1, y, y + 0.9f, V3(0.9f, 0.9f, 0.88f), lamM); block(sR - 0.72f, sR - 0.08f, k0 - 0.02f, k1 + 0.02f, y + 0.9f, y + 0.94f, wood, darkM); block(sR - 0.42f, sR - 0.08f, k0, k1, y + 1.6f, y + 2.3f, V3(0.9f, 0.9f, 0.88f), lamM); both(sR - 0.78f, sR - 0.08f, k1 + 0.04f, k1 + 0.74f, y, y + 1.85f, steel, steelM);
+                    const float e = sL + 1.6f; table(e - 0.5f, e + 0.5f, 5.6f, 7.2f, 0.75f); for (float g : { 6.0f, 6.8f }) { block(e - 1.0f, e - 0.6f, g - 0.2f, g + 0.2f, y + 0.42f, y + 0.47f, wood, darkM); block(e + 0.6f, e + 1.0f, g - 0.2f, g + 0.2f, y + 0.42f, y + 0.47f, wood, darkM); for (float q : { -0.95f, -0.65f, 0.65f, 0.95f }) block(e + q - 0.02f, e + q + 0.02f, g - 0.18f, g + 0.18f, y, y + 0.42f, wood, darkM); } }
                 for (int q = -1; q <= 1; q += 2) { const float e = q * (A * 0.72f); both(e - 0.8f, e + 0.8f, 1.0f, 3.0f, y + 0.1f, y + 0.5f, q > 0 ? V3(0.75f, 0.85f, 0.95f) : V3(1.0f, 0.75f, 0.7f), q > 0 ? tealM : fabM); block(e - 0.85f, e + 0.85f, 0.9f, 1.0f, y, y + 1.05f, wood, darkM); for (float g : { -0.4f, 0.4f }) block(e + g - 0.3f, e + g + 0.3f, 1.05f, 1.45f, y + 0.5f, y + 0.62f, V3(0.95f, 0.95f, 0.93f), 3); shelf(e - 0.7f, e + 0.7f, dEnd - 0.5f, dEnd - 0.08f, -1); } }
             else {   // offices: a meeting room, the desks, the manager's
-                inner(sL, I0, dEnd, dEnd - 1.0f, true); inner(sR, I0, dEnd, 2.0f, true); across(-A + t, sL); across(sR, A - t);
-                { const float e = (-A + t + sL) / 2, h = std::min(0.75f, (sL + A) / 2 - 1.1f); table(e - h, e + h, 1.6f, dEnd - 1.9f, 0.75f); for (float g = 2.0f; g < dEnd - 2.0f; g += 0.9f) { chair(e - h - 0.35f, g, 1); chair(e + h + 0.35f, g, 1); } block(e - 0.9f, e + 0.9f, dEnd - 0.1f, dEnd - 0.07f, y + 1.0f, y + 2.0f, V3(0.96f, 0.97f, 0.98f), 3); }
+                inner(sL, I0, dEnd, dEnd - 1.2f, true); inner(sR, I0, dEnd, 2.4f, true); across(-A + t, sL); across(sR, A - t);
+                { const float e = (-A + t + sL) / 2, h = std::min(0.75f, (sL + A) / 2 - 1.1f); table(e - h, e + h, 1.6f, dEnd - 1.9f, 0.75f); for (float g = 2.1f; g < dEnd - 2.0f; g += 1.2f) { chair(e - h - 0.35f, g, 1); chair(e + h + 0.35f, g, 1); } block(e - 0.9f, e + 0.9f, dEnd - 0.1f, dEnd - 0.07f, y + 1.0f, y + 2.0f, V3(0.96f, 0.97f, 0.98f), 3); }
                 { const float e = (A - t + sR) / 2; desk(e, dEnd - 2.0f, 1); shelf(e - 0.8f, e + 0.8f, dEnd - 0.45f, dEnd - 0.08f, -1); plant(A - 0.8f, 0.9f); }
-                const int cols = std::max(1, (int)((sR - sL - 1.0f) / 2.0f)); for (int j = 0; j < cols; j++) { const float e = (sL + sR) / 2 + (j - (cols - 1) / 2.0f) * 2.1f; desk(e, 1.7f, -1); desk(e, 2.5f, 1); if (dEnd > 6.3f && fabsf(e + 0.6f) > 1.2f) desk(e, 4.8f, 1); } }
+                for (int q = -1; q <= 1; q += 2) for (float e = 2.2f; e < sR - 1.3f; e += 2.6f) for (float g = 2.3f; g + 0.8f < dEnd - 1.8f; g += 4.2f) { desk(q * e, g, -1); desk(q * e, g + 0.8f, 1); } }   // (an aisle up the middle, and room to walk between)
             // its light: panels in the ceiling, and the room for the shaders (4.0)
-            const int nl = std::max(2, (int)roundf(2 * A / 4.0f)); for (int i = 0; i < nl; i++) for (int j = 0; j < 2; j++) { const float s = -A + 2 * A * (i + 0.5f) / nl, d = 1.8f + j * (c0 - 3.2f); if (!bare) quad(M, P(s - 0.6f, d - 0.15f, cy - 0.02f), P(s + 0.6f, d - 0.15f, cy - 0.02f), P(s + 0.6f, d + 0.15f, cy - 0.02f), P(s - 0.6f, d + 0.15f, cy - 0.02f), V3(1.0f, 0.96f, 0.88f), 6, 1, 1, P(s, d, y)); if (j == 0 && (i & 1) == 0) { const V3 L = P(s, d + 1.5f, cy - 0.25f); bo.light(L.x, L.y, L.z, V3(1.0f, 0.93f, 0.8f) * (bare ? 0.5f : 1.0f)); } }
+            const int nl = std::max(2, (int)roundf(2 * A / 4.0f)); for (int i = 0; i < nl; i++) for (int j = 0; j < 3; j++) { const float s = -A + 2 * A * (i + 0.5f) / nl, d = 2.0f + j * (c0 - 3.6f) / 2; if (!bare) quad(M, P(s - 0.6f, d - 0.15f, cy - 0.02f), P(s + 0.6f, d - 0.15f, cy - 0.02f), P(s + 0.6f, d + 0.15f, cy - 0.02f), P(s - 0.6f, d + 0.15f, cy - 0.02f), V3(1.0f, 0.96f, 0.88f), 6, 1, 1, P(s, d, y)); if (j != 1 && (i & 1) == (j >> 1)) { const V3 L = P(s, d + 1.5f, cy - 0.25f); bo.light(L.x, L.y, L.z, V3(1.0f, 0.93f, 0.8f) * (bare ? 0.5f : 1.0f)); } }
             if (k > 0 && !flat(k)) { const V3 c = P(A - 1.8f, c0 - 0.9f, y); roofRooms.insert(roofRooms.end(), { c.x, y, c.z, -a.x, -a.z }); }   // (a crate to find)
         }
         // the whole tower is one place to the shaders, lit by the day (scene.h: the zone of a walkUps is a daylit one). A zone a floor

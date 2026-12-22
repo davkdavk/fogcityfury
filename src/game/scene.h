@@ -47,8 +47,6 @@ static void rtFeed(V3 cam) {
 #endif
 // 4.0 indoors: the rooms nearest the camera and the lamps inside them, for shaders.h's indoorK and indoorLight
 static int g_zoneN = 0, g_ilN = 0; static float g_zone[8][12], g_il[8][7], g_camIn = 0; static int g_zoneGen = -1; static V3 g_zoneCam(1e9f, 0, 0); static size_t g_zoneNeon = 0;   // (g_il: x y z range r g b)
-static bool inZone(const float* z, V3 p, float pad) { float dx = p.x - z[0], dz = p.z - z[2]; float lx = dx * z[7] + dz * z[8], lz = dx * z[9] + dz * z[10];
-    return fabsf(lx) < z[3] + pad && fabsf(lz) < z[4] + pad && p.y > z[5] - 0.3f && p.y < z[6] + 0.3f; }
 // 4.4 light probes in the rooms (the user: bounce light, Medium and High). Each room near the camera has four probes, two
 // across by two deep at head height; each holds what it sees in six directions (an ambient cube): the room's lamps'
 // light bounced once off its floor, walls and ceiling (rgb), and how much of the sky shows through its front (a). Worked
@@ -76,6 +74,7 @@ static void bakeProbes() {
                 float* o = &g_probe[((z * 4 + q) * 6 + k) * 4]; o[0] = sum.x / NR; o[1] = sum.y / NR; o[2] = sum.z / NR; o[3] = sky / NR; } } }
 }
 static V3 g_zoneEye(0, 0, 0); static bool g_zoneEyeSet = false;
+static uint8_t g_zoneNearDark[8];   // (6.2 which of the rooms the shaders know of are dark)
 static bool dayZone(const float* z) { for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; if (fabsf(q[0] + q[3] * q[6] * 0.5f - z[0]) < 0.5f && fabsf(q[1] + q[4] * q[6] * 0.5f - z[2]) < 0.5f) return true; } return false; }   // (6.2 a tower's: lit through its windows)
 static void pickIndoors(V3 cam) {
     static int lastEpoch = -1; if (g_zoneGen == W.gen && g_zoneNeon == W.neon.size() && len(cam - g_zoneCam) < 0.05f && lastEpoch == g_zoneEpoch) return; lastEpoch = g_zoneEpoch; g_zoneGen = W.gen; g_zoneNeon = W.neon.size(); g_zoneCam = cam; g_zoneN = g_ilN = 0; g_camIn = 0;   // (once a camera place)
@@ -83,10 +82,10 @@ static void pickIndoors(V3 cam) {
     const std::vector<float>& Z = W.zones; std::vector<std::pair<float, int>> near;
     for (size_t i = 0; i + 10 < Z.size(); i += 11) { float d = hypotf(Z[i] - cam.x, Z[i + 2] - cam.z) - std::max(Z[i + 3], Z[i + 4]); if (d < 60) near.push_back({ d, (int)i }); }
     std::sort(near.begin(), near.end());
-    static int zIdx[8]; for (size_t k = 0; k < near.size() && g_zoneN < 8; k++) { zIdx[g_zoneN] = near[k].second / 11; memcpy(g_zone[g_zoneN], &Z[near[k].second], 11 * sizeof(float)); if (inZone(g_zone[g_zoneN], cam, 0.1f)) g_camIn = dayZone(g_zone[g_zoneN]) ? 0.3f : 1.0f; g_zoneN++; }
+    static int zIdx[8]; memset(g_zoneNearDark, 0, sizeof g_zoneNearDark); for (size_t k = 0; k < near.size() && g_zoneN < 8; k++) { zIdx[g_zoneN] = near[k].second / 11; g_zoneNearDark[g_zoneN] = zIdx[g_zoneN] < (int)g_zoneDark.size() && g_zoneDark[zIdx[g_zoneN]]; memcpy(g_zone[g_zoneN], &Z[near[k].second], 11 * sizeof(float)); if (inZone(g_zone[g_zoneN], cam, 0.1f)) g_camIn = dayZone(g_zone[g_zoneN]) ? 0.3f : 1.0f; g_zoneN++; }
     std::vector<std::pair<float, int>> lam;
     for (size_t i = 0; i + 5 < W.neon.size(); i += 6) { V3 lp(W.neon[i], W.neon[i + 1], W.neon[i + 2]); float d = len(lp - cam); if (d > 40) continue;
-        int in = -1; for (int z = 0; z < g_zoneN && in < 0; z++) if (inZone(g_zone[z], lp, 0.05f)) in = zIdx[z]; if (in >= 0 && !(in < (int)g_zoneOff.size() && g_zoneOff[in])) lam.push_back({ d + (fabsf(lp.y - cam.y) > 3 ? 20.0f : 0.0f), (int)i }); }   // (4.1 not a room whose switch is off)
+        int in = -1; for (int z = 0; z < g_zoneN && in < 0; z++) if (inZone(g_zone[z], lp, 0.05f)) in = zIdx[z]; if (in >= 0 && !(in < (int)g_zoneOff.size() && g_zoneOff[in]) && !(in < (int)g_zoneDark.size() && g_zoneDark[in])) lam.push_back({ d + (fabsf(lp.y - cam.y) > 3 ? 20.0f : 0.0f), (int)i }); }   // (4.1 not a room whose switch is off)
     std::sort(lam.begin(), lam.end());
     bakeProbes();   // (4.4)
     if (getenv("FCF_DEBUG_INDOOR") && atoi(getenv("FCF_DEBUG_INDOOR")) == 3) for (auto& q : lam) fprintf(stderr, "lamp %.2f %.2f %.2f col %.2f %.2f %.2f\n", W.neon[q.second], W.neon[q.second + 1], W.neon[q.second + 2], W.neon[q.second + 3], W.neon[q.second + 4], W.neon[q.second + 5]);
@@ -99,7 +98,7 @@ static void setIndoors(Prog& p) {
     if (g_probeN > 0 && !g_noProbes) p.v4n("uProbe", g_probeN * 24, g_probe); p.f1("uProbesOn", g_probeN > 0 && !g_noProbes ? 1.0f : 0.0f);   // (4.4 the rooms' light probes)
     char nm[24]; p.i1("uZones", g_zoneN); p.i1("uILights", g_ilN); p.f1("uCamIn", getenv("FCF_DEBUG_INDOOR") && atoi(getenv("FCF_DEBUG_INDOOR")) >= 2 && atoi(getenv("FCF_DEBUG_INDOOR")) != 3 ? (float)atoi(getenv("FCF_DEBUG_INDOOR")) : g_camIn);
     for (int i = 0; i < g_zoneN; i++) { const float* z = g_zone[i];
-        snprintf(nm, sizeof nm, "uZoneA[%d]", i); p.v4(nm, z[0], z[1], z[2], z[3]); snprintf(nm, sizeof nm, "uZoneB[%d]", i); p.v4(nm, z[4], z[5], z[6], dayZone(z) ? 1.0f : 0.0f);
+        snprintf(nm, sizeof nm, "uZoneA[%d]", i); p.v4(nm, z[0], z[1], z[2], z[3]); snprintf(nm, sizeof nm, "uZoneB[%d]", i); p.v4(nm, z[4], z[5], z[6], g_zoneNearDark[i] && !(kit::irK > 0.3f && !(gl4on && camDepFBO)) ? 2.0f : dayZone(z) ? 1.0f : 0.0f);   // (0 lamp-lit, 1 lit by the day, 2 dark)
         snprintf(nm, sizeof nm, "uZoneC[%d]", i); p.v4(nm, z[7], z[8], z[9], z[10]); }
     for (int i = 0; i < g_ilN; i++) { const float* l = g_il[i]; snprintf(nm, sizeof nm, "uILP[%d]", i); p.v4(nm, l[0], l[1], l[2], l[3]); snprintf(nm, sizeof nm, "uILC[%d]", i); p.v4(nm, l[4], l[5], l[6], 0); }
 #else

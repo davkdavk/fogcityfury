@@ -808,9 +808,9 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     { const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0); V3 sd = pivot - body; sd.y = 0; const float sl = len(sd);
       if (sl > 0.01f) { sd = sd * (1 / sl); const float t = camRay(body, sd, sl + 0.3f); if (t < sl + 0.3f) { pivot.x = body.x + sd.x * std::max(0.0f, t - 0.3f); pivot.z = body.z + sd.z * std::max(0.0f, t - 0.3f); } } }
     // 6.2 in a tower's stairwell the camera comes in closer, gently, before the floors and flights round you make it
-    { static float wellK = 0, wT = -9; float in = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; const float dx = s->pos.x - q[0], dz = s->pos.z - q[1], d = dx * q[3] + dz * q[4], c = dx * q[4] - dz * q[3], c0 = q[6] - 4.6f;
-          if (s->pos.y > q[2] - 0.5f && s->pos.y < q[2] + q[7] * 3.25f + 2.5f && d > c0 - 2.2f && d < q[6] + 0.3f && fabsf(fabsf(c) - 1.9f) < 1.8f) in = clampf((d - c0 + 2.2f) / 1.6f, 0, 1); }
-      if (T - wT > 0.25f) wellK = in; const float gone = clampf(T - wT, 0, 0.1f); wT = T; wellK += clampf(in - wellK, -1.6f * gone, 2.6f * gone); const float k = wellK * wellK * (3 - 2 * wellK); dist += (std::min(dist, 1.15f) - dist) * k; }
+    { static float wellK = 0, wT = -9; float in = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; const float dx = s->pos.x - q[0], dz = s->pos.z - q[1], d = dx * q[3] + dz * q[4], c = dx * q[4] - dz * q[3], c0 = q[6] - World::TW_CORE;
+          if (s->pos.y > q[2] - 0.5f && s->pos.y < q[2] + q[7] * World::TW_F + 2.5f && d > c0 - 2.2f && d < q[6] + 0.3f && c > -5.3f && c < -0.3f) in = clampf((d - c0 + 2.2f) / 1.6f, 0, 1); }
+      if (T - wT > 0.25f) wellK = in; const float gone = clampf(T - wT, 0, 0.1f); wT = T; wellK += clampf(in - wellK, -1.6f * gone, 2.6f * gone); const float k = wellK * wellK * (3 - 2 * wellK); dist += (std::min(dist, 1.5f) - dist) * k; }
     const float minD = 0.25f;   // (it was 0.7 in the town: that held it 0.7 m back even through a wall right behind you)
     { const V3 rt = yawRight(yaw), upv2(0, 1, 0); float dd = camRay(pivot, D * -1.0f, dist + 0.4f) - 0.4f;
       for (V3 off : { rt * 0.28f, rt * -0.28f, upv2 * 0.2f, upv2 * -0.2f }) { const float ol = len(off); if (camRay(pivot, off * (1 / ol), ol + 0.05f) < ol + 0.05f) continue;   // (that corner of the lens starts in a wall: not counted)
@@ -861,6 +861,7 @@ namespace br { static void draw(Prog& p, bool lit); static bool near(V3 p, float
 static void drawShowdown(Prog& p, bool lit) {
     drawFighters(p, lit); br::draw(p, lit);
     if (lit) { p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", 0); p.v3("uPaint", V3(0.5f, 0.5f, 0.5f)); }
+    if (br::on) kit::temp(p, 0.55f);   // (6.2 found in the dark with the goggles, as the crates are)
     for (size_t i = 0; i < drops.size(); i++) {
         const Drop& d = drops[i]; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
         if (lit) { p.m4("uModel", translate(d.p)); padMesh.draw(); }
@@ -872,6 +873,7 @@ static void drawShowdown(Prog& p, bool lit) {
         else if (isKit(d.kind)) { kit::build(); p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(4.5f, 4.5f, 4.5f)))); (d.kind == D_HOLO ? kit::holoM : d.kind == D_IRSCOPE ? kit::irM : d.kind == D_GOGGLES ? kit::gogM : kit::suppM).draw(); }   // (5.7.0 an attachment, big enough to see)
         else { p.m4("uModel", mul(translate(q), mul(rotY(spin), mul(rotX(-0.35f), scale(2.3f, 2.3f, 2.3f))))); gunMesh[d.kind].draw(); }
     }
+    if (br::on) kit::temp(p, kit::ambient());
 }
 // the ring: a wall of light standing on the ground all the way round
 static void drawRing(const M4& VP, V3 cam, float hdr) {

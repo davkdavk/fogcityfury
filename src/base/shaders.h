@@ -407,26 +407,26 @@ float gAO = 1.0, gSun = -1.0;   // (3.6.10.73 the traced occlusion, set by shado
 // the floor, its half width and depth, its floor and ceiling heights, the way along and in) and the lamps in them (up to
 // 8: where, how far they reach, their colour). gIn: how far inside one this point is (0 out, 1 in), set by shadow() for
 // ambient(): inside, the sky's light comes only through the windows and the room's lamps light it. The 360 has none
-float gIn = 0.0, gDay = 0.0, gEdge = 0.0, gPane = 1.0; vec3 gWP = vec3(0.0);   // (6.2 gDay: inside a tower, whose rooms are lit through real windows; gEdge: metres to its nearest outside wall)
+float gIn = 0.0, gDark = 0.0, gDay = 0.0, gEdge = 0.0, gPane = 1.0; vec3 gWP = vec3(0.0);   // (6.2 gDay: inside a tower, whose rooms are lit through real windows; gEdge: metres to its nearest outside wall)
 #ifdef FCF_GLAPI
 uniform vec4 uZoneA[8], uZoneB[8], uZoneC[8], uILP[8], uILC[8]; uniform int uZones, uILights; uniform float uCamIn; uniform float uRtBounce;   // (4.2 1: the ray tracer brings the bounce; ambient() then leaves out its own stand-in for it)
 float indoorK(vec3 p){
-  float k = 0.0; gDay = 0.0; gPane = 1.0;
+  float k = 0.0; gDay = 0.0; gDark = 0.0; gPane = 1.0;
   for(int i = 0; i < 8; i++){ if(i >= uZones) break;
     vec3 d = p - uZoneA[i].xyz; float lx = dot(d.xz, uZoneC[i].xy), lz = dot(d.xz, uZoneC[i].zw);
     float e = max(abs(lx) - uZoneA[i].w, abs(lz) - uZoneB[i].x);
     float v = step(uZoneB[i].y - 0.3, p.y)*step(p.y, uZoneB[i].z + 0.3);
-    float w = smoothstep(0.3, 0.05, e)*v; if(w > k){ gDay = uZoneB[i].w; gEdge = max(-e, 0.0); gPane = 1.0;
+    float w = smoothstep(0.3, 0.05, e)*v; if(w > k){ gDay = uZoneB[i].w > 0.5 && uZoneB[i].w < 1.5 ? 1.0 : 0.0; gDark = uZoneB[i].w > 1.5 ? 1.0 : 0.0; gEdge = max(-e, 0.0); gPane = 1.0;
       if(gDay > 0.5){   // (6.2 the sun comes in at a tower's windows and not through its ceilings, which are thinner than the far map's texels: on its way to the sun, this point must be past the outside wall before it is above the window heads)
         vec2 l = vec2(lx, lz), s = vec2(dot(uSunDir.xz, uZoneC[i].xy), dot(uSunDir.xz, uZoneC[i].zw)), h = vec2(uZoneA[i].w, uZoneB[i].x);
-        vec2 t = (h - l*sign(s))/max(abs(s), vec2(1e-4)); float out1 = max(min(t.x, t.y), 0.0), y0 = mod(p.y - uZoneB[i].y + 0.05, 3.25);
-        gPane = 1.0 - smoothstep(2.62, 2.78, y0 + uSunDir.y*out1); } } k = max(k, w); }   // (4.4 a room's own walls fully inside it: half in, the sun striped them)
+        vec2 t = (h - l*sign(s))/max(abs(s), vec2(1e-4)); float out1 = max(min(t.x, t.y), 0.0), y0 = mod(p.y - uZoneB[i].y + 0.05, 4.0);   // (world.h TW_F)
+        gPane = 1.0 - smoothstep(3.2, 3.36, y0 + uSunDir.y*out1); } } k = max(k, w); }   // (4.4 a room's own walls fully inside it: half in, the sun striped them)
   return k;
 }
 vec3 indoorLight(vec3 p, vec3 n){
   vec3 s = vec3(0.0);
   for(int i = 0; i < 8; i++){ if(i >= uILights) break;
-    vec3 L = uILP[i].xyz - p; float d = length(L); float a = clamp(1.0 - d/uILP[i].w, 0.0, 1.0); a *= a; if(gDay > 0.5 && (L.y < -0.3 || L.y > 3.2)) a = 0.0;   // (6.2 not through a tower's floors)
+    vec3 L = uILP[i].xyz - p; float d = length(L); float a = clamp(1.0 - d/uILP[i].w, 0.0, 1.0); a *= a; if(gDay > 0.5 && (L.y < -0.3 || L.y > 3.9)) a = 0.0;   // (6.2 not through a tower's floors)
    
     s += uILC[i].rgb*a*(0.35 + 0.65*max(dot(n, L/max(d, 1e-3)), 0.0)); }
   return s;
@@ -637,6 +637,7 @@ vec3 fogLight(vec3 rd, float d){
 }
 #endif
 vec3 applyFog(vec3 c, vec3 wp){
+  c *= mix(1.0, 0.012, gDark*gIn);   // 6.2 (the user: "have some buildings dark inside for BR so that you need the IR goggles to find the loot") the power is cut: what is in there is all but black, glowing or not
   float d = length(wp-uCamPos);
   float bank = uFogNoise > 0.0 ? 1.0 + uFogNoise*(fbm(wp.xz*0.011 + vec2(uTime*0.035, uTime*0.02)) - 0.45)*1.5 : 1.0;
   vec3 fc = uSkyHor + uSunCol*0.12*pow(max(dot(normalize(wp-uCamPos),uSunDir),0.0), 6.0);
