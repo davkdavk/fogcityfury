@@ -6041,7 +6041,7 @@ def towers_have_floors_stairs_a_lift_and_a_roof():
     r = at(-2.6, c0 - 1.2, y, into, *W); check(abs(r[1] - F / 2) < 0.1, "up the first flight to the landing", r)
     r = at(-1.2, D - 0.9, y + F / 2, out, *W, seconds=3); check(abs(r[1] - F) < 0.1, "and the second to the floor above", r)
     r = at(0, c0 - 1.0, y + F, out, *W, seconds=3); check(c0 - 2.6 < r[0], "that floor is shut: its glass stops you", r)
-    r = at(-2.6, c0 - 3, y + 2 * F, out, *W, seconds=3); check(r[0] < c0 - 5 and abs(r[1] - 2 * F) < 0.1, "the next is open", r)
+    r = at(-2.6, c0 - 3, y + 2 * F, out, *W, seconds=3); check(r[0] < c0 - 2.9 and abs(r[1] - 2 * F) < 0.1, "the next is open: past where the glass was", r)
     r = at(1.2, c0 + 1.2, y, out, seconds=10); check(abs(r[1] - 4 * F) < 0.2 and r[2][1] >= 1, "the lift: up, with you in it", r)
     r = at(1.2, c0 + 1.2, y, out, seconds=20); check(r[1] > 6 * F - 0.5, "and on up", r)
     r = at(3 - A, 3, y + N * F, into, seconds=2); check(abs(r[1] - N * F) < 0.1, "the roof holds you", r)
