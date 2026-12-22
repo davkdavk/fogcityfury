@@ -13,7 +13,7 @@ kills, dist, when, ends, unarmed, fog, armed60, first = collections.Counter(), c
 own = collections.Counter()
 for tr in ISL:
     for seed in range(1, SEEDS + 1):
-        p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "620", "--br", "--brtrack", str(tr), "--seed", str(seed)], capture_output=True, text=True, env=dict(os.environ, FCF_BRSTATS="1"))
+        p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "1000", "--br", "--brtrack", str(tr), "--seed", str(seed)], capture_output=True, text=True, env=dict(os.environ, FCF_BRSTATS="1"))
         d = json.loads(p.stdout.strip().splitlines()[-1]); ts = []
         for m in re.finditer(r"^DOWN ([\d.]+) gun (-?\d+) dist ([\d.]+) vgun (\d+) vhad (-?\d+) up (-?[\d.]+) id (\d+) by (-?\d+)", p.stderr, re.M):
             t, g, ds, vg = float(m[1]), int(m[2]), float(m[3]), int(m[4]); ts.append(t); own[GUN[vg]] += 1
@@ -21,7 +21,7 @@ for tr in ISL:
             if int(m[8]) < 0 or m[7] == m[8]: fog += float(m[6]) > -500   # (deep under the ground: out of the gauntlet)
             else: kills[GUN[g]] += 1; dist[GUN[g]].append(ds)
             unarmed += vg == 0
-        ends.append(d["matchT"]); when.append([sum(1 for t in ts if t < x) for x in (60, 120, 180, 240, 300, 400)]); first.append(d["phase"])
+        ends.append(d["matchT"]); when.append([sum(1 for t in ts if t < x) for x in (60, 120, 180, 240, 300, 400, 600)]); first.append(d["phase"])
 n = len(ends); tot = sum(kills.values())
 print("%d matches; lasted %.0f s (%.0f to %.0f), the fog at phase %.1f" % (n, statistics.mean(ends), min(ends), max(ends), statistics.mean(first)))
 print("fallen of 50 by 60, 120, 180, 240, 300, 400 s:", " ".join("%.0f" % statistics.mean(c) for c in zip(*when)))

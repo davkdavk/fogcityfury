@@ -2071,19 +2071,22 @@ struct World {
             unsigned i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2]; const Vtx V[3] = { m.v[i0], m.v[i1], m.v[i2] };
             float S[3], Y[3], Dd[3]; bool near = true; for (int c = 0; c < 3; c++) { sy(V[c], S[c], Y[c], Dd[c]); if (fabsf(Dd[c]) > tol) near = false; }
             float smin = std::min({ S[0], S[1], S[2] }), smax = std::max({ S[0], S[1], S[2] }), ymin = std::min({ Y[0], Y[1], Y[2] }), ymax = std::max({ Y[0], Y[1], Y[2] });
-            if (!near || smax <= s0 || smin >= s1 || ymax <= y0 || ymin >= y1) { keep.insert(keep.end(), { i0, i1, i2 }); continue; }
+            // 6.2 (the user, a shed's rails across its doorway) a rail round the whole building is one box: its top and underside run from
+            // front to back, not "near" the wall, and the strip of them in the doorway was left
+            const bool across = !near && ymax - ymin < 0.02f && std::max({ Dd[0], Dd[1], Dd[2] }) > -0.35f && std::min({ Dd[0], Dd[1], Dd[2] }) < tol;
+            if ((!near && !across) || smax <= s0 || smin >= s1 || ymax <= y0 || ymin >= y1) { keep.insert(keep.end(), { i0, i1, i2 }); continue; }
             float area = fabsf((S[1] - S[0]) * (Y[2] - Y[0]) - (S[2] - S[0]) * (Y[1] - Y[0]));
             const bool flat = ymax - ymin < 0.02f;   // (a ledge's top, a sill: lies across the doorway; what is left of it either side stays)
             if (area < 1e-4f && !flat) { float cs = (S[0] + S[1] + S[2]) / 3, cy = (Y[0] + Y[1] + Y[2]) / 3; if (!(cs > s0 && cs < s1 && cy > y0 && cy < y1)) keep.insert(keep.end(), { i0, i1, i2 }); continue; }   // (edge-on to the wall: in the doorway or not)
             // what is left of it outside the rectangle: four regions (left, right, over, under), each the triangle clipped by half-planes
-            struct HP { int ax; float v; int sgn; };   // keep where sgn * (coord - v) >= 0; ax 0 s, 1 y
+            struct HP { int ax; float v; int sgn; };   // keep where sgn * (coord - v) >= 0; ax 0 s, 1 y, 2 out from the wall
             std::vector<std::vector<HP>> regions = { { { 0, s0, -1 } }, { { 0, s1, 1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, y1, 1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, y0, -1 } } };
-            if (flat) regions.resize(2);
+            if (flat) regions.resize(2); if (across) { regions.push_back({ { 0, s0, 1 }, { 0, s1, -1 }, { 2, tol, 1 } }); regions.push_back({ { 0, s0, 1 }, { 0, s1, -1 }, { 2, -0.35f, -1 } }); }
             for (const auto& reg : regions) {
                 std::vector<Vtx> poly(V, V + 3);
                 for (const HP& h : reg) { std::vector<Vtx> out; size_t np = poly.size(); if (!np) break;
                     for (size_t i = 0; i < np; i++) { const Vtx& P0 = poly[i]; const Vtx& P1 = poly[(i + 1) % np]; float a0, b0, c0, a1, b1, c1; sy(P0, a0, b0, c0); sy(P1, a1, b1, c1);
-                        float f0 = h.sgn * ((h.ax ? b0 : a0) - h.v), f1 = h.sgn * ((h.ax ? b1 : a1) - h.v);
+                        float f0 = h.sgn * ((h.ax == 2 ? c0 : h.ax ? b0 : a0) - h.v), f1 = h.sgn * ((h.ax == 2 ? c1 : h.ax ? b1 : a1) - h.v);
                         if (f0 >= 0) out.push_back(P0); if ((f0 >= 0) != (f1 >= 0)) out.push_back(lerp(P0, P1, f0 / (f0 - f1))); }
                     poly.swap(out); }
                 if (poly.size() < 3) continue; unsigned b = (unsigned)m.v.size(); m.v.insert(m.v.end(), poly.begin(), poly.end());

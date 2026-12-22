@@ -181,7 +181,7 @@ int main(int argc, char** argv) { interior::init();
     bool netWanted = false, wxSet = false;
     int keyrun = -1;
     const char* shot = nullptr;
-    int shotEvery = 0;
+    int shotEvery = 0; V3 cliCamVel;
     bool sim = false, dump = false, speedSet = false; bool cliBr = false, cliDom = false; int cliBrTrack = -1;   // (5.0 --br [--brtrack N] [--brplayers N]: straight into a battle royale match (tests, shots))
     float speed0 = 0;
     int profFrames = 0;   // 3.6.10.3 --prof N: time N frames and print where the CPU time went
@@ -240,6 +240,7 @@ int main(int argc, char** argv) { interior::init();
             pz = F(2);
             pyaw = F(3);
             i += 3;
+        } else if (a == "--camvel" && i + 3 < argc) { cliCamVel = V3(F(1), F(2), F(3)); i += 3;   // (6.2 shots: the fixed camera moving, metres a second)
         } else if (a == "--cam") {
             fixedCam = true;
             camPos = V3(F(1), F(2), F(3));
@@ -721,7 +722,7 @@ int main(int argc, char** argv) { interior::init();
         for (int i = 0; i < skip; i++) { stepFixed(); if (netWanted || nc.on || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }
         if (posSet && skip > 0) { player.pos = V3(px, W.H(px, pz) + 0.2f, pz); player.yaw = pyaw; player.vel = V3(); player.vf = 0; for (int i = 0; i < 30; i++) stepFixed(); }   // (2.9.9.16 shots: --pos again once the race is set up, and the camera let settle behind)
         int fw, fh;
-        for (int i = 0; i < frames; i++) { stepFixed(); plat::beginFrame(display, fw, fh); render(fw, fh);
+        for (int i = 0; i < frames; i++) { stepFixed(); if (fixedCam) { camPos = camPos + cliCamVel * (1 / 60.f); camTgt = camTgt + cliCamVel * (1 / 60.f); } plat::beginFrame(display, fw, fh); render(fw, fh);
             if (shotEvery > 0 && i % shotEvery == 0) { gfx::finish(); char nm[512]; snprintf(nm, sizeof nm, "%s.%03d", shot, i / shotEvery); writeBMP(nm, fw, fh); }
             plat::endFrame(display); }
         plat::beginFrame(display, fw, fh);

@@ -70,7 +70,7 @@ static V3 domGoal(const Fighter& f); static void domStep(float dt); static bool 
 static bool ally(int a, int b) { return on && mode == 1 && a >= 0 && b >= 0 && a < NSLOT && b < NSLOT && a != b && team(a) == team(b); }
 struct Phase { float wait, shrink, r, dmg; };   // seconds before the fog moves, seconds it takes, the radius it closes to, health lost each half second in it
 // (1.1: the waits and closes four fifths of 1.0's, for Fog City Fury 3.6's automatic AK, grenades and quicker feet: fights end sooner, so the fog moves sooner)
-static const Phase PHASES[] = { { 96, 58, 560, 1 }, { 53, 43, 330, 2 }, { 43, 38, 190, 3 }, { 34, 31, 105, 5 }, { 26, 25, 50, 8 }, { 22, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
+static const Phase PHASES[] = { { 210, 80, 560, 1 }, { 100, 60, 330, 2 }, { 78, 50, 190, 3 }, { 54, 38, 105, 5 }, { 34, 28, 50, 8 }, { 24, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (6.2 the user: "the rounds are too short and theres not enough exploration time": 14 minutes to the last ring, not 9; most of it before the first)   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
 static const int NPHASE = sizeof(PHASES) / sizeof(PHASES[0]);
 
 static int stage = S_OFF, phase = 0, track = 0, winner = -1, supplies = 0, cratesOpened = 0, fogDeaths = 0, landedN = 0, waterSaves = 0;
@@ -765,7 +765,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     // who to fight: whoever is shooting at it, else the nearest in sight (looked for a few times a second, not every step)
     b.scanT -= dt;
     if (b.scanT <= 0) {
-        b.scanT = 0.22f + 0.03f * (f.id % 5); int best = -1; const bool nested = b.campT > 0 && b.nestIn; float bd = nested ? 115.0f : SIGHT;   // (6.1 in its nest it watches further out)
+        b.scanT = 0.22f + 0.03f * (f.id % 5); int best = -1; const bool nested = b.campT > 0 && b.nestIn; float bd = nested ? 115.0f : SIGHT * (mode == 0 ? 0.5f + 0.5f * clampf((matchT - 90) / 200, 0, 1) : 1.0f);   /* 6.2 early on they are looting, not hunting: they start on someone only close by */   // (6.1 in its nest it watches further out)
         for (int i = 0; i < players; i++) {
             const Fighter& o = fighters[i]; if (i == f.id || (!o.on && !driving(i)) || !o.alive || air(i) || ally(f.id, i)) continue; float d = flatDist(f.pos, o.pos);
             if (d > 7 && d < bd && !(f.bag & 8) && darkRooms) { const int r = roomAt(o.pos); if (r >= 0 && rooms[r].dark) continue; }   // (6.1 nobody sees far into a dark room without goggles)

@@ -5,7 +5,7 @@
 #ifdef FCF_GFX_XSDK
 static const float RAIN_MINW = 0.0017f, RAIN_LEN = 1.25f, RAIN_V = 0.12f;   // rain streaks on the 360: wider, longer, shown their whole length
 #else
-static const float RAIN_MINW = 0.0011f, RAIN_LEN = 1.0f, RAIN_V = 1.0f;
+static const float RAIN_MINW = 0.0014f, RAIN_LEN = 1.0f, RAIN_V = 1.0f;
 #endif
 struct Particle { V3 p, v; float life, maxLife, size, grow; V3 col; float a, add, seed, buoy, stretch; };   // stretch > 0: drawn as a streak along its velocity, not a billboard
 static std::vector<Particle> parts; static Rng partRng;   // (a particle's own dice: smoke and sparks must never change the race's)
