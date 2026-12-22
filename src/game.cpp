@@ -123,8 +123,10 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
 #include "game/lesson.h"   // 6.1 HOW TO PLAY: a lesson at the wheel, and a page a mode
 #include "engine/q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
+#include "engine/q2pool.h"    // 6.2 its water, slime and lava: ripples of their own, and how they look
 #include "game/q2walk.h"   // you in it: the portals, its doors, lifts and light
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
+#include "game/q2water.h"   // 6.2 what moves its water, and what its water, slime and lava do to people and bots
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller

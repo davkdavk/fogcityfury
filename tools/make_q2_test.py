@@ -7,7 +7,7 @@ textures of our own, a palette of our own, a little baked light. Nothing of id's
 a box of a man for a soldier and a berserker, boxes for a medkit, a shotgun and a barrel. Their frames are named as
 Quake 2's are (stand01, run01, attak101, pain101, death101), so the game finds the animations as it would in a real one.
 
-Usage: make_q2_test.py OUTDIR   (writes OUTDIR/pak0.pak, with maps/test.bsp, maps/fight.bsp, textures/fcf/*.wal, pics/colormap.pcx, models/...)
+Usage: make_q2_test.py OUTDIR   (writes OUTDIR/pak0.pak, with maps/test.bsp, maps/fight.bsp, maps/pools.bsp, textures/fcf/*.wal, pics/colormap.pcx, models/...)
 """
 import os, struct, sys
 
@@ -166,14 +166,51 @@ def pak(files):
     d = b"".join(n.encode().ljust(56, b"\0") + struct.pack("<ii", o, l) for n, o, l in entries); off = len(body); body += d
     struct.pack_into("<ii", body, 4, off, len(d)); return bytes(body)
 
+# 6.2 maps/pools.bsp, for the liquids: a room 20 m by 20 with three pits in its floor, each 2 m deep and 5 m square, full to
+# a quarter of a metre under the floor: water (north-west), slime (north-east), lava (south-east); two deathmatch starts
+# and four item spots, so that it is a gauntlet map too. Its surfaces have both sides, as Quake 2's compiler leaves them
+def pools_bsp():
+    verts, edges, surf, faces, texinfo, light = [], [(0, 0)], [], [], [], bytearray(); planes, bsides, brushes = b"", b"", b""
+    def ti(s, t, fl, name): texinfo.append(struct.pack("<8f", *s, 0.0, *t, 0.0) + struct.pack("<ii", fl, 0) + name.encode().ljust(32, b"\0") + struct.pack("<i", -1)); return len(texinfo) - 1
+    tf = ti((1, 0, 0), (0, 1, 0), 0, "fcf/floor"); tx = ti((0, 1, 0), (0, 0, -1), 0, "fcf/wall"); ty = ti((1, 0, 0), (0, 0, -1), 0, "fcf/wall")
+    tw = ti((1, 0, 0), (0, 1, 0), 0x18, "fcf/water"); ts = ti((1, 0, 0), (0, 1, 0), 0x18, "fcf/slime"); tl = ti((1, 0, 0), (0, 1, 0), 0x9, "fcf/lava")
+    def face(pts, t):
+        base = len(verts); verts.extend(pts); first = len(surf)
+        for k in range(len(pts)): edges.append((base + k, base + (k + 1) % len(pts))); surf.append(len(edges) - 1)
+        faces.append(struct.pack("<HHiHH4Bi", 0, 0, first, len(pts), t, 255, 255, 255, 255, -1))
+    def flat(x0, y0, x1, y1, z, t, up=True): p = [(x0, y0, z), (x0, y1, z), (x1, y1, z), (x1, y0, z)]; face(p if up else p[::-1], t)   # (clockwise from its front, as Quake 2's are)
+    R, D, Z, TOP = 320, 64, 256, -8; pits = [(-240, 80, 32, tw), (80, 80, 16, ts), (80, -240, 8, tl)]; W = 160
+    xs = [-R, -240, -80, 80, 240, R]
+    for i in range(5):
+        for j in range(5):
+            if not any(xs[i] == p[0] and xs[j] == p[1] for p in pits): flat(xs[i], xs[j], xs[i + 1], xs[j + 1], 0, tf)
+    flat(-R, -R, R, R, Z, tf, False)
+    for a in (-R, R): face([(a, -R, 0), (a, R, 0), (a, R, Z), (a, -R, Z)], tx); face([(-R, a, 0), (R, a, 0), (R, a, Z), (-R, a, Z)], ty)
+    for x, y, ct, t in pits:
+        flat(x, y, x + W, y + W, -D, tf); flat(x, y, x + W, y + W, TOP, t); flat(x, y, x + W, y + W, TOP, t, False)
+        for a in (x, x + W): face([(a, y, -D), (a, y + W, -D), (a, y + W, 0), (a, y, 0)], tx)
+        for a in (y, y + W): face([(x, a, -D), (x + W, a, -D), (x + W, a, 0), (x, a, 0)], ty)
+        brushes += struct.pack("<3i", len(bsides) // 4, 6, ct)
+        for n, d in (((1, 0, 0), x + W), ((-1, 0, 0), -x), ((0, 1, 0), y + W), ((0, -1, 0), -y), ((0, 0, 1), TOP), ((0, 0, -1), D)): bsides += struct.pack("<Hh", len(planes) // 20, 0); planes += struct.pack("<4fi", *n, d, 0)
+    ents = '{\n"classname" "worldspawn"\n}\n{\n"classname" "info_player_start"\n"origin" "0 0 24"\n"angle" "0"\n}\n'
+    for x, y, c in ((-280, -280, "info_player_deathmatch"), (280, 280, "info_player_deathmatch"), (0, 160, "weapon_shotgun"), (160, 0, "weapon_railgun"), (-160, 0, "item_health"), (0, -160, "weapon_chaingun")): ents += '{\n"classname" "%s"\n"origin" "%d %d 24"\n}\n' % (c, x, y)
+    L = [b""] * 19; L[0] = ents.encode() + b"\0"; L[1] = planes; L[2] = b"".join(struct.pack("<3f", *v) for v in verts); L[5] = b"".join(texinfo); L[6] = b"".join(faces); L[11] = b"".join(struct.pack("<HH", *e) for e in edges)
+    L[12] = b"".join(struct.pack("<i", s) for s in surf); L[13] = struct.pack("<9f3i", -R, -R, -D, R, R, Z, 0, 0, 0, 0, 0, len(faces)); L[14] = brushes; L[15] = bsides
+    out = bytearray(b"IBSP" + struct.pack("<i", 38) + b"\0" * (19 * 8))
+    for i, b in enumerate(L):
+        while len(out) % 4: out += b"\0"
+        struct.pack_into("<ii", out, 8 + i * 8, len(out), len(b)); out += b
+    return bytes(out)
+
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     files = [("maps/test.bsp", bsp()), ("textures/fcf/floor.wal", wal("fcf/floor", 70, 100)), ("textures/fcf/wall.wal", wal("fcf/wall", 150, 200)),
              ("pics/colormap.pcx", b"\x0a\x05\x01\x08" + b"\0" * 124 + palette())]
-    files += [("maps/fight.bsp", bsp(FIGHT)),
+    files += [("maps/fight.bsp", bsp(FIGHT)), ("maps/pools.bsp", pools_bsp()),
               ("models/monsters/soldier/tris.md2", man("models/monsters/soldier/skin.pcx")), ("models/monsters/soldier/skin.pcx", pcx(150, 60)),
               ("models/monsters/berserk/tris.md2", man("models/monsters/berserk/skin.pcx")), ("models/monsters/berserk/skin.pcx", pcx(140, 220)),
               ("models/items/healing/medium/tris.md2", md2(16, 16, -8, 8, [("frame01", 0, 0, 1)], "models/items/healing/medium/skin.pcx")), ("models/items/healing/medium/skin.pcx", pcx(250, 120)),
               ("models/weapons/g_shotg/tris.md2", md2(24, 6, -4, 4, [("frame01", 0, 0, 1)], "models/weapons/g_shotg/skin.pcx")), ("models/weapons/g_shotg/skin.pcx", pcx(40, 100)),
               ("models/objects/barrels/tris.md2", md2(24, 24, 0, 36, [("frame01", 0, 0, 1)], "models/objects/barrels/skin.pcx")), ("models/objects/barrels/skin.pcx", pcx(170, 30))]
     open(os.path.join(out, "pak0.pak"), "wb").write(pak(files)); print(os.path.join(out, "pak0.pak"))
+    os.makedirs(os.path.join(out, "gauntlet"), exist_ok=True); open(os.path.join(out, "gauntlet", "pools.bsp"), "wb").write(pools_bsp())   # (6.2 run from OUTDIR, it is the gauntlet's third map)

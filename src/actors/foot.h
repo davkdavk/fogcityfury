@@ -7,6 +7,7 @@
 static const float FOOT_RUN = 5.2f, FOOT_SPRINT = 7.8f, FOOT_AIM = 3.4f, FOOT_ROLL = 9.5f, FOOT_R = 0.38f;   // speeds in m/s; body radius
 static bool q2In = false;   // 4.6 you are in the Quake 2 level now (q2level.h)
 static float q2BotClimb = 0; static int q2BotLifts = 0;   // (5.0.5 tests: metres the bots have climbed the level's ladders)
+namespace q2 { static float surfaceOf(V3 p, float top); static float swimRoof(V3 p); static float shotStop(V3 o, V3 d, float maxT); static bool shotRing(V3 o, V3 end, V3* at); static void waterBlast(V3 p, float k); }   // (6.2 q2pool.h: its water, for swimmers, rounds and blasts)
 namespace q2 { static int ladderAt(V3 p, float* top, V3* mid); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static float liftPos(int i); }   // (5.0.5 q2level.h: a Quake 2 ladder within reach)
 static const float BOT_SPREAD = 2.3f, BOT_REACT = 0.45f;                    // how much worse than the gun a bot shoots; seconds before it fires at a new target
 static const char* DRIVER[NAI] = { "VEGA", "MOSS", "KATO", "REYES", "DUKE", "NOVAK", "IBARRA", "QUINN", "OKORO" };
@@ -241,7 +242,7 @@ static bool ledgeAhead(const Fighter& f, V3 dir, float lo, float hi, V3& to) {
     for (float d : { 0.30f, 0.55f, 0.80f }) {
         V3 q = f.pos + dir * (FOOT_R + d); float top = footGround(q, f.pos.y + hi), rise = top - f.pos.y;
         if (rise < lo) { if (rise > 0.45f) return false; continue; }   // (a step you walk up: nothing to climb; nothing yet: look further on)
-        if (rise > hi || (W.HW(q.x, q.z) < -0.05f && top < 0.1f)) return false;
+        if (rise > hi || (!q2Deep(q) && W.HW(q.x, q.z) < -0.05f && top < 0.1f)) return false;
         V3 s = q + dir * 0.25f; if (fabsf(footGround(s, top + 0.5f) - top) > 0.2f) s = q;   // (a thin wall: stand on its edge)
         for (float h = 0.2f; h < 1.8f; h += 0.4f) if (solidAt(V3(s.x, top + h, s.z), false) || solidAt(V3(f.pos.x, f.pos.y + 1.7f + h * 0.3f, f.pos.z) + dir * 0.3f, false)) return false;
         to = V3(s.x, top, s.z); return true;
@@ -356,7 +357,7 @@ static void stepBlood(float dt) {
     for (auto& s : splats) s.age += dt; while (!splats.empty() && splats.front().age > 45) splats.erase(splats.begin());
     for (size_t i = 0; i < gibs.size();) {
         Gib& g = gibs[i]; g.age += dt; g.v.y -= 20 * dt; g.p = g.p + g.v * dt; g.rx += g.spinX * dt; g.ry += g.spinY * dt;
-        float gr = W.ground(g.p.x, g.p.z, g.p.y + 0.5f) + 0.07f;
+        float gr = (q2Deep(g.p) ? W.ctFloor(g.p.x, g.p.z, g.p.y + 0.5f) : W.ground(g.p.x, g.p.z, g.p.y + 0.5f)) + 0.07f;   // (6.2 in a Quake 2 level: its own floor. They had all gone up to the island's)
         if (g.kind == K_COG || g.kind == K_MEAT || g.kind == K_HEAD || g.kind == K_HELMET) {   // 5.6.0 (gore.h: its own numbers, not grng) a cog rings and bounces, meat and a head slap down and leave blood
             const bool cg = g.kind == K_COG || g.kind == K_HELMET;   // (a helmet rings like a cog)
             if (g.p.y < gr) { g.p.y = gr; if (!cg && g.v.y < -2.5f) splat(g.p, gore::rr(0.15f, 0.45f)); if (cg && g.v.y < -3.0f) spawn(g.p, V3(gore::rr(-2, 2), gore::rr(1, 3), gore::rr(-2, 2)), 0.2f, 0.03f, 0, V3(4, 2.6f, 0.8f), 1, 1, -10);
@@ -528,7 +529,7 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     const float rarDmg = RAR[f.rar[(int)(&g - GUNS)]].dmg;   // (2.7: a better gun hits a little harder)
     bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false, chest = false; const bool laser = &g == &GUNS[G_SNIPER]; float bt = rayWorld(o, d, g.range, !racers, &what);
-    if (q2Deep(o)) { float tq = W.ctRay(o, d, bt); if (tq < bt) { bt = tq; what = 1; } }   // (4.6 in a Quake 2 level: its walls stop a round)
+    if (q2Deep(o)) { float tq = W.ctRay(o, d, bt); if (tq < bt) { bt = tq; what = 1; } bt = q2::shotStop(o, d, bt); }   // (4.6 in a Quake 2 level: its walls stop a round)
     for (int i = 0; i < NSLOT; i++) {
         const Fighter& t = fighters[i]; if (i == f.id || (!t.on && !br::driving(i)) || !t.alive || t.rollT > 0.12f || br::hidden(i) || br::ally(f.id, i)) continue;        // a roll goes under the shot
         for (float h : { 0.45f, 0.95f, 1.45f }) { V3 q = t.pos + V3(0, h * bodyK(t), 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 0.40f) { bt = tt; tg = i; head = false; const float hy = (o.y + d.y * tt - t.pos.y) / bodyK(t); chest = hy > 0.98f && hy < 1.56f; } }
@@ -541,7 +542,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     { float t2; int k2; if (q2mon::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 500 + k2; } }   // (4.6 a Quake 2 monster or barrel)   // (3.6.10.52 the Giant Cactus: yours hit it)   // (3.6.10 Eyeball Nate: the eye, its pupil)
     if (roamCarTarget && f.mini && !me.on && !player.dead) { V3 q = player.pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt > 0 && tt < bt + 2.6f && len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = FT_CAR; } }   // a mini Warden shooting at your car (+2.6: the round that stopped on its body is the hit)
     { float t2; if (tg < 0 && physHitLine(o, d, bt, t2, g.dmg)) bt = t2; }   // (3.9.13 a bin, a crate, a cone or a drum: knocked by it)
-    V3 end = o + d * bt;
+    V3 end = o + d * bt; if (q2Deep(o)) q2::shotRing(o, end, nullptr);   // (6.2 a ring where it went into a pool)
     if (o.y > 0 && end.y < 0.05f && d.y < -0.001f) { V3 w = o + d * (o.y / -d.y); ripple::add(w.x, w.z, 0.5f); }   // into the water: a ring where it went in
     if (laser && !f.mini) lz::fire(o, end, f.id); else spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);   // tracer
     if (tg >= 500) { float dm = g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f); q2mon::hurt(tg - 500, dm, d, &f == &me); if (&f == &me) dmgNum(end, dm, 0, tg); }
@@ -562,7 +563,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
         float dm = full * pk; Fighter& v = fighters[tg];
         if (laser && chest && !head && !v.mini && !f.mini) { const bool kills = v.hp + std::min(v.armour, dm * 0.7f) <= dm; const float ch = lz::cliBurn ? 1.0f : kills ? 0.6f : v.armour < 2 ? 0.25f : 0.0f; if (gore::rr(0, 1) < ch) { lz::burnShot = true; dm = lz::HURT; } }   // 6.2 in the chest: six in ten that would drop them light it, and one in four that would not, if there is no armour over it
         shotGun = gi; headHit = head; damageFighter(v, dm, f.id, d); headHit = false; shotGun = -1; lz::burnShot = false; }
-    else if (bt < g.range - 0.01f) {
+    else if (bt < g.range - 0.01f && !(q2Deep(end) && q2WaterFn && q2WaterFn(end))) {   // (6.2 spent in the water: no sparks)
         if (what == 2 && br::on) br::shotCar(end, g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), f.id);   // (6.2 a battle royale car)
         for (int i = 0; i < 3; i++) spawn(end, V3(grng.r(-3, 3), grng.r(0.5f, 4), grng.r(-3, 3)) - d * 2.0f, 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9);
         spawn(end, V3(0, 0.6f, 0) - d * 0.8f, 0.5f, 0.18f, 0.9f, V3(0.42f, 0.40f, 0.38f), 0.5f, 0, 0.5f);
@@ -610,6 +611,7 @@ static void fireGun(Fighter& f, float aimYaw) {
         if (!f.bot) { float up = FEEL[gi].climb * (ads ? 0.7f : 1.0f); footPitch -= up; footRecoil += up; footYaw += FEEL[gi].side * ((recoilShots++ % 2) ? 1.0f : -0.6f); } }   // the view climbs; it drifts back
 }
 static void explodeShell(V3 p, int by, bool fake) {
+    if (q2Deep(p)) q2::waterBlast(p, 1.0f);   // (6.2)
     blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)
@@ -695,7 +697,7 @@ static float swimTest[6] = { 0, 1e9f, 0, 0, 0, 0 };   // (tests, FCF_SWIMTEST: w
 static bool waterTop(V3 p, float& top) {   // in the water at p (a body standing there, its feet): its surface
     if (q2Deep(p)) { if (!q2WaterFn || !q2WaterFn(p + V3(0, 0.3f, 0))) return false;
         float lo = p.y + 0.3f, hi = lo; while (hi < p.y + 12 && q2WaterFn(V3(p.x, hi, p.z))) { lo = hi; hi += 0.5f; }   // (up to where it stops, then halved down to a centimetre)
-        for (int i = 0; i < 6; i++) { float m = (lo + hi) / 2; if (q2WaterFn(V3(p.x, m, p.z))) lo = m; else hi = m; } top = lo; return true; }
+        for (int i = 0; i < 6; i++) { float m = (lo + hi) / 2; if (q2WaterFn(V3(p.x, m, p.z))) lo = m; else hi = m; } top = q2::surfaceOf(p, lo); return true; }   // (6.2 the roof of a flooded passage is no surface to breathe at)
     if (W.HW(p.x, p.z) >= -0.05f) return false;
     top = seaY(p.x, p.z, T, W.seaAmp(p.x, p.z)); return p.y < top;
 }
@@ -717,7 +719,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     f.landK = std::max(0.0f, f.landK - dt * 4);
     float g0 = fGround(f, f.pos, f.pos.y + 0.6f);
     if (!f.alive) {   // down: slide to a stop and lie where they fell
-        f.deadT += dt; f.vel = f.vel * expf(-5 * dt); f.pos.x += f.vel.x * dt; f.pos.z += f.vel.z * dt; f.pos.y = fGround(f, f.pos, f.pos.y + 0.6f); f.run = 0; f.aim = 0;
+        f.deadT += dt; f.vel = f.vel * expf(-5 * dt); f.pos.x += f.vel.x * dt; f.pos.z += f.vel.z * dt; { const float y0 = f.pos.y; f.pos.y = fGround(f, f.pos, f.pos.y + 0.6f); if (q2Deep(f.pos) && q2WaterFn && q2WaterFn(V3(f.pos.x, y0 + 0.2f, f.pos.z))) f.pos.y = std::max(f.pos.y, y0 - 1.1f * dt); } f.run = 0;   /* (6.2 in a pool: sinking, not at once on its floor) */ f.aim = 0;
         f.slideT = 0; f.mantleT = -1; f.air = false; f.crouchK *= expf(-8 * dt); f.slideK *= expf(-8 * dt); return;
     }
     if (!canMove) in = FootIn();
@@ -801,13 +803,13 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (inWater) { const float depth = wTop - g0; f.waterTop = wTop;
         if (!f.swim && depth > SWIM_DEEP && f.pos.y + 1.15f < wTop) {   // (a bot too, however it got there: botMaySwim only lets it walk in after someone)
             f.swim = true; f.under = false; f.air = false; f.slideT = 0; f.rollT = 0; f.swimT = 0;
-            if (f.vel.y < -2.5f) { swimSplash++; for (int i = 0; i < 26; i++) { float a = grng.r(0, 6.2832f), r = grng.r(0.5f, 2.2f); spawn(V3(f.pos.x, wTop + 0.05f, f.pos.z), V3(cosf(a) * r, grng.r(2.5f, 6.0f), sinf(a) * r), 0.8f, 0.16f, 0.5f, V3(0.80f, 0.88f, 0.95f), 0.7f, 0, -7); }
+            if (f.vel.y < -2.5f) { swimSplash++; for (int i = 0; i < (q2Deep(f.pos) ? 0 : 26); i++) { float a = grng.r(0, 6.2832f), r = grng.r(0.5f, 2.2f); spawn(V3(f.pos.x, wTop + 0.05f, f.pos.z), V3(cosf(a) * r, grng.r(2.5f, 6.0f), sinf(a) * r), 0.8f, 0.16f, 0.5f, V3(0.80f, 0.88f, 0.95f), 0.7f, 0, -7); }
                 placedSfx(gsfx::S_STEP + 6, f.pos, 1.0f); sfx(f.pos, 120, 0.35f, std::min(0.5f, -f.vel.y * 0.05f), 1, -60); }
         } else if (f.swim && !f.under && depth < SWIM_STAND) f.swim = false;   // (wading out: on your feet)
     } else if (f.swim && !mantling) { f.swim = false; f.under = false; }
     else if (!inWater) f.under = false;
     if (f.swim) { f.swimT += dt; if (!q2Deep(f.pos)) seaSwims++; if (f.bot) swimBots++; } else f.swimT = 0;
-    float top = rolling ? FOOT_ROLL : aiming ? FOOT_AIM : f.sprinting ? FOOT_SPRINT : FOOT_RUN; bool wading = W.HW(f.pos.x, f.pos.z) < -0.05f && f.pos.y < 0.1f; if (wading) top *= clampf((f.boots ? 0.95f : 0.85f) - (f.boots ? 0.6f : 0.9f) * (seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z)) - f.pos.y), 0.3f, f.boots ? 0.95f : 0.85f);
+    float top = rolling ? FOOT_ROLL : aiming ? FOOT_AIM : f.sprinting ? FOOT_SPRINT : FOOT_RUN; bool wading = !q2Deep(f.pos) && W.HW(f.pos.x, f.pos.z) < -0.05f && f.pos.y < 0.1f; if (wading) top *= clampf((f.boots ? 0.95f : 0.85f) - (f.boots ? 0.6f : 0.9f) * (seaY(f.pos.x, f.pos.z, T, W.seaAmp(f.pos.x, f.pos.z)) - f.pos.y), 0.3f, f.boots ? 0.95f : 0.85f);
     if (f.boots && !rolling) top *= 1.07f;   // (5.6.1 boots: a little quicker, and the shallows slow you less)   // (3.6.10.23 by its depth: ankle deep hardly slows you, waist deep is a slog; 32 cm as it was)
     if (f.swim) top = f.under ? SWIM_UNDER : f.sprinting ? SWIM_FAST : SWIM_SLOW;   // (5.4.0 a crawl, on stamina, or a breaststroke; under, a glide)
     if (f.crouch && !f.air && !sliding) top = std::min(top, aiming ? FOOT_CROUCH * 0.8f : FOOT_CROUCH);
@@ -879,7 +881,8 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
                 if ((crouchHit || (look > 0.55f && ml > 0.3f)) && y < rest + 0.3f && rest - g > 0.4f) { f.under = true; vy = -2.2f; swimDives++; sfx(f.pos, 200, 0.2f, 0.18f, 1, -120); } }   // (a dive)
             else { float w = in.jump ? 2.4f : in.crouch ? -2.3f : 0.6f; w -= look * SWIM_UNDER * ml; vy += (w - vy) * (1 - expf(-4 * dt));
                 if (y >= rest - 0.05f && vy > 0) { f.under = false; y = std::min(y, rest); if (f.breath < 0.6f) sfx(f.pos, 520, 0.25f, 0.3f, 1, 260); } }   // (surfaced: a gasp if you were short)
-            y += vy * dt; if (y < g) { y = g; vy = std::max(vy, 0.0f); }
+            y += vy * dt; if (q2Deep(f.pos)) { const float rf = q2::swimRoof(f.pos); if (y > rf) { y = std::max(rf, g); vy = std::min(vy, 0.0f); if (y < rest - 0.3f) f.under = true; } }   // (6.2 a flooded passage's roof)
+            if (y < g) { y = g; vy = std::max(vy, 0.0f); }
             if (f.under && y < rest + 0.1f && look != 0) { const float k = sqrtf(std::max(0.15f, 1 - look * look * ml)); hv = hv * (1 - (1 - k) * std::min(1.0f, 6 * dt)); }   // (diving steeply: less of it along)
         }
         else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }

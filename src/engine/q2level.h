@@ -25,11 +25,13 @@ struct Mover { int kind = 0; V3 move; float speed = 2, wait = 3, pos = 0, timer 
                std::string targetname, target, message; V3 lo, hi; Mesh mesh; bool drawn = false; };   // (kind 0 a door, 1 a button, 2 a lift, 3 a trigger; state 0 shut, 1 opening, 2 open, 3 shutting)
 static std::vector<Mover> movers; static int opened = 0, pressed = 0;   // (tests)
 // its water: the map's own water, slime and lava, each a convex volume (its planes, in Quake's units)
-struct Brush { std::vector<float> pl; };   // (nx ny nz d, per plane: inside where every n.p <= d)
-static std::vector<Brush> waters;
+struct Brush { std::vector<float> pl; uint32_t ct = 0; };   // (6.2 ct: its contents, C_LAVA, C_SLIME or C_WATER)   // (nx ny nz d, per plane: inside where every n.p <= d)
+static std::vector<Brush> waters; static const uint32_t C_LAVA = 8, C_SLIME = 16, C_WATER = 32;
+struct LiqFace { std::vector<V3> p; std::vector<float> st; float layer = 0; uint32_t ct = 0; };   // 6.2 a liquid's level surface: its corners, its texture's s and t at each, its layer: q2pool.h draws these
+static std::vector<LiqFace> liqFaces; static uint32_t contentsAt(V3 w);
 static std::vector<Brush> ladders; static std::vector<std::pair<V3, V3>> ladBox;   // 5.0.5 its ladders (contents 0x20000000), and each one's box in our metres
 // 3.9.10 its light at your feet: the floors' triangles with their light's place in the atlas, and the atlas kept, to light you by
-struct LTri { V3 a, b, c; float u[3], v[3]; };
+struct LTri { V3 a, b, c; float u[3], v[3]; bool turned = false; };   // (6.2 turned: a floor as Quake 2's own compiler winds one, its corners the other way round. stepLight passes these over, as it always has; q2pool.h does not)
 static std::vector<LTri> lfloor; static std::vector<uint8_t> lmCPU; static V3 lightNow(1, 1, 1);
 static Mesh mesh, glassMesh; static gfx::Tex texArr = 0, lmTex = 0; static Prog prog; static bool progMade = false;   // (glassMesh: 3.9.10 its water and see-through faces, drawn over the rest)
 
@@ -122,7 +124,7 @@ static std::string str(const Ent& e, const char* k) { auto it = e.find(k); retur
 static bool waterAt(V3 w);
 static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
 static bool load() {
-    tried = true; movers.clear(); waters.clear(); ladders.clear(); ladBox.clear(); lfloor.clear(); loadGen = W.gen;
+    tried = true; movers.clear(); waters.clear(); liqFaces.clear(); ladders.clear(); ladBox.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
     std::string mn = mapName; for (const char* x : { ".bsp", ".BSP" }) if (mn.size() > 4 && mn.substr(mn.size() - 4) == x) mn = mn.substr(0, mn.size() - 4);
@@ -183,7 +185,7 @@ static bool load() {
     // the water's volumes: the map's brushes whose contents are water, slime or lava
     { const uint32_t nB = L[14].len / 12, nBS = L[15].len / 4, nP = L[1].len / 20;
       for (uint32_t i = 0; i < nB; i++) { uint32_t fs = le32(B + L[14].off + i * 12), ns = le32(B + L[14].off + i * 12 + 4), ct = le32(B + L[14].off + i * 12 + 8);
-          const bool lad = (ct & 0x20000000u) != 0; if ((!(ct & (8 | 16 | 32)) && !lad) || ns > 64) continue; Brush br;
+          const bool lad = (ct & 0x20000000u) != 0; if ((!(ct & (8 | 16 | 32)) && !lad) || ns > 64) continue; Brush br; br.ct = ct & C_LAVA ? C_LAVA : ct & C_SLIME ? C_SLIME : C_WATER;
           for (uint32_t k = 0; k < ns && fs + k < nBS; k++) { uint32_t pi = U16(L[15].off + (fs + k) * 4); if (pi >= nP) continue; size_t po = L[1].off + (size_t)pi * 20; br.pl.insert(br.pl.end(), { F(po), F(po + 4), F(po + 8), F(po + 12) }); }
           if (br.pl.empty()) continue;
           if (!lad) { waters.push_back(br); continue; }
@@ -222,12 +224,17 @@ static bool load() {
         if (!lit && bright == 1.0f) bright = 0.72f + 0.2f * nrm.y + 0.04f * fabsf(nrm.x);   // 3.9.15 no light baked for it (a map never lit): evenly lit, as Quake 2 shows one, shaded a little by its facing so the shapes read   // (sky, and light-giving faces: lit, not by the atlas)
         MB& dstM = moverOf[mi] >= 0 ? mm[mi] : (fl & (0x8 | 0x10 | 0x20)) ? wm : m;
         if (moverOf[mi] >= 0 && movers[moverOf[mi]].kind == 3) continue;   // (a trigger is never seen)
+        if (mi == 0 && (fl & (0x8 | 0x10 | 0x20)) && fabsf(nrm.y) > 0.95f) {   // 6.2 the level top of a pool of water, slime or lava: q2pool.h's (seen from both sides in the map: kept once)
+            V3 mid; for (const V3& p : q) mid = mid + p * (1.0f / q.size()); const uint32_t ct = contentsAt(mid - V3(0, 0.1f, 0));
+            if (ct && !contentsAt(mid + V3(0, 0.1f, 0))) { bool had = false; for (const LiqFace& l : liqFaces) { V3 m2; for (const V3& p : l.p) m2 = m2 + p * (1.0f / l.p.size()); had = had || (l.p.size() == q.size() && len(m2 - mid) < 0.02f); }
+                if (!had) { LiqFace l; l.p = q; l.ct = ct; l.layer = (float)t.layer; for (size_t k = 0; k < q.size(); k++) { l.st.push_back(st[k * 2] / t.w); l.st.push_back(st[k * 2 + 1] / t.h); } liqFaces.push_back(l); }
+                faces++; continue; } }
         unsigned i0 = (unsigned)dstM.v.size();
         for (size_t k = 0; k < q.size(); k++) {
             float lu = lit ? (ax + st[k * 2] / 16 - bmin[0] + 0.5f) / LW : 0.5f / LW, lv = lit ? (ay + st[k * 2 + 1] / 16 - bmin[1] + 0.5f) / LW : 0.5f / LW;
             dstM.add(q[k], nrm, V3(lu, lv, (float)t.layer), st[k * 2] / t.w, st[k * 2 + 1] / t.h, (fl & 0x20) ? -0.66f : (fl & 0x10) ? -0.33f : (fl & 0x8) ? -0.5f : bright); }   // (see-through: how much, as a negative)
         for (size_t k = 1; k + 1 < q.size(); k++) { dstM.idx.push_back(i0); dstM.idx.push_back(i0 + (unsigned)k); dstM.idx.push_back(i0 + (unsigned)k + 1); }
-        if (mi == 0 && lit && nrm.y > 0.7f) for (size_t k = 1; k + 1 < q.size(); k++) { LTri lt; lt.a = q[0]; lt.b = q[k]; lt.c = q[k + 1]; size_t ix[3] = { 0, k, k + 1 };   // (a floor: what lights who stands on it)
+        if (mi == 0 && lit && fabsf(nrm.y) > 0.7f) for (size_t k = 1; k + 1 < q.size(); k++) { LTri lt; lt.turned = nrm.y < 0; lt.a = q[0]; lt.b = q[k]; lt.c = q[k + 1]; size_t ix[3] = { 0, k, k + 1 };   // (a floor: what lights who stands on it)
             for (int c = 0; c < 3; c++) { lt.u[c] = (ax + st[ix[c] * 2] / 16 - bmin[0] + 0.5f) / LW; lt.v[c] = (ay + st[ix[c] * 2 + 1] / 16 - bmin[1] + 0.5f) / LW; } lfloor.push_back(lt); }
         const bool solidM = mi == 0 || (modelEnt[mi] >= 0 && str(ents[modelEnt[mi]], "classname") == "func_wall");
         if (!(fl & (0x8 | 0x10 | 0x20))) {   // (solid: not water, nor see-through)
@@ -236,7 +243,7 @@ static bool load() {
             else if (solidM) for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
         faces++;
     }
-    tris = (int)(m.idx.size() + wm.idx.size()) / 3; for (auto& x : mm) tris += (int)x.idx.size() / 3;
+    tris = (int)(m.idx.size() + wm.idx.size()) / 3; for (const LiqFace& l : liqFaces) tris += (int)l.p.size() - 2; for (auto& x : mm) tris += (int)x.idx.size() / 3;
     if (!tris) { why = "THE MAP HAS NO FACES"; return false; }
     // its start: the first info_player_start (its origin and angle) in the entities' text
     { std::string ent((const char*)B + L[0].off, L[0].len); size_t p = ent.find("info_player_start"); start = AT; startYaw = 0;
@@ -271,13 +278,19 @@ static void draw(const M4& VP, V3 cam) {
     prog.use(); prog.m4("uVP", VP); prog.v3("uCam", cam); gfx::bind(10, texArr); prog.i1("uTex", 10); gfx::bind(14, lmTex); prog.i1("uLm", 14);
     prog.v3("uOff", V3()); mesh.draw();
     for (auto& mv : movers) if (mv.drawn) { prog.v3("uOff", mv.move * mv.pos); mv.mesh.draw(); }
-    if (glassMesh.n) { prog.v3("uOff", V3()); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); glassMesh.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.9.10 water and glass: see-through, over the rest)
 }
-static bool waterAt(V3 w) {   // (3.9.10 inside one of its water volumes)
-    if (!loaded) return false; V3 r = (w - AT) * (1 / S); float q[3] = { r.x, -r.z, r.y };
-    for (const Brush& br : waters) { bool in = true; for (size_t k = 0; k + 3 < br.pl.size() && in; k += 4) if (br.pl[k] * q[0] + br.pl[k + 1] * q[1] + br.pl[k + 2] * q[2] > br.pl[k + 3]) in = false; if (in) return true; }
-    return false;
+// 3.9.10 what is see-through, over the rest. 6.2 after the people and what lies about (q2water.h draws it, from scene.h): drawn before them, whoever stood behind a window was painted over it
+static void drawGlass(const M4& VP, V3 cam) {
+    if (!loaded || g_noGL || cam.y > AT.y + 500 || !progMade || !glassMesh.n) return;
+    prog.use(); prog.m4("uVP", VP); prog.v3("uCam", cam); gfx::bind(10, texArr); prog.i1("uTex", 10); gfx::bind(14, lmTex); prog.i1("uLm", 14);
+    prog.v3("uOff", V3()); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); glassMesh.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF);
 }
+static uint32_t contentsAt(V3 w) {   // 6.2 which liquid is at a point (C_LAVA, C_SLIME, C_WATER), 0 none
+    V3 r = (w - AT) * (1 / S); float q[3] = { r.x, -r.z, r.y };
+    for (const Brush& br : waters) { bool in = true; for (size_t k = 0; k + 3 < br.pl.size() && in; k += 4) if (br.pl[k] * q[0] + br.pl[k + 1] * q[1] + br.pl[k + 2] * q[2] > br.pl[k + 3]) in = false; if (in) return br.ct; }
+    return 0;
+}
+static bool waterAt(V3 w) { return loaded && contentsAt(w) != 0; }   // (3.9.10 inside one of its water volumes)
 // 5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet") a ladder within reach of someone standing at p (their
 // body, 0.5 m round it): its index, else -1; top: how high it goes
 static float liftPos(int i) { int n = 0; for (const Mover& m : movers) if (m.kind == 2 && n++ == i) return m.pos; return 0; }   // (5.0.5 0 at the top, 1 at the bottom)
