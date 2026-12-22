@@ -118,7 +118,7 @@ static void netRemoteFire(Fighter& f) {
         V3 to = f.target >= 0 && tgtAlive(f.target) ? norm(fighters[f.target].pos + V3(0, 0.9f, 0) - o) : fw;
         Shell s = { o + fw * 0.4f, to * ROCKET_V, ROCKET_LIFE, 0, f.id }; s.fake = true; shells.push_back(s); return;
     }
-    float bt = rayWorld(o, d, g.range, true); if (f.target >= 0 && tgtAlive(f.target)) bt = std::min(bt, len(tgtPos(f.target) - o));
+    float bt = glassRay(o, d, g.range, true, nullptr); if (f.target >= 0 && tgtAlive(f.target)) bt = std::min(bt, len(tgtPos(f.target) - o)); glassShot(o, d, bt);   // (6.2 their shots break glass here too)
     spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);
 }
 

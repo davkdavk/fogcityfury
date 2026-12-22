@@ -374,20 +374,22 @@ static void drawFacade(V3 p, float R) {
 // you are well past. So a town can have two hundred, and costs what a handful do
 namespace tws {
 static const int SLOTS = World::LITE ? 4 : 20; static const float IN = World::LITE ? 45.0f : 95.0f, OUT = World::LITE ? 65.0f : 125.0f;
-struct Near { int id = -1; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 0.9f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
+struct Near { int id = -1, ep = 0; MB glassMb; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 0.9f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
 static Near near_[20]; static float stepT = -9; static Mesh shells; static std::vector<gfx::Range> range; static std::vector<int> order; static std::vector<Mesh> shell;   // (shells: every shell in one mesh, by place, range k its part of it: many drawn in a call. shell: each on its own, for the ray tracer only)
  static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0, runs = 0; static float msWorst = 0; static bool fresh = true;
 static float dist(const World::Tower& t, V3 p) { const V3 c = t.O - t.n * (t.D * 0.5f); return std::max(0.0f, flatDist(c, p) - std::max(t.A, t.D * 0.5f)); }
 static void put(MB& to, const MB& m) { const unsigned b = (unsigned)to.v.size(); to.v.insert(to.v.end(), m.v.begin(), m.v.end()); for (unsigned i : m.idx) to.idx.push_back(b + i); }
+static bool simToo = false;   // (tests: with no picture too, FCF_GLASSTEST)
 static void step(V3 cam) {   // once a frame, before anything is drawn
-    if (g_noGL) return;
+    if (g_noGL && !simToo) return;
     if (gen != W.gen) { gen = W.gen; fresh = true; for (Near& n : near_) { n.id = -1; n.leaving = false; } slot.assign(W.twrs.size(), -1); trisShell = 0; const size_t N = W.twrs.size(); range.assign(N, gfx::Range{ 0, 0 }); order.resize(N); for (size_t k = 0; k < N; k++) order[k] = (int)k;
         std::stable_sort(order.begin(), order.end(), [](int a, int b) { const V3 p = W.twrs[a].O, q = W.twrs[b].O; const int ax = (int)floorf(p.x / 96), bx = (int)floorf(q.x / 96), az = (int)floorf(p.z / 96), bz = (int)floorf(q.z / 96); return ax != bx ? ax < bx : az < bz; });
         std::vector<MB> parts(N); jobs::parallelFor((int)N, 4, [&](int a, int b) { for (int k = a; k < b; k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, k); put(parts[k], o.mb); put(parts[k], o.shop); put(parts[k], o.fac); } });
         MB all; for (int k : order) { range[k] = { (int)all.idx.size(), (int)parts[k].idx.size() }; put(all, parts[k]); } if (N) shells.upload(all); trisShell = (int)all.idx.size() / 3;
         if (g_rtUpload) { if (shell.size() < N) shell.resize(N); for (size_t k = 0; k < N; k++) shell[k].upload(parts[k]); }
     }
-    if (W.twrs.empty()) return;
+    if (W.twrs.empty()) return; panes::ready(); panes::holes();
+    for (Near& n : near_) if (n.id >= 0 && n.ep != panes::epoch[n.id]) { n.ep = panes::epoch[n.id]; MB g = n.glassMb; panes::dress(n.id, g); n.glass.upload(g); }   // (6.2 a pane broken, or whole again)
     std::vector<std::pair<float, int>> want; static const bool shellsOnly = getenv("FCF_TOWERSHELLS") != nullptr;   /* (tests: none made whole) */ for (size_t k = 0; k < W.twrs.size() && !shellsOnly; k++) { const float d = dist(W.twrs[k], cam); if (d < IN) want.push_back({ d, (int)k }); } std::sort(want.begin(), want.end()); if ((int)want.size() > SLOTS) want.resize(SLOTS);
     const float dt = fresh ? 1.0f : clampf(T - stepT, 0, 0.1f); stepT = T;
     for (int i = 0; i < SLOTS; i++) { Near& n = near_[i]; if (n.id < 0) continue; const float d = dist(W.twrs[n.id], cam); if (d > OUT) n.leaving = true; n.k = clampf(n.k + (n.leaving ? -dt : dt) / FADE, 0, 1); if (n.leaving && (n.k <= 0 || d > OUT * 2)) { slot[n.id] = -1; n.id = -1; n.leaving = false; } }
@@ -396,7 +398,7 @@ static void step(V3 cam) {   // once a frame, before anything is drawn
     const bool first = fresh || budget > 1;
     for (auto& w : want) { if (slot[w.second] >= 0) { near_[slot[w.second]].leaving = false; continue; } if (budget <= 0) continue; int at = -1, far = -1, going = 0; float fd = w.first + 10; for (int i = 0; i < SLOTS; i++) { if (near_[i].id < 0) { at = i; break; } if (near_[i].leaving) { going++; continue; } const float d = dist(W.twrs[near_[i].id], cam); if (d > fd) { fd = d; far = i; } }
         if (at < 0) { if (far >= 0 && going < 4) near_[far].leaving = true; continue; }   // (a free one; else the furthest, if it is further than this, starts to go)
-        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glass.upload(o.glass); n.id = w.second; n.k = first ? 1.0f : 0.0f; n.leaving = false; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
+        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glassMb = o.glass; n.ep = panes::epoch[w.second]; panes::dress(w.second, o.glass); n.glass.upload(o.glass); n.id = w.second; n.k = first ? 1.0f : 0.0f; n.leaving = false; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
 }
 // what: 1 the solid parts, 2 the glass. From p, no further than R; look: a frustum's planes would be better, a cone behind you does (cos of its half angle, 0: all round)
 static void draw(int what, V3 p, float R, const M4* VP = nullptr) {
@@ -407,11 +409,20 @@ static void draw(int what, V3 p, float R, const M4* VP = nullptr) {
         if (what == 2) near_[s].glass.draw(); else if (s >= 0) { near_[s].solid.draw(); drawnNear++; trisNear += near_[s].solid.n / 3; } else { drawnShell++; if (g_rtRec && g_rtDraw && k < (int)shell.size() && shell[k].rtKey) g_rtDraw((const void*)(uintptr_t)shell[k].rtKey);
             if (!run.empty() && run.back().first + run.back().count == range[k].first) run.back().count += range[k].count; else run.push_back(range[k]); } }
     if (!run.empty()) { gfx::drawMeshRanges(shells.buf, run.data(), (int)run.size()); runs = (int)run.size(); }
+    if (what == 1 && panes::holesM.n && panes::holeAt.size() == slot.size()) for (int k : order) if (slot[k] < 0 && dist(W.twrs[k], p) <= R) panes::drawHole(k);   // (6.2 the broken windows of those far off)
 }
 static void glass(V3 p, const M4* VP) { if (getenv("FCF_NOGLASS")) return; gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); draw(2, p, 400, VP);
     if (pWorld.has("uFade")) for (Near& n : near_) if (n.id >= 0 && n.k < 1 && n.id < (int)range.size()) { pWorld.f1("uFade", n.k * n.k * (3 - 2 * n.k)); gfx::depthWrite(true); gfx::drawMeshRanges(shells.buf, &range[n.id], 1); pWorld.f1("uFade", 0); }   // (6.2 the shell over the real one, fading)
     gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
 }   // namespace tws
+// 6.2 tests (FCF_GLASSTEST=N, no picture): tower N streamed in, dropped (you 900 m off, for it) from 4 to 5 s, and in again
+static int glassTest[7] = {};
+static void stepGlassTest() {
+    static const char* e = getenv("FCF_GLASSTEST"); if (!e || !g_noGL || state != RACE) return; const int k = atoi(e); if (k < 0 || k >= (int)W.twrs.size()) return; static float t = 0; t += 1 / 60.0f; tws::simToo = true; const World::Tower& w = W.twrs[k]; tws::step(w.O + V3(t > 4 && t < 5 ? 900.0f : 0.0f, 0, 0));
+    const int s = tws::slot[k]; if (s < 0) { if (t > 4 && t < 5) { glassTest[3] = 1; glassTest[6] = k < (int)panes::holeAt.size() ? panes::holeAt[k].count / 6 : 0; } return; }
+    int full = (int)tws::near_[s].glassMb.v.size() / 4, gone = 0; glassTest[0] = 0; for (const panes::Pane& q : panes::all) if (q.tower == k) { glassTest[0]++; gone += q.broken; } glassTest[1] = full; MB g = tws::near_[s].glassMb; const int out = panes::dress(k, g);
+    const int drawn = tws::near_[s].glass.n / 6; if (drawn != (int)g.idx.size() / 6) return; glassTest[t < 4 ? 2 : 4] = (full - out) / 2; glassTest[5] = drawn - (full - out); (void)gone;   // (what is drawn is what dress made)
+}
 static void drawCars(Prog& p, bool lit, bool withPlayer) {
     marine::drawMine(p, lit);   // (3.6.10.44 in your car: your ski where you left it)
     { V3 pp; float py; if (marine::on() && !marine::inCar && state != TITLE && marine::carSpot(pp, py) && flatDist(pp, camPos) < 500) {   // 3.6.10.38 a water race: your car, parked on the shore by the start (3.6.10.44 or where you left it)
@@ -436,7 +447,7 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
     mini::drawBlooms(p, lit, T); craft::draw(p, lit); jet::draw(p, lit);
     if (br::on) for (size_t k = 0; k < br::vehs.size(); k++) {   // (Pub Dick's BG: the jetskis at the shore, and the ones the others ride)
         const br::Veh& v = br::vehs[k]; if (v.kind != br::V_SKI || (int)k == br::myVeh || flatDist(v.p, camPos) > 500) continue; if (!jet::meshBuilt) jet::buildMesh();
-        float y = v.rider < 0 ? seaY(v.p.x, v.p.z, T, W.seaAmp(v.p.x, v.p.z)) - 0.2f : v.p.y; p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", mul(translate(V3(v.p.x, y, v.p.z)), rotY(v.yaw))); jet::mesh.draw(); } marine::drawCourse(p, lit); portal::draw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit);
+        float y = v.rider < 0 ? seaY(v.p.x, v.p.z, T, W.seaAmp(v.p.x, v.p.z)) - 0.2f : v.p.y; p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", mul(translate(V3(v.p.x, y, v.p.z)), rotY(v.yaw))); jet::mesh.draw(); } marine::drawCourse(p, lit); portal::draw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit); panes::draw(p, lit); q2drawPortals(p, lit);   /* (6.2 the crates and the interiors' doors were drawn twice over) */
     netRoamDraw(p, lit);
     for (int u = 0; u < mech::count(); u++)
         if (!lit || len(mech::unit[u].at - camPos) < 900) mech::draw(mech::unit[u], u, p, lit, mechT);

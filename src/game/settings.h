@@ -9,7 +9,7 @@ static const int BIND_DEF[NBIND][2] = { { SDL_SCANCODE_LEFT, SDL_SCANCODE_A }, {
     { SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT }, { SDL_SCANCODE_F, SDL_SCANCODE_E }, { SDL_SCANCODE_R, SDL_SCANCODE_BACKSPACE }, { SDL_SCANCODE_C, 0 }, { SDL_SCANCODE_G, 0 }, { SDL_SCANCODE_Q, 0 }, { SDL_SCANCODE_R, 0 }, { SDL_SCANCODE_X, 0 }, { SDL_SCANCODE_Z, 0 }, { SDL_SCANCODE_V, 0 } };   // (R: on foot it reloads, in the car it is BACK ON TRACK)
 static std::vector<int> heldKeys; static int binds[NBIND][2];
 // ---- touch screens: on-screen buttons. Shown once a finger touches the screen (always on Android), or with --touch ----
-enum TouchAct { TA_KEY, TA_RESET, TA_FIRE, TA_CAM, TA_EXIT, TA_WEAPON, TA_RELOAD, TA_GUNSEL, TA_ITEM, TA_ITEMSEL, TA_AIM, TA_NADE };   // (2.9.9.29 TA_AIM toggles aiming down the sights, TA_NADE throws a grenade)   // (2.9.8.3 TA_ITEM uses the shield or ghost you hold, TA_ITEMSEL switches)   // TA_GUNSEL: a gun in the weapon menu (key = which)
+enum TouchAct { TA_KEY, TA_RESET, TA_FIRE, TA_CAM, TA_EXIT, TA_WEAPON, TA_RELOAD, TA_GUNSEL, TA_ITEM, TA_ITEMSEL, TA_AIM, TA_NADE, TA_LIFT, TA_LIFTUP, TA_LIFTDN };   // (6.2 a lift: its button, another floor)   // (2.9.9.29 TA_AIM toggles aiming down the sights, TA_NADE throws a grenade)   // (2.9.8.3 TA_ITEM uses the shield or ghost you hold, TA_ITEMSEL switches)   // TA_GUNSEL: a gun in the weapon menu (key = which)
 // hold: a Bind held while a finger is on it (-1: a tap button). Drawn round (pill false: x, y, w, h is the circle's box) or as a pill;
 // icon: a symbol instead of the label (the label still names it, for tests); style: its colour
 enum TouchIcon { IC_NONE, IC_LEFT, IC_RIGHT, IC_UP, IC_DOWN, IC_PAUSE, IC_CAM, IC_RESET, IC_GUN };   // IC_GUN: the gun in hand (GUN) or the one in key (the menu)
@@ -102,7 +102,9 @@ static bool roamAfterOk();   // (showdown.h)
 static bool haveGun(const Fighter& f, int g); static bool usesMag(const Fighter& f);   // (foot.h)
 static bool touchHasAmmo(); static int touchItems(); static bool careerToGrid(); static bool edTesting(); static int edToolNow(); static bool selIsCustom();
 namespace camp { static bool inStory(); }   // (5.0 campaign.h)
+static int liftTouch(); static const char* liftGoLabel();   // (6.2 interior_play.h)
 static void touchLayout() {
+    { static int liftWas = 0; const int l = state == RACE ? liftTouch() : 0; if (l != liftWas) { liftWas = l; touchLaid = -1; } if (l == 2) liftGoLabel(); }
     long long sig = (camp::inStory() ? 7000000000LL : 0) + (titlePage * 3 + titleSel) * 9000000000LL + (lessonOn ? 4000000000LL : 0) + (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
                   + ((long long)touchHasAmmo() << 32) + ((long long)touchItems() << 59) + ((long long)careerToGrid() << 62) + ((long long)edTesting() << 36) + ((long long)edToolNow() << 37) + ((long long)selIsCustom() << 41) + ((long long)(voteOpen() && !voteMine()) << 33) + ((long long)shareOpen << 34) + ((long long)!shareList().empty() << 35)
                   + ((long long)optTouchSteer << 58) + ((long long)touchGunMenu << 42) + ((long long)(me.on ? me.gun : 0) << 43) + ((long long)[] { int m = 0; for (int g = 0; g < NGUNS; g++) if (haveGun(me, g)) m |= 1 << g; return m; }() << 47);
@@ -166,6 +168,7 @@ static void touchLayout() {
             cAct("GUN", W - 465, H - 80, 52, TA_WEAPON, IC_GUN);   // 2.9.1 the gun in hand; a tap opens the weapon menu
             cAct("RELOAD", W - 270, H - 330, 44, TA_RELOAD); if (!showdownOn) cAct("CAR", W - 420, 56, 36, TA_EXIT);
             { size_t a0 = tbtn.size(); cAct("AIM", W - 58, H - 300, 44, TA_AIM); if (touchAds && tbtn.size() > a0) tbtn.back().style = TS_FIRE; }   // 2.9.9.29 aim down the sights (a toggle: lit while on)
+            if (const int l = liftTouch(); l == 1) { pAct("LIFT", W / 2 - 80, H - 250, 160, TA_LIFT, TS_GO, 64); } else if (l == 2) { pAct("DOWN", W / 2 - 200, H - 190, 120, TA_LIFTDN, TS_PLAIN, 64); pAct(liftGoLabel(), W / 2 - 70, H - 190, 140, TA_LIFT, TS_GO, 64); pAct("UP", W / 2 + 80, H - 190, 120, TA_LIFTUP, TS_PLAIN, 64); }   // 6.2 a lift's buttons
             cAct("NADE", W - 400, H - 340, 40, TA_NADE);   // 2.9.9.29 a grenade
             cHold("PUNCH", W - 190, H - 410, 40, H_MELEE);   // 5.2.1 a quick punch, whatever gun is in hand
             if (lessonOn) pKey("SKIP", W - 190, 24, 160, SDLK_RETURN, TS_PLAIN, 60);
