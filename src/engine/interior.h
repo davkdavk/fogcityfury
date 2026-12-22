@@ -40,6 +40,7 @@ static void init() {
         for (size_t k = 0; k < f.mats.size(); k++) { const gltf::Material& m = f.mats[k];
             if (m.image >= 0 && m.image < (int)f.images.size()) mat[k] = matOf(addLayer(f.images[m.image]));
             if (m.emis.x + m.emis.y + m.emis.z > 0.5f) { mat[k] = 6.0f; role[k] = 2; }
+            if (mat[k] > 9 && m.name != "floor" && m.name != "wall" && m.name != "ceiling") g_kit[m.name] = mat[k];
             if (m.name == "floor") { tp.floorMat = mat[k]; role[k] = 1; } else if (m.name == "wall") { tp.wallMat = mat[k]; role[k] = 1; } else if (m.name == "ceiling") { tp.ceilMat = mat[k]; role[k] = 1; } }
         for (const auto& t : f.tris) { if (role[t.mat]) continue; ITri q; for (int c = 0; c < 3; c++) { q.p[c] = t.p[c]; q.n[c] = t.n[c]; } memcpy(q.uv, t.uv, sizeof q.uv); q.mat = mat[t.mat]; q.col = f.mats[t.mat].col; tp.tris.push_back(q); }
         for (const auto& mk : f.markers) if (mk.name.rfind("light", 0) == 0) { tp.lights.push_back(mk.pos); V3 c(1, 0.9f, 0.75f); size_t at = mk.extras.find("colour="); if (at != std::string::npos) sscanf(mk.extras.c_str() + at + 7, "%f %f %f", &c.x, &c.y, &c.z); tp.lightCol.push_back(c); }
