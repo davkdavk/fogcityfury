@@ -4,13 +4,20 @@ Fog City Fury is a racing game built on the **A12 Engine**, a small, dependency-
 in this repository alongside the game. This guide says what is reusable, what is Fog City Fury's own, and how to turn the one into something else: a horse-riding
 game, a delivery game, a boat game, an exploring game.
 
+**The quickest start (6.0):** `examples/island/island.cpp`, a whole small game in about 100 lines: a buggy, an island and
+eight lanterns, with its own shaders. It includes one file, `engine/a12.h`, and nothing of Fog City Fury's.
+
+    make island && ./island          # arrows or WASD, SPACE jumps, N the next island
+
+Copy it and change it. The rest of this guide is for the other way: starting from Fog City Fury and cutting it down.
+
 Read `AGENTS.md` first (axes, headings, units and the conventions every sign depends on), then
 `docs/ARCHITECTURE.md` (how a frame runs). This document assumes both.
 
 ## What the A12 Engine gives you
 
-- **Runs on** Linux, Windows, Android, and the Xbox 360 (homebrew, xsdk toolchain). The only dependencies
-  are SDL2 and OpenGL / OpenGL ES; the 360 uses neither.
+- **Runs on** Linux, Windows, Android, the browser, and the Xbox 360 (homebrew, xsdk toolchain). It needs SDL2 and
+  OpenGL, OpenGL ES or Vulkan; the 360 uses none of them.
 - **A generated world.** An island from a short description (road points, hills, islands, colours, sky):
   terrain, a road with kerbs, a town on a street grid, trees, sea, bridges, undersea tunnels, shortcuts,
   jumps, weather, day and night.
@@ -18,7 +25,8 @@ Read `AGENTS.md` first (axes, headings, units and the conventions every sign dep
   and share them online.
 - **Vehicle physics** with a tyre model, airtime, crashes and respawning. **People on foot** with their own
   movement, animation, fighting and AI. **A procedurally animated walker** (the Warden's legs).
-- **Synthesised sound and music.** No sound files: every effect and the soundtrack are generated in code.
+- **Synthesised sound and music**, generated in code, with recorded sounds mixed in where they are better.
+- **Quake 2 maps** (`q2level.h`): load a .bsp, walk about in it, with a texture painter (`tools/texturize`).
 - **UI:** a pixel font, panels, menus, gamepad, keyboard and touch, rebindable controls.
 - **Online play:** a headless dedicated server, a UDP protocol, a server list, host-run bots, and track
   downloads.
@@ -27,21 +35,17 @@ Read `AGENTS.md` first (axes, headings, units and the conventions every sign dep
 
 ## The layers
 
-| Layer | Files | Part of the A12 Engine? |
+| Folder | What is in it | Part of the A12 Engine? |
 |---|---|---|
-| Platform | `platform.h` (window, input events, timing, threads, audio device, files) | Yes: keep as is |
-| Graphics | `gfx.h` (the interface), `gfx_gl.h` (OpenGL 3.3 / ES 3.0), `gfx_xsdk.h` (360), `glload.h` | Yes: keep as is |
-| Basics | `base.h` (maths, mesh builder `MB`, `Mesh`, pixel font and `UI` batch) | Yes: keep as is |
-| Shaders | `shaders.h` (all GLSL), `xenon/lean_shaders.py` (360 versions) | Yes: change the looks |
-| Sound | `audio.h` (synth voices, `tone()`, the `mus` music engine) | Yes: write your own sounds and tunes |
-| World | `world.h` (generator, colliders, `ground()`, `collide()`), `trackfile.h` | Yes: reskin |
-| Editor | `editor.h` | Yes: rename the tools you repurpose |
-| Network | `net.h`, `netclient.h`, `server.cpp` | Yes, optional: keep it for online play |
-| Game | `game.cpp` (state machine, `update`, `render`, HUD, menus, main), `cars.h`, `carspec.h` | Mixed: the frame loop and harness are engine; the rest is the game |
-| Fog City Fury content | `mech.h`, `wardenfx.h`, `minis.h`, `showdown.h`, `netshd.h`, `champ.h`, `fighter.h`, `foot.h` | No: delete, or keep what fits |
+| `src/platform/` | `platform.h` (window, input, timing, threads, audio device, files), `gfx.h` (the graphics interface) with OpenGL, Vulkan and 360 behind it | Yes: keep as is |
+| `src/base/` | `base.h` (maths, mesh builder `MB`, `Mesh`, text and the `UI` batch), `shaders.h` (all GLSL), ray tracing, particles, wall materials | Yes: change the looks in `shaders.h` |
+| `src/engine/` | `world.h` (generator, colliders, `ground()`, `collide()`), weather and waves, `audio.h` (`tone()`, the `mus` music engine), `net.h`, track files, models, Quake 2 maps | Yes: reskin; write your own sounds and tunes |
+| `src/actors/` | cars and driving, people on foot, guns, bots | Keep what fits |
+| `src/game/` | Fog City Fury: its state, modes, screens, HUD and menus | No: delete, or keep what fits |
+| `src/tools/` | the track and event editor | Rename the tools you repurpose |
 
 The game is one translation unit: `game.cpp` includes the headers in a fixed order and they share globals.
-There is no A12 library to link. You fork the repository and edit it.
+There is no A12 library to link: a game includes `engine/a12.h` and is compiled with it, or you fork the repository and edit it.
 
 ## The rules that keep it working
 
@@ -50,9 +54,9 @@ There is no A12 library to link. You fork the repository and edit it.
 - **Everything goes through `gfx.h`.** Never call OpenGL from game code, or the 360 build breaks.
 - **Materials are a per-vertex number** (`mat`) picked in the fragment shader (see `AGENTS.md`). A new kind of
   surface is a new number and a new branch in the shader, not a new texture.
-- **No asset files.** Meshes are built in code from boxes, quads and grids (`MB::box`, `quad`, `tri`, and
-  `emitGrid` in `cars.h` for smooth shapes); sounds are synthesised. A fork can add files, but the existing
-  code never loads any, which is part of why it ports so easily.
+- **Few asset files.** Most meshes are built in code from boxes, quads and grids (`MB::box`, `quad`, `tri`, and
+  `emitGrid` in `cars.h` for smooth shapes); most sounds are synthesised. The models,
+  pictures and recorded sounds there are lie in `src/data/` as arrays, so nothing has to be found at run time.
 - **The 360 has its own shaders.** If you change a scene shader in `shaders.h`, make the same change to its
   lean version in `xenon/lean_shaders.py`, or the 360 build keeps the old look. Build the 360 with xsdk only.
 - **Tests stay green.** `make all && python3 tests/run_tests.py`. Delete tests for features you remove; add a

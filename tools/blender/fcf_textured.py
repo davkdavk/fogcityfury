@@ -2,7 +2,7 @@
 # (the "Lean" tier: Xbox 360, low-end phones), in one C header. See docs/TEXTURES.md for the format and how to draw it.
 #
 #   pip install bpy numpy pillow
-#   python3 -I tools/blender/fcf_textured.py "/path/to/Guns&Explosives" [--only rifle,sniper,grenade] [--out src/model_guns_tex.h]
+#   python3 -I tools/blender/fcf_textured.py "/path/to/Guns&Explosives" [--only rifle,sniper,grenade] [--out src/data/model_guns_tex.h]
 #                                            [--size 512] [--nsize 256] [--mrsize 256] [--spec models.json] [--ns gun_models_tex]
 #
 # (-I: the pack's files are downloaded data; keep this script outside the pack's folder.)
@@ -195,7 +195,7 @@ def b64(name, data, per=160):
     return s + ';\n'
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('pack'); ap.add_argument('--only', default=''); ap.add_argument('--out', default=os.path.join(ROOT, 'src', 'model_guns_tex.h'))
+    ap = argparse.ArgumentParser(); ap.add_argument('pack'); ap.add_argument('--only', default=''); ap.add_argument('--out', default=os.path.join(ROOT, 'src', 'data', 'model_guns_tex.h'))
     ap.add_argument('--size', type=int, default=512); ap.add_argument('--nsize', type=int, default=256); ap.add_argument('--mrsize', type=int, default=256)
     ap.add_argument('--spec', default=''); ap.add_argument('--ns', default='gun_models_tex'); ap.add_argument('--geo', default='', help='reuse the Blender step\'s json (a rerun with other sizes)')
     A = ap.parse_args()

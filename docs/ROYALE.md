@@ -1,8 +1,8 @@
 # The battle royale, domination and the gauntlet (5.0)
 
-From Pub Dick's BG (`davkdavk/PDBGRoyale`, a fork of this engine at 4.5.3). Files: `src/br.h` (the match: plane, drop,
-loot, fog, bots, vehicles, domination), `src/netbr.h` (the game's side online), `src/brserver.cpp` (the server; included
-by `server.cpp`), `src/gauntlet.h`.
+From Pub Dick's BG (`davkdavk/PDBGRoyale`, a fork of this engine at 4.5.3). Files: `src/game/br.h` (the match: plane, drop,
+loot, fog, bots, vehicles, domination), `src/game/netbr.h` (the game's side online), `src/brserver.cpp` (the server; included
+by `server.cpp`), `src/game/gauntlet.h`.
 
 - Start: title, BATTLE ROYALE. Flags: `--br`, `--dom`, `--brtrack N`, `--brplayers N`, `--gauntlet 1|2` (you straight
   into the gauntlet; 2: a bot too), `--gauntletmap N`, `--brconnect HOST`, `--brready`.
@@ -33,5 +33,6 @@ by `server.cpp`), `src/gauntlet.h`.
   in the first 90 s, steps fled.
 - Server: `fogcityfury-server --royale|--domination [--players N] [--nobots] [--min N] [--lobby S] [--track N]
   [--fixedmode] [--nogauntlet]`, UDP 27019. Lobby votes: `BrMe::voteI`, `voteM`; tallied in `startMatch`.
+- 6.0: `gnt::findMaps` lists the built-in maps, then every loose one (`gauntlet/` where the game runs and beside it, beside your tracks, and duel maps beside the game). Online only the built-in ones are used.
 - Tests: Pub Dick's `tests/br_tests.py` and `br_net_tests.py` pass against this build (run from that repository with
   the paths changed); they are not yet part of `tests/run_tests.py`.

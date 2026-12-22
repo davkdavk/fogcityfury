@@ -1,7 +1,7 @@
 # The track editor and track files
 
 Custom tracks are made in the game (PC: mouse and keyboard) and saved as small text files (`.fcft`).
-The code is `src/editor.h` (the editor) and `src/trackfile.h` (the file format).
+The code is `src/tools/editor.h` (the editor) and `src/engine/trackfile.h` (the file format).
 
 ## Using it
 

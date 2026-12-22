@@ -1,8 +1,8 @@
 # Scripted events and the event editor (fcfedit)
 
 Any track can have a script of events: trigger lines drawn across the road, and things that happen when a car crosses
-one, when a lap starts, at a race time, or after another event. The race director (`src/events.h`) plays them; the event
-editor `fcfedit` (`src/evedit.h`) makes them.
+one, when a lap starts, at a race time, or after another event. The race director (`src/game/events.h`) plays them; the event
+editor `fcfedit` (`src/tools/evedit.h`) makes them.
 
 ## Making them
 
@@ -54,6 +54,6 @@ Plain text, one thing per line, so it can be read, diffed and edited by hand:
     event say0 say  text "WARDEN MISFIRE!"  laps 1  delay 0.4  on after misfire1
 
 After saving a built-in track's events, run `python3 tools/embed_events.py`: it builds `events/` into the game
-(`src/events_builtin.h`), which is what the Xbox 360 and Android read. The tests check it is up to date.
+(`src/data/events_builtin.h`), which is what the Xbox 360 and Android read. The tests check it is up to date.
 
 Online races don't play events yet: in 2.3 the server sends its track's event file to the players.

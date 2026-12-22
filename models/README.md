@@ -6,7 +6,7 @@ Each folder holds a model's source: a `.blend`, `.glb` or `.fbx`, or (like `roni
 in Blender. The conduit turns it into a header the game compiles in:
 
     pip install bpy                                         # Blender as a Python module, once
-    python3 tools/blender/fcf_model.py -- models/ronin/ronin.py ronin     # writes src/model_ronin.h
+    python3 tools/blender/fcf_model.py -- models/ronin/ronin.py ronin     # writes src/data/model_ronin.h
 
 Conventions the conduit relies on (see the top of `tools/blender/fcf_model.py`):
 

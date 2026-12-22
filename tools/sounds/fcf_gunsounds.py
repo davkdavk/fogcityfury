@@ -2,7 +2,7 @@
 # fcf_gunsounds.py - 2.9.9.30 the guns' sounds, from Snake's two Authentic Gun Sounds packs (f8studios.itch.io: real
 # recordings, free for any use, credit not needed; credited in sounds/README.md). Each sound is cut from the pack
 # (mono, trimmed to its start, capped with a fade), mixed where a gun's shot has its mechanics after it, levelled,
-# resampled to 32 kHz and squeezed to 4-bit IMA ADPCM, then written to src/sounds_guns.h for gunsfx.h to unpack.
+# resampled to 32 kHz and squeezed to 4-bit IMA ADPCM, then written to src/data/sounds_guns.h for gunsfx.h to unpack.
 #   python3 tools/sounds/fcf_gunsounds.py <pack1 dir> <pack2 dir>   (the unzipped "Snake's ..." folders' parents)
 import sys, os, wave, glob
 import numpy as np
@@ -76,7 +76,7 @@ S["pistol_rack"] = level(trim(load(find(P2, "9mm Pistol Rack Full.wav")), 0.8), 
 S["pump"]     = level(pump, 0.55)
 S["bolt"]     = level(bolt, 0.55)
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "sounds_guns.h")
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "data", "sounds_guns.h")
 with open(out, "w") as f:
     f.write("// sounds_guns.h - made by tools/sounds/fcf_gunsounds.py from Snake's Authentic Gun Sounds packs (f8studios.itch.io;\n")
     f.write("// free for any use, credit not needed: credited in sounds/README.md). 32 kHz mono, 4-bit IMA ADPCM, two samples a byte\n")

@@ -3,11 +3,11 @@
 Drop-in beside the existing tree. Nothing here replaces `gfx_gl.h`.
 
 ```
-src/gfx.h                 one new include branch (below)
-src/gfx_vk.h              Vulkan raster + swapchain + the gfx.h entry points
+src/platform/gfx.h                 one new include branch (below)
+src/platform/gfx_vk.h              Vulkan raster + swapchain + the gfx.h entry points
 src/gfx_vk_rt.h           BLAS/TLAS, shadow compute, denoise (included by gfx_vk.h)
 src/shaders_rt.h          the two compute shaders as string literals, same style as shaders.h
-src/settings.h            append rtPreset to the cfg (one new line at the end)
+src/game/settings.h            append rtPreset to the cfg (one new line at the end)
 Makefile                  target `vulkan` ; off by default
 ```
 
@@ -76,4 +76,4 @@ If the optional set is missing, `rtPreset()` stays 0 and the raster shadow map p
 
 ## Skeletons in this folder
 
-`src/gfx_vk.h` is the device, swapchain, capability check, and the `rt*` entry points. Raster draw calls are stubbed on purpose: they are the GL backend rewritten against Vulkan, and they should land as a second commit once this header is wired into the real tree. `src/shadow_vis.comp` is the visibility compute shader described in the shadow contract.
+`src/platform/gfx_vk.h` is the device, swapchain, capability check, and the `rt*` entry points. Raster draw calls are stubbed on purpose: they are the GL backend rewritten against Vulkan, and they should land as a second commit once this header is wired into the real tree. `src/shadow_vis.comp` is the visibility compute shader described in the shadow contract.

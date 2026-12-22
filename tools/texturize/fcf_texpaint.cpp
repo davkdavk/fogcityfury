@@ -1,6 +1,6 @@
 // fcf_texpaint: open a built Quake 2 map in 3D, click its surfaces, click a texture, save.
 // 5.8.6 (the user, of fcf_texturize: "thats not really how i want to work"; asked how: point and click on the map, on Debian).
-// It draws with the game's own materials (src/q2tex.h) and the map's own baked light, as src/q2level.h does, so what is
+// It draws with the game's own materials (src/engine/q2tex.h) and the map's own baked light, as src/engine/q2level.h does, so what is
 // seen here is what the gauntlet shows. Painting gives a face a new texinfo with the same mapping and another name: its
 // light and its shape stay as they were. The map opened is never written: map.bsp saves as map_tex.bsp.
 //
@@ -19,8 +19,8 @@
 #include <set>
 #include <algorithm>
 #include <filesystem>
-#include "q2tex.h"
-#include "font_sdf.h"
+#include "engine/q2tex.h"
+#include "data/font_sdf.h"
 namespace fs = std::filesystem;
 
 // ---- OpenGL 3.3, its functions fetched through SDL

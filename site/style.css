@@ -1,0 +1,83 @@
+/* Fog City Fury's site. Colours: fog, wet asphalt, guide-sign green, road-line yellow. Type: Barlow, drawn from
+   Californian highway signs and plates (SIL OFL, fonts/OFL.txt). Everything is in this folder: nothing is fetched from elsewhere. */
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url(fonts/barlow-condensed-latin-800-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+:root { color-scheme: light; --fog: #dfe4e5; --mist: #c6cdcf; --asphalt: #262b31; --dim: #4c555c; --green: #00573f; --line: #ffc21f; --edge: clamp(18px, 5vw, 76px); --sign: "Barlow Condensed", "Arial Narrow", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--fog); color: var(--asphalt); font: 400 1.125rem/1.6 Barlow, system-ui, sans-serif; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--green); font-weight: 600; text-underline-offset: .18em; text-decoration-thickness: .08em; }
+a:hover { text-decoration-thickness: .16em; }
+:focus-visible { outline: 3px solid var(--line); outline-offset: 3px; box-shadow: 0 0 0 3px var(--asphalt); }
+h1, h2, h3 { font-family: var(--sign); margin: 0; text-wrap: balance; }
+h2 { font-weight: 800; font-size: clamp(2.3rem, 5.4vw, 4.4rem); line-height: .98; letter-spacing: -.01em; }
+h3 { font-weight: 600; font-size: 1.75rem; line-height: 1.15; }
+p { margin: 0 0 1em; max-width: 62ch; }
+p a + a { margin-left: 1.1em; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; z-index: 9; background: #fff; padding: 8px 14px; }
+
+/* the road, in fog, and the gantry over it */
+.hero { position: relative; min-height: min(100svh, 1000px); overflow: hidden; background: #a4a8aa; isolation: isolate; }
+.road { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 78%; z-index: -2; }
+.fog { position: absolute; inset: -10%; z-index: -1; pointer-events: none; opacity: 0; background: radial-gradient(60% 50% at 30% 60%, #d3d8da, #d3d8da00), radial-gradient(70% 60% at 75% 50%, #cdd3d5, #cdd3d500), linear-gradient(#c9cfd1ee, #c9cfd1cc); animation: lift 2.8s cubic-bezier(.3, 0, .3, 1) both; }
+@keyframes lift { from { opacity: 1; transform: scale(1.12); } to { opacity: 0; transform: none; } }
+.hero nav { display: flex; flex-wrap: wrap; gap: 4px 26px; padding: 18px var(--edge); }
+.hero nav a { color: #14181b; text-decoration: none; } .hero nav a:hover { text-decoration: underline; }
+.gantry { position: relative; display: grid; grid-template-columns: minmax(0, 2.5fr) repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.4vw, 22px); align-items: start; padding: 14px var(--edge) 0; }
+.gantry::before { content: ""; position: absolute; left: 0; right: 0; top: 34px; height: 58px; z-index: -1; border-block: 7px solid #656d72; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='44'%3E%3Cpath d='M0 44L32 0L64 44' fill='none' stroke='%23757d82' stroke-width='5'/%3E%3C/svg%3E") 0 0 / 64px 44px repeat-x; filter: drop-shadow(0 5px 3px #0003); }
+.sign { background: var(--green); color: #fff; border-radius: 14px; box-shadow: inset 0 0 0 5px var(--green), inset 0 0 0 8px #fff, 0 10px 22px -8px #0007; font-family: var(--sign); }
+.name { padding: clamp(22px, 2.6vw, 38px) clamp(24px, 2.8vw, 42px) clamp(20px, 2.2vw, 32px); min-height: 100%; }
+.name h1 { font-weight: 800; font-size: clamp(3.1rem, 7.6vw, 7.4rem); line-height: .86; letter-spacing: -.015em; }
+.name p { font-size: clamp(1.3rem, 2.1vw, 1.95rem); font-weight: 600; line-height: 1.15; margin: .75em 0 0; }
+.get { position: relative; display: grid; grid-template: auto 1fr / 1fr auto; align-items: end; min-height: 100%; padding: 26px 24px 24px; text-decoration: none; overflow: hidden; transition: background .15s, box-shadow .15s; }
+.get b { font-weight: 600; font-size: clamp(1.6rem, 2.5vw, 2.5rem); line-height: 1; grid-column: 1 / -1; }
+.get span { font-weight: 600; font-size: 1.15rem; } .get .lane { width: clamp(30px, 3.4vw, 46px); fill: #fff; transition: transform .2s; }
+.get:hover { background: #006b4e; box-shadow: inset 0 0 0 5px #006b4e, inset 0 0 0 8px #fff, 0 10px 22px -8px #0007; } .get:hover .lane { transform: translateY(5px); }
+.get em { display: none; font-style: normal; }
+.get.yours em { display: block; grid-column: 1 / -1; margin: 14px -16px -16px; padding: 5px 12px 7px; background: var(--line); color: #14181b; font-weight: 600; font-size: 1.2rem; line-height: 1.1; text-align: center; border-radius: 0 0 6px 6px; }
+.plate { margin: 18px var(--edge) 0; max-width: none; text-align: right; }
+.plate a { display: inline-block; font: 600 1.4rem/1 var(--sign); color: #14181b; background: var(--line); text-decoration: none; padding: 13px 20px 14px; border-radius: 9px; box-shadow: inset 0 0 0 3px var(--line), inset 0 0 0 5px #14181b, 0 8px 18px -8px #0007; }
+.plate a:hover { background: #ffd256; box-shadow: inset 0 0 0 3px #ffd256, inset 0 0 0 5px #14181b, 0 8px 18px -8px #0007; }
+.terms { max-width: none; margin: 0; padding: 20px var(--edge); background: var(--asphalt); color: #e6eaeb; } .terms a, footer a { color: var(--line); }
+
+section { padding: clamp(60px, 9vw, 130px) var(--edge); }
+.lead { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 6vw; align-items: end; margin-bottom: 44px; } .lead p { margin: 0; }
+
+/* the districts: a picture, and the way through them (each shape is the real road, from the game) */
+.district { margin: 0; position: relative; } .district img { width: 100%; aspect-ratio: 21 / 9; object-fit: cover; object-position: 50% 62%; background: var(--mist); }
+.district figcaption { padding: 14px 0 0; font-size: 1.2rem; min-height: 3.4em; } .district strong { font: 600 1.5rem/1.2 var(--sign); margin-right: .5em; }
+.route { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.route button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 6px 12px; border: 0; border-top: 6px solid var(--mist); background: none; color: inherit; font: 600 1.25rem/1.1 var(--sign); cursor: pointer; }
+.route svg { width: min(100%, 104px); margin-bottom: 8px; fill: none; stroke: #7e898f; stroke-width: 5; stroke-linejoin: round; transition: stroke .15s; } .route small { font: 400 1rem/1.3 Barlow, sans-serif; color: var(--dim); margin-top: auto; }
+.route button:hover svg { stroke: var(--asphalt); } .route [aria-pressed=true] { border-top-color: var(--green); background: #eef1f2; } .route [aria-pressed=true] svg { stroke: var(--green); stroke-width: 7; }
+.also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 4vw; margin-top: 56px; } .also p { margin: 0; } .also strong { display: block; font: 600 1.5rem/1.2 var(--sign); margin-bottom: .2em; }
+
+.night { background: var(--asphalt); color: #e6eaeb; padding: 0 0 clamp(60px, 8vw, 110px); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(36px, 5vw, 72px) 0; align-items: center; }
+.wide { grid-column: 1 / 9; width: 100%; height: 100%; min-height: 460px; object-fit: cover; } .words { grid-column: 9 / -1; padding: 40px var(--edge) 40px clamp(24px, 3.4vw, 56px); } .words h2 { font-size: clamp(2.2rem, 3.9vw, 3.7rem); margin-bottom: .45em; }
+.half { margin: 0; align-self: start; } .half img { width: 100%; } .half figcaption { padding-top: 16px; max-width: 56ch; } .half h3 { color: #fff; margin-bottom: 4px; }
+.half:nth-of-type(1) { grid-column: 1 / 7; padding-left: var(--edge); padding-right: 1.5vw; } .half:nth-of-type(2) { grid-column: 7 / -1; padding-right: var(--edge); padding-left: 1.5vw; }
+
+#make > h2 { max-width: 16ch; margin-bottom: 48px; }
+.tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 3vw; } .tools figure { margin: 0; } .tools img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; } .tools h3 { margin: 18px 0 6px; }
+.engine { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 5vw; margin-top: 84px; align-items: center; } .engine h3 { font-size: 2.3rem; margin-bottom: 10px; } .engine figure { margin: 0; } .engine img { width: 100%; }
+pre { margin: 0; padding: 20px 24px; overflow-x: auto; background: var(--asphalt); color: #e6eaeb; font: .95rem/1.55 ui-monospace, Consolas, monospace; } p code { font: .92em ui-monospace, Consolas, monospace; background: #fff9; padding: .1em .35em; }
+
+#new { background: var(--mist); } #new ul { list-style: none; padding: 0; margin: 36px 0; } #new li { max-width: 70ch; margin-bottom: 1em; font-size: 1.2rem; } #new li strong { font: 600 1.7rem/1.2 var(--sign); display: block; }
+#keys h2 { margin-bottom: 28px; } #keys h3 { margin: 44px 0 12px; } .scroll { overflow-x: auto; margin-bottom: 24px; }
+table { border-collapse: collapse; width: 100%; max-width: 820px; } th, td { text-align: left; padding: 9px 18px 9px 0; border-bottom: 1px solid #adb6b9; } tbody th { font-weight: 600; } thead th { font: 600 1.35rem/1.2 var(--sign); border-bottom: 3px solid var(--asphalt); }
+footer { background: var(--asphalt); color: #e6eaeb; padding: 44px var(--edge) 48px; border-top: 6px solid var(--line); box-shadow: inset 0 7px 0 var(--asphalt), inset 0 13px 0 var(--line); } footer p { margin: 0; max-width: none; } footer a { margin-left: 1em; }
+
+@media (max-width: 900px) {
+  .hero { min-height: 100svh; } .road { object-position: 47% 100%; height: 66%; top: auto; bottom: 0; }
+  .hero::before { content: ""; position: absolute; inset: 0 0 auto; height: 62%; z-index: -1; background: linear-gradient(#a4a8aa 60%, #a4a8aa00); }
+  .hero nav { gap: 2px 18px; font-size: 1rem; padding-block: 14px; }
+  .gantry { grid-template-columns: repeat(3, minmax(0, 1fr)); } .name { grid-column: 1 / -1; } .name h1 { font-size: clamp(3.2rem, 17vw, 7rem); }
+  .get { padding: 17px 14px 15px; border-radius: 11px; } .get b { font-size: 1.5rem; margin-bottom: 4px; } .get span { font-size: 1rem; } .get .lane { width: 26px; } .get.yours em { margin: 9px -6px -7px; padding-inline: 2px; font-size: 1.05rem; }
+  .plate { text-align: left; } .lead, .also, .tools, .engine { grid-template-columns: minmax(0, 1fr); } .district img { aspect-ratio: 16 / 9; }
+  .route { display: flex; overflow-x: auto; scroll-snap-type: x proximity; margin-right: calc(-1 * var(--edge)); } .route li { flex: 0 0 122px; scroll-snap-align: start; }
+  .wide, .words, .half:nth-of-type(n) { grid-column: 1 / -1; padding-inline: var(--edge); } .wide { padding: 0; min-height: 0; } .words { padding-block: 0; } footer a { display: inline-block; margin: 6px 16px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .fog { animation: none; } * { transition: none !important; } }

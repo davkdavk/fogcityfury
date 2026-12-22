@@ -1,4 +1,4 @@
-# fcf_eyeball.py - 2.9.9.24 Eyeball Nate from its Blender file into src/model_eyeball.h (see models/eyeball/README.md)
+# fcf_eyeball.py - 2.9.9.24 Eyeball Nate from its Blender file into src/data/model_eyeball.h (see models/eyeball/README.md)
 #   pip install bpy   (Blender as a Python module; 3.13)
 #   python3 tools/blender/fcf_eyeball.py /path/to/EyeBall/Eyeball.blend
 # Step 1 runs in Blender (bpy): textures baked to vertex colours, tentacles slimmed. Step 2 packs the header.
@@ -8,7 +8,7 @@ if len(sys.argv) > 1 and sys.argv[1] != "--pack":
     blend = sys.argv[1]; tmp = "/tmp/fcf_eyeball.json"
     subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "fcf_eyeball_blender.py"), "0", "0.06", blend, tmp])
     sys.argv = [sys.argv[0], "--pack", tmp]
-SRC = sys.argv[2]; OUT = os.path.join(ROOT, "src", "model_eyeball.h")
+SRC = sys.argv[2]; OUT = os.path.join(ROOT, "src", "data", "model_eyeball.h")
 import json, sys
 tris = [t for t in json.load(open(SRC)) if t[3] != 'Retina']   # (the cornea: see-through in Blender, a black dome here: left out)
 # Blender (x, y, z), z up, the eye looking down -y  ->  game (x, z, -y), y up, the eye looking down +z

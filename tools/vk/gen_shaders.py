@@ -10,7 +10,7 @@
    samplers to bindings 1 + k, then images; in/out get locations; gl_VertexID -> gl_VertexIndex; the depth remap is
    appended to the last vertex-processing stage's main (and put before each of its returns).
 3. Compiles every stage with glslangValidator -V --target-env vulkan1.2, checks it with spirv-val (when there), and
-   writes OUT.h (default src/vk_shaders.h) in the vksh format. --keep DIR leaves the rewritten GLSL there.
+   writes OUT.h (default src/data/vk_shaders.h) in the vksh format. --keep DIR leaves the rewritten GLSL there.
 """
 import glob, json, os, re, shutil, subprocess, sys, tempfile, time
 
@@ -347,7 +347,7 @@ def main_body(src):
 
 def main():
     global BIN
-    args = sys.argv[1:]; out = os.path.join(ROOT, "src", "vk_shaders.h"); dumps = keep = None
+    args = sys.argv[1:]; out = os.path.join(ROOT, "src", "data", "vk_shaders.h"); dumps = keep = None
     while args:
         a = args.pop(0)
         if a == "--dumps": dumps = args.pop(0)

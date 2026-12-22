@@ -1,7 +1,7 @@
 # Building interiors (4.0)
 
 Interiors are glTF 2.0 binaries (`.glb`): the format Blender exports, any polycount, proper materials. They are built
-into the game (`src/interior_data.h`), read at start-up (`src/gltf.h`, `src/interior.h`) and fitted into the town's
+into the game (`src/data/interior_data.h`), read at start-up (`src/engine/gltf.h`, `src/engine/interior.h`) and fitted into the town's
 buildings as each track is built. They are drawn by the world shader like everything else: lit by the sun through the
 windows, shadowed, ray traced on High, fogged.
 
@@ -26,7 +26,7 @@ windows, shadowed, ray traced on High, fogged.
 ## Adding one to the game
 
 Put the `.glb` in `assets/interiors/` and run `make interiors` (it rebuilds the generated shops, then embeds every `.glb`
-there into `src/interior_data.h`). Assets must be your own, CC0 or otherwise permitted.
+there into `src/data/interior_data.h`). Assets must be your own, CC0 or otherwise permitted.
 
 ## The kit and the generator (4.1)
 

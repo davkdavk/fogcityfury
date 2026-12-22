@@ -11,7 +11,7 @@
 // After the race the top three finishers fight it out on foot (the showdown): the server picks them and where the ring
 // goes, starts the countdown once their cars are all in it, closes the ring, hands out the pick-ups (and puts them
 // back after a while) and records who went down in what order.
-#include "net.h"
+#include "engine/net.h"
 #include <cmath>
 #include <ctime>
 #include <csignal>

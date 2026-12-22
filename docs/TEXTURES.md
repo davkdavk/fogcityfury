@@ -8,7 +8,7 @@ This is the converter, the header format and a checker. **Nothing in the game re
 |---|---|
 | `tools/blender/fcf_textured.py` | the converter (numpy DXT1/DXT5 encoder, mips, header writer) |
 | `tools/blender/fcf_textured_blender.py` | its Blender half: `fcf_guns_blender.py`'s walk, plus a UV per corner |
-| `src/model_guns_tex.h` | its output for all six guns of the CC0 guns pack (3.4: the rifle, sniper and grenade; 3.6.7: the pistol, SMG and shotgun too) |
+| `src/data/model_guns_tex.h` | its output for all six guns of the CC0 guns pack (3.4: the rifle, sniper and grenade; 3.6.7: the pistol, SMG and shotgun too) |
 | `tools/blender/check_tex.cpp` | standalone: decodes the DXT on the CPU, writes PNGs to look at |
 
     python3 -I tools/blender/fcf_textured.py "/path/to/Guns&Explosives" --only rifle,sniper,grenade
@@ -62,26 +62,26 @@ DXT1 9 mips 43,704. Total 305,888 bytes of DXT = about 426,000 characters of bas
 | sniper | 2464 | 8625 | 146,695 | 425,823 | 42.9 / 50.8 / 41.9 dB |
 | grenade | 1043 | 3822 | 60,920 | 425,826 | 38.4 / 46.5 / 33.0 dB |
 
-`src/model_guns_tex.h` is 1,782,598 bytes (`model_guns.h`, six guns without textures: 810,300). All six guns at
+`src/data/model_guns_tex.h` is 1,782,598 bytes (`model_guns.h`, six guns without textures: 810,300). All six guns at
 these sizes came to 3,609,612 bytes in a trial run; that is why only three are committed. Compiling the checker with
 the header takes about 1.3 s (g++ -O2). (PSNR is against the downscaled picture, over the channels used.)
 
 ## Drawing it: what the main renderer has to do
 
-**Vertices.** No layout change. `Vtx` (`src/base.h`, 48 bytes, `gfx::L_MESH`) already has `u, v`:
+**Vertices.** No layout change. `Vtx` (`src/base/base.h`, 48 bytes, `gfx::L_MESH`) already has `u, v`:
 
     m.add(V3(p)/4000, norm(V3(n)), V3(c)/255, uv[0]/65535.0f, uv[1]/65535.0f, mat);
 
-`gunModelMB` (`src/foot.h`) passes `0, 0` for u, v today; a twin of it reading `texmodel::Model` is all the mesh side
+`gunModelMB` (`src/actors/foot.h`) passes `0, 0` for u, v today; a twin of it reading `texmodel::Model` is all the mesh side
 needs. Skinned meshes are unaffected: `skin::SV` carries `u, v` through, and bones stay packed in `mat`
 (`material + 8*bone0 + 128*bone1 + 0.9*weight1`, material 0..7). So "this mesh is textured" should be a **uniform
 per draw call**, not a new material number and not a new vertex attribute. No tangents are stored: there is no room
 in `Vtx`, and the fragment shader can make them (below).
 
-**Back end (`src/gfx.h`, `src/gfx_gl.h`).** `gfx::Fmt` has no compressed formats and `tex2D` uploads one level and
+**Back end (`src/platform/gfx.h`, `src/platform/gfx_gl.h`).** `gfx::Fmt` has no compressed formats and `tex2D` uploads one level and
 calls `glGenerateMipmap`. Needed: something like `texDXT(Tex&, fmt, w, h, mips, bytes, Sampler)` that calls
 `glCompressedTexImage2D` once per mip (`GL_COMPRESSED_RGB_S3TC_DXT1_EXT` 0x83F0, `GL_COMPRESSED_RGBA_S3TC_DXT5_EXT`
-0x83F3) with `mipOffset` / `mipBytes`, and `glCompressedTexImage2D` in `src/glload.h` (it is not loaded today).
+0x83F3) with `mipOffset` / `mipBytes`, and `glCompressedTexImage2D` in `src/platform/glload.h` (it is not loaded today).
 Sampler: linear, mips, clamp (every gun's UVs lie in 0..1), anisotropy as the video settings say. Where the driver
 has no S3TC, decode to RGBA8 at load: `colourBlock`, `alphaBlock` and `decodeMip` in `check_tex.cpp` are that decoder.
 
@@ -116,7 +116,7 @@ without a normal or mr map (`w == 0`) binds a flat 1x1 texture instead (normal: 
 baked colours are sRGB values used as linear ones. To make High match Lean, upload `base` as plain RGB (not an sRGB
 format). Making both tiers properly linear is a separate decision (it changes how every model looks).
 
-**Rule 7.** Any edit to `src/shaders.h` must pass `python3 tests/run_tests.py every_360_shader`, even though the 360
+**Rule 7.** Any edit to `src/base/shaders.h` must pass `python3 tests/run_tests.py every_360_shader`, even though the 360
 does not compile `FS_CAR` (it has its own `misc` program in `xenon/lean_shaders.py`). Leave the 360's shaders alone.
 
 ## The Lean fallback
@@ -144,7 +144,7 @@ would cost double). The unpacked bytes are needed only during the upload.
 ## Open questions
 
 1. **How the tier is chosen.** A video setting, a build flag, or by what the driver offers (S3TC present, memory)?
-   I found no tier setting in `src/settings.h`.
+   I found no tier setting in `src/game/settings.h`.
 2. **Android and mobile browsers.** S3TC is mostly missing there. Decode to RGBA8 / RGB565 at load, add an ETC2
    encoder to the converter, or simply run Lean?
 3. **Six guns or three, and where the bytes live.** All six at these sizes make a 3.6 MB header in the one translation

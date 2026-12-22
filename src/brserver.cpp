@@ -11,7 +11,7 @@
 // places (people first, bots in the rest); who is down, in what order and by whose hand; which crates are open and who
 // got each; the winner. It does not simulate anything: each game runs its own player, one game (the host) runs the
 // bots, and every game builds the same island, crates and fog from the seed (see net.h and src/netbr.h).
-#include "net.h"
+#include "engine/net.h"
 #include <cmath>
 #include <ctime>
 #include <csignal>

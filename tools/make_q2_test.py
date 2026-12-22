@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""3.9.9 A tiny Quake 2 level made from nothing, for the tests (src/q2level.h reads it as it would a real one from the
+"""3.9.9 A tiny Quake 2 level made from nothing, for the tests (src/engine/q2level.h reads it as it would a real one from the
 player's own Quake 2): a walled room with a step, a block to jump onto and a crate to mantle onto, two checked
 textures of our own, a palette of our own, a little baked light. Nothing of id's: it is written here, byte by byte.
 
