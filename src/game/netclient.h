@@ -2,7 +2,7 @@
 // The client simulates only its own car and reports it 30 times a second; other players' cars are drawn from
 // the server's snapshots with dead reckoning. The server decides phases, places and finishing order.
 #pragma once
-#include "net.h"
+#include "../engine/net.h"
 #include <vector>
 
 static int shareWhen = 1; static bool shareOpen = false, shareAuto = false; static std::vector<int> shareList(); static bool voteOpen(); static bool voteMine();   // (netroam.h)

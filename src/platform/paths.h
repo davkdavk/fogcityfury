@@ -1,4 +1,4 @@
-// saves.h - where the save file is kept
+// paths.h - where the save file is kept
 // 6.0 out of game.cpp, word for word. Part of the one translation unit: it uses what is included above it (docs/MODULES.md).
 #pragma once
 #ifdef __ANDROID__

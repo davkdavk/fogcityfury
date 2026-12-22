@@ -28,6 +28,7 @@
 #include <ctime>   // (3.7.6 the captures' time stamps: the Windows cross-compiler has them nowhere else)
 #include "base/base.h"
 #include "base/shaders.h"
+#include "base/detail.h"   // how fine the picture is made: LEAN or HIGH
 #include "engine/world.h"
 #include "base/rt.h"   // 3.6.10.73 ray-traced lighting: Vulkan ray queries feeding the GL renderer (docs/RT.md; -DFCF_RT, else stubs)
 #include "actors/rules.h"   // gravity, crashes and nitro: the numbers driving goes by
@@ -50,16 +51,17 @@ static const char* PAINT_NAMES[NPAINT] = { "RED", "BLUE", "YELLOW", "GREEN", "WH
 #include "base/particles.h"   // particles: smoke, sparks, spray, rain
 // ------------------------------------------------------------------ audio
 #include "engine/audio.h"
+#include "engine/the_world.h"   // the world you are in, and what needs it
 #include "game/state.h"   // the game's shared state: which screen, the world, the cars, what is drawn into, the menus' choices
 #include "actors/fighter.h"
 #include "game/camera_state.h"   // free roam, the camera, your keys and best laps, the online race
-#include "engine/netclient.h"
+#include "game/netclient.h"
 #include "game/feel.h"   // how it feels: camera springs and moments, flashes, skid marks, rumble; and the tests' measurements
-#include "game/saves.h"   // where the save file is kept
+#include "platform/paths.h"   // where the save file is kept
 // ---- custom tracks: .fcft files (trackfile.h) in a folder next to the save file ----
 #include "engine/trackfile.h"
-#include "game/tracks_dir.h"   // where your own tracks are kept
-#include "engine/serverlist.h"   // the server list on the online screen: lookups, asking each server what it runs, joining
+#include "engine/tracks_dir.h"   // where your own tracks are kept
+#include "game/serverlist.h"   // the server list on the online screen: lookups, asking each server what it runs, joining
 #include "game/settings.h"   // settings (key bindings, video and effects options, fogcityfury.cfg), the touch-screen layout, the save file
 #include "engine/driveprobe.h"   // 3.6.8 can built tracks be kept on the drive, and how fast (the track cache's first step)
 #include "engine/trackcache.h"   // 3.6.9 built tracks kept on the drive and read instead of built
@@ -98,6 +100,7 @@ static void racePoints();     // 5.5.0 points for a campaign or career race (cam
 #include "engine/modelload.h"   // 3.6.10.27 licensed models read from a models folder on your machine (the jetski)
 #include "engine/gltf.h"   // 4.0 glTF binaries (.glb): the interiors' format
 #include "engine/interior.h"   // 4.0 the interiors built into the game, fitted into the town's buildings
+#include "game/interior_play.h"   // their doors and switches at play
 #include "actors/jetski.h"   // 3.6.10.25 a jetski on Bayside Breaker's lake in free roam
 #include "game/marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
 namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static bool canTake(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
@@ -116,6 +119,7 @@ namespace gnt { static void setCli(int n); static bool in(int i); static bool ta
 #include "game/objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
 #include "game/portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
 #include "engine/q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
+#include "game/q2walk.h"   // you in it: the portals, its doors, lifts and light
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed

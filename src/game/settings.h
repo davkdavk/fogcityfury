@@ -49,17 +49,6 @@ static const float MIST_GAIN = 1.5f;
 #else
 static const float MIST_GAIN = 3.0f;
 #endif
-static int optRadio = 1;   // 2.9.9.6 the races' music: 0 your own (songs, mp3s), 1 the radio (music/radio.txt) when there is one
-// 3.4 detail: 0 LEAN (models' colours baked into their vertices: the Xbox 360, phones, the web) or 1 HIGH (real textures:
-// base colour, normal and roughness/metal maps). The video page's DETAIL row; "detail N" in the settings file.
-#if defined(FCF_GFX_XSDK) || defined(FCF_MOBILE) || defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-#define FCF_TEX_LEAN 1   // (these builds leave the texture data out altogether: model_guns_tex.h)
-static int optDetail = 0; static const bool detailCanHigh = false;
-#else
-static int optDetail = 1; static const bool detailCanHigh = true;
-#endif
-static bool cliDetail = false;   // (--detail N: the settings file doesn't change it back)
-static bool detailHigh() { return detailCanHigh && optDetail > 0; }
 static int optLens = 1, cliLens = -1;   // 4.5.3 the chase camera's lens: 0 wide (the old look), 1 normal, 2 narrow. A narrower lens from further back: the car the same size on the screen, the town round it bigger
 static int optShoulder = 0;   // 2.9.9.26 on foot, the camera over your right shoulder (0: you on the left of the screen) or your left (1: you on the right)
 static int optAI = 1;   // 2.9.9.3 the AI drivers: 0 easy, 1 medium, 2 hard (how they drove before); their speed x AI_PACE

@@ -40,3 +40,7 @@ __pycache__/
 /fcf_texturize
 /fcf_texturize.exe
 /fcf_texpaint
+
+# 6.0 the quicker local build (make dev)
+/build/
+/fogcityfury-dev

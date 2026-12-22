@@ -56,6 +56,7 @@ static inline V3 operator*(V3 a, float s) { return V3(a.x * s, a.y * s, a.z * s)
 static inline float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static inline V3 cross(V3 a, V3 b) { return V3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
 static inline float len(V3 a) { return sqrtf(dot(a, a)); }
+static float flatDist(V3 a, V3 b) { float dx = a.x - b.x, dz = a.z - b.z; return sqrtf(dx * dx + dz * dz); }
 static inline V3 norm(V3 a) { float l = len(a); return l > 1e-8f ? a * (1 / l) : V3(0, 1, 0); }
 
 struct M4 { float m[16]; };

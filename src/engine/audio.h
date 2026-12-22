@@ -375,3 +375,4 @@ static void renderWav(const char* path, float secs) {
     for (int i = 0; i < n * 2; i++) { short s = (short)(clampf(buf[i], -1, 1) * 32767); fwrite(&s, 2, 1, f); }
     fclose(f);
 }
+static int optRadio = 1;   // 2.9.9.6 the races' music: 0 your own (songs, mp3s), 1 the radio (music/radio.txt) when there is one
