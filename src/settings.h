@@ -68,7 +68,7 @@ static int optSteerSens = 100, optAimSens = 100, optTouchSteer = 0, optTouchWide
 static const int NSTICKROWS = 6;   // (2.9.9.26 + ON FOOT, YOU STAND)
 // 2.9.9.9 the AUDIO page: master, music, engines, effects, weather (0-150 %), where the races' music comes from, and the
 // races' song picked from the mp3s in music/ ("" each track's own)
-static const int NAUDROWS = 7; static int optVol[5] = { 100, 100, 100, 100, 100 }; static std::string optSong;
+static const int NAUDROWS = 7; static int optVol[5] = { 100, 100, 100, 100, 100 }; static std::string optSong, optGauntlet;
 static std::vector<std::string> songList;   // (the mp3s in music/, found when the page opens)
 static void applyAudio() { snd.master = 0.5f * optVol[0] / 100; snd.music = 0.6f * optVol[1] / 100; snd.vEng = optVol[2] / 100.0f; snd.vFx = optVol[3] / 100.0f; snd.vWx = optVol[4] / 100.0f; }
 static void findSongs() {
@@ -191,7 +191,7 @@ static void touchLayout() {
         if (careerToGrid()) pKey("TO THE GRID", W / 2 - 130, 120, 260, SDLK_RETURN, TS_GO, 60);   // 2.9.8.3 straight to your grid spot
         { int it = touchItems(); if (it & 3) { cAct((it & 4) ? "GHOST" : "SHIELD", W - 650, H - 250, 50, TA_ITEM, IC_NONE, TS_NITRO); if ((it & 3) == 3) cAct("SWAP", W - 650, H - 350, 34, TA_ITEMSEL); } }   // 2.9.8.3 the item you hold: tap to use; SWAP when you hold both
         break;
-    case TITLE: if (titlePage == 1) { dpad(true, false); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
+    case TITLE: if (titlePage == 1) { dpad(true, brRow == 3); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
         pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey(titleSel ? "RACING" : "ROYALE", W - 490, H - 110, 220, SDLK_RIGHT, TS_PLAIN, 84); pKey("ONLINE", W - 730, H - 110, 220, SDLK_o, TS_PLAIN, 84); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
     case CARSEL: dpad(true, true); okBack("OK", "BACK"); break;
     case GARAGE: dpad(true, false); okBack("DRIVE OUT", "TRACKS"); break;   // 2.9.8.3
@@ -327,6 +327,7 @@ static void loadCfg() {
         { int a = 1, b2 = 1; if (fscanf(f, " camfx %d %d", &a, &b2) == 2) { optMB = std::max(0, std::min(2, a)); optDof = b2 ? 1 : 0; } }
         { int a = -1; if (fscanf(f, " rt %d", &a) == 1) rtWant = std::max(-1, std::min(3, a)); }
         { int a = 1; if (fscanf(f, " lens %d", &a) == 1) optLens = std::max(0, std::min(2, a)); }   // (4.5.3, after the rt line)   // (3.6.10.73, after the camfx line)   // (3.6.10.56)   // (3.4, after the shoulder line)   // (2.9.9.26, after the song line)   // (" CUBANO ...": the codes typed)
+        { char nm[200]; if (fscanf(f, " gauntlet %199[^\n]", nm) == 1) optGauntlet = strcmp(nm, "-") ? nm : ""; }   // (5.8.7 the battle royale's gauntlet map, by its file's name; none: a random one)
     }
     fclose(f);
     if (lobbiesAdd) {   // the lobbies a list saved before them lacks, after what is there (the list holds MAX_SERVERS)
@@ -381,7 +382,7 @@ static void saveCfg() {
     fprintf(f, "gfunk %d\n", mus::songsOn ? 1 : 0);
     fprintf(f, "audio %d %d %d %d %d %d\n", optVol[0], optVol[1], optVol[2], optVol[3], optVol[4], snd.musicOn ? 1 : 0);   // (2.9.9.9)
     fprintf(f, "song %s\n", optSong.empty() ? "-" : optSong.c_str());
-    fprintf(f, "shoulder %d\ndetail %d\ncamfx %d %d\nrt %d\nlens %d\n", optShoulder, optDetail, optMB, optDof, rtWant, optLens);   // (2.9.9.26, after the song line)   // (2.9.9.7 the built-in songs: 0 off)   // (2.9.9.3, after the lobbies line: fscanf reads in order)   // the added cars' codes typed (last: fscanf reads in order)
+    fprintf(f, "shoulder %d\ndetail %d\ncamfx %d %d\nrt %d\nlens %d\n", optShoulder, optDetail, optMB, optDof, rtWant, optLens); fprintf(f, "gauntlet %s\n", optGauntlet.empty() ? "-" : optGauntlet.c_str());   // (2.9.9.26, after the song line)   // (2.9.9.7 the built-in songs: 0 off)   // (2.9.9.3, after the lobbies line: fscanf reads in order)   // the added cars' codes typed (last: fscanf reads in order)
     fclose(f);
 }
 // make the window, the swap interval and the texture filter match the settings. Anti-aliasing and the

@@ -37,7 +37,7 @@ static bool parked(const Fighter& f) { return f.pos.y < q2::AT.y - 100; }
 static V3 parkAt(int i) { return q2::AT + V3((i % 5) * 4.0f, -300, (i / 5) * 4.0f); }   // (queued while a duel is on: kept out of it, out of sight under the map)
 static void findMaps() {
     if (looked) return; looked = true; maps.clear();
-    std::vector<std::string> dirs = { "gauntlet" }; if (char* b = SDL_GetBasePath()) { dirs.push_back(std::string(b) + "gauntlet"); SDL_free(b); }
+    std::vector<std::string> dirs = { "gauntlet", "Gauntlet" }; if (char* b = SDL_GetBasePath()) { dirs.push_back(std::string(b) + "gauntlet"); dirs.push_back(std::string(b) + "Gauntlet"); SDL_free(b); }
     for (const auto& d : dirs) { DIR* dp = opendir(d.c_str()); if (!dp) continue;
         while (dirent* e = readdir(dp)) { std::string n = e->d_name; if (n.size() > 4) { std::string x = n.substr(n.size() - 4); for (auto& c : x) c = (char)tolower((unsigned char)c); if (x == ".bsp") maps.push_back(d + "/" + n); } }
         closedir(dp); if (!maps.empty()) break; }
@@ -46,22 +46,28 @@ static void findMaps() {
     maps.erase(std::remove_if(maps.begin(), maps.end(), [](const std::string& m) { std::vector<uint8_t> b; return q2::readAll(m, b) && ((b.size() == GRIND_BSP_LEN && !memcmp(b.data(), GRIND_BSP, b.size())) || (b.size() == AMAP3_BSP_LEN && !memcmp(b.data(), AMAP3_BSP, b.size()))); }), maps.end());   // (5.8.4 and amap3)
     maps.insert(maps.begin(), q2::BUILTIN_AMAP3); maps.insert(maps.begin(), q2::BUILTIN_GRIND);   // (5.8.4 Grind first, amap3 second)
 }
+// 5.8.7 (the user: "i want to set the gauntlet map") the battle royale's menu picks one, or leaves it to chance
+static std::string fileOf(const std::string& m) { size_t s = m.find_last_of("/\\ "); if (m.compare(0, 1, "(") != 0) s = m.find_last_of("/\\"); return s == std::string::npos ? m : m.substr(s + 1); }
+static int chosen() { findMaps(); for (int i = 0; i < (int)maps.size(); i++) if (!optGauntlet.empty() && fileOf(maps[i]) == optGauntlet) return i; return -1; }   // (-1: random)
+static std::string nameAt(int i) { if (i < 0 || i >= (int)maps.size()) return "RANDOM"; std::string n = fileOf(maps[i]); n = n.substr(0, n.size() - 4); for (auto& c : n) c = (char)toupper((unsigned char)c); return n; }
+static std::string chosenName() { return nameAt(chosen()); }
+static void chooseMap(int d) { findMaps(); int n = (int)maps.size() + 1, i = (chosen() + 1 + d + n) % n; optGauntlet = i ? fileOf(maps[i - 1]) : ""; }
 static V3 origin(const q2::Ent& e) { float q[3] = { 0, 0, 0 }; sscanf(q2::str(e, "origin").c_str(), "%f %f %f", &q[0], &q[1], &q[2]); return q2::toWorld(q); }
 static V3 floorAt(V3 p) { float y = W.ctFloor(p.x, p.z, p.y + 0.5f); return V3(p.x, y > p.y - 4 ? y : p.y, p.z); }
 // a match begins (br::start): a map at random, read and its spots found. Not there, or not a duel map: no gauntlet
 static void begin() {
     closed = false; closedAtPhase = -1; refused = 0;
     for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; wq.clear(); turns = maxQ = 0; qWatch = false; duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
-    findMaps(); if (maps.empty()) return;
-    mapNo = (int)(grng.f() * maps.size()) % (int)maps.size(); if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
+    looked = false; findMaps(); if (maps.empty()) return;   // (5.8.7 looked for again each match: one put in the folder since is found)
+    mapNo = (int)(grng.f() * maps.size()) % (int)maps.size(); { const int c = br::net ? -1 : chosen(); if (c >= 0) mapNo = c; } if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
     if (q2::dir.empty() && !getenv("FCF_Q2")) q2::dir = "gauntlet";   // (no Quake 2: the loader finds no textures there and makes stand-ins)
     q2::mapName = maps[mapNo]; q2::mapGiven = true; q2::loaded = false; q2::load();
-    if (!q2::loaded) { fprintf(stderr, "gauntlet: %s: %s\n", maps[mapNo].c_str(), q2::why.c_str()); return; }
+    if (!q2::loaded) { fprintf(stderr, "gauntlet: %s: %s\n", maps[mapNo].c_str(), q2::why.c_str()); ::say(("GAUNTLET MAP " + nameAt(mapNo) + ": " + q2::why).c_str(), SAY_WARN, 6); return; }
     spawns.clear(); spots.clear();
     for (const auto& e : q2::mapEnts) { std::string c = q2::str(e, "classname");
         if (c == "info_player_deathmatch") spawns.push_back(floorAt(origin(e) + V3(0, 0.6f, 0)));
         else if (c.compare(0, 7, "weapon_") == 0 || c.compare(0, 5, "item_") == 0 || c.compare(0, 5, "ammo_") == 0) spots.push_back(floorAt(origin(e) + V3(0, 0.4f, 0))); }
-    if (spawns.size() < 2) { fprintf(stderr, "gauntlet: %s has %d deathmatch starts\n", maps[mapNo].c_str(), (int)spawns.size()); return; }
+    if (spawns.size() < 2) { fprintf(stderr, "gauntlet: %s has %d deathmatch starts\n", maps[mapNo].c_str(), (int)spawns.size()); ::say(("GAUNTLET MAP " + nameAt(mapNo) + " NEEDS TWO DEATHMATCH STARTS").c_str(), SAY_WARN, 6); return; }
     if (spots.size() < 2) spots = spawns;
     if (!getenv("FCF_Q2_NONAV")) nav::buildQ2(q2::mapGen);   // 5.0.1 the bots' way round its rooms, corridors and stairs (nav.h)
     if (nav::okQ2()) {   // 5.0.1 the guns only where they can be walked to (from most of the starts): not on a ledge, a crate's top or up a lift
@@ -237,7 +243,7 @@ static void hud(float Wd, float Hd) {
     const bool mine2 = in(0) && !queued(0), watching = shdSpectate && (!me.alive || queued(0));
     if (queued(0)) { int ahead = (int)(std::find(wq.begin(), wq.end(), 0) - wq.begin()); snprintf(b, sizeof b, ahead <= 1 ? "IN THE QUEUE:  YOUR TURN NEXT" : "IN THE QUEUE:  %d AHEAD OF YOU", ahead); ui.text(Wd / 2, 262, 2.2f, yel, b, 1); }
     if (!mine2 && !watching) return;
-    snprintf(b, sizeof b, "THE GAUNTLET:  %s  V  %s", fighters[duel[0]].name, fighters[duel[1]].name); ui.text(Wd / 2, 140, 3.0f, yel, b, 1, 1, 0.12f);
+    snprintf(b, sizeof b, "THE GAUNTLET:  %s  V  %s", fighters[duel[0]].name, fighters[duel[1]].name); ui.text(Wd / 2, 140, 3.0f, yel, b, 1, 1, 0.12f); ui.text(Wd / 2, 252, 1.7f, V3(0.75f, 0.8f, 0.9f), ("MAP: " + nameAt(mapNo)).c_str(), 1);   // (5.8.7 which map this is)
     if (countT > 0) { snprintf(b, sizeof b, "%d", (int)ceilf(countT)); ui.text(Wd / 2, Hd / 2 - 80, 12, white, b, 1, 1, 0.14f); }
     else { snprintf(b, sizeof b, sudden ? "SUDDEN DEATH   %d" : "%d", (int)ceilf(std::max(0.0f, DUEL_MAX - duelT))); ui.text(Wd / 2, 176, 2.6f, sudden ? V3(1, 0.4f, 0.3f) : white, b, 1);
         if (mine2 && bestGun(me) == G_FISTS) ui.text(Wd / 2, 206, 2.2f, white, "FOUR GUNS LIE IN HERE.  FIND ONE", 1);
@@ -256,5 +262,5 @@ static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++)
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else
-namespace gnt { static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static bool canTake(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
+namespace gnt { static bool looked = false; static int mapNo = -1; static int chosen() { return -1; } static std::string chosenName() { return "RANDOM"; } static void chooseMap(int) {} static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static bool canTake(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
 #endif

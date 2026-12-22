@@ -319,7 +319,7 @@ static void drawHUD() {
         if (!touchOn && !typeTop) ui.text(Wd / 2, 676, 2, V3(0.75f, 0.8f, 0.9f), "HOST A GAME WITH:  FOGCITYFURY-SERVER  (IT LISTENS ON UDP PORT 27015)", 1);
     } else if (state == TITLE) {
         ui.text(Wd / 2, 110, 14, yel, "FOG CITY", 1, 1, 0.12f); ui.text(Wd / 2, 225, 22, org, "FURY", 1, 1, 0.12f);
-        ui.text(Wd / 2, 420, 3, white, "ARCADE HILL-JUMP STREET RACING", 1);
+        if (titlePage == 0 || WEBGAME) ui.text(Wd / 2, 420, 3, white, "ARCADE HILL-JUMP STREET RACING", 1);
         if (T - codeT < 4) ui.text(Wd / 2, 470, 5, org, codeMsg, 1, clampf((4 - (T - codeT)) * 2, 0, 1), 0.15f);   // (a car's code typed)
         if (!WEBGAME && titlePage == 0) {   // 5.0 the front menu: RACING or BATTLE ROYALE, side by side
             camp::loadOnce(); char cb[96]; if (camp::won()) snprintf(cb, sizeof cb, "FOG CITY IS FREE"); else if (camp::progress()) snprintf(cb, sizeof cb, "CONTINUE: %d OF 6 DISTRICTS", camp::nTaken()); else snprintf(cb, sizeof cb, "A NEW CAMPAIGN");
@@ -329,10 +329,10 @@ static void drawHUD() {
                 ui.text(x + w / 2, y + 22, 4.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), tt[c], 1); ui.text(x + w / 2, y + 82, 2.1f, on ? white : V3(0.55f, 0.57f, 0.62f), s1[c], 1); ui.text(x + w / 2, y + 110, 2.1f, on ? (c ? V3(0.6f, 0.9f, 1) : V3(1, 0.85f, 0.3f)) : V3(0.5f, 0.52f, 0.56f), s2[c], 1); }
             if (!touchOn) ui.text(Wd / 2, 626, 2.6f, white, P("LEFT / RIGHT: CHOOSE     ENTER: GO", "{DPAD} CHOOSE     {A} GO"), 1);
         } else if (!WEBGAME) {   // 5.0 the battle royale's menu
-            const char* rows[4] = { "PLAY  -  YOU AND 24 BOTS", "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", "BACK" };
-            ui.text(Wd / 2, 440, 4.4f, yel, "BATTLE ROYALE", 1);
-            for (int r = 0; r < 4; r++) { const bool on = brRow == r; const float y = 492 + r * 40; ui.rect(Wd / 2 - 330, y - 4, 660, 34, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.55f); ui.text(Wd / 2, y + 4, 2.6f, on ? white : V3(0.62f, 0.64f, 0.7f), rows[r], 1); }
-            if (!touchOn) ui.text(Wd / 2, 660, 2.3f, V3(0.75f, 0.8f, 0.9f), P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
+            const std::string gm = std::string("GAUNTLET MAP     ") + (brRow == 3 ? "<  " : "") + gnt::chosenName() + (brRow == 3 ? "  >" : ""); const char* rows[5] = { "PLAY  -  YOU AND 24 BOTS", "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", gm.c_str(), "BACK" };   // (5.8.7 the gauntlet's map)
+            ui.text(Wd / 2, 420, 4.4f, yel, "BATTLE ROYALE", 1);
+            for (int r = 0; r < 5; r++) { const bool on = brRow == r; const float y = 466 + r * 38; ui.rect(Wd / 2 - 330, y - 4, 660, 34, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.55f); ui.text(Wd / 2, y + 4, 2.6f, on ? white : V3(0.62f, 0.64f, 0.7f), rows[r], 1); }
+            if (!touchOn) ui.text(Wd / 2, 662, 2.3f, V3(0.75f, 0.8f, 0.9f), brRow == 3 ? P("LEFT / RIGHT: CHANGE THE MAP     ESC: BACK", "{DPAD} CHANGE THE MAP     {B} BACK") : P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
         }
         if (WEBGAME) { if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE"), 1); }
         if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, 660, 2.5f, V3(1, 0.4f, 0.3f), nc.error, 1);

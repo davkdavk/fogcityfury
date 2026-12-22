@@ -82,13 +82,14 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         break; }
     case TITLE:
         if (titlePage == 1) {   // 5.0 the battle royale's menu: a match against bots, domination, online, back
-            if (k == SDLK_UP) { brRow = (brRow + 3) % 4; blip(); } if (k == SDLK_DOWN) { brRow = (brRow + 1) % 4; blip(); }
-            if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_SPACE) && brRow == 3)) { blip(); titlePage = 0; break; }
+            if (k == SDLK_UP) { brRow = (brRow + 4) % 5; blip(); } if (k == SDLK_DOWN) { brRow = (brRow + 1) % 5; blip(); }
+            if (brRow == 3 && (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_SPACE)) { gnt::chooseMap(k == SDLK_LEFT ? -1 : 1); saveCfg(); blip(); break; }   // (5.8.7 the gauntlet's map)
+            if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_SPACE) && brRow == 4)) { blip(); titlePage = 0; break; }
             if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
             break;
         }
         if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { titleSel ^= 1; blip(); } }   // (5.0 RACING or BATTLE ROYALE)
-        if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (titleSel == 1 && !WEBGAME) { titlePage = 1; brRow = 0; break; } if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
+        if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (titleSel == 1 && !WEBGAME) { titlePage = 1; brRow = 0; gnt::looked = false; break; } if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
 #endif
@@ -724,6 +725,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"footYaw\":%.3f,", footYaw);
     fprintf(o, "\"walkSpeed\":%.2f,", me.run);
     fprintf(o, "\"state\":%d,", (int)state);
+    fprintf(o, "\"gauntletMap\":[\"%s\",%d,%d],", gnt::chosenName().c_str(), gnt::chosen(), gnt::mapNo);   // (5.8.7 the map set on the menu, its number, and the last match's)
     { fprintf(o, "\"courses\":[%d,%d", W.courses(), W.curCourse); for (const World::Course& k : W.crs) fprintf(o, ",%d,%d", k.kind, (int)k.ts.size()); fprintf(o, "],"); }   // (5.0 how many, the one raced, each other's kind and length)
     fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills);
     fprintf(o, "\"campAt\":[%d,%d,%d,%d],", camp::sel, camp::row, camp::curD, camp::curE);
