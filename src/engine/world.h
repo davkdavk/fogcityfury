@@ -2218,6 +2218,7 @@ struct World {
             walkIns.insert(walkIns.end(), { O.x, fy, O.z, -n.x, -n.z, shed ? 1.0f : 0.0f }); walkInRooms[shed ? 1 : 0]++; made++;
         }
     }
+#include "towers.h"   // 6.2 towers you can go up
     // 5.2.1 (the user: "The ladders and boardwalks actually need to make sense and lead to rooms with extra power ups")
     // a way up is a route now, and every route ends in a room. A boardwalk is built only with a ladder up to one end of
     // it, and a room on the roof at the other: ladder, roof, boardwalk, room. A ladder of its own leads to a room on its
@@ -3301,7 +3302,7 @@ struct World {
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
-        g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
+        g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); walkUps.clear(); lifts.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
 #ifdef FCF_XENOS_CULL
         for (auto& c : worldCells) c = WorldCell();
 #endif
@@ -3578,6 +3579,9 @@ struct World {
           std::vector<const BOut*> parts; parts.reserve(plan.size() * 2 + 1); for (size_t k = 0; k < plan.size(); k++) { parts.push_back(&outs[k]); parts.push_back(&furn[k]); }
           BOut sky;   // (3.9.4 ladders and boardwalks, from every building's boxes; not on the 360, whose props budget they'd break)
 #ifndef FCF_GFX_XSDK
+#ifndef FCF_XENOS_CULL
+          towersBuild(outs, furn);   // (6.2 before the ladders and lobbies, which go by what stands there)
+#endif
           skyways(outs, sky); sky.pcTris = (int)(sky.mb.idx.size() / 3);
 #ifndef FCF_XENOS_CULL
           walkInsBuild(outs, furn);   // (4.4 a ground floor to walk into in every building that isn't shops)

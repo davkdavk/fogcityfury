@@ -885,6 +885,9 @@ static void printJSON(FILE* o) {
     { fprintf(o, "\"objHave\":["); for (size_t i = 0; i < obj::list.size(); i++) fprintf(o, "%s%.2f", i ? "," : "", obj::have(obj::list[i])); fprintf(o, "],"); }
     fprintf(o, "\"objOpen\":%d,", (int)obj::allDone());
     fprintf(o, "\"lesson\":[%d,%d,%d,%d,%.2f],", (int)lessonOn, lesson::step_, lesson::doneN, lesson::skips, lesson::amount);   // 6.1 on, the step, steps done, steps skipped, how far through this one
+    fprintf(o, "\"towers\":[%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.0f,%.1f,%.1f],", (int)(W.walkUps.size() / 8), W.walkUps.empty() ? 0.0f : W.walkUps[0], W.walkUps.empty() ? 0.0f : W.walkUps[2], W.walkUps.empty() ? 0.0f : W.walkUps[1], W.walkUps.empty() ? 0.0f : W.walkUps[3], W.walkUps.empty() ? 0.0f : W.walkUps[4], W.walkUps.empty() ? 0.0f : W.walkUps[7], W.walkUps.empty() ? 0.0f : W.walkUps[5], W.walkUps.empty() ? 0.0f : W.walkUps[6]);   // 6.2 how many; the first: its door x y z, the way in, storeys, half width, depth
+    { int st = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) st += (int)W.walkUps[i + 7]; fprintf(o, "\"towerFloors\":%d,", st); }   // 6.2 the storeys of every tower
+    fprintf(o, "\"lift\":[%d,%d,%.2f,%d],", (int)interior::lifts.size(), interior::liftRides, interior::lifts.empty() ? 0.0f : interior::lifts[0].y, interior::lifts.empty() ? 0 : interior::lifts[0].stop);   // 6.2 lifts; stops reached with someone in; the first: its height, its stop
     fprintf(o, "\"titleAt\":[%d,%d,%d],", titlePage, titleSel, lesson::row);   // 6.1 the front menu: its page, what is chosen, HOW TO PLAY's row
     fprintf(o, "\"scattered\":[%d,%d,%d],", World::scattered[0].load(), World::scattered[1].load(), World::scattered[2].load());
     fprintf(o, "\"styled\":[%d,%d,%d,%d,%d],", World::styledN[1].load(), World::styledN[2].load(), World::styledN[3].load(), World::styledN[4].load(), World::styledN[5].load());

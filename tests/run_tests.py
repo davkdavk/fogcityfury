@@ -3082,7 +3082,7 @@ def interiors_are_fitted_into_the_shops():
     check(i[4] >= 3 and d["shopRooms"] >= i[4], "fitted into the shops it fits", (i, d["shopRooms"]))
     # 4.0 indoors: every shop room is a room to the shaders (shaders.h indoorK: the sky only through its windows, its own
     # lamps, none of the outside's fog, the eye opened up inside); the 360's compiler is not given it (FCF_GLAPI)
-    check(d["indoorZones"] == d["shopRooms"] + d["walkIns"][0] + d["walkIns"][1], "every shop room is indoors to the shaders (4.4 and every lobby and hall)", (d["indoorZones"], d["shopRooms"], d["walkIns"]))
+    check(d["indoorZones"] == d["shopRooms"] + d["walkIns"][0] + d["walkIns"][1] + d["towerFloors"], "every shop room is indoors to the shaders (4.4 and every lobby and hall)", (d["indoorZones"], d["shopRooms"], d["walkIns"]))
     src = open(os.path.join(ROOT, "src", "base", "shaders.h")).read()
     check(src.count("#ifdef FCF_GLAPI") >= 6 and "float indoorK(vec3 p)" in src, "indoors: GL only, in the shared shader code", "shaders.h")
     # 4.1 at play, in a shop you can walk into: the stock room's door swings open as you come and you go through; the light
@@ -6023,6 +6023,28 @@ def how_to_play_teaches_by_doing():
     d = sim(*T0, "--lesson", 11, "--press", "0.5:ESCAPE", seconds=1); check(d["state"] == 0 and d["lesson"][0] == 0 and d["titleAt"][0] == 3, "ESC at the end: the page again", (d["state"], d["titleAt"]))
     d = sim(*T0, "--lesson", 11, "--press", "0.5:RETURN", seconds=1); check(d["state"] == 12, "ENTER: the campaign", d["state"])
     d = sim(*T0, "--lesson", 2, "--press", "0.5:ESCAPE", "--press", "0.8:q", seconds=1.2); check(d["state"] == 0 and d["lesson"][0] == 0, "or out of it from the pause menu", (d["state"], d["lesson"]))
+
+
+@test
+def towers_have_floors_stairs_a_lift_and_a_roof():
+    """6.2 (the user: "We need bigger buildings with stairs and lifts in them ... some buildings that you can see in but not get in
+    and others that you can get into some floors and find stuff, get to vantage points"; towers.h): walked, on foot: in at the
+    door, up both flights, a shut floor's glass keeps you out, the lift carries you up and brings you down, the roof holds."""
+    base = ("--track", 0, "--state", 3, "--mode", 1); d = sim(*base, seconds=1); n, x, y, z, ix, iz, N, A, D = d["towers"]
+    check(n >= 3 and N >= 7 and d["lift"][0] == n, "a few to a town, seven storeys or more, a lift in each", (d["towers"], d["lift"]))
+    F = 3.25; c0 = D - 4.6; into = math.atan2(ix, iz); out = into + math.pi
+    def at(s, dd, yy, yaw, *a, seconds=4):
+        r = sim(*base, "--onfoot", "--footat", "%.2f" % (x + iz * s + ix * dd), "%.2f" % (z - ix * s + iz * dd), "%.3f" % yaw, "--footy", "%.2f" % yy, *a, seconds=seconds); p = r["mePos"]
+        return (p[0] - x) * ix + (p[2] - z) * iz, p[1] - y, r["lift"]
+    W = ("--hold", "0.5:W")
+    r = at(0, -3, y, into, *W, seconds=3); check(r[0] > 4 and abs(r[1]) < 0.1, "in at the front door", r)
+    r = at(-2.6, c0 - 1.2, y, into, *W); check(abs(r[1] - F / 2) < 0.1, "up the first flight to the landing", r)
+    r = at(-1.2, D - 0.9, y + F / 2, out, *W, seconds=3); check(abs(r[1] - F) < 0.1, "and the second to the floor above", r)
+    r = at(0, c0 - 1.0, y + F, out, *W, seconds=3); check(c0 - 2.6 < r[0], "that floor is shut: its glass stops you", r)
+    r = at(-2.6, c0 - 3, y + 2 * F, out, *W, seconds=3); check(r[0] < c0 - 5 and abs(r[1] - 2 * F) < 0.1, "the next is open", r)
+    r = at(1.2, c0 + 1.2, y, out, seconds=10); check(abs(r[1] - 4 * F) < 0.2 and r[2][1] >= 1, "the lift: up, with you in it", r)
+    r = at(1.2, c0 + 1.2, y, out, seconds=20); check(r[1] > 6 * F - 0.5, "and on up", r)
+    r = at(3 - A, 3, y + N * F, into, seconds=2); check(abs(r[1] - N * F) < 0.1, "the roof holds you", r)
 
 
 if __name__ == "__main__":

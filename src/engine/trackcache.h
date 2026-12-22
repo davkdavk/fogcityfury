@@ -78,7 +78,7 @@ static void world(Ar& a, World& w) {
     a.pod(w.rng); a.pod(w.fr); a.pod(w.space); a.pod(w.hasSlime); a.pod(w.spaceFall); a.pod(w.hasPlanet); a.pod(w.hasUfo); a.pod(w.ufoAt);
     a.pod(w.cacti); a.vec(w.townBlk); a.vec(w.jumpObs); a.vec(w.keyLot); a.vec(w.patch); a.vec(w.landD); a.pod(w.slimeTris);
     a.pod(w.kinds); a.pod(w.propTris); a.pod(w.buildSum); a.pod(w.propSum); a.vec(w.neon); a.pod(w.shopTris); a.pod(w.shopRooms); a.pod(w.shopSpot); a.vec(w.facCells); a.pod(w.facTris); a.pod(w.propPc); a.pod(w.shopDoors); a.pod(w.shopDoor); a.vec(w.ladders); a.vec(w.ctris); a.pod(w.ctRock); a.pod(w.skyWalks); a.pod(w.skyWalk0);
-    a.vec(w.zones); a.vec(w.idoors); a.vec(w.iswitches); a.vec(w.iprops); a.vec(w.walkIns); a.pod(w.walkInRooms); a.vec(w.roofRooms);   // (4.5 the rooms, their doors, switches and stock, and the lobbies: a town read from the cache had none of them, its rooms lit as outdoors, blue)   // (3.7.3 the neon lights (3.7) were not kept: a track read from the cache lit none)
+    a.vec(w.zones); a.vec(w.idoors); a.vec(w.iswitches); a.vec(w.iprops); a.vec(w.walkIns); a.pod(w.walkInRooms); a.vec(w.roofRooms); a.vec(w.walkUps); a.vec(w.lifts);   // (4.5 the rooms, their doors, switches and stock, and the lobbies: a town read from the cache had none of them, its rooms lit as outdoors, blue)   // (3.7.3 the neon lights (3.7) were not kept: a track read from the cache lit none)
 #ifdef FCF_XENOS_CULL
     a.pod(w.worldCells); a.pod(w.terrainLod0);
 #endif
