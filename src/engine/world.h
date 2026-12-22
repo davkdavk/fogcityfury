@@ -2055,11 +2055,19 @@ struct World {
     int walkInRooms[2] = {}; float walkInWorst = 0;
     // cut a doorway out of a mesh: triangles in the face's plane (within tol of it) lose the rectangle s0..s1 across,
     // y0..y1 up; small parts standing off the wall over it (sills, frames) go
+    // 6.2 (a mesh drawn by cells, Vulkan's and the phones', has a cell for each triangle: what is cut keeps its own)
+    static void retag(MB& m, const std::vector<int>& from) {
+#ifdef FCF_XENOS_CULL
+        if (m.triTags.empty()) return; std::vector<int> t(from.size()); for (size_t k = 0; k < from.size(); k++) t[k] = from[k] >= 0 && from[k] < (int)m.triTags.size() ? m.triTags[from[k]] : m.triTags[0]; m.triTags.swap(t);
+#else
+        (void)m; (void)from;
+#endif
+    }
     static void cutDoor(MB& m, V3 O, V3 n, V3 a, float s0, float s1, float y0, float y1, float tol) {
         std::vector<unsigned> keep; keep.reserve(m.idx.size()); size_t nt = m.idx.size() / 3;
         auto sy = [&](const Vtx& v, float& ss, float& yy, float& dd) { V3 d(v.px - O.x, v.py - O.y, v.pz - O.z); ss = dot(d, a); yy = v.py; dd = dot(d, n); };
         auto lerp = [](const Vtx& p, const Vtx& q, float t) { Vtx r; const float* A = &p.px; const float* B = &q.px; float* R = &r.px; for (int i = 0; i < 12; i++) R[i] = A[i] + (B[i] - A[i]) * t; r.mat = p.mat; return r; };
-        for (size_t t = 0; t < nt; t++) {
+        std::vector<int> from; for (size_t t = 0; t < nt; t++) { while (from.size() * 3 < keep.size()) from.push_back((int)t - 1);
             unsigned i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2]; const Vtx V[3] = { m.v[i0], m.v[i1], m.v[i2] };
             float S[3], Y[3], Dd[3]; bool near = true; for (int c = 0; c < 3; c++) { sy(V[c], S[c], Y[c], Dd[c]); if (fabsf(Dd[c]) > tol) near = false; }
             float smin = std::min({ S[0], S[1], S[2] }), smax = std::max({ S[0], S[1], S[2] }), ymin = std::min({ Y[0], Y[1], Y[2] }), ymax = std::max({ Y[0], Y[1], Y[2] });
@@ -2082,7 +2090,8 @@ struct World {
                 for (size_t i = 1; i + 1 < poly.size(); i++) keep.insert(keep.end(), { b, b + (unsigned)i, b + (unsigned)i + 1 });
             }
         }
-        m.idx.swap(keep);
+        while (from.size() * 3 < keep.size()) from.push_back((int)nt - 1);
+        m.idx.swap(keep); retag(m, from);
     }
     // what the building had made inside where the room now is (the rooms behind its windows, their blinds): gone
     // what the building had made inside where the room now is (the rooms behind its windows, their blinds, a pane): cut away.
@@ -2096,7 +2105,7 @@ struct World {
         const std::vector<std::vector<HP>> regions = { { { 0, s0, -1 } }, { { 0, s1, 1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d0, -1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d1, 1 } },
             { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d0, 1 }, { 1, d1, -1 }, { 2, y0, -1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d0, 1 }, { 1, d1, -1 }, { 2, y1, 1 } } };
         std::vector<unsigned> keep; keep.reserve(m.idx.size()); const size_t nt = m.idx.size() / 3;
-        for (size_t t = 0; t < nt; t++) {
+        std::vector<int> from; for (size_t t = 0; t < nt; t++) { while (from.size() * 3 < keep.size()) from.push_back((int)t - 1);
             unsigned i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2]; const Vtx V[3] = { m.v[i0], m.v[i1], m.v[i2] };
             float lo[3], hi[3]; for (int e = 0; e < 3; e++) { lo[e] = 1e9f; hi[e] = -1e9f; for (int c = 0; c < 3; c++) { float u = co(V[c], e); lo[e] = std::min(lo[e], u); hi[e] = std::max(hi[e], u); } }
             if (hi[0] <= s0 || lo[0] >= s1 || hi[1] <= d0 || lo[1] >= d1 || hi[2] <= y0 || lo[2] >= y1) { keep.insert(keep.end(), { i0, i1, i2 }); continue; }
@@ -2110,7 +2119,8 @@ struct World {
                 for (size_t i = 1; i + 1 < poly.size(); i++) keep.insert(keep.end(), { b0, b0 + (unsigned)i, b0 + (unsigned)i + 1 });
             }
         }
-        m.idx.swap(keep);
+        while (from.size() * 3 < keep.size()) from.push_back((int)nt - 1);
+        m.idx.swap(keep); retag(m, from);
     }
     void walkInsBuild(std::vector<BOut>& outs, std::vector<BOut>& furn) {
         walkIns.clear(); walkInRooms[0] = walkInRooms[1] = 0; walkInWorst = 0;
@@ -2926,7 +2936,7 @@ struct World {
             // 4.0 an interior made for a shop this size, if there is one: its shell's textures over the room, its fittings in
             // place of the made ones (picked by the shop's place, not its dice, so the rest of the town comes out as before)
             const InteriorTpl* tp = nullptr;
-#ifndef FCF_XENOS_CULL
+#ifndef FCF_GFX_XSDK
             { std::vector<const InteriorTpl*> fit; for (const InteriorTpl& q : g_interiors) if (q.kind == "shop" && q.fitW <= W + 0.05f && q.fitD <= D + 0.05f && q.fitH <= cy - fy + 0.1f) fit.push_back(&q);
               float wmax = 0; for (const InteriorTpl* q : fit) wmax = std::max(wmax, q->fitW);   // (4.1 the widest that fits: a wide shop is not left half empty)
               fit.erase(std::remove_if(fit.begin(), fit.end(), [&](const InteriorTpl* q) { return q->fitW < wmax - 0.01f; }), fit.end());
@@ -3593,13 +3603,9 @@ struct World {
           std::vector<const BOut*> parts; parts.reserve(plan.size() * 2 + 1); for (size_t k = 0; k < plan.size(); k++) { parts.push_back(&outs[k]); parts.push_back(&furn[k]); }
           BOut sky;   // (3.9.4 ladders and boardwalks, from every building's boxes; not on the 360, whose props budget they'd break)
 #ifndef FCF_GFX_XSDK
-#ifndef FCF_XENOS_CULL
-          towersBuild(outs, furn);   // (6.2 before the ladders and lobbies, which go by what stands there)
-#endif
+          towersBuild(outs, furn);   // (6.2 before the ladders and lobbies, which go by what stands there. On Vulkan and phones too: they had none of the lobbies either, a different town from everyone else's online)
           skyways(outs, sky); sky.pcTris = (int)(sky.mb.idx.size() / 3);
-#ifndef FCF_XENOS_CULL
           walkInsBuild(outs, furn);   // (4.4 a ground floor to walk into in every building that isn't shops)
-#endif
 #endif
           parts.push_back(&sky);
           joinAll(parts);
