@@ -262,7 +262,7 @@ static void zoom(float steps) { V3 a = world(mx, my); topH = clampf(topH * powf(
 
 // ---- keys ----
 static void text(const char* s) { if (!naming) return; TrackDef& d = def(); for (; *s; s++) { char c = (char)toupper((unsigned char)*s); if (d.nameS.size() < 26 && c >= 32 && c < 96) d.nameS += c; } trackNames(d); }
-static bool showUse = true;   // (6.2 the buildings you can go in, marked)
+static bool showUse = true;   // (6.1 the buildings you can go in, marked)
 static void key(SDL_Keycode k) {
     TrackDef& d = def();
     if (naming) {
@@ -377,7 +377,7 @@ static void path(const std::vector<TS>& ts, int a, int b, int stepN, V3 c, float
         have = true;
     }
 }
-// 6.2 (the user: "the editor has to show which buildings are usable") every building's plot in a colour: green, every floor can be
+// 6.1 (the user: "the editor has to show which buildings are usable") every building's plot in a colour: green, every floor can be
 // walked (engine/towers.h); yellow, its ground floor or its shops; grey, shut. A white mark at each door. B turns it off
 struct Use { float c[8]; int kind, floors; V3 door; }; static std::vector<Use> uses; static int useGen = -1, useN[3] = {};   // (kind 0 shut, 1 the ground floor, 2 every floor)
 static void findUses() {

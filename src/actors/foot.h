@@ -93,7 +93,7 @@ static bool carAt(V3 p) {
 static int solidAt(V3 p, bool cars) {
     if (p.y < W.H(p.x, p.z) && !q2Deep(p)) return 1;
     if (!W.flat) for (int bi : W.cell(p.x, p.z)) {
-        if (const int h = W.hullOf(bi); h >= 0) { bool in = false; W.hullNear(h, p.x, p.z, 0, p.y, p.y, [&](const Box& b) { if (in || p.y > b.top || p.y < b.y0) return; const float dx = p.x - b.cx, dz = p.z - b.cz; in = fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz; }); if (in) return 1; continue; }   // (6.2 a tower: its pieces)
+        if (const int h = W.hullOf(bi); h >= 0) { bool in = false; W.hullNear(h, p.x, p.z, 0, p.y, p.y, [&](const Box& b) { if (in || p.y > b.top || p.y < b.y0) return; const float dx = p.x - b.cx, dz = p.z - b.cz; in = fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz; }); if (in) return 1; continue; }   // (6.1 a tower: its pieces)
         const Box& b = W.boxes[bi]; if (p.y > b.top || p.y < b.y0) continue; float dx = p.x - b.cx, dz = p.z - b.cz;
         if (fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz) return 1;
     }
@@ -101,7 +101,7 @@ static int solidAt(V3 p, bool cars) {
     return cars && carAt(p) ? 2 : 0;
 }
 // distance to the first solid thing along a ray (maxT if it is clear all the way)
-// 6.2 along a ray to the first solid box of a tower (engine/towers.h), exactly: the walk below looks every 0.6 m, and a tower's
+// 6.1 along a ray to the first solid box of a tower (engine/towers.h), exactly: the walk below looks every 0.6 m, and a tower's
 // walls are 0.3 m thick outside and 0.12 inside: the camera and shots went through them. maxT if none
 static float rayTowers(V3 o, V3 d, float maxT) {
     float best = maxT; const float dl = d.x * d.x + d.z * d.z;
@@ -228,7 +228,7 @@ static void colProbe() {
       for (size_t i = 0; i < v.size() && i < 40; i++) { V3 q = kindAt[v[i].second]; fprintf(stderr, "  %5d  %-48s at %.1f %.2f %.1f\n", v[i].first, v[i].second.c_str(), q.x, q.y, q.z); } }
     for (auto& kv : rays) { fprintf(stderr, "  %-12s met %5d, walked through %5d", kv.first.c_str(), kv.second, hits[kv.first]); for (auto& e : ex[kv.first]) fprintf(stderr, "\n      %s", e.c_str()); fprintf(stderr, "\n"); }
 }
-// 6.2 (the user: "BR needs balancing") the guns against each other in the battle royale, from tests/br_balance.py's matches: the
+// 6.1 (the user: "BR needs balancing") the guns against each other in the battle royale, from tests/br_balance.py's matches: the
 // starter pistol had a third of all the kills, the SMG and the shotgun next to none. A share of each gun's usual damage
 static const float BR_BOT[NGUNS] = { 1, 2.9f, 2.3f, 1.5f, 1.05f, 2.3f, 2.3f };   // (how much worse than the gun a bot shoots: one number for all had a bot's SMG and shotgun hit nothing)
 static float brGun(int g) { static const float K[NGUNS] = { 1, 0.86f, 0.92f, 1.28f, 1.15f, 1, 1.0f }; return br::on && g >= 0 && g < NGUNS ? K[g] : 1.0f; }
@@ -453,7 +453,7 @@ static void stepHandling(Fighter& f, float dt) {   // the clocks, and the dip ea
 namespace gnt { static bool in(int i); }
 static void killFighter(Fighter& t, int by) {
     t.hp = 0; t.alive = false; t.deadT = 0; t.target = -1; t.rollT = 0; if (by >= 0 && by != t.id) fighters[by].kills++;
-    if (br::on && getenv("FCF_BRSTATS")) { const Fighter* k = by >= 0 && by < NSLOT ? &fighters[by] : nullptr; fprintf(stderr, "%s %.1f gun %d dist %.1f vgun %d vhad %.0f up %.1f id %d by %d\n", gnt::in(t.id) ? "DUEL" : "DOWN", T, k ? k->gun : -1, k ? len(k->pos - t.pos) : 0.0f, bestGun(t), t.armour, t.pos.y - W.H(t.pos.x, t.pos.z), t.id, by); }   // (6.2 for balancing: tests/br_balance.py)
+    if (br::on && getenv("FCF_BRSTATS")) { const Fighter* k = by >= 0 && by < NSLOT ? &fighters[by] : nullptr; fprintf(stderr, "%s %.1f gun %d dist %.1f vgun %d vhad %.0f up %.1f id %d by %d\n", gnt::in(t.id) ? "DUEL" : "DOWN", T, k ? k->gun : -1, k ? len(k->pos - t.pos) : 0.0f, bestGun(t), t.armour, t.pos.y - W.H(t.pos.x, t.pos.z), t.id, by); }   // (6.1 for balancing: tests/br_balance.py)
     t.streak = 0; if (by >= 0 && by < NSLOT && by != t.id && ++fighters[by].streak % 5 == 0) { fighters[by].strikes++; if (by == 0) say("AIRSTRIKE READY  [B]", SAY_GOOD, 2.0f); }   // 5.7.0 five kills in a life: an airstrike
     if (showdownOn) t.place = shdAlive() + 1;
     sfx(t.pos, 110, 0.5f, 0.6f, 0, -40);
@@ -607,7 +607,7 @@ static void explodeShell(V3 p, int by, bool fake) {
     blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)
-        const float gib = br::on ? 2.0f : GIB_R; if (L < gib) { damageFighter(t, 1000, by, dir);   // (6.2 in the battle royale nearer: one launcher had five kills to its name)
+        const float gib = br::on ? 2.0f : GIB_R; if (L < gib) { damageFighter(t, 1000, by, dir);   // (6.1 in the battle royale nearer: one launcher had five kills to its name)
             if (!t.alive && !t.remote) gibFighter(t, p); }
         else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (br::on ? 1.3f : 1.0f) * (1 - (L - gib) / (BLAST_R - gib)), by, dir);
     }

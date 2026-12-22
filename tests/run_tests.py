@@ -604,7 +604,7 @@ def handling_low_speed_and_reverse():
 # ----------------------------------------------------------------------------- multiplayer
 # Wire format, mirrored from src/engine/net.h. If these tests fail after a protocol change, update both and bump PROTO.
 SERVER = os.path.join(ROOT, "fogcityfury-server")
-NET_MAGIC, NET_PROTO = 0x59464346, 12   # (12: 5.0 the battle royale)
+NET_MAGIC, NET_PROTO = 0x59464346, 13   # (13: 6.1 the walk-in buildings)
 HDR, CARSTATE, PSNAP = "<IHBB", "<10fBBBBHffBB", "<BB16s"
 CS_SIZE, PS_SIZE = 56, 74   # CarState, PlayerSnap (bytes)
 C_JOIN, C_STATE, C_LEAVE, C_FOOT, C_SDSETUP, S_WELCOME, S_SNAPSHOT, S_REJECT, S_SHOWDOWN = 1, 2, 3, 5, 6, 16, 17, 18, 20
@@ -3041,7 +3041,7 @@ def sound_takes_on_the_place_you_are_in():
     check(shop[0] == 2, "in a shop: a small room", shop)
     check(tube[0] == 3 and tube[2] > 1.2 and tube[7] == 1, "in the undersea tunnel: a long hall under a roof", tube)
     al = json.loads(subprocess.run([BIN, "--sim", "--track", "0", "--state", "3", "--seconds", "0.1"], capture_output=True, text=True, env=dict(os.environ, FCF_TOWERS_ALL="1")).stdout.strip().splitlines()[-1])["towersAll"]
-    x, y, z, ix, iz, N, A, D = [t for t in al if t[5] >= 6][0][:8]; me = ("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", x - ix * 4, z - iz * 4, 0)   # (6.2 before a tall block: a shot from behind it, and one along its front)
+    x, y, z, ix, iz, N, A, D = [t for t in al if t[5] >= 6][0][:8]; me = ("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", x - ix * 4, z - iz * 4, 0)   # (6.1 before a tall block: a shot from behind it, and one along its front)
     hid = sim(*me, "--sndat", x + ix * (D + 6), y + 1.5, z + iz * (D + 6), seconds=1)["sndOccluded"]
     seen = sim(*me, "--sndat", x - ix * 4 + iz * 9, y + 1.5, z - iz * 4 - ix * 9, seconds=1)["sndOccluded"]
     check(hid == 1 and seen == 0, "a shot behind the building muffled, one down the street not", (hid, seen))
@@ -3071,7 +3071,7 @@ def enemies_find_their_way_up_and_down_ladders():
     """4.4 (enemy AI navigation). nav.h builds a Recast/Detour mesh from the town's real geometry (the ground, the
     buildings, the collider's triangles), with every ladder a two-way link onto its roof. A bot sent from the street to a
     roof climbs the ladder on its way; one sent from the roof to the street climbs down it."""
-    L = sim("--track", 2, "--state", 3, seconds=0.2)["ladders"]; lx, lz = L[4], L[5]   # (6.2 the first ladder: the block that had the old one is a tower now, with stairs)
+    L = sim("--track", 2, "--state", 3, seconds=0.2)["ladders"]; lx, lz = L[4], L[5]   # (6.1 the first ladder: the block that had the old one is a tower now, with stairs)
     d = sim("--track", 2, "--state", 3, "--navat", lx, lz, seconds=0.2); n = d["navTest"]   # (polys, ladder links, corners, ladder, end y, roof y, ms)
     check(n[0] > 200 and n[1] >= 1, "a mesh with ladders in it", n)
     check(n[3] >= 0 and abs(n[4] - n[5]) < 1.0, "the way to a roof goes by a ladder and ends on the roof", n)   # (5.2.1 1 m: the mesh's roof by its parapet, now a room stands on it)
@@ -3107,7 +3107,7 @@ def interiors_are_fitted_into_the_shops():
     w = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", sx, sz, yaw, "--footy", hy, "--holdat", "0.6:W:3", seconds=4)
     side0 = (sx - mx) * nx + (sz - mz) * nz; side1 = (w["mePos"][0] - mx) * nx + (w["mePos"][2] - mz) * nz
     check(w["interiorPlay"][1] >= 1 and side0 * side1 < 0 and abs(w["mePos"][1] - hy) < 0.3, "the door opened and you went through it", (w["interiorPlay"], w["mePos"], d["interiorDoor"]))
-    w = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", sw[0] - sw[3] * 0.4, sw[2] - sw[4] * 0.4, 0, "--footy", sw[1] - 1.25, seconds=1.5)   # (6.2 its own floor: the first door may be up a tower)
+    w = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", sw[0] - sw[3] * 0.4, sw[2] - sw[4] * 0.4, 0, "--footy", sw[1] - 1.25, seconds=1.5)   # (6.1 its own floor: the first door may be up a tower)
     check(w["interiorPlay"][3] >= 1, "the light switch, walked up to, flicked", (w["interiorPlay"], sw))
     x, y, z, ix, iz = d["interiorAt"]
     w = sim("--track", 0, "--state", 3, "--press", "0.05:G", "--footat", x + ix * 0.3, z + iz * 0.3, math.atan2(ix, iz), "--footy", y, "--holdat", "0.6:W:4", seconds=5)
@@ -4645,7 +4645,7 @@ def ladders_and_rooftop_boardwalks():
     top = sim("--track", 4, "--state", 3, "--press", "0.05:G", "--footat", sx, sz, yaw, "--holdat", "0.6:W:%.1f" % climb, seconds=climb + 1)
     check(top["ladders"][2] >= 1, "at the top: hauled over onto the roof", top["ladders"])
     # 3.9.5 and down: off the roof's edge at its top, facing out, onto it, down it and off at its foot
-    L = sim("--track", 2, "--state", 3, seconds=0.1)["ladders"]; x, z, nx, nz = L[4], L[5], L[7], L[8]; climb = (L[9] - L[6]) / 2.5 + 3   # (6.2 one with a clear roof: Harbour Deep's first has a tank at its top now)
+    L = sim("--track", 2, "--state", 3, seconds=0.1)["ladders"]; x, z, nx, nz = L[4], L[5], L[7], L[8]; climb = (L[9] - L[6]) / 2.5 + 3   # (6.1 one with a clear roof: Harbour Deep's first has a tank at its top now)
     down = sim("--track", 2, "--state", 3, "--press", "0.05:G", "--footat", x - nx * 1.6, z - nz * 1.6, math.atan2(nx, nz), "--footy", L[9], "--holdat", "0.6:W:%.1f" % climb, seconds=climb + 0.5)   # (5.2.1 --footy: on its roof, wherever the first ladder is now)
     check(down["ladders"][3] > 3 and abs(down["walkY"] - L[6]) < 0.6, "from the roof: down the ladder to its foot (m climbed, y)", (down["ladders"][3], down["walkY"], L[6]))
 
@@ -4712,7 +4712,7 @@ def bots_take_cover_and_play_domination_as_a_team():
 
 @test
 def every_town_has_buildings_you_can_walk_all_the_way_up():
-    """6.2 (the user: "i expect all buildings apart from water towers etc to be traversable"; "We need to get clever about culling
+    """6.1 (the user: "i expect all buildings apart from water towers etc to be traversable"; "We need to get clever about culling
     and maybe streaming"; "the editor has to show which buildings are usable"): the plain blocks and the flats of a town are
     built with real floors, a lobby, stairs and a lift; only those near the camera are made to be seen (scene.h tws), the
     others a shell; what is solid is found by floor and square (towers.h hulls), so a town of them costs no more."""
@@ -4725,7 +4725,7 @@ def every_town_has_buildings_you_can_walk_all_the_way_up():
 
 @test
 def the_loot_is_in_the_buildings():
-    """6.2 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the
+    """6.1 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the
     IR goggles to find the loot"): every ground floor that can be walked into has a crate or two in it and none stand beside the
     walls; about a third have no power; the bots go in by the doors and open them, and are not stuck for it."""
     for tr in (0, 1):
@@ -4737,7 +4737,7 @@ def the_loot_is_in_the_buildings():
 
 @test
 def bots_use_the_stairs_and_the_right_gun():
-    """6.2 ("do 1 and 2. BR needs balancing"): the bots go up and down the towers' stairs, open crates up there and lie on roofs;
+    """6.1 ("do 1 and 2. BR needs balancing"): the bots go up and down the towers' stairs, open crates up there and lie on roofs;
     they fight with the gun for the distance; the fog takes few of them (tests/br_balance.py measures whole matches)."""
     climbs = loot = fog = 0
     for tr, seed in ((0, 1), (1, 2), (3, 1)):
@@ -4749,7 +4749,7 @@ def bots_use_the_stairs_and_the_right_gun():
 
 @test
 def patient_bots_snipe_from_hiding():
-    """6.2 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill"): with the sniper
+    """6.1 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill"): with the sniper
     rifle a bot now and then, by its patience, makes for a spot with cover close by and a long view, waits there, shoots from
     it, and moves off when it is found or has shot a few times. Never more than a quarter of those left at once."""
     out = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "240", "--br", "--brtrack", "0", "--seed", "2"], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, FCF_SNIPERS="1"))   # (everyone given the rifle: who finds one is the loot's luck)
@@ -4869,7 +4869,7 @@ def render_walls_carry_stone_plaster_steel_and_board_scans():
     render). The rusty sheet and the peeling paint are bare surfaces, laid over the drawn ribs and laps (Mat::over,
     their size sent negative) rather than in place of them. The houses on Hilltop Heights change with them."""
     al = json.loads(subprocess.run([BIN, "--sim", "--track", "0", "--state", "3", "--seconds", "0.1"], capture_output=True, text=True, env=dict(os.environ, FCF_TOWERS_ALL="1")).stdout.strip().splitlines()[-1])["towersAll"]
-    hx, hy, hz, ix, iz, N, A, D = [t for t in al if t[8] == 4][1][:8]   # (6.2 the first row of painted houses, its side wall close up)
+    hx, hy, hz, ix, iz, N, A, D = [t for t in al if t[8] == 4][1][:8]   # (6.1 the first row of painted houses, its side wall close up)
     cam = ("--track", 0, "--state", 3, "--mode", 1, "--weather", 0, "--noeyes", "--rt", 0, "--skip", 300, "--cam", round(hx - ix * 9 + iz * 4, 2), round(hy + 3, 2), round(hz - iz * 9 - ix * 4, 2), round(hx + iz * 2, 2), round(hy + 5, 2), round(hz - ix * 2, 2))
     _shot("wallscan_house", *cam); a, ra = _shot.last[0], _shot.last[1]; w = ra["wallPhoto"]
     check(w[0] == 8 and min(w[2:7]) >= 0, "eight materials, one for every kind", w)
@@ -5047,7 +5047,7 @@ def ir_goggles_throw_a_cone_of_heat_and_glow():
     d = sim("--br", "--brplayers", 25, "--goggles", "--press", "60:L", seconds=70); g = d["goggles"]
     check(g[0] == 1 and g[1] == 0, "--goggles worn, L took them off (still carried)", g)
     br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "game", "showdown.h")).read(); kt = open(os.path.join(ROOT, "src", "actors", "kit.h")).read()
-    check("n % 10 == 9 || (night && n % 50 == 31) ? D_GOGGLES" in br and "if (f.bag & 8) kinds.push_back(D_GOGGLES);" in br, "ten goggles on the ground (6.2 dark buildings), more at night; the fallen drop theirs")
+    check("n % 10 == 9 || (night && n % 50 == 31) ? D_GOGGLES" in br and "if (f.bag & 8) kinds.push_back(D_GOGGLES);" in br, "ten goggles on the ground (6.1 dark buildings), more at night; the fallen drop theirs")
     check("D_GOGGLES ? !(f.bag & 8)" in sd and "f.goggles = night;" in kt, "taken once; bots wear theirs on at night")
     if RENDER:
         V = ("--track", 4, "--state", 3, "--onfoot", "--noeyes", "--weather", 0, "--rt", 0, "--skip", 90, "--gun", 3)
@@ -6089,7 +6089,7 @@ def how_to_play_teaches_by_doing():
 
 @test
 def towers_have_floors_stairs_a_lift_and_a_roof():
-    """6.2 (the user: "We need bigger buildings with stairs and lifts in them ... some buildings that you can see in but not get in
+    """6.1 (the user: "We need bigger buildings with stairs and lifts in them ... some buildings that you can see in but not get in
     and others that you can get into some floors and find stuff, get to vantage points"; towers.h): walked, on foot: in at the
     door, up both flights, through the door in a glass front, the lift carries you up and brings you down, the roof holds."""
     base = ("--track", 0, "--state", 3, "--mode", 1); d = sim(*base, seconds=1); n = d["towers"][0]

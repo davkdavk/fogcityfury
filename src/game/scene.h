@@ -74,15 +74,15 @@ static void bakeProbes() {
                 float* o = &g_probe[((z * 4 + q) * 6 + k) * 4]; o[0] = sum.x / NR; o[1] = sum.y / NR; o[2] = sum.z / NR; o[3] = sky / NR; } } }
 }
 static V3 g_zoneEye(0, 0, 0); static bool g_zoneEyeSet = false;
-static bool heatCone() {   // (6.2 is the IR goggles' cone drawn here? Not on phones)
+static bool heatCone() {   // (6.1 is the IR goggles' cone drawn here? Not on phones)
 #ifdef FCF_GLES
     return false;
 #else
     return gl4on && camDepFBO;
 #endif
 }
-static uint8_t g_zoneNearDark[8];   // (6.2 which of the rooms the shaders know of are dark)
-static bool dayZone(const float* z) { for (const World::Tower& t : W.twrs) { const V3 d = V3(z[0], 0, z[2]) - (t.O - t.n * (t.D * 0.5f)); if (fabsf(d.x) + fabsf(d.z) < 6.5f && fabsf(dot(d, t.a)) < 0.6f && fabsf(dot(d, t.n)) < t.D * 0.5f - 2) return true; } return false; }   // (6.2 a tower's: lit through its windows. One for each of its steps)
+static uint8_t g_zoneNearDark[8];   // (6.1 which of the rooms the shaders know of are dark)
+static bool dayZone(const float* z) { for (const World::Tower& t : W.twrs) { const V3 d = V3(z[0], 0, z[2]) - (t.O - t.n * (t.D * 0.5f)); if (fabsf(d.x) + fabsf(d.z) < 6.5f && fabsf(dot(d, t.a)) < 0.6f && fabsf(dot(d, t.n)) < t.D * 0.5f - 2) return true; } return false; }   // (6.1 a tower's: lit through its windows. One for each of its steps)
 static void pickIndoors(V3 cam) {
     static int lastEpoch = -1; if (g_zoneGen == W.gen && g_zoneNeon == W.neon.size() && len(cam - g_zoneCam) < 0.05f && lastEpoch == g_zoneEpoch) return; lastEpoch = g_zoneEpoch; g_zoneGen = W.gen; g_zoneNeon = W.neon.size(); g_zoneCam = cam; g_zoneN = g_ilN = 0; g_camIn = 0;   // (once a camera place)
 #ifndef FCF_GFX_XSDK

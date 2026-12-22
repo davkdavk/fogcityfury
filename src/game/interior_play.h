@@ -7,7 +7,7 @@ namespace interior {
 // on (scene.h leaves them out of the room's light); their stock is placed by physobj.h. Built again for each world
 struct Door { V3 hinge, along; float w = 0.9f, h = 2.1f, t = 0.05f, ang = 0, target = 0, held = 0; V3 col; int dyn = -1; };
 struct Switch { V3 p, face; bool armed = true; int zone = -1; };
-// 6.2 a tower's lift (engine/towers.h): it goes from stop to stop, waits with its doors open, and turns round at the top and at the
+// 6.1 a tower's lift (engine/towers.h): it goes from stop to stop, waits with its doors open, and turns round at the top and at the
 // bottom: get in, get out where you like. Empty, it comes to whoever stands before a door, or stays where it is
 struct Lift { V3 c, out; float h = 1; std::vector<float> at; float y = 0, wait = 0, door = 1; int stop = 0, dir = 1, cab = -1; bool moving = false; std::vector<int> gate; };
 static std::vector<Lift> lifts; static int liftRides = 0; static Mesh cabMesh, gateMesh;   // (liftRides: tests, stops reached with someone aboard)

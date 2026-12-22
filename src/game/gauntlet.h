@@ -161,7 +161,7 @@ static bool take(int v) {
 static void redeploy(int w) {
     Fighter& f = fighters[w]; V3 p = br::zoneC;
     for (int tr = 0; tr < 200; tr++) { float an = grng.r(0, 6.2832f), r = sqrtf(grng.f()) * std::max(10.0f, br::zoneR * 0.7f); V3 q = br::zoneC + V3(cosf(an) * r, 0, sinf(an) * r); if (br::land(q)) { p = q; break; } }
-    p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f) + 170; put(f, p, f.yaw); f.air = true; f.hp = std::max(f.hp, 60.0f); if (f.ammo[G_PISTOL] <= 0) { f.ammo[G_PISTOL] = 1; fillMag(f, G_PISTOL); }   // (6.2 a pistol at least: back in with bare hands, a third of them fell again before they found one)
+    p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f) + 170; put(f, p, f.yaw); f.air = true; f.hp = std::max(f.hp, 60.0f); if (f.ammo[G_PISTOL] <= 0) { f.ammo[G_PISTOL] = 1; fillMag(f, G_PISTOL); }   // (6.1 a pistol at least: back in with bare hands, a third of them fell again before they found one)
     br::Air& A = br::air_[w]; A = br::Air(); A.ph = br::P_CHUTE; A.chuteK = 1; A.aim = p; redeploys++;
     if (w == 0) say("YOU WON THE GAUNTLET  -  BACK IN", SAY_GOOD, 3); else { char b[64]; snprintf(b, sizeof b, "%s WON THE GAUNTLET", f.name); br::addFeed(b, false); }
 }

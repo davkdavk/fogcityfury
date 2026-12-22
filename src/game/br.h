@@ -39,7 +39,7 @@ struct CutChute { V3 p, v; float yaw, t = 0; uint32_t seed; }; static std::vecto
 static const float CUT_FREE = 0.45f, CUT_STATIC = 0.30f, CUT_FADE = 1.30f;   // (seconds: drifting off as it was, then static, then going out)
 static Air air_[NSLOT];
 struct Brain { V3 cover; float coverT = 0, coverCD = 0, stashT = 0;   // (5.2.3 a spot out of its foe's sight it is making for; seconds it keeps to it; seconds before it looks for another; seconds on its way to a roof's stash)
-    V3 nest, nestWas; float nestYaw = 0, campT = 0, campCD = 0, nestGo = 0; int nestShots = 0; bool nestIn = false;   // 6.2 sniping from hiding: where, where the last was, the way it looks out, seconds left of it, before it may again, spent getting there; shots fired from it; there yet
+    V3 nest, nestWas; float nestYaw = 0, campT = 0, campCD = 0, nestGo = 0; int nestShots = 0; bool nestIn = false;   // 6.1 sniping from hiding: where, where the last was, the way it looks out, seconds left of it, before it may again, spent getting there; shots fired from it; there yet
     int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, lootT = 0, stuckT = 0, sideT = 0, wanderT = 0, seenT = -99; V3 last, wander, lastSeen;
     V3 anchor, steerDir, pinAt; float pinT = 0, anchorT = 0, steerAt = -99; int steerSide = 1;   // (steer*: 5.0.5 its way round what is in the way, off the walking mesh)
       // (5.0.5 where it last was 4 m from: a bot on its way somewhere more than 6 m off that has not got 4 m in 8 s is wedged)
@@ -49,7 +49,7 @@ struct Brain { V3 cover; float coverT = 0, coverCD = 0, stashT = 0;   // (5.2.3 
     V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; float carHead = 0, carEvalT = 0, carRevT = 0, carSlowT = 0, carClear = 99, carBest = 1e9f, carProgT = 0; int carRevN = 0; };   // (5.4.1 driving: the heading it has chosen, seconds to the next choice, backing out, seconds held up, metres clear ahead, nearest it has been to the goal and seconds since, times backed out)   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
 struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; int room = -1; bool high = false; };   // (room: 6.2 the building it is in, rooms[])
-// 6.2 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the IR
+// 6.1 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the IR
 // goggles to find the loot") the ground floors that can be walked into: the doorway, the way in, the indoor zone, dark or not
 struct Room { V3 door, in; int zone = -1; bool dark = false, tower = false; }; static std::vector<Room> rooms; static int towerCrates = 0, roomCrates = 0, darkRooms = 0, doorWays = 0, roomOpened = 0;     // tier 0 a crate, 1 a better one, 2 (5.2.1) a stash in a room on a roof; supply: a supply drop (falling: still on its way down)
 static std::vector<Crate> crates; static int roofStash = 0, roofOpened = 0;   // (5.2.1 tests: stashes laid in roof rooms)
@@ -150,7 +150,7 @@ static void openCrate(Crate& c, Fighter* to = nullptr) {
     kinds.push_back(gun); kinds.push_back(D_AMMO);
     if (best) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(D_AMMO); kinds.push_back(grng.f() < 0.5f ? D_HELMET : D_PANTS); { float a = grng.f(); kinds.push_back(a < 0.5f ? D_GOGGLES : D_HOLO);   /* (5.8.3 the suppressor and IR scope come on the crate's gun instead) */ } }   // (5.6.1 and a piece of armour; 5.7.0 an attachment)
     if (c.tier == 2) { kinds.push_back(D_ARMOUR); kinds.push_back(D_MED); kinds.push_back(grng.f() < 0.5f ? G_LAUNCHER : G_SNIPER); }   // (the climb is worth it: a second gun, more armour, another medkit)
-    else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) { static const int PIECE[4] = { D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS }; kinds.push_back(PIECE[(int)(grng.f() * 3.999f)]); } else if (u < 0.79f) { float a = grng.f(); kinds.push_back(a < 0.45f ? D_HOLO : D_GOGGLES); } }   // (6.2 goggles likelier: there are dark buildings)   // (5.6.1 the armour: any of the four; 5.7.1 an attachment in one crate in twenty: a holo most often, the IR scope least)
+    else { float u = grng.f(); if (u < 0.40f) kinds.push_back(D_MED); else if (u < 0.70f) { static const int PIECE[4] = { D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS }; kinds.push_back(PIECE[(int)(grng.f() * 3.999f)]); } else if (u < 0.79f) { float a = grng.f(); kinds.push_back(a < 0.45f ? D_HOLO : D_GOGGLES); } }   // (6.1 goggles likelier: there are dark buildings)   // (5.6.1 the armour: any of the four; 5.7.1 an attachment in one crate in twenty: a holo most often, the IR scope least)
     for (size_t k = 0; k < kinds.size(); k++) {
         float a = c.yaw + 0.6f + k * (2 * (float)M_PI / kinds.size()); V3 p = c.p + V3(sinf(a), 0, cosf(a)) * (c.tier == 2 ? 0.9f : 1.7f); p.y = W.ground(p.x, p.z, c.p.y + 1.0f);   // (5.2.1 in a roof room: inside it)
         if (fabsf(p.y - c.p.y) > 1.5f || solidAt(p + V3(0, 0.8f, 0), false)) { p = c.p; }
@@ -177,20 +177,20 @@ static void findRooms() {
 }
 static void layCrates() {
     reseed(1); crates.clear(); roofStash = 0; stashFloat = 0; roomCrates = towerCrates = 0; findRooms();
-    // 6.2 in the buildings, one or two to each (it was beside them, out in the street): a clear bit of floor away from the door
-    std::vector<int> ord(rooms.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; for (size_t i = ord.size(); i > 1; i--) std::swap(ord[i - 1], ord[(int)(grng.f() * i) % i]);   // (6.2 more buildings than a match can number crates: a different lot of them each time)
+    // 6.1 in the buildings, one or two to each (it was beside them, out in the street): a clear bit of floor away from the door
+    std::vector<int> ord(rooms.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; for (size_t i = ord.size(); i > 1; i--) std::swap(ord[i - 1], ord[(int)(grng.f() * i) % i]);   // (6.1 more buildings than a match can number crates: a different lot of them each time)
     for (int i : ord) { const Room& R = rooms[i]; const float* z = &W.zones[R.zone * 11]; if ((int)crates.size() >= 230) break; int want = (int)rooms.size() > 260 ? 1 : !R.tower && grng.f() < 0.4f ? 2 : 1;
         for (int tries = 0; tries < 60 && want > 0; tries++) { const float lx = grng.r(-1, 1) * std::max(0.0f, z[3] - 0.9f), lz = grng.r(-1, 1) * std::max(0.0f, z[4] - 0.9f); V3 p(z[0] + z[7] * lx + z[9] * lz, R.door.y, z[2] + z[8] * lx + z[10] * lz);
             const V3 v = p - R.door; const float deep = dot(v, R.in), side = fabsf(v.x * R.in.z - v.z * R.in.x); if (deep < 1.8f || (side < 0.9f && deep < 3.5f) || fabsf(W.ground(p.x, p.z, p.y + 0.4f) - p.y) > 0.25f || solidAt(p + V3(0, 0.9f, 0), false)) continue;
             bool ok = true; for (int k = 0; k < 8 && ok; k++) { const float a = k * 0.7854f; for (float h : { 0.35f, 0.9f }) if (W.ctRay(p + V3(0, h, 0), V3(sinf(a), 0, cosf(a)), 0.75f) < 0.74f) ok = false; } if (!ok) continue;   // (not in a desk)
             for (const Crate& c : crates) if (c.room == i && flatDist(c.p, p) < 2.2f) ok = false; if (!ok) continue;
             Crate c; c.p = p; c.yaw = atan2f(-R.in.x, -R.in.z); c.room = i; c.tier = grng.f() < (R.dark ? 0.45f : 0.16f) ? 1 : 0; crates.push_back(c); roomCrates++; want--; } }   // (the dark ones hold better: worth the goggles)
-    // 6.2 a tower has two: one in its lobby or on the first floors (laid with the rooms'), one further up, on a floor or the roof, the better the higher
+    // 6.1 a tower has two: one in its lobby or on the first floors (laid with the rooms'), one further up, on a floor or the roof, the better the higher
     { std::vector<std::vector<int>> by(W.twrs.size()); for (size_t q = 0; q + 5 < W.towerSpots.size(); q += 6) by[(int)W.towerSpots[q + 5]].push_back((int)q);
       std::vector<int> od(by.size()); for (size_t i = 0; i < od.size(); i++) od[i] = (int)i; for (size_t i = od.size(); i > 1; i--) std::swap(od[i - 1], od[(int)(grng.f() * i) % i]);
       for (int t : od) { if (by[t].empty() || (int)crates.size() >= net::BR_LOOT - 24) continue; const int w = (int)(grng.f() * by[t].size()) % (int)by[t].size(); const float* R = &W.towerSpots[by[t][w]]; const float up = (R[1] - W.twrs[t].fy) / World::TW_F; Crate c; c.p = V3(R[0] - R[3] * 0.4f, R[1], R[2] - R[4] * 0.4f); c.yaw = atan2f(R[3], R[4]); c.high = true; c.tier = up >= 6 ? 2 : grng.f() < 0.3f + 0.1f * up ? 1 : 0; crates.push_back(c); towerCrates++; } }
     // 5.2.1 a stash in every room on a roof (world.h roofRooms), at the back of the room, facing the door
-for (size_t q = 0; q + 4 < W.roofRooms.size(); q += 5) { if ((int)crates.size() >= net::BR_LOOT - 12) break;   // (6.2 room for the supply drops: past 384 a crate would have a pick-up's number online)
+for (size_t q = 0; q + 4 < W.roofRooms.size(); q += 5) { if ((int)crates.size() >= net::BR_LOOT - 12) break;   // (6.1 room for the supply drops: past 384 a crate would have a pick-up's number online)
         const float* R = &W.roofRooms[q];
         Crate c; c.p = V3(R[0] - R[3] * 0.7f, R[1], R[2] - R[4] * 0.7f); c.yaw = atan2f(R[3], R[4]); c.tier = 2; crates.push_back(c); roofStash++; if (fabsf(W.ground(c.p.x, c.p.z, c.p.y + 0.5f) - c.p.y) > 0.4f) stashFloat++; }   // (5.4.1 tests: one with no floor under it)
     // out in the open: the countryside has some too
@@ -212,7 +212,7 @@ static void layLoot() {
         static const int LOOT[9] = { D_MED, D_MED, D_MED, D_MED, D_MED, D_ARMOUR, D_HELMET, D_BOOTS, D_PANTS };   // (5.7.1 the attachments rarer: of the hundred, four holo sights, three suppressors, two IR scopes)   // (5.6.1 medkits, the four pieces of armour; 5.7.0 the three attachments)
         Drop d = { p, n % 25 == 12 ? D_HOLO : n % 10 == 9 || (night && n % 50 == 31) ? D_GOGGLES : LOOT[n % 9] }; d.rar = R_COMMON; d.idx = net ? net::BR_LOOT + n : -1; drops.push_back(d); n++;   // (5.8.0 two IR goggles, four at night; 6.2 ten: dark buildings)
     }
-    // 6.2 and a gun on the floor of some of the buildings that have no crate: with one crate to a building, a fifth were still bare-handed after two minutes
+    // 6.1 and a gun on the floor of some of the buildings that have no crate: with one crate to a building, a fifth were still bare-handed after two minutes
     { std::vector<uint8_t> has(rooms.size(), 0); for (const Crate& c : crates) if (c.room >= 0) has[c.room] = 1;
       for (int tries = 0; tries < 900 && n < net::BR_SHOP - net::BR_LOOT; tries++) { if (rooms.empty()) break; const int i = (int)(grng.f() * rooms.size()) % (int)rooms.size(); if (has[i]) continue; const Room& R = rooms[i]; V3 p = R.door + R.in * grng.r(2.5f, 4.0f) + V3(R.in.z, 0, -R.in.x) * grng.r(-1.5f, 1.5f); p.y = W.ground(p.x, p.z, R.door.y + 0.5f); if (fabsf(p.y - R.door.y) > 0.3f || solidAt(p + V3(0, 0.6f, 0), false)) continue;
           has[i] = 1; const float u = grng.f(); Drop d = { p, u < 0.4f ? G_PISTOL : u < 0.75f ? G_SMG : G_SHOTGUN }; d.rar = R_COMMON; d.idx = net ? net::BR_LOOT + n : -1; drops.push_back(d); n++; } }
@@ -484,7 +484,7 @@ static void bfStep() {
         for (int r = 0; r < 96 && bfRow < BF_N; r++, bfRow++) for (int i = 0; i < BF_N; i++) { const int k = bfRow * BF_N + i; if (!bfOk[k]) continue; const V3 c = bfCentre(i, bfRow);
             const float cy = W.ctFloor(c.x, c.z, bfG[k] + 0.8f); if (cy > bfG[k] + 0.8f) bfOk[k] = 0; else if (cy > bfG[k]) bfG[k] = cy; }
         if (bfRow < BF_N) return;
-        // 6.2 not through a building: its walls are thin enough to fall between two cells, and it sent people at them. (In one, they go by its door first: viaDoor)
+        // 6.1 not through a building: its walls are thin enough to fall between two cells, and it sent people at them. (In one, they go by its door first: viaDoor)
         { auto shut = [&](V3 c, V3 ax, V3 az, float hx, float hz) { const float R = hypotf(hx, hz); int i0, j0, i1, j1; if (!bfCellOf(c - V3(R, 0, R), i0, j0) || !bfCellOf(c + V3(R, 0, R), i1, j1)) return; for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { const V3 d = bfCentre(i, j) - c; if (fabsf(d.x * ax.x + d.z * ax.z) < hx && fabsf(d.x * az.x + d.z * az.z) < hz) bfOk[j * BF_N + i] = 0; } };
           for (const World::Tower& t : W.twrs) shut(t.O - t.n * (t.D * 0.5f), t.a, t.n, t.A + 0.2f, t.D * 0.5f + 0.2f);
           for (const Room& r : rooms) if (!r.tower) { const float* z = &W.zones[r.zone * 11]; shut(V3(z[0], 0, z[2]), V3(z[7], 0, z[8]), V3(z[9], 0, z[10]), z[3] + 0.3f, z[4] + 0.3f); } }
@@ -512,7 +512,7 @@ static bool bfWay(Fighter& f, V3& dir) {
     for (int k = 0; k < nc; k++) { V3 d(cs[k].x - f.pos.x, 0, cs[k].z - f.pos.z); const float L = len(d); if (L < 0.05f) continue; d = d * (1 / L);
         if (k < nc - 1 && !stepClear(f.pos, d, L)) continue; dir = d; fielded++; return true; }
     return false; }
-// 6.2 the bots on the stairs (towers.h): which tower a place is in (-1 none), and the way from floor to floor: out to the
+// 6.1 the bots on the stairs (towers.h): which tower a place is in (-1 none), and the way from floor to floor: out to the
 // front of the well, up the flight on the one side, round the half landing, up the other; and down the same way back
 static int towerAt(V3 p) { for (int bi : W.cell(p.x, p.z)) { const int h = W.hullOf(bi); if (h < 0) continue; const Box& b = W.boxes[bi]; const float dx = p.x - b.cx, dz = p.z - b.cz; if (fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz && p.y > W.twrs[h].fy - 0.6f) return h; } return -1; }
 static bool towerWay(Fighter& f, V3& to, V3& d) {
@@ -526,7 +526,7 @@ static bool towerWay(Fighter& f, V3& to, V3& d) {
     { static int last[NSLOT]; if (last[f.id] != j) { if (well) towerClimbs++; last[f.id] = j; } }
     const V3 w = toward(f, want); d = straight ? w : steer(f, w); return true;
 }
-// 6.2 in and out by the door: from outside to the front of it, then straight in; from inside the other way about
+// 6.1 in and out by the door: from outside to the front of it, then straight in; from inside the other way about
 static bool viaDoor(Fighter& f, V3 to, V3& d) {
     if (rooms.empty()) return false; static int at[NSLOT], gen = -1; static float atT[NSLOT]; if (gen != W.gen) { gen = W.gen; for (int i = 0; i < NSLOT; i++) { at[i] = -1; atT[i] = -99; } }
     if (fabsf(T - atT[f.id]) > 0.15f) { atT[f.id] = T; at[f.id] = roomAt(f.pos, 0.1f); } const int here = at[f.id], there = roomAt(to); if (here == there || (here >= (int)rooms.size())) return false;
@@ -553,9 +553,9 @@ static V3 goTo(Fighter& f, V3 p) {
 static bool walkable(V3 from, V3 to) { return !solidAt(to + V3(0, 1.0f, 0), true) && W.HW(to.x, to.z) > -0.8f && flatDist(to, zoneC) < zoneR - 2 && fabsf(W.ground(to.x, to.z, from.y + 0.8f) - from.y) < 1.0f; }
 // the Quake bots' circle-strafe (showdown.h q3AttackMove), here kept to open ground inside the fog
 static V3 attackMove(Fighter& f, Q3Bot& q, int tg, float dist, FootIn& in, float dt) {
-    static const float IDEAL[NGUNS] = { 1.0f, 14, 26, 11, 6, 20, 48 }; float k = dt * 10.0f, ideal = IDEAL[f.gun], range = f.gun == G_FISTS ? 0.3f : f.gun == G_SNIPER ? 18.0f : 3.0f;   // (6.2 the sniper rifle had no number here: 0, so it ran right up to them with it)
+    static const float IDEAL[NGUNS] = { 1.0f, 14, 26, 11, 6, 20, 48 }; float k = dt * 10.0f, ideal = IDEAL[f.gun], range = f.gun == G_FISTS ? 0.3f : f.gun == G_SNIPER ? 18.0f : 3.0f;   // (6.1 the sniper rifle had no number here: 0, so it ran right up to them with it)
     V3 fw = toward(f, fighters[tg].pos), back = fw * -1.0f; if (len(fw) < 0.5f) fw = yawDir(f.yaw);
-    if (f.gun == G_SNIPER && dist > 25 && q.patience > 0.3f && f.sinceShot > 0.8f && f.hitByT > 1.5f && q.backUntil < T) { in.crouch = true; return V3(); }   // 6.2 a patient one kneels for the shot, and moves between shots
+    if (f.gun == G_SNIPER && dist > 25 && q.patience > 0.3f && f.sinceShot > 0.8f && f.hitByT > 1.5f && q.backUntil < T) { in.crouch = true; return V3(); }   // 6.1 a patient one kneels for the shot, and moves between shots
     if (q.crouchUntil < T - 1 && f.gun != G_FISTS) { if (grng.f() < q.jumper * k) { if (q.jumpUntil < T) { in.jump = true; q.jumpUntil = T + 1; } } else if (grng.f() < q.croucher * k) q.crouchUntil = T + q.croucher * 5; }
     if (q.crouchUntil > T) in.crouch = true;
     if (q.skill <= 0.4f) return dist > ideal + range ? fw : dist < ideal - range ? back : V3();
@@ -572,7 +572,7 @@ static V3 attackMove(Fighter& f, Q3Bot& q, int tg, float dist, FootIn& in, float
     }
     return dist > ideal + range ? fw : V3();
 }
-// 6.2 the gun for the distance (it was whichever came last in the list: a shotgun at sixty metres before a rifle)
+// 6.1 the gun for the distance (it was whichever came last in the list: a shotgun at sixty metres before a rifle)
 static int gunFor(const Fighter& f, float d) {
     int best = G_FISTS; float bs = 0; for (int g = G_PISTOL; g < NGUNS; g++) { if (f.ammo[g] + f.mag[g] <= 0 || f.ammo[g] <= 0) continue; float s = 0;
         switch (g) { case G_PISTOL: s = d < 45 ? 0.45f : 0.3f; break; case G_RIFLE: s = d < 12 ? 0.78f : d < 70 ? 1.0f : 0.6f; break; case G_SMG: s = d < 16 ? 1.0f : d < 32 ? 0.76f : d < 45 ? 0.58f : 0.36f; break; case G_SHOTGUN: s = d < 10 ? 1.12f : d < 16 ? 0.74f : 0.1f; break;
@@ -672,7 +672,7 @@ static FootIn think(Fighter& f, float dt) {
         float d = flatDist(f.pos, at) + fabsf(f.pos.y - at.y);
         if (b.progFor != key) { b.progFor = key; b.progBest = d; b.progT = 0; }
         else if (d < b.progBest - 1.5f) { b.progBest = d; b.progT = 0; }
-        else if ((b.progT += dt) > (forCrate && crates[b.crate].high ? 30 : forCrate && crates[b.crate].room >= 0 ? 11 : 4)) {   // (6.2 round to the door first: longer)
+        else if ((b.progT += dt) > (forCrate && crates[b.crate].high ? 30 : forCrate && crates[b.crate].room >= 0 ? 11 : 4)) {   // (6.1 round to the door first: longer)
              if (forCrate) { b.skipCrate = b.crate; b.skipT = 20; } b.skipAt[b.skipN % 4] = at; b.skipUntil[b.skipN % 4] = T + 45; b.skipN++; b.crate = b.drop = -1; b.lootT = 0; b.progFor = -1; b.jumpT = 0.25f;
             float an = grng.r(0, 6.2832f); b.wander = f.pos + V3(cosf(an), 0, sinf(an)) * 25.0f; b.wanderT = 3; }
     } else b.progFor = -1;
@@ -696,7 +696,7 @@ static bool findCover(const Fighter& f, V3 th, V3& out) {
         const float sc = r - 3.0f * dot(d, aw); if (sc < best) { best = sc; out = q; ok = true; } }   // (nearer, and away from them, first)
     return ok;
 }
-// 6.2 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill") a nest: within 40 m,
+// 6.1 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill") a nest: within 40 m,
 // inside the next circle, something solid close by on several sides of it and a long clear view on some other; a low wall to
 // duck behind and higher ground are better. yaw: the longest view, the circle's side of it first
 static int camps = 0, campShots = 0, campMoves = 0; static float campSecs = 0; static const bool cliSnipers = getenv("FCF_SNIPERS") != nullptr;   // (tests: camps taken up, shots from them, left after being found or having shot; everyone given the rifle)
@@ -710,7 +710,7 @@ static bool findNest(const Fighter& f, V3 notBy, V3& out, float& yaw) {
         bool taken = false; for (int i = 1; i < players; i++) if (i != f.id && fighters[i].alive && brain[i].campT > 0 && flatDist(brain[i].nest, q) < 12) taken = true; if (taken) continue;
         int hid = 0; float low = 0; for (int j = 0; j < 12; j++) { const float b = j * 0.5236f; const V3 d(sinf(b), 0, cosf(b)); const bool hi = clear(q + V3(0, 1.4f, 0), d, 3.5f) < 3.4f; if (hi) hid++; else if (clear(q + V3(0, 0.6f, 0), d, 2.5f) < 2.4f) low = 2.5f; }
         if (hid < 3 || hid > 10) continue; cs.push_back({ q, hid + low + (g - f.pos.y) * 0.35f - r * 0.06f }); }
-    for (size_t t = 0; t < W.twrs.size(); t++) { const World::Tower& w = W.twrs[t]; if (w.N > 9 || w.look == World::LK_HOME || flatDist(w.O, f.pos) > 65) continue; const float in = World::towerIn(w, w.N);   // (6.2 a roof: at its front edge, behind the parapet; a pitched one has no view)
+    for (size_t t = 0; t < W.twrs.size(); t++) { const World::Tower& w = W.twrs[t]; if (w.N > 9 || w.look == World::LK_HOME || flatDist(w.O, f.pos) > 65) continue; const float in = World::towerIn(w, w.N);   // (6.1 a roof: at its front edge, behind the parapet; a pitched one has no view)
         for (float q : { -0.5f, 0.5f }) { V3 p = w.O + w.a * (q * (w.A - in)) - w.n * (in + 0.85f); p.y = w.fy + w.N * World::TW_F; if (flatDist(p, zc) > zr || flatDist(p, notBy) < 18 || solidAt(p + V3(0, 1.2f, 0), false) || fabsf(W.ground(p.x, p.z, p.y + 0.5f) - p.y) > 0.3f) continue; cs.push_back({ p, 9.0f + w.N * 0.3f - flatDist(w.O, f.pos) * 0.05f }); } }
     std::sort(cs.begin(), cs.end(), [](const C& a, const C& b) { return a.s != b.s ? a.s > b.s : a.p.x < b.p.x; });
     float best = -1e9f; for (size_t i = 0; i < cs.size() && i < 6; i++) { const V3 q = cs[i].p, in = norm(V3(zc.x - q.x, 0, zc.z - q.z) + V3(0.01f, 0, 0)); int lng = 0; float by = 0, bs = -1;
@@ -765,10 +765,10 @@ static FootIn thinkCore(Fighter& f, float dt) {
     // who to fight: whoever is shooting at it, else the nearest in sight (looked for a few times a second, not every step)
     b.scanT -= dt;
     if (b.scanT <= 0) {
-        b.scanT = 0.22f + 0.03f * (f.id % 5); int best = -1; const bool nested = b.campT > 0 && b.nestIn; float bd = nested ? 115.0f : SIGHT;   // (6.2 in its nest it watches further out)
+        b.scanT = 0.22f + 0.03f * (f.id % 5); int best = -1; const bool nested = b.campT > 0 && b.nestIn; float bd = nested ? 115.0f : SIGHT;   // (6.1 in its nest it watches further out)
         for (int i = 0; i < players; i++) {
             const Fighter& o = fighters[i]; if (i == f.id || (!o.on && !driving(i)) || !o.alive || air(i) || ally(f.id, i)) continue; float d = flatDist(f.pos, o.pos);
-            if (d > 7 && d < bd && !(f.bag & 8) && darkRooms) { const int r = roomAt(o.pos); if (r >= 0 && rooms[r].dark) continue; }   // (6.2 nobody sees far into a dark room without goggles)
+            if (d > 7 && d < bd && !(f.bag & 8) && darkRooms) { const int r = roomAt(o.pos); if (r >= 0 && rooms[r].dark) continue; }   // (6.1 nobody sees far into a dark room without goggles)
             if (d < bd && fabsf(o.pos.y - f.pos.y) < 30 && (d < 5 || canSee(eye, tgtPos(i), true))) { bd = d; best = i; }
         }
         if (f.hitBy >= 0 && f.hitBy < players && f.hitByT < 3 && !ally(f.id, f.hitBy) && fighters[f.hitBy].alive && !air(f.hitBy) && flatDist(f.pos, fighters[f.hitBy].pos) < (nested ? 150.0f : SIGHT * 1.3f)) best = f.hitBy;
@@ -792,7 +792,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     Q3Bot& q = q3bot(f);
     if (see) { if (T - q.visT > 1.0f) q.sightT = T; q.visT = T; }
     float dNow = flatDist(f.pos, zoneC), dNext = flatDist(f.pos, nextC); const Phase& PH = PHASES[std::min(phase, NPHASE - 1)];
-    float need = 30; { need = std::max(need, 14 + std::max(0.0f, dNext - nextR) / 2.4f - PH.shrink * 0.35f); if (towerAt(f.pos) >= 0) need += 4 + 7 * (f.pos.y - W.twrs[towerAt(f.pos)].fy) / World::TW_F; }   // (6.2 in time for how far it is, and how many stairs: nine a match were left to the fog)
+    float need = 30; { need = std::max(need, 14 + std::max(0.0f, dNext - nextR) / 2.4f - PH.shrink * 0.35f); if (towerAt(f.pos) >= 0) need += 4 + 7 * (f.pos.y - W.twrs[towerAt(f.pos)].fy) / World::TW_F; }   // (6.1 in time for how far it is, and how many stairs: nine a match were left to the fog)
     bool soon = shrinking || PH.wait - phaseT < need, outside = dNow > zoneR - 4, needMove = mode == 0 ? (outside || (soon && dNext > nextR - 8)) : outside;
     V3 mv;
     // 5.2.3 (the user: "The AI needs to be smarter") into cover: hit and hurt, or reloading with them near, it runs for a
@@ -800,7 +800,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     // its breath, then comes back out. Not again for a few seconds
     b.coverT = std::max(0.0f, b.coverT - dt); b.coverCD = std::max(0.0f, b.coverCD - dt);
     if (see && armed && b.coverT <= 0 && b.coverCD <= 0 && ((f.hp < 55 && f.hitByT < 1.0f) || (f.reloadT > 0 && td < 30))) { V3 c; if (findCover(f, fighters[tg].pos, c)) { b.cover = c; b.coverT = f.reloadT > 0 ? std::max(1.6f, f.reloadT + 0.7f) : 3.2f; b.coverCD = 6.5f; coverRuns++; } }
-    // 6.2 sniping from hiding: with the rifle and nobody on it, now and then (its patience) it makes for a nest and lies in
+    // 6.1 sniping from hiding: with the rifle and nobody on it, now and then (its patience) it makes for a nest and lies in
     // wait there. It leaves when the fog comes, its time is up, someone gets close, it is hit, or it has shot a few times
     // from there (they know where it is now); a quarter of those left at the most are at it
     b.campCD = std::max(0.0f, b.campCD - dt); if (cliSnipers && f.ammo[G_SNIPER] < 5) { f.ammo[G_SNIPER] = 20; fillMag(f, G_SNIPER); }
@@ -839,9 +839,9 @@ static FootIn thinkCore(Fighter& f, float dt) {
                 if ((int)i == b.skipCrate && b.skipT > 0) continue;   // (the one it could not reach)
                 { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(c.p, b.skipAt[k]) < 14) near = true; if (near) continue; }   // (5.0.5 nor any by it: the same building's)
                 if (claimed(f.id, (int)i, -1, d)) continue;   // (5.0.2 another bot nearer it is already on its way: another)
-                const float upBy = c.high ? fabsf(c.p.y - f.pos.y) : 0; if (upBy > 2 && (d > 70 || upBy > 26)) continue;   // (6.2 up a tower: when it is near, and not too high)
+                const float upBy = c.high ? fabsf(c.p.y - f.pos.y) : 0; if (upBy > 2 && (d > 70 || upBy > 26)) continue;   // (6.1 up a tower: when it is near, and not too high)
                 if (c.tier == 2 && !c.high && fabsf(c.p.y - f.pos.y) > 2.0f && (!armed || !nav::ok || d > 80 || b.stashT > 40)) continue;   // (5.2.1 a roof's stash: from the roof. 5.2.3 or an armed bot near enough climbs to it, up the ladders its walking mesh knows; given up after 40 s)
-                float sc = (c.supply ? 9.0f : armed ? 2.0f : 6.0f) * 14 + (c.tier ? 10.0f : 0.0f) - d - upBy * (armed ? 2.2f : 4.0f) + ((int)i == was ? 22.0f : 0.0f);   // (6.2 and it sticks to the one it is going for)
+                float sc = (c.supply ? 9.0f : armed ? 2.0f : 6.0f) * 14 + (c.tier ? 10.0f : 0.0f) - d - upBy * (armed ? 2.2f : 4.0f) + ((int)i == was ? 22.0f : 0.0f);   // (6.1 and it sticks to the one it is going for)
                 if (sc > bs) { bs = sc; b.crate = (int)i; } }
             for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(drops[i].p, b.skipAt[k]) < 14) near = true; if (near) continue; } float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
         }
@@ -873,7 +873,7 @@ static void skyBack() { if (skyKept < 0 || skyKept >= (int)TRACKS.size()) { skyK
     d.sun = skyKeep.sun; d.sunCol = skyKeep.sunCol; d.skyTop = skyKeep.skyTop; d.skyHor = skyKeep.skyHor; d.fogDen = skyKeep.fogDen; d.night = skyKeep.night; skyKept = -1; }
 static void skyNight(int t) { skyBack(); TrackDef& d = TRACKS[t]; const TrackDef& n = TRACKS[3]; skyKeep = d; skyKept = t;
     d.sun = n.sun; d.sunCol = n.sunCol; d.skyTop = n.skyTop; d.skyHor = n.skyHor; d.fogDen = n.fogDen; d.night = 1; }
-static void darkHint() {   // 6.2 the first dark building you walk into: what to do about it
+static void darkHint() {   // 6.1 the first dark building you walk into: what to do about it
     static float t = 0; static int said = -1; static float lastT = 0; if (matchT < lastT) said = -1; lastT = matchT; if (said >= 0 || T - t < 0.3f || !me.on || !me.alive) return; t = T;
     const int r = roomAt(me.pos); if (r < 0 || !rooms[r].dark) return; said = r; if (!kit::gogglesOn(me)) say((me.bag & 8) ? "NO POWER IN HERE: GOGGLES ON" : "NO POWER IN HERE: IR GOGGLES WOULD HELP", SAY_COOL, 3.0f);
 }
@@ -1156,7 +1156,7 @@ static void draw(Prog& p, bool lit) {
     if (mode == 1) for (int k = 0; k < 3; k++) { const Flag& F = flags[k];   // 5.0 domination's flags: a pole and a banner in the holder's colour
         p.m4("uModel", translate(F.p)); poleMesh.draw();
         if (F.prog != 0) { const float up = 1.2f + 5.2f * fabsf(F.prog); p.m4("uModel", mul(translate(F.p + V3(0, up, 0)), rotY(sinf(T * 1.3f + k) * 0.35f))); bannerMesh[F.prog > 0 ? 0 : 1].draw(); } }   // (down the pole as it is taken, the taker's up it)
-    kit::temp(p, 0.66f);   // (6.2 warm in the heat views: found in the dark)
+    kit::temp(p, 0.66f);   // (6.1 warm in the heat views: found in the dark)
     for (const Crate& c : crates) {
         if (!near(c.p, c.supply ? 900 : 170)) continue;
         M4 M = mul(translate(c.p), rotY(c.yaw));

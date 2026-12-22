@@ -160,7 +160,7 @@ static void shdBuildField() {
         V3 c = ffCentre(i, j); float h = W.H(c.x, c.z), y = W.ground(c.x, c.z, std::max(h, 0.0f) + 0.6f); int k = j * FF_N + i;
         g[k] = y; ok[k] = h >= -1.0f && !solidAt(V3(c.x, y + 1.0f, c.z), false) && !solidAt(V3(c.x, y + 0.5f, c.z), false);
     }
-    for (const World::Tower& t : W.twrs) { const V3 c = t.O - t.n * (t.D * 0.5f); const float R = hypotf(t.A, t.D * 0.5f) + FF_CELL; if (flatDist(c, shdSite) > R + FF_CELL * FF_N * 0.75f) continue;   // (6.2 not through a building: its walls fall between two cells. Out of one: by the mesh, nav.h)
+    for (const World::Tower& t : W.twrs) { const V3 c = t.O - t.n * (t.D * 0.5f); const float R = hypotf(t.A, t.D * 0.5f) + FF_CELL; if (flatDist(c, shdSite) > R + FF_CELL * FF_N * 0.75f) continue;   // (6.1 not through a building: its walls fall between two cells. Out of one: by the mesh, nav.h)
         for (int j = 0; j < FF_N; j++) for (int i = 0; i < FF_N; i++) { const V3 d = ffCentre(i, j) - c; if (fabsf(dot(d, t.a)) < t.A + 0.2f && fabsf(dot(d, t.n)) < t.D * 0.5f + 0.2f) ok[j * FF_N + i] = 0; } }
     std::vector<int> q; q.reserve(N);
     for (int j = 0; j < FF_N; j++) for (int i = 0; i < FF_N; i++) { int k = j * FF_N + i; if (ok[k] && flatDist(ffCentre(i, j), shdSite) < 5.0f) { ffDist[k] = 0; q.push_back(k); } }
@@ -197,7 +197,7 @@ static bool ffWay(V3 p, V3& dir) {
     V3 d(goal.x - p.x, 0, goal.z - p.z); float L = len(d); if (L < 0.05f) return false; dir = d * (1 / L); return true;
 }
 
-// 6.2 where no map or mesh reaches (the run from the road to a far ring), straight on, but round a building: not in at its
+// 6.1 where no map or mesh reaches (the run from the road to a far ring), straight on, but round a building: not in at its
 // door and up against its back wall. In one already: out by the door
 static V3 roundTowers(V3 p, V3 dir) {
     if (W.twrs.empty() || len(dir) < 0.1f) return dir;
@@ -379,7 +379,7 @@ static Q3Bot& q3bot(const Fighter& f) {
     Q3Bot& q = q3bots[f.id];
     if (!q.set) { q.set = true; auto r = [&](unsigned k) { return wfx::R01((uint32_t)(f.car + 7), (uint32_t)f.id, k, 0x51u); };
         q.skill = 0.55f + 0.4f * r(1); q.jumper = 0.02f + 0.10f * r(2); q.croucher = 0.02f + 0.12f * r(3); q.throttle = 0.75f + 0.2f * r(4); q.react = 0.25f + 0.45f * (1 - q.skill) + 0.1f * r(5);
-        const float p = r(6); q.patience = p < 0.3f ? 0.7f + p : 0.6f * r(7); }   // 6.2 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill") three in ten are campers at heart; the rest do it now and then, or hardly ever
+        const float p = r(6); q.patience = p < 0.3f ? 0.7f + p : 0.6f * r(7); }   // 6.1 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill") three in ten are campers at heart; the rest do it now and then, or hardly ever
     return q;
 }
 // BotAggression: how much it wants the fight, 0..100, from its health, armour and best gun (Quake's numbers, scaled to this game's health and guns)
@@ -792,7 +792,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt);
 static float footCamAboveNow() {   // (tests: how far the on-foot camera sits above the ground under it)
     V3 e, t, u; float f; footCamera(e, t, u, f, 0.5f); return e.y - W.H(e.x, e.z); }
 static int camFrames = 0, camBlocked = 0;   // (5.1.8 tests)
-static float camJerkSum = 0, camJerkMax = 0; static int camJerkN = 0;   // (6.2 tests: how far the eye jumps from where it was going, a frame: metres, all of them and the worst)
+static float camJerkSum = 0, camJerkMax = 0; static int camJerkN = 0;   // (6.1 tests: how far the eye jumps from where it was going, a frame: metres, all of them and the worst)
 static int q2LiftCarried = 0;   // (5.1.9 tests: frames someone was carried by a Quake 2 lift)
 static int feetN = 0, feetDeepB = 0, feetDeepA = 0; static float feetMaxA = 0;   // (5.1.9 tests)
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
@@ -819,7 +819,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     auto camRay = [](V3 o, V3 d, float m) { return std::min(rayWorld(o, d, m, false), W.ctRay(o, d, m)); };
     { const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0); V3 sd = pivot - body; sd.y = 0; const float sl = len(sd);
       if (sl > 0.01f) { sd = sd * (1 / sl); const float t = camRay(body, sd, sl + 0.3f); if (t < sl + 0.3f) { pivot.x = body.x + sd.x * std::max(0.0f, t - 0.3f); pivot.z = body.z + sd.z * std::max(0.0f, t - 0.3f); } } }
-    // 6.2 in a tower's stairwell the camera comes in closer, gently, before the floors and flights round you make it
+    // 6.1 in a tower's stairwell the camera comes in closer, gently, before the floors and flights round you make it
     { static float wellK = 0, wT = -9; float in = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; const float dx = s->pos.x - q[0], dz = s->pos.z - q[1], d = dx * q[3] + dz * q[4], c = dx * q[4] - dz * q[3], c0 = q[6] - World::TW_CORE;
           if (s->pos.y > q[2] - 0.5f && s->pos.y < q[2] + q[7] * World::TW_F + 2.5f && d > c0 - 2.2f && d < q[6] + 0.3f && c > -5.3f && c < -0.3f) in = clampf((d - c0 + 2.2f) / 1.6f, 0, 1); }
       if (T - wT > 0.25f) wellK = in; const float gone = clampf(T - wT, 0, 0.1f); wT = T; wellK += clampf(in - wellK, -1.6f * gone, 2.6f * gone); const float k = wellK * wellK * (3 - 2 * wellK); dist += (std::min(dist, 1.5f) - dist) * k; }
@@ -828,7 +828,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
       for (V3 off : { rt * 0.28f, rt * -0.28f, upv2 * 0.2f, upv2 * -0.2f }) { const float ol = len(off); if (camRay(pivot, off * (1 / ol), ol + 0.05f) < ol + 0.05f) continue;   // (that corner of the lens starts in a wall: not counted)
           dd = std::min(dd, camRay(pivot + off, D * -1.0f, dist + 0.4f) - 0.4f); }
       dist = clampf(dd, minD, dist);
-      // 6.2 (the user: "the camera shakes like crazy going up the stairs") in at once when something comes between, but out again
+      // 6.1 (the user: "the camera shakes like crazy going up the stairs") in at once when something comes between, but out again
       // only slowly, and only once there has been room for a moment: on stairs what is behind you changes with every step,
       // and the camera went in and out by up to three metres from one frame to the next
       static float dS = 3, dT = -9, room = 0; if (T - dT > 0.25f || dS > dist + 6) dS = dist; const float gone = clampf(T - dT, 0, 0.1f); dT = T;
@@ -873,7 +873,7 @@ namespace br { static void draw(Prog& p, bool lit); static bool near(V3 p, float
 static void drawShowdown(Prog& p, bool lit) {
     drawFighters(p, lit); br::draw(p, lit);
     if (lit) { p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", 0); p.v3("uPaint", V3(0.5f, 0.5f, 0.5f)); }
-    if (br::on) kit::temp(p, 0.55f);   // (6.2 found in the dark with the goggles, as the crates are)
+    if (br::on) kit::temp(p, 0.55f);   // (6.1 found in the dark with the goggles, as the crates are)
     for (size_t i = 0; i < drops.size(); i++) {
         const Drop& d = drops[i]; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
         if (lit) { p.m4("uModel", translate(d.p)); padMesh.draw(); }

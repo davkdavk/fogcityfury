@@ -11,12 +11,12 @@
     std::vector<float> walkUps;   // x, z of the front door, the floor there, the way in x z, half width, depth, storeys: 8 each
     std::vector<float> lifts;    // the lift's middle x z, the way out of it x z, half size, how many stops, the lowest: 7 each
     static constexpr float TW_F = 4.0f, TW_C = 3.65f, TW_CORE = 5.8f;   // (a storey; its clear height; how deep the stairs and the lift are, at the back. The user: "they need to be bigger. its cramped in there for that size human": they were 3.25, 2.95 and 4.6. The shaders know the storey too: shaders.h indoorK)
-    // 6.2 a tower is a plan (Tower) and what is made from it: its solids and rooms, for every tower when the town is built; the
+    // 6.1 a tower is a plan (Tower) and what is made from it: its solids and rooms, for every tower when the town is built; the
     // picture of its inside only while you are near it (scene.h towersStream), and further off a shell with the town's painted
     // windows, like its neighbours' (the user: "We need to get clever about culling and maybe streaming")
     struct Tower { V3 O, n, a, lc; float ca, A, D, fy, front, lo; int f, N, look, shop; uint32_t seed; float in[2]; int up[2]; };   // (look: LK_; shop: a shop on the street. in, up: a stepped one is this much narrower from this storey, twice at most, its back wall straight up)
     std::vector<Tower> twrs; std::vector<float> towerSpots, towerStock;   // (spots: a place for a crate, x y z, facing x z, which tower: 6 each. stock: its physics crates and drums, kind x y z yaw, which: 6 each)
-    enum { LK_PLAIN, LK_FLATS, LK_GLASS, LK_DECO, LK_HOME };   // (6.2 each kind of building keeps its look: a plain block; flats with balconies; an office of glass; Midnight Mile's art deco, fins and neon; Hilltop's painted houses, gables on the street)
+    enum { LK_PLAIN, LK_FLATS, LK_GLASS, LK_DECO, LK_HOME };   // (6.1 each kind of building keeps its look: a plain block; flats with balconies; an office of glass; Midnight Mile's art deco, fins and neon; Hilltop's painted houses, gables on the street)
     static float towerIn(const Tower& t, int k) { return k >= t.up[1] ? t.in[1] : k >= t.up[0] ? t.in[0] : 0.0f; }
     enum { TW_DATA, TW_NEAR, TW_FAR };   // (towerMake: solids, doors, rooms; the picture of it all; the shell)
     bool onStreet(float x, float z, float pad) const { if (!cityGround(x, z) || inKeyLot(x, z)) return false; const float rd = RD(x, z), al = std::min(alleyDist(x), alleyDist(z)); return (rd > LANE1 && al < 3.9f + pad) || (rd > FRONT0 && rd <= LANE1 && al < 3.9f + pad && sideStreet(x, z)) || fabsf(rd - 0.5f * (LANE0 + LANE1)) < 2.9f + pad; }
@@ -33,7 +33,7 @@
             for (float d = 0.3f; d <= 3.4f && ok; d += 0.6f) for (float s = -1.6f; s <= 1.61f && ok; s += 0.4f) { V3 p = O + n * d + a * s; if (fabsf(H(p.x, p.z) - g0) > 0.5f) ok = false; for (const Box* o : nb) if (inBox(*o, p.x, p.z, g0 + 1, 0.3f)) ok = false; }
             if (ok && rd < bd) { bd = rd; f = q; } }
         if (f < 0) return false; const V3 n = f == 0 ? ax : f == 1 ? ax * -1 : f == 2 ? az : az * -1, a(-n.z, 0, n.x); float A = f < 2 ? b.hz : b.hx, D = 2 * (f < 2 ? b.hx : b.hz); V3 O = ctr + n * (D * 0.5f);
-        // 6.2 (the user: "they need to be bigger") more ground than the old block had, back and to the sides, as far as its
+        // 6.1 (the user: "they need to be bigger") more ground than the old block had, back and to the sides, as far as its
         // neighbours, the road and the lie of the land let it; a plot that can't be made roomy is left as it was
         { std::vector<const Box*> nb; boxesNear(outs, ctr.x, ctr.z, 32, self, nb); const float g0 = H(O.x, O.z);
           auto freeAt = [&](V3 p) { const float h = H(p.x, p.z); if (h < 0.5f || fabsf(h - g0) > 2.2f || RD(p.x, p.z) < ROADW + 2.5f || CRD(p.x, p.z) < ROADW + 2.5f || HW(p.x, p.z) < 0.5f) return false; if (excluded(p.x, p.z, 3)) return false;
@@ -58,7 +58,7 @@
     static const InteriorTpl* towerTpl() { for (const InteriorTpl& q : g_interiors) if (q.kind == "lobby") return &q; return nullptr; }
     void towerMake(const Tower& T, BOut& bo, int mode, int which) const {
         const InteriorTpl* tp = towerTpl(); if (!tp) return; const bool far = mode == TW_FAR, data = mode == TW_DATA;
-        const V3 O = T.O, n = T.n, a = T.a; const int f = T.f, N = T.N; float A = T.A, D = T.D, din = 0;   // (6.2 these three go by the storey: a step in moves the front and the sides, all that is on the floor with them; the back wall and the stairs stay)
+        const V3 O = T.O, n = T.n, a = T.a; const int f = T.f, N = T.N; float A = T.A, D = T.D, din = 0;   // (6.1 these three go by the storey: a step in moves the front and the sides, all that is on the floor with them; the back wall and the stairs stay)
         static const V3 STONE[5] = { {0.86f,0.80f,0.66f},{0.78f,0.66f,0.50f},{0.24f,0.36f,0.38f},{0.22f,0.22f,0.26f},{0.50f,0.20f,0.24f} }, NEONC[4] = { {1.0f,0.15f,0.6f},{0.1f,0.9f,1.0f},{1.0f,0.7f,0.1f},{0.6f,0.3f,1.0f} }, PASTEL[8] = { {0.74f,0.86f,0.78f},{0.84f,0.76f,0.88f},{0.95f,0.87f,0.58f},{0.94f,0.68f,0.60f},{0.62f,0.78f,0.92f},{0.92f,0.64f,0.72f},{0.78f,0.89f,0.66f},{0.97f,0.93f,0.84f} };
         const bool deco = T.look == LK_DECO, home = T.look == LK_HOME, glassy = T.look == LK_GLASS; const uint32_t sd = T.seed >> 8; const V3 neon = NEONC[(sd >> 5) % 4], gold(0.85f, 0.66f, 0.25f), trim(0.96f, 0.95f, 0.91f);
         const V3 lc = deco ? STONE[sd % 5] : home ? PASTEL[sd % 8] : glassy ? V3(0.22f, 0.30f, 0.38f) : T.lc, wc = lc; const float fy = T.fy, front = T.front, lo = T.lo; const V3 ctr = O - n * (D * 0.5f); struct { float ca; } b = { T.ca }; const float roof = fy + N * TW_F;

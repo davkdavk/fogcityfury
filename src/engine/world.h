@@ -20,9 +20,9 @@ struct IMark { std::string name; V3 pos, scale{ 1, 1, 1 }, col{ 0.42f, 0.30f, 0.
 struct InteriorTpl { std::string name, kind; float fitW = 0, fitH = 3, fitD = 0, floorMat = 0, wallMat = 0, ceilMat = 0; std::vector<ITri> tris; std::vector<V3> lights, lightCol; std::vector<IMark> marks; };
 static bool inZone(const float* z, V3 p, float pad) { float dx = p.x - z[0], dz = p.z - z[2]; float lx = dx * z[7] + dz * z[8], lz = dx * z[9] + dz * z[10];
     return fabsf(lx) < z[3] + pad && fabsf(lz) < z[4] + pad && p.y > z[5] - 0.3f && p.y < z[6] + 0.3f; }
-static std::vector<uint8_t> g_zoneDark;   // 6.2 rooms with the power cut (the battle royale's, br.h): pitch black, their lamps out, the switch does nothing
+static std::vector<uint8_t> g_zoneDark;   // 6.1 rooms with the power cut (the battle royale's, br.h): pitch black, their lamps out, the switch does nothing
 static std::vector<uint8_t> g_zoneOff; static int g_zoneEpoch = 0;   // (4.1 rooms whose lamps a switch turned off; bumped when one does)
-static std::map<std::string, float> g_kit;   // (6.2 the interiors' textures by name (wood, steel, fabric_grey ...): the shader's material for each, for what is built here in code: towers.h)
+static std::map<std::string, float> g_kit;   // (6.1 the interiors' textures by name (wood, steel, fabric_grey ...): the shader's material for each, for what is built here in code: towers.h)
 static std::vector<InteriorTpl> g_interiors; static std::vector<std::vector<uint8_t>> g_interiorLayers; static int g_interiorShops = 0; static float g_interiorAt[5] = {};   // (g_interiorShops: tests, shops fitted with one this build)   // (3.9.4 where a person stands to climb it, the wall's outward way, its foot, the roof it reaches)
 struct Ramp { float x, z, ca, sa, len, hw, base, rise; float thick = 1e9f; bool sea = false; };   // (3.6.10.52 sea: a jump standing in a water track's sea, its lip under the calm water: jetski.h rides it)   // thick: bridge decks are this deep and open underneath; ordinary ramps are solid
 static const int GRID_SLOTS = 10; static float gridS(int k) { return -8.0f * (k + 1); } static float gridLat(int k) { return (k % 2) ? 3.2f : -3.2f; }   // starting grid: slot 0 is pole
@@ -2005,7 +2005,7 @@ struct World {
           // (3.8.0 fac: the façade's sills, heads and frames; facX, facZ: where, for its square)
         float spot[5] = {};   // (spot: one shop window's middle x y z, and the way out of it x z)   // (3.7.3 the shops behind its windows, and their glass: a PC only)
         std::vector<float> neon;   // (3.7 its neon lights: x, y, z, r, g, b each)
-        std::vector<V3> col; int fitted = 0; float fitAt[5] = {}; std::vector<float> idoors, iswitches, iprops, tspots, tstock, tlift; bool tower = false, styled = false; int style = 0;   // (6.2 towers.h; styled: a district's own style)   // (4.0 its interiors' doors (hinge x y z, along x z, width, height, thickness, r g b: 11 each), switches (x y z, facing x z: 5), stock (kind, x y z, yaw: 5))
+        std::vector<V3> col; int fitted = 0; float fitAt[5] = {}; std::vector<float> idoors, iswitches, iprops, tspots, tstock, tlift; bool tower = false, styled = false; int style = 0;   // (6.1 towers.h; styled: a district's own style)   // (4.0 its interiors' doors (hinge x y z, along x z, width, height, thickness, r g b: 11 each), switches (x y z, facing x z: 5), stock (kind, x y z, yaw: 5))
         std::vector<float> zones;   // (4.0 its rooms, indoors: middle x y z (on the floor), half width, half depth, floor, ceiling, along x z, in x z: 11 each)   // (4.0 an interior's furniture, solid on foot: three corners a triangle; shops fitted with one)
         void light(float x, float y, float z, V3 c) { neon.insert(neon.end(), { x, y, z, c.x, c.y, c.z }); }
         void box(float cx, float cz, float hx, float hz, float ang, float y0, float top) { boxes.push_back({ cx, cz, hx, hz, ang, 0, y0, top }); }   // (ca holds the angle until it is joined)
@@ -2055,7 +2055,7 @@ struct World {
     int walkInRooms[2] = {}; float walkInWorst = 0;
     // cut a doorway out of a mesh: triangles in the face's plane (within tol of it) lose the rectangle s0..s1 across,
     // y0..y1 up; small parts standing off the wall over it (sills, frames) go
-    // 6.2 (a mesh drawn by cells, Vulkan's and the phones', has a cell for each triangle: what is cut keeps its own)
+    // 6.1 (a mesh drawn by cells, Vulkan's and the phones', has a cell for each triangle: what is cut keeps its own)
     static void retag(MB& m, const std::vector<int>& from) {
 #ifdef FCF_XENOS_CULL
         if (m.triTags.empty()) return; std::vector<int> t(from.size()); for (size_t k = 0; k < from.size(); k++) t[k] = from[k] >= 0 && from[k] < (int)m.triTags.size() ? m.triTags[from[k]] : m.triTags[0]; m.triTags.swap(t);
@@ -2242,7 +2242,7 @@ struct World {
             walkIns.insert(walkIns.end(), { O.x, fy, O.z, -n.x, -n.z, shed ? 1.0f : 0.0f }); walkInRooms[shed ? 1 : 0]++; made++;
         }
     }
-#include "towers.h"   // 6.2 towers you can go up
+#include "towers.h"   // 6.1 towers you can go up
     // 5.2.1 (the user: "The ladders and boardwalks actually need to make sense and lead to rooms with extra power ups")
     // a way up is a route now, and every route ends in a room. A boardwalk is built only with a ladder up to one end of
     // it, and a room on the roof at the other: ladder, roof, boardwalk, room. A ladder of its own leads to a room on its
@@ -2254,7 +2254,7 @@ struct World {
         Rng r; r.s = 0x51ad0e5u ^ ((uint32_t)def->seed * 2654435761u); r.f();
         const V3 steel(0.30f, 0.31f, 0.33f), wood(0.46f, 0.33f, 0.21f), rung(0.55f, 0.56f, 0.58f), wallC(0.47f, 0.46f, 0.44f), amber(1.0f, 0.62f, 0.15f);
         std::vector<int> tall(outs.size(), -1);   // (each building's tallest box)
-        for (size_t k = 0; k < outs.size(); k++) { float best = -1e9f; for (int i = 0; i < (int)outs[k].boxes.size(); i++) if (outs[k].boxes[i].top > best) { best = outs[k].boxes[i].top; tall[k] = i; } if (outs[k].tower) tall[k] = -1; }   // (6.2 not on a tower: it has its own stairs, and a parapet)
+        for (size_t k = 0; k < outs.size(); k++) { float best = -1e9f; for (int i = 0; i < (int)outs[k].boxes.size(); i++) if (outs[k].boxes[i].top > best) { best = outs[k].boxes[i].top; tall[k] = i; } if (outs[k].tower) tall[k] = -1; }   // (6.1 not on a tower: it has its own stairs, and a parapet)
         int nLad = 0, nWalk = 0; std::vector<char> walked(outs.size(), 0), laddered(outs.size(), 0), roomed(outs.size(), 0);
         // a ladder up building k (build false: only whether one fits). top: where you step off it onto the roof
         auto ladder = [&](size_t k, int face0, bool build, V3& top) {
@@ -3603,13 +3603,13 @@ struct World {
           std::vector<const BOut*> parts; parts.reserve(plan.size() * 2 + 1); for (size_t k = 0; k < plan.size(); k++) { parts.push_back(&outs[k]); parts.push_back(&furn[k]); }
           BOut sky;   // (3.9.4 ladders and boardwalks, from every building's boxes; not on the 360, whose props budget they'd break)
 #ifndef FCF_GFX_XSDK
-          towersBuild(outs, furn);   // (6.2 before the ladders and lobbies, which go by what stands there. On Vulkan and phones too: they had none of the lobbies either, a different town from everyone else's online)
+          towersBuild(outs, furn);   // (6.1 before the ladders and lobbies, which go by what stands there. On Vulkan and phones too: they had none of the lobbies either, a different town from everyone else's online)
           skyways(outs, sky); sky.pcTris = (int)(sky.mb.idx.size() / 3);
           walkInsBuild(outs, furn);   // (4.4 a ground floor to walk into in every building that isn't shops)
 #endif
           parts.push_back(&sky);
           joinAll(parts);
-          hullsFind(); hullsGrid(); }   // (6.2 the towers' pieces)
+          hullsFind(); hullsGrid(); }   // (6.1 the towers' pieces)
 #endif
         lampY.assign(49 * 49, NAN);   // (3.6 where the lamps are, for HIGH's lights: scene.h uLamps)
         lmark("lamps");

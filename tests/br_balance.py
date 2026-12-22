@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""6.2 how the battle royale plays, measured: many whole matches between bots (one to a seed and an island), every fall
+"""6.1 how the battle royale plays, measured: many whole matches between bots (one to a seed and an island), every fall
 written down (FCF_BRSTATS). What each gun does and from how far, how long a match lasts, how quickly people get a gun, how
 many fall early or to the fog. For balancing: change a number, run it again, compare.
     python3 tests/br_balance.py [binary] [seeds] [islands, as 0,1,2]"""
