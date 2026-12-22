@@ -735,6 +735,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"footYaw\":%.3f,", footYaw);
     fprintf(o, "\"walkSpeed\":%.2f,", me.run);
     fprintf(o, "\"state\":%d,", (int)state);
+    q2w::json(o);   // (6.2 "q2water": pools, squares, ways out, steps, pushes, people in, steps waded, rounds in, things in, blasts, awake, highest ever, highest now. "q2liquid": bites, health taken, bots got out, bots turned aside, shots held, rounds spent)
     fprintf(o, "\"gauntletMap\":[\"%s\",%d,%d],", gnt::chosenName().c_str(), gnt::chosen(), gnt::mapNo);   // (5.8.7 the map set on the menu, its number, and the last match's)
     { fprintf(o, "\"courses\":[%d,%d", W.courses(), W.curCourse); for (const World::Course& k : W.crs) fprintf(o, ",%d,%d", k.kind, (int)k.ts.size()); fprintf(o, "],"); }   // (5.0 how many, the one raced, each other's kind and length)
     fprintf(o, "\"campOn\":%d,", (int)camp::on); fprintf(o, "\"campStory\":[%d,%d,%d,%d,%d],", camp::story, camp::page, (int)camp::seen, (int)camp::ended, camp::kills);

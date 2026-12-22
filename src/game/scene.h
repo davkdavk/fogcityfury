@@ -621,7 +621,7 @@ static void drawScene(const M4& V, const M4& P, V3 cam, bool mainPass) {   // (3
 static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
     // 3.6.10.20 the view from under the sea (HIGH with the simulated sea; the last part of the author's Quake 3 water mod):
     // the camera below the surface in the main picture
-    underSea = mainPass && wsim::can() && !W.space && W.HW(cam.x, cam.z) < -0.3f && cam.y < seaY(cam.x, cam.z, T, W.seaAmp(cam.x, cam.z));
+    underSea = mainPass && !q2Deep(cam) && wsim::can() && !W.space && W.HW(cam.x, cam.z) < -0.3f && cam.y < seaY(cam.x, cam.z, T, W.seaAmp(cam.x, cam.z));
     if (mainPass) underSeaSeen = underSea;
     ssrPass = mainPass; if (mainPass) { ssrHave = ssrCopied; ssrVP = ssrVPnext; ssrCopied = false; }
     M4 VP = mul(P, V); float hdr = 1;
@@ -778,6 +778,14 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         pCar.v3("uPaint", PAINTS[7]); pCar.f1("uChrome", 1); pCar.f1("uBrake", 0);
         for (size_t k = 0; k < W.keys.size(); k++) if (!(keysGot[W.id] >> k & 1)) { pCar.m4("uModel", mul(translate(W.keys[k] + V3(0, 0.25f * sinf(T * 2 + k), 0)), mul(rotY(T * 2.2f + k), scale(1.9f, 1.9f, 1.9f)))); keyMesh.draw(); }
     }
+#ifndef FCF_GFX_XSDK
+    if (mainPass && q2Deep(cam)) {   // 6.2 a Quake 2 level's pools and its glass (q2pool.h), over whoever is in them; on HIGH they look through a copy of the picture so far, as the sea does
+        q2::pool::View v; v.scene = sceneFBO; v.w = lastRW; v.h = lastRH; q2::pool::ensure();
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__)
+        if (refrFBO && hdr > 0.5f && detailHigh() && !wsim::cliNoRefr && q2::pool::anySeen(VP, cam)) { copyTarget(sceneFBO, refrFBO, lastRW, lastRH); gfx::use(sceneFBO, lastRW, lastRH); v.refr = refrTex; v.dep = refrDep; }
+#endif
+        q2::pool::draw(VP, cam, T, v); q2::drawGlass(VP, cam); }
+#endif
     if(DRAW_MASK & DM_WATER) { traceDraw("water");
         // 3.6.10.3 HIGH on OpenGL 4.x: the ripples simulated and the sea tessellated (watersim.h); not in the reflection cube's passes
         bool sim = wsim::can() && !envPass && !W.space;
