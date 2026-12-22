@@ -526,9 +526,10 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 }
 
 // ---- shooting ----
+static float glassRay(V3 o, V3 d, float maxT, bool cars, int* what); static void glassShot(V3 o, V3 d, float t); static void glassBlast(V3 p, float r);   // 6.2 the towers' glass (game/glass.h)
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     const float rarDmg = RAR[f.rar[(int)(&g - GUNS)]].dmg;   // (2.7: a better gun hits a little harder)
-    bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false, chest = false; const bool laser = &g == &GUNS[G_SNIPER]; float bt = rayWorld(o, d, g.range, !racers, &what);
+    bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false, chest = false; const bool laser = &g == &GUNS[G_SNIPER]; float bt = glassRay(o, d, g.range, !racers, &what);
     if (q2Deep(o)) { float tq = W.ctRay(o, d, bt); if (tq < bt) { bt = tq; what = 1; } bt = q2::shotStop(o, d, bt); }   // (4.6 in a Quake 2 level: its walls stop a round)
     for (int i = 0; i < NSLOT; i++) {
         const Fighter& t = fighters[i]; if (i == f.id || (!t.on && !br::driving(i)) || !t.alive || t.rollT > 0.12f || br::hidden(i) || br::ally(f.id, i)) continue;        // a roll goes under the shot
@@ -542,6 +543,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     { float t2; int k2; if (q2mon::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 500 + k2; } }   // (4.6 a Quake 2 monster or barrel)   // (3.6.10.52 the Giant Cactus: yours hit it)   // (3.6.10 Eyeball Nate: the eye, its pupil)
     if (roamCarTarget && f.mini && !me.on && !player.dead) { V3 q = player.pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt > 0 && tt < bt + 2.6f && len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = FT_CAR; } }   // a mini Warden shooting at your car (+2.6: the round that stopped on its body is the hit)
     { float t2; if (tg < 0 && physHitLine(o, d, bt, t2, g.dmg)) bt = t2; }   // (3.9.13 a bin, a crate, a cone or a drum: knocked by it)
+    glassShot(o, d, bt);   // (6.2 the panes it went through)
     V3 end = o + d * bt; if (q2Deep(o)) q2::shotRing(o, end, nullptr);   // (6.2 a ring where it went into a pool)
     if (o.y > 0 && end.y < 0.05f && d.y < -0.001f) { V3 w = o + d * (o.y / -d.y); ripple::add(w.x, w.z, 0.5f); }   // into the water: a ring where it went in
     if (laser && !f.mini) lz::fire(o, end, f.id); else spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);   // tracer
@@ -612,6 +614,7 @@ static void fireGun(Fighter& f, float aimYaw) {
 }
 static void explodeShell(V3 p, int by, bool fake) {
     if (q2Deep(p)) q2::waterBlast(p, 1.0f);   // (6.2)
+    glassBlast(p, BLAST_R);   // (6.2)
     blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)

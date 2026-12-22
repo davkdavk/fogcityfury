@@ -738,14 +738,14 @@ static void footFrame(float dt) {
     { if (scopeWanted()) scopeEase = std::min(1.0f, scopeEase + dt / 0.45f); else scopeEase = std::max(0.0f, scopeEase - dt / 0.25f); }   // (2.9.9.27 the scope comes up to your eye smoothly)
     if (me.on) { V3 D(sinf(footYaw) * cosf(footPitch), -sinf(footPitch), cosf(footYaw) * cosf(footPitch)), pv = me.pos + V3(0, footEyeY(me), 0) + yawRight(footYaw) * (0.55f + 0.4f * footAdsK);
         if (scopeK() > 0.0f) pv = pv + (scopeEye() - pv) * scopeK();   // (2.9.9.27 scoped: the line runs from your eye)
-        float t = rayWorld(pv, D, 250, false), t2; int k2; footAimHot = false;
+        float t = glassRay(pv, D, 250, false, nullptr), t2; int k2; footAimHot = false;
         for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive) continue; for (float hh : { 0.5f, 1.0f, 1.5f }) { V3 q = o.pos + V3(0, hh * bodyK(o), 0) - pv; float tt = dot(q, D); if (tt > 0 && tt < t && len(q - D * tt) < 0.45f) { t = tt; footAimHot = true; } } }
         if (jetdrop::hitLine(pv, D, t, t2, k2)) { t = t2; footAimHot = true; } if (dolphin::hitLine(pv, D, t, t2, k2)) t = t2;
         footAimPt = pv + D * std::max(t, 1.0f);
         if (footTouchAim && !footAdsNow) {   // 2.9.1 the finger's ray from the camera, through the screen where it is
             V3 fw = D, rt = yawRight(footYaw), up = V3(rt.y * fw.z - rt.z * fw.y, rt.z * fw.x - rt.x * fw.z, rt.x * fw.y - rt.y * fw.x), ce = pv - D * clampf(rayWorld(pv, D * -1.0f, 4.6f, false) - 0.4f, 0.7f, 4.6f);   // (the camera as footCamera places it, unsmoothed)
             float th = tanf(camFovNow * 0.5f * 3.14159265f / 180), nx = taim.x / uiW * 2 - 1, ny = 1 - taim.y / 720 * 2; V3 R = norm(fw + rt * (nx * th * camAspNow) + up * (ny * th));
-            float tt = rayWorld(ce, R, 300, false); footAimHot = false;
+            float tt = glassRay(ce, R, 300, false, nullptr); footAimHot = false;
             for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive) continue; for (float hh : { 0.5f, 1.0f, 1.5f }) { V3 q = o.pos + V3(0, hh * bodyK(o), 0) - ce; float u = dot(q, R); if (u > 0 && u < tt && len(q - R * u) < 0.5f) { tt = u; footAimHot = true; } } }
             if (jetdrop::hitLine(ce, R, tt, t2, k2)) { tt = t2; footAimHot = true; }
             footAimPt = ce + R * std::max(tt, 2.0f);
@@ -756,7 +756,9 @@ static void footFrame(float dt) {
 // a new race (or a trip back to the menus): everyone back in their cars, pockets refilled
 static void footReset();
 static bool roamAfterOk();
+static void roundReset();   // 6.2 glass.h
 static void footReset() {
+    roundReset();
     for (auto& f : fighters) f = Fighter(); for (int i = 0; i < NSLOT; i++) { fighters[i].id = i; if (i >= NFIGHT) fighters[i].alive = false; }   // (the places past the five are for free roam's mini Wardens: out of it here)
     netShd = shdSpectate = carHidden = false; shdWatch = 0;
     showdownOn = false; shdPhase = SH_OFF; shdCut = false; shdResult = false; shdWinner = -1; shdRacePlace = 0; drops.clear(); splats.clear(); gibs.clear(); shells.clear(); footMouseFire = footMouseAds = footAdsNow = false; footAdsK = 0;

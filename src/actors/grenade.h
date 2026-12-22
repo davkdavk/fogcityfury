@@ -16,7 +16,7 @@ static float cd = 0;
 
 static void build() { MB m; gtex::nade.on = false; if (detailHigh()) { gunTexMB(gun_models_tex::grenade, m); gtex::load(gtex::nade, gun_models_tex::grenade); } else gunModelMB(gun_models::grenade, m); mesh.upload(m); }   // (3.4 HIGH: its real textures)
 static void reset() { live.clear(); cd = 0; }
-static bool solidAt(V3 p) { int bi = director::boxAt(p.x, p.z); return bi >= 0 && p.y < W.boxes[bi].top; }   // (inside a building)
+static bool solidAt(V3 p) { int bi = director::boxAt(p.x, p.z); if (bi >= 0 && W.hullOf(bi) >= 0) return ::solidAt(p, false); return bi >= 0 && p.y < W.boxes[bi].top; }   // (6.2 a tower: its own walls, or one thrown in one hung in the air)   // (inside a building)
 static void throwFrom(Fighter& f, V3 dir) {
     V3 o = f.pos + V3(0, 1.45f, 0) + yawRight(f.yaw) * 0.22f + dir * 0.35f;
     N n; n.p = o; n.v = dir * 15.0f + V3(0, 3.5f, 0) + V3(f.vel.x, 0, f.vel.z) * 0.6f; n.by = f.id; n.spin = 0; live.push_back(n);

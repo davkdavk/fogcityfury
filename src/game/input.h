@@ -149,7 +149,8 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         else if (bindHit(B_CAM, sc) && !me.on) camMode = (camMode + 1) % 3;
         if (showdownOn && k == SDLK_RETURN) showdownSkip();
         static bool wasOnFoot; wasOnFoot = me.on;   // (5.0 the battle royale: the G that gets you out of the car does not also throw a grenade at your feet)
-        br::vehActed = false; if (bindHit(B_EXIT, sc)) footToggle();
+        br::vehActed = false; if (bindHit(B_EXIT, sc)) { if (liftUse()) br::vehActed = true; else footToggle(); }   // (6.2 a lift's button first)
+        if ((k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) && liftPick(k == SDLK_PAGEUP ? 1 : -1)) break;   // (6.2 the floor, in its cab)
         if (bindHit(B_WEAPON, sc)) { if (jet::isRiding()) jet::holster(); else lastGunToggle(); }   // (3.6.10.33 on the jetski Q draws and holsters)   // (2.7: Q is the quick toggle; the wheel and 1-5 pick)
         if (me.on && k >= SDLK_1 && k < SDLK_1 + NGSLOT) slotGun((int)(k - SDLK_1) + 1);
         if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();
@@ -893,6 +894,11 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"rainDrops\":%d,", rainDrops); fprintf(o, "\"laser\":[%d,%d,%d,%d,%d,%.2f],", lz::fired, lz::lit, lz::booms, lz::slows, lz::cuts, lz::scaleNow);   // 6.2 beams, chests lit, bodies blown, slow ones, times the camera went, time's speed
 
     fprintf(o, "\"lift\":[%d,%d,%.2f,%d],", (int)interior::lifts.size(), interior::liftRides, interior::lifts.empty() ? 0.0f : interior::lifts[0].y, interior::lifts.empty() ? 0 : interior::lifts[0].stop);   // 6.1 lifts; stops reached with someone in; the first: its height, its stop
+    fprintf(o, "\"glass\":[%d,%d,%d,%d,%d,%d,%d,%d],", (int)panes::all.size(), (int)panes::order.size(), panes::byShot, panes::byBlast, panes::byBody, panes::shardN, panes::sounds, panes::order.empty() ? 0 : solidAt(panes::all[panes::order[0]].c, false));   // 6.2 the towers' panes, those broken; by shots, blasts, bodies; shards thrown, sounds; is the first broken one solid still
+    fprintf(o, "\"glassStream\":[%d,%d,%d,%d,%d,%d,%d],", glassTest[0], glassTest[1], glassTest[2], glassTest[3], glassTest[4], glassTest[5], glassTest[6]);   // 6.2 (FCF_GLASSTEST) your tower's panes, the glass quads drawn for them; whole panes drawn after one broke; was it dropped, far off; whole ones when it came back; quads of jagged bits; its holes from afar
+    if (interior::lifts.empty()) fprintf(o, "\"liftNear\":[],"); else { int b = 0; for (int i = 1; i < (int)interior::lifts.size(); i++) if (flatDist(interior::lifts[i].c, me.pos) < flatDist(interior::lifts[b].c, me.pos)) b = i; const interior::Lift& l = interior::lifts[b];
+      fprintf(o, "\"liftNear\":[%.2f,%d,%d,%.2f,%d,%d,%d,%u,%u,%d,%d,%d],", l.y - l.at[0], l.stop, (int)l.moving, l.door, (int)(interior::myLift == b), (int)(interior::callLift == b), interior::mySel, l.calls, l.goes, interior::pressed, interior::liftChimes, (int)l.at.size()); }   // 6.2 the lift nearest you: its height, its stop, moving, how far open; you in it, at its button, the floor chosen; the floors asked for (from outside, from inside), of all: buttons pressed, chimes; its floors
+    if (!interior::lifts.empty()) { int b = 0; for (int i = 1; i < (int)interior::lifts.size(); i++) if (flatDist(interior::lifts[i].c, me.pos) < flatDist(interior::lifts[b].c, me.pos)) b = i; fprintf(o, "\"liftStops\":["); for (size_t i = 0; i < interior::lifts[b].stops.size(); i++) fprintf(o, "%s%d", i ? "," : "", interior::lifts[b].stops[i]); fprintf(o, "],"); }   // 6.2 and the floors it stopped at, in order
     fprintf(o, "\"titleAt\":[%d,%d,%d],", titlePage, titleSel, lesson::row);   // 6.1 the front menu: its page, what is chosen, HOW TO PLAY's row
     fprintf(o, "\"scattered\":[%d,%d,%d],", World::scattered[0].load(), World::scattered[1].load(), World::scattered[2].load());
     fprintf(o, "\"styled\":[%d,%d,%d,%d,%d],", World::styledN[1].load(), World::styledN[2].load(), World::styledN[3].load(), World::styledN[4].load(), World::styledN[5].load());
@@ -1110,7 +1116,7 @@ static void handleKey(SDL_Keycode k, int sc) {
 static void touchPress(int b) {
     const TouchBtn t = tbtn[b];
     if (t.act == TA_RESET) { if (state == PAUSED) state = RACE; doReset(); } else if (t.act == TA_FIRE) { if (!me.on) fireRocket(); } else if (t.act == TA_ITEM) useItem(); else if (t.act == TA_ITEMSEL) switchItem(); else if (t.act == TA_CAM) camMode = (camMode + 1) % 3;
-    else if (t.act == TA_EXIT) footToggle(); else if (t.act == TA_RELOAD) reloadMe();
+    else if (t.act == TA_EXIT) { if (!liftUse()) footToggle(); } else if (t.act == TA_RELOAD) reloadMe(); else if (t.act == TA_LIFT) liftUse(); else if (t.act == TA_LIFTUP || t.act == TA_LIFTDN) liftPick(t.act == TA_LIFTUP ? 1 : -1);   // (6.2)
     else if (t.act == TA_AIM) { if (me.on && me.alive) { touchAds = !touchAds; tone(touchAds ? 760 : 520, 0.05f, 0.25f, 2); } } else if (t.act == TA_NADE) throwGrenade();   // (2.9.9.29)
     else if (t.act == TA_GUNSEL) { if (me.on && me.alive && haveGun(me, (int)t.key)) selectGun(me, (int)t.key); touchGunMenu = false; touchLaid = -1; tone(900, 0.05f, 0.25f, 2); }   // 2.9.1 a gun picked from the menu   // (TA_WEAPON acts when the finger lifts: touchUp)
     else if (t.key) handleKey(t.key, t.key == SDLK_RETURN ? SDL_SCANCODE_RETURN : 0);
@@ -1197,7 +1203,7 @@ static void stepFixed() { float d = 1 / 60.f; fixedT += d;
         d *= 0.3f;
     }
     d *= lz::clock(d);
-    update(d);
+    update(d); stepGlassTest(); stepLiftTest(d);
 }
 
 #ifdef FCF_GFX_XSDK
