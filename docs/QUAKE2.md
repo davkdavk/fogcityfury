@@ -19,13 +19,13 @@ The user turned it off for now: the game doesn't look for a Quake 2. Give `--q2 
   want one, so the shop portal is the only way in.)
 - Tests: `--q2 DIR --q2map NAME --q2go` (in as soon as you are on foot), `--q2at X Z YAW` (metres from its start).
 
-## The level (`src/q2level.h`)
+## The level (`src/engine/q2level.h`)
 
 Its faces drawn with its own textures (`.wal`, through `pics/colormap.pcx`'s palette) and its own baked light; solid
 through the triangle collider (`World::ctris`); its doors, buttons, lifts and triggers run as Quake 2 runs them; its
 water volumes swum in.
 
-## Monsters, items and barrels (`src/q2mon.h`, 4.6)
+## Monsters, items and barrels (`src/game/q2mon.h`, 4.6)
 
 Read from the map's entities. Each model is Quake 2's `.md2` (frames of vertices, each frame named: `stand01`, `run03`,
 `attak112`, `pain201`, `death105`...); the animations are found from those names. Skins are `.pcx`. Monsters are lit by

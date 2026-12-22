@@ -1,9 +1,9 @@
 // extract_car.cpp - dumps the game's real car/wheel meshes (buildCar/buildWheel) to binary for the Xenon title.
-// Uses the game's own SPECS (src/carspec.h), not a copy. Build with -I<src> and run from the repo root:
+// Uses the game's own SPECS (src/actors/carspec.h), not a copy. Build with -I<src> and run from the repo root:
 //   extract_car [outdir]   (writes <outdir>/car.bin and <outdir>/wheel.bin; default outdir ".")
-#include "base.h"
-#include "carspec.h"
-#include "cars.h"
+#include "base/base.h"
+#include "actors/carspec.h"
+#include "actors/cars.h"
 #include <cstdio>
 #include <cstring>
 

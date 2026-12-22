@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Bake Quaternius' Universal Animation Library (CC0) into src/anim_ual.h.
+"""Bake Quaternius' Universal Animation Library (CC0) into src/data/anim_ual.h.
 
 The game's people on foot are drawn as one skinned body moved by real animation clips (3.9.0, the user: "i just feel
 like our movement is from 1998"). This reads the library's glTF file (the Pro pack's
@@ -16,7 +16,7 @@ clips) and writes a C++ header with:
 
 Run it once after changing the clip list (it needs only Python 3 and numpy):
 
-    python3 tools/bake_anims.py path/to/UAL1.glb > src/anim_ual.h
+    python3 tools/bake_anims.py path/to/UAL1.glb > src/data/anim_ual.h
 
 The .glb stays out of the repository; the header is all the game needs.
 """

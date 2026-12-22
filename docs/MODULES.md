@@ -34,11 +34,11 @@ A file may use its own layer and those below it. Never one above.
 | Layer | Files |
 |---|---|
 | Platform | `platform.h` `platform_vk.h` `jobs.h` `prof.h` `simd.h` `glload.h` `vk_loader.h` `gfx.h` `gfx_gl.h` `gfx_vk.h` `gfx_xsdk.h` `progkey.h` |
-| Base | `base.h` `shaders.h` `rt.h` `rt_vk.h` `walltex.h` `facades.h` `watersim.h` |
-| Engine | `world.h` `trackfile.h` `trackcache.h` `driveprobe.h` `audio.h` `engine_snd.h` `gunsfx.h` `mp3music.h` `radio.h` `net.h` `netclient.h` `serverlist.h` `modelload.h` `gltf.h` `interior.h` `q2tex.h` `q2level.h` `bt.h` |
-| Actors | `carspec.h` `cars.h` `model.h` `driving.h` `fighter.h` `foot.h` `skin.h` `ualbody.h` `kit.h` `gore.h` `grenade.h` `nav.h` `combat.h` `physobj.h` `jetski.h` |
-| The game | `br.h` `gauntlet.h` `showdown.h` `minis.h` `mech.h` `wardenfx.h` `campaign.h` `career.h` `champ.h` `objectives.h` `portal.h` `marine.h` `crafted.h` `upgrades.h` `events.h` `collapse.h` `jetdrop.h` `desert.h` `ice.h` `elemental.h` `eyeball.h` `cactus.h` `dolphin.h` `q2mon.h` `netshd.h` `netroam.h` `netbr.h` `settings.h` `update.h` `scene.h` `hud.h` `input.h` `game.cpp` |
-| Tools | `editor.h` `evedit.h` `tools/texturize/` |
+| Base | `base.h` `shaders.h` `rt.h` `rt_vk.h` `walltex.h` `facades.h` `watersim.h` `particles.h` |
+| Engine | `world.h` `weather.h` `waves.h` `trackfile.h` `trackcache.h` `driveprobe.h` `audio.h` `engine_snd.h` `gunsfx.h` `mp3music.h` `radio.h` `net.h` `netclient.h` `serverlist.h` `modelload.h` `gltf.h` `interior.h` `q2tex.h` `q2level.h` `bt.h` |
+| Actors | `rules.h` `grid.h` `car.h` `carspec.h` `cars.h` `model.h` `driving.h` `fighter.h` `foot.h` `skin.h` `ualbody.h` `kit.h` `gore.h` `grenade.h` `nav.h` `combat.h` `physobj.h` `jetski.h` |
+| The game | `br.h` `gauntlet.h` `showdown.h` `minis.h` `mech.h` `wardenfx.h` `campaign.h` `career.h` `champ.h` `objectives.h` `portal.h` `marine.h` `crafted.h` `upgrades.h` `events.h` `collapse.h` `jetdrop.h` `desert.h` `ice.h` `elemental.h` `eyeball.h` `cactus.h` `dolphin.h` `q2mon.h` `netshd.h` `netroam.h` `netbr.h` `settings.h` `state.h` `camera_state.h` `feel.h` `saves.h` `tracks_dir.h` `ufo.h` `capture.h` `update.h` `scene.h` `hud.h` `input.h` `game.cpp` |
+| Tools | `editor.h` `evedit.h` `editors.h` `tools/texturize/` |
 | Data | `*_data.h` `model_*.h` `sounds_*.h` `*_bsp.h` `*_spirv.h` `vk_shaders*.h` `anim_ual.h` `font_sdf.h` |
 
 ## Where the engine reaches up

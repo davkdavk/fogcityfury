@@ -1,6 +1,6 @@
 // fcf_texturize: give a built Quake 2 map's surfaces Fog City Fury's own textures, offline.
 // 5.8.5 (the user: "Can i have an offline builder so that i can texturize built bsps").
-// A .bsp keeps only each texture's name; the game draws a name it knows with its own material (src/q2tex.h). This
+// A .bsp keeps only each texture's name; the game draws a name it knows with its own material (src/engine/q2tex.h). This
 // lists a map's names and what each will look like, renames them to the materials you choose, writes the new map,
 // and draws a preview sheet, or the textures as .tga files for your editor (TrenchBroom and others read them).
 //
@@ -13,7 +13,7 @@
 //   fcf_texturize --materials [--sheet all.bmp]   the materials there are
 // NEW is a material (wood05, or fcf/wood05) or any name. OLD may end in * for every name starting so.
 // Build: g++ -O2 -std=c++17 -Isrc -o fcf_texturize tools/texturize/fcf_texturize.cpp (make fcf_texturize)
-#include "q2tex.h"
+#include "engine/q2tex.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>

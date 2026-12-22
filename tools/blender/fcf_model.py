@@ -1,4 +1,4 @@
-# fcf_model.py - the Blender conduit: turns a model into a header the game compiles in (src/model_<name>.h).
+# fcf_model.py - the Blender conduit: turns a model into a header the game compiles in (src/data/model_<name>.h).
 #
 #   python3 tools/blender/fcf_model.py -- <model.blend|.glb|.gltf|.fbx|generator.py> <name> [--tris N] [--ao SIZE]
 #
@@ -20,7 +20,7 @@ src, name = argv[0], argv[1]
 opt = {argv[i]: argv[i + 1] for i in range(2, len(argv) - 1, 2)}
 MAX_TRIS, AO = int(opt.get('--tris', 40000)), int(opt.get('--ao', 256))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(REPO, 'src', 'model_%s.h' % name)
+OUT = os.path.join(REPO, 'src', 'data', 'model_%s.h' % name)
 
 # ---- load ----
 ext = os.path.splitext(src)[1].lower()

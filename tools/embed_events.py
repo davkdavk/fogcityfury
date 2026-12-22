@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the built-in tracks' event files (events/trackN.fcfe, made with fcfedit) into the game: src/events_builtin.h.
+"""Build the built-in tracks' event files (events/trackN.fcfe, made with fcfedit) into the game: src/data/events_builtin.h.
 The PC reads events/ itself (so the editor's changes show at once); the Xbox 360 and Android read only what is built in.
 Run after saving events in fcfedit:  python3 tools/embed_events.py   (the tests check it is up to date)."""
 import os, glob
@@ -15,4 +15,4 @@ def build():
     out += ['{ nullptr, nullptr } };', '}', '']
     return '\n'.join(out)
 if __name__ == '__main__':
-    open(os.path.join(ROOT, 'src', 'events_builtin.h'), 'w').write(build()); print('events_builtin.h: %d event files' % len(glob.glob(os.path.join(ROOT, 'events', '*.fcfe'))))
+    open(os.path.join(ROOT, 'src', 'data', 'events_builtin.h'), 'w').write(build()); print('events_builtin.h: %d event files' % len(glob.glob(os.path.join(ROOT, 'events', '*.fcfe'))))

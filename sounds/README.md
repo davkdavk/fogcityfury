@@ -5,8 +5,8 @@ Real recordings, from **Snake's Authentic Gun Sounds** and **Snake's SECOND Auth
 https://f8studios.itch.io/snakes-second-authentic-gun-sounds-pack. Free; "all sounds can be used commercially, and
 credit is not needed": credited here as thanks. Made for Soldiers' Descent (https://f8studios.itch.io/soldiers-descent).
 
-In the game (2.9.9.30): `src/sounds_guns.h`, made by `tools/sounds/fcf_gunsounds.py` from the two unzipped packs
-(needs numpy and scipy), and played by `src/gunsfx.h`. Each sound is cut to its start, capped with a fade, mixed down
+In the game (2.9.9.30): `src/data/sounds_guns.h`, made by `tools/sounds/fcf_gunsounds.py` from the two unzipped packs
+(needs numpy and scipy), and played by `src/engine/gunsfx.h`. Each sound is cut to its start, capped with a fade, mixed down
 to mono, levelled, resampled to 32 kHz and squeezed to 4-bit IMA ADPCM (about 250 KB in all):
 
 | In the game | From the packs |
@@ -23,7 +23,7 @@ Fists (a thud) and a grenade's pin are still made in `gunsfx.h`.
 
 ## 5.8.3: more recorded sounds (CC0)
 
-`src/sounds_fx.h`, made by `tools/sounds/fcf_fxsounds.py` (numpy, scipy) from two CC0 packs the user sent. Their
+`src/data/sounds_fx.h`, made by `tools/sounds/fcf_fxsounds.py` (numpy, scipy) from two CC0 packs the user sent. Their
 shots are now used in place of the guns' shots above; the reloads, racks and dry click are still Snake's, and the
 shotgun's pump and the sniper's bolt are still mixed in after their shots.
 

@@ -4,7 +4,7 @@
 #
 # <model>: a .blend, .glb / .gltf, .fbx, .obj, .dae, .usd(z/a/c), .abc, .ply, .stl, or a .zip holding one of them
 #          (the best one inside is used: .blend, then .glb, .gltf, .fbx, .obj, ...). <name>: short, a-z 0-9 _ (the
-#          files are models/<name>/ and src/model_<name>.h).
+#          files are models/<name>/ and src/data/model_<name>.h).
 #
 # It works out for itself what the conduit (fcf_model.py) needs drawn by hand:
 #   - up, the length of the car and which end is the front (from the wheels and the names of parts and materials:
@@ -15,9 +15,9 @@
 #     which end of the car each part is at), tyres; anything else keeps its colour (a texture: its average colour)
 #   - ground planes, collision meshes, shadow cards, lower levels of detail, the engine and the driver: left out
 #   - the budget: the body cut to --tris triangles (20000: kind to the Xbox 360), the wheel to --wheel-tris
-# Then it bakes the soft shadows (ambient occlusion), writes src/model_<name>.h, models/<name>/car.json (its name, blurb,
+# Then it bakes the soft shadows (ambient occlusion), writes src/data/model_<name>.h, models/<name>/car.json (its name, blurb,
 # unlock code, handling and sizes), two preview pictures (models/<name>/preview_front.png, preview_rear.png: check the
-# front is the front and the paint is the paint), and src/cars_extra.h + src/cars_extra_spec.inc, which add every car in
+# front is the front and the paint is the paint), and src/actors/cars_extra.h + src/actors/cars_extra_spec.inc, which add every car in
 # models/*/car.json to the game. Rebuild the game and it is there.
 #
 # Options:
@@ -40,7 +40,7 @@
 import sys, os, re, math, json, zipfile, tempfile, shutil
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MODELS, SRC = os.path.join(REPO, 'models'), os.path.join(REPO, 'src')
+MODELS, SRC = os.path.join(REPO, 'models'), os.path.join(REPO, 'src', 'data')
 BASE = ['STALLION GT', 'KATANA RS', 'BRUISER 4X4', 'RIPDOG', 'RONIN 120']
 # handling of the five built-in cars (carspec.h): top, acc, turn, grip, offroad, snd, stat[4], gF, gR, k2, drv, trac
 BASE_H = [
@@ -53,7 +53,7 @@ GAME_SCALE = 1.12   # the game's cars are a little bigger than life (model.h)
 
 def die(msg): print('fcf_car: ' + msg); sys.exit(1)
 
-# ---- the list of added cars: src/cars_extra.h and src/cars_extra_spec.inc, from models/*/car.json (no Blender needed) ----
+# ---- the list of added cars: src/actors/cars_extra.h and src/actors/cars_extra_spec.inc, from models/*/car.json (no Blender needed) ----
 def cars():
     out = []
     if os.path.isdir(MODELS):
@@ -66,7 +66,7 @@ def cstr(s): return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 def write_registry():
     cs = cars()
-    with open(os.path.join(SRC, 'cars_extra_spec.inc'), 'w') as f:
+    with open(os.path.join(REPO, 'src', 'actors', 'cars_extra_spec.inc'), 'w') as f:
         f.write('// cars_extra_spec.inc - written by tools/blender/fcf_car.py from models/*/car.json; do not edit. The cars added\n'
                 '// with fcf_car.py, after the five built-in ones in SPECS (carspec.h).\n')
         for c in cs:
@@ -75,10 +75,10 @@ def write_registry():
             f.write('{ %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, { %d, %d, %d, %d }, %s, %s, %s, %s, %s },\n' % (
                 cstr(c['title']), cstr(c['blurb']), *[fl(x) for x in (h['top'], h['acc'], h['turn'], h['grip'], h['offroad'], s['wr'], s['wbF'], s['wbR'], s['tw'], h['snd'])],
                 *h['stat'], *[fl(x) for x in (h['gF'], h['gR'], h['k2'], h['drv'], h['trac'])]))
-    with open(os.path.join(SRC, 'cars_extra.h'), 'w') as f:
+    with open(os.path.join(REPO, 'src', 'actors', 'cars_extra.h'), 'w') as f:
         f.write('// cars_extra.h - written by tools/blender/fcf_car.py from models/*/car.json; do not edit. The added cars\' models\n'
                 '// and unlock codes (an empty code: there from the start). Included by model.h.\n#pragma once\n')
-        for c in cs: f.write('#include "model_%s.h"\n' % c['name'])
+        for c in cs: f.write('#include "../data/model_%s.h"\n' % c['name'])
         for c in cs:
             n = c['name']
             f.write('static const CarModel EXTRA_%s = { model_%s::BODY_V, model_%s::BODY_NV, model_%s::BODY_I, model_%s::BODY_NI,\n'

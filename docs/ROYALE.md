@@ -1,8 +1,8 @@
 # The battle royale, domination and the gauntlet (5.0)
 
-From Pub Dick's BG (`davkdavk/PDBGRoyale`, a fork of this engine at 4.5.3). Files: `src/br.h` (the match: plane, drop,
-loot, fog, bots, vehicles, domination), `src/netbr.h` (the game's side online), `src/brserver.cpp` (the server; included
-by `server.cpp`), `src/gauntlet.h`.
+From Pub Dick's BG (`davkdavk/PDBGRoyale`, a fork of this engine at 4.5.3). Files: `src/game/br.h` (the match: plane, drop,
+loot, fog, bots, vehicles, domination), `src/game/netbr.h` (the game's side online), `src/brserver.cpp` (the server; included
+by `server.cpp`), `src/game/gauntlet.h`.
 
 - Start: title, BATTLE ROYALE. Flags: `--br`, `--dom`, `--brtrack N`, `--brplayers N`, `--gauntlet 1|2` (you straight
   into the gauntlet; 2: a bot too), `--gauntletmap N`, `--brconnect HOST`, `--brready`.

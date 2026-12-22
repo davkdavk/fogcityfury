@@ -5,7 +5,7 @@
 #   "150 Combat Sound Effects" (a CC0 gathering from Kenney, CoMiGo, Kronbits and lentikula; its LICENSES.txt names each
 #   one's source): explosions, punches, breaking glass, a squelch, sparks, a charge-up and a heal.
 # Each is cut from its file (mono, trimmed to just before it starts, capped and faded), levelled, resampled to 32 kHz and
-# squeezed to 4-bit IMA ADPCM, then written to src/sounds_fx.h for gunsfx.h to unpack (the guns' shots in place of the
+# squeezed to 4-bit IMA ADPCM, then written to src/data/sounds_fx.h for gunsfx.h to unpack (the guns' shots in place of the
 # older ones; the shotgun's pump and the sniper's bolt, from sounds_guns.h, mixed in after them there).
 #   python3 tools/sounds/fcf_fxsounds.py "<Prepared SFX Library dir>" "<150 combat sounds dir>"
 import sys, os, glob
@@ -77,7 +77,7 @@ S["sparks"]   = level(trim(load(find(FX, "Retro Electric Sparks 01")), 0.8), 0.5
 S["charge"]   = level(trim(load(find(FX, "Retro Charge 07")), 0.8), 0.5)
 S["heal"]     = level(trim(load(find(FX, "Healing Spell Impact 3")), 1.0), 0.55)
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "sounds_fx.h")
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "data", "sounds_fx.h")
 with open(out, "w") as f:
     f.write("// sounds_fx.h - made by tools/sounds/fcf_fxsounds.py (5.8.3) from two CC0 packs: \"The Free Firearm Sound Library\"\n")
     f.write("// (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) and \"150 Combat Sound Effects\" (Kenney, CoMiGo, Kronbits,\n")

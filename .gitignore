@@ -32,9 +32,9 @@ __pycache__/
 
 # 5.0 the gauntlet's 1v1 maps: community Quake 2 maps the user adds (not shipped until their licences allow)
 /gauntlet/*.bsp
-# 5.7.2 Grind, by headshot: the user's own map, GPL-3.0 with the game (built in: src/grind_bsp.h)
+# 5.7.2 Grind, by headshot: the user's own map, GPL-3.0 with the game (built in: src/data/grind_bsp.h)
 !/gauntlet/grind.bsp
-# 5.8.4 amap3: the user's own map made with MAPGEN, GPL-3.0 with the game (built in: src/amap3_bsp.h)
+# 5.8.4 amap3: the user's own map made with MAPGEN, GPL-3.0 with the game (built in: src/data/amap3_bsp.h)
 !/gauntlet/amap3.bsp
 # 5.8.5 the offline texture builder (make fcf_texturize)
 /fcf_texturize

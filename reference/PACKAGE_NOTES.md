@@ -4,12 +4,12 @@ This package separates the supplied material into documentation (`docs/`) and so
 
 ## Included source files
 
-- `src/gfx_vk.h` — Vulkan device/capability skeleton. Raster functions are stubs, and `rtFrame()` contains placeholders rather than BLAS/TLAS and dispatch implementation.
+- `src/platform/gfx_vk.h` — Vulkan device/capability skeleton. Raster functions are stubs, and `rtFrame()` contains placeholders rather than BLAS/TLAS and dispatch implementation.
 - `src/shadow_vis.comp` — ray-query sun visibility compute shader.
 - `src/denoise.comp` — temporal visibility denoiser.
 
 ## Planned files referenced but not supplied as file contents
 
-The original build plan mentions these, but the document did not provide their contents as separate code payloads: `src/gfx.h`, `src/gfx_vk_rt.h`, `src/shaders_rt.h`, `src/settings.h`, and `Makefile`.
+The original build plan mentions these, but the document did not provide their contents as separate code payloads: `src/platform/gfx.h`, `src/gfx_vk_rt.h`, `src/shaders_rt.h`, `src/game/settings.h`, and `Makefile`.
 
 Accordingly, this is an organized source/specification package, not a complete or ready-to-build Vulkan backend. The included `gfx_vk.h` explicitly leaves raster draw calls unimplemented.

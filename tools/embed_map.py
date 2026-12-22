@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Bake a gauntlet map into the game (5.7.2): gauntlet/grind.bsp -> src/grind_bsp.h.
+"""Bake a gauntlet map into the game (5.7.2): gauntlet/grind.bsp -> src/data/grind_bsp.h.
 
 Grind is the user's own map ("grind by headshot"), GPL-3.0 with the game. It is compiled in, so every build has a
 gauntlet map without a Quake 2 install; the textures it names are drawn by the game's own stand-ins (q2level.h standIn).
-Usage: python3 tools/embed_map.py [gauntlet/grind.bsp] [src/grind_bsp.h] [NAME] [credit line]
-5.8.4 amap3 (the user's own, made with MAPGEN) too: python3 tools/embed_map.py gauntlet/amap3.bsp src/amap3_bsp.h AMAP3 "amap3, the user's own map (made with MAPGEN)" """
+Usage: python3 tools/embed_map.py [gauntlet/grind.bsp] [src/data/grind_bsp.h] [NAME] [credit line]
+5.8.4 amap3 (the user's own, made with MAPGEN) too: python3 tools/embed_map.py gauntlet/amap3.bsp src/data/amap3_bsp.h AMAP3 "amap3, the user's own map (made with MAPGEN)" """
 import sys, os
 
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "gauntlet", "grind.bsp")
-    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(root, "src", "grind_bsp.h")
+    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(root, "src", "data", "grind_bsp.h")
     name = sys.argv[3] if len(sys.argv) > 3 else "GRIND"
     who = sys.argv[4] if len(sys.argv) > 4 else "Grind, by headshot"
     b = open(src, "rb").read()

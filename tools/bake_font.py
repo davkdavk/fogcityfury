@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Bake the UI's typeface into a signed-distance-field atlas: src/font_sdf.h (3.6.10.61).
+"""Bake the UI's typeface into a signed-distance-field atlas: src/data/font_sdf.h (3.6.10.61).
 
 Usage: python3 tools/bake_font.py [font.ttf] [out.h]
 Default: assets/fonts/Rajdhani-Bold.ttf (Indian Type Foundry, SIL Open Font License 1.1: assets/fonts/Rajdhani-OFL.txt)
-into src/font_sdf.h.
+into src/data/font_sdf.h.
 
 Each printable ASCII character (32..126) is drawn large, and every texel of its cell holds how far it lies inside
 (above 128) or outside (below) the glyph's edge, SPREAD atlas pixels mapping to the whole range. Drawn back with a
@@ -18,7 +18,7 @@ from scipy.ndimage import distance_transform_edt as edt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'assets', 'fonts', 'Rajdhani-Bold.ttf')
-OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'src', 'font_sdf.h')
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'src', 'data', 'font_sdf.h')
 SIZE, SPREAD, PAD = 48, 6, 7          # drawn at 48 px; distances out to 6 px; 7 px round each glyph in its cell
 AW = 1024
 

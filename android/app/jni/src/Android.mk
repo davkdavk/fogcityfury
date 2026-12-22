@@ -19,7 +19,7 @@ LOCAL_LDLIBS := -lGLESv3 -llog -landroid
 
 include $(BUILD_SHARED_LIBRARY)
 
-# 5.3.0 the same game with the Vulkan renderer (src/gfx_vk.h), loaded instead of libmain.so where the phone's Vulkan
+# 5.3.0 the same game with the Vulkan renderer (src/platform/gfx_vk.h), loaded instead of libmain.so where the phone's Vulkan
 # driver can run it (FogCityFuryActivity asks libvkprobe.so first). Vulkan is loaded at run time through SDL: nothing
 # more is linked. 5.3.2 built with FCF_RT and the HIGH shader code like the desktop Vulkan build: the prebuilt shaders
 # (vk_shaders.h) are found by their text, so it must match. Ray tracing stays off where the GPU has no ray queries.

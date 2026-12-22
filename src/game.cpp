@@ -26,156 +26,15 @@
 #define FCF_VK_CULL 1
 #endif
 #include <ctime>   // (3.7.6 the captures' time stamps: the Windows cross-compiler has them nowhere else)
-#include "base.h"
-#include "shaders.h"
-#include "world.h"
-#include "rt.h"   // 3.6.10.73 ray-traced lighting: Vulkan ray queries feeding the GL renderer (docs/RT.md; -DFCF_RT, else stubs)
-
-static const float GRAV = 18.0f, EXPLODE_SPEED = 30.0f;
-// Nitro: a full tank is NITRO_TANK seconds of boost, and an empty one refills in NITRO_REFILL seconds.
-// Running it dry locks it out until the button is released and the tank is back above NITRO_ARM, so holding
-// the button on an empty tank refills rather than firing a string of useless bursts.
-static const float NITRO_TANK = 2.5f, NITRO_REFILL = 10.0f, NITRO_ARM = 0.18f;
-
-// Weather is chosen per track on the track-select screen (and by the server online). It changes how the
-// sky and fog look, how much grip the road has, and what falls out of the sky.
-enum Weather { W_CLEAR, W_RAIN, W_FOG, W_STORM, NWX };
-struct WxDef { const char* name; const char* sub; float fog, sun, grey, grip, rain, wet, wind; bool bolts; };
-static const WxDef WX[NWX] = {
-    { "CLEAR",  "DRY ROAD - FULL GRIP",        1.0f, 1.00f, 0.00f, 1.00f, 0.0f, 0.0f, 0.00f, false },
-    { "RAIN",   "WET ROAD - LESS GRIP",        2.3f, 0.52f, 0.55f, 0.82f, 1.0f, 1.0f, 0.25f, false },
-    { "FOG",    "YOU CANNOT SEE THE CORNERS",  9.0f, 0.70f, 0.80f, 1.00f, 0.0f, 0.3f, 0.00f, false },
-    { "STORM",  "HEAVY RAIN AND LIGHTNING",    3.4f, 0.34f, 0.70f, 0.74f, 1.7f, 1.0f, 0.55f, true } };
-static bool g_wxAlways = false;   // 3.7.3 --wxscript: a script's weather plays in any race (tests)
-static int weather = W_CLEAR;                    // what is being rendered and driven on right now (while it is turning: where it is going)
-// Weather that turns in a race (a WEATHER event, or a track whose weather drifts: events.h): wx() blends from the
-// weather it was to the weather it is becoming, over wxTurn seconds, so the sky greys, the rain thickens and the road
-// loses its grip gradually. Lightning only once it is mostly storm.
-static int wxFrom = W_CLEAR; static float wxMixK = 1, wxTurn = 8;
-static float seaOf(int w) { static const float S[NWX] = { 0.18f, 0.55f, 0.08f, 1.0f }; return S[w]; }   // how rough the sea is
-static const WxDef& wx() {
-    if (wxMixK >= 1 || wxFrom == weather) return WX[weather];
-    static WxDef m; const WxDef &a = WX[wxFrom], &b = WX[weather]; float k = wxMixK * wxMixK * (3 - 2 * wxMixK);
-    auto L = [k](float x, float y) { return x + (y - x) * k; };
-    m = b; m.fog = L(a.fog, b.fog); m.sun = L(a.sun, b.sun); m.grey = L(a.grey, b.grey); m.grip = L(a.grip, b.grip); m.rain = L(a.rain, b.rain); m.wet = L(a.wet, b.wet); m.wind = L(a.wind, b.wind);
-    m.bolts = b.bolts && k > 0.7f; return m;
-}
-static float seaNow() { if (wxMixK >= 1) return seaOf(weather); float k = wxMixK * wxMixK * (3 - 2 * wxMixK); return seaOf(wxFrom) + (seaOf(weather) - seaOf(wxFrom)) * k; }
-static void turnWeather(int to, float secs) { if (to == weather && wxMixK >= 1) return; wxFrom = weather; weather = ((to % NWX) + NWX) % NWX; wxMixK = 0; wxTurn = std::max(0.5f, secs); }
-static void settleWeather() { wxMixK = 1; wxFrom = weather; }
-// the sea's swell (metres, from the weather: a gentle roll on a clear day, a heavy one in a storm) and the tide (a
-// slow rise and fall, three minutes round); seaY: the surface at a point, as VS_WATER (shaders.h) moves it
-static float trackWaves();   // (below: the track's own swell size)
-static float swellNow() { return (0.55f + 1.7f * seaNow()) * trackWaves(); }   // (2.9.9.16 bigger, and each track its own)
-static float tideNow(float t) { return 0.22f * sinf(t * 6.2831853f / 180.0f); }
-// 3.6.10.26 waves on a lake for the jetski's course (jetski.h sets them, a new set each lap, like Wave Race): two long
-// crested trains inside an ellipse, full in its inner half and fading to nothing at its edge. VS_WATER and TES_WATER
-// add the same (uLakeA, uLakeB, uLakeC), so what the jetski rides is what is drawn
-// 3.6.10.52 four trains now: two swell sets (a0, a1: sines), the slow rolls (a2) and the fast rolls (a3), each roll a
-// sharp crest with flat water behind and, doubled (d2, d3), a second crest close behind it. How much of each a place
-// gets is the sea's kind there: the track's own (defK) and up to four zones (sea: x, z, radius, kind each), each full
-// inside 70% of its radius and blending out to its edge. Kinds: 0 calm, 1 swell, 2 slow rolls, 3 fast rolls, 4 mixed
-struct LakeWaves { float cx = 0, cz = 0, rx = 1, rz = 1, a0 = 0, kx0 = 0, kz0 = 0, w0 = 0, a1 = 0, kx1 = 0, kz1 = 0, w1 = 0;
-    float a2 = 0, kx2 = 0, kz2 = 0, w2 = 0, a3 = 0, kx3 = 0, kz3 = 0, w3 = 0, d2 = 0, d3 = 0, defK = 1; float sea[16] = {}; };
-static LakeWaves lakeW;
-static V3 seaKind(float k) { return V3(1 - std::min(fabsf(k - 1), 1.0f), 1 - std::min(std::min(fabsf(k - 2), fabsf(k - 4)), 1.0f), 1 - std::min(std::min(fabsf(k - 3), fabsf(k - 4)), 1.0f)); }
-static V3 seaWeights(float x, float z) {   // (VS_WATER seaZone: the same)
-    const LakeWaves& L = lakeW; V3 w = seaKind(L.defK);
-    for (int i = 0; i < 4; i++) { const float* s = L.sea + i * 4; float d = sqrtf((x - s[0]) * (x - s[0]) + (z - s[1]) * (z - s[1])), f = clampf((s[2] - d) / std::max(0.3f * s[2], 1.0f), 0, 1); f = f * f * (3 - 2 * f); if (f > 0) w = w + (seaKind(s[3]) - w) * f; }
-    return w;
-}
-static float seaRoll(float a, float l, float D) { float sl = sinf(l), cl = cosf(l), s = 0.5f + 0.5f * sl, t = 0.5f + 0.5f * (0.2675f * sl + 0.9636f * cl), q = s * s * s * s * s, p = t * t * t * t * t; return a * (2 * q * s - 0.3f + D * 0.85f * (2 * p * t - 0.3f)); }
-static float lakeMask(float x, float z) { const LakeWaves& L = lakeW; float dx = (x - L.cx) / L.rx, dz = (z - L.cz) / L.rz, q = dx * dx + dz * dz; if (q >= 1) return 0; float m = q < 0.5f ? 1.0f : 1 - (q - 0.5f) / 0.5f; return m * m * (3 - 2 * m); }
-static float lakeCalm(float x, float z, float kx, float kz); static float lakeDepthK(float x, float z);   // (3.6.10.68, after W)
-static float lakeH(float x, float z, float t) {
-    const LakeWaves& L = lakeW; if (L.a0 == 0 && L.a1 == 0 && L.a2 == 0 && L.a3 == 0) return 0; float m = lakeMask(x, z); if (m <= 0) return 0;
-    V3 k = seaWeights(x, z); float dk = lakeDepthK(x, z); k.x *= dk * lakeCalm(x, z, L.kx0, L.kz0); k.y *= dk * lakeCalm(x, z, L.kx2, L.kz2); k.z *= dk * lakeCalm(x, z, L.kx3, L.kz3);   // (3.6.10.68 the shallows and a shoal's lee: VS_WATER the same)
-    return m * (k.x * (L.a0 * sinf(L.kx0 * x + L.kz0 * z - L.w0 * t) + L.a1 * sinf(L.kx1 * x + L.kz1 * z - L.w1 * t + 1.3f))
-              + k.y * seaRoll(L.a2, L.kx2 * x + L.kz2 * z - L.w2 * t, L.d2) + k.z * seaRoll(L.a3, L.kx3 * x + L.kz3 * z - L.w3 * t, L.d3));
-}
-static float seaY(float x, float z, float t, float amp) {   // amp: how much swell there (world.h seaAmp: 0 at the shore)
-    float a = swellNow() * amp, p0 = x * 0.0459f - z * 0.0337f - 0.744f * t + 0.6f, p1 = x * 0.0718f + z * 0.0539f - 0.938f * t, p2 = -x * 0.0459f + z * 0.1460f - 1.226f * t + 1.7f, p3 = x * 0.2594f - z * 0.0819f - 1.637f * t + 4.1f;
-    float s = std::max(fabsf(x), fabsf(z)) < 800 ? 1.0f : 0.0f;   // (as VS_WATER: the short ones on the fine sheet only)
-    return a * (0.50f * sinf(p0) + 0.32f * sinf(p1) + 0.13f * s * sinf(p2) + 0.05f * s * sinf(p3)) + tideNow(t) + lakeH(x, z, t);
-}
-// 3.6.10.34 a boat's wake, as a sum the game and every water shader work out alike, so what the jetski feels is what is
-// drawn, on every machine. Its stern drops a point every STEP seconds; each spreads as a ring, a crest with a trough just
-// inside it, at a third of the speed the ski had then (so the rings' edge is the classic V, about 19 degrees either side
-// at any speed), starting at the hull's sides (so it peels off the back at once), fading as it spreads. A white trail of
-// churned water runs from the stern along the points (FS_WATER: all 32 on a PC, every other on a phone or the web; the
-// 360's lean shader every fourth). The
-// shaders get the points newest first as (x, z, ring radius, height) and the stern as uWkHead
-namespace wake {
-static const int N = 32; static const float STEP = 0.2f, LIFE = 6.4f, R0 = 0.55f;   // (32 points a boat: 6.4 s of it, long enough to cross it again coming round)
-// 3.6.10.36 one trail a boat (trail 0: yours; a water race's other riders the rest), so every jetski feels every wake
-struct P { float x = 0, z = 0, t0 = -99, c = 0, a = 0; };
-struct Trail { P pts[N]; int head = 0, made = 0; float sternX = 0, sternZ = 0, sternA = 0; };   // (stern: where its churned trail starts, and how strong)
-static const int TRAILS = 12; static Trail trails[TRAILS]; static int made = 0;   // (made: points dropped by all, tests)
-static unsigned gen = 1;   // (3.6.10.42 changes when any trail does: h's worked-out rings are then out of date)
-static void drop(int t, float x, float z, float speed, float now) {
-    gen++; Trail& tr = trails[t]; P& p = tr.pts[tr.head]; tr.head = (tr.head + 1) % N; tr.made++; made++;
-    p.x = x; p.z = z; p.t0 = now; p.c = clampf(0.33f * speed, 1.2f, 7.0f); p.a = clampf(0.025f + 0.011f * speed, 0, 0.3f);
-}
-static void clear() { for (Trail& t : trails) t = Trail(); gen++; }
-// trail t's k-th newest point now (k = 0 the newest): its ring radius and height; false when it has faded
-static bool ring(int t, int k, float now, float& x, float& z, float& r, float& a, float* age = nullptr) {
-    const Trail& tr = trails[t]; const P& p = tr.pts[((tr.head - 1 - k) % N + N) % N]; float ag = now - p.t0;
-    if (ag < 0 || ag >= LIFE || p.a <= 0) return false;
-    r = R0 + p.c * ag; float f = 1 - ag / LIFE; a = p.a * f / (1 + 0.06f * r); x = p.x; z = p.z; if (age) *age = ag; return true;
-}
-static bool ring(int k, float now, float& x, float& z, float& r, float& a) { return ring(0, k, now, x, z, r, a); }   // (yours)
-// one ring's height at distance d (FS_WATER and lean_shaders' wk() are this)
-// 3.6.10.43 exp(-u*u) from a table (u to 8, 128 steps a unit, straight between them): expf is slow on the 360's in-order
-// cores and this is asked for every ring near every hull patch, many times a frame
-static float gTab[1026]; static bool gMade = false;
-static inline float gauss(float u) { if (!gMade) { for (int i = 0; i < 1026; i++) { float x = i / 128.0f; gTab[i] = expf(-x * x); } gMade = true; }
-    float x = fabsf(u) * 128.0f; if (x >= 1024.0f) return 0; int i = (int)x; float f = x - i; return gTab[i] + (gTab[i + 1] - gTab[i]) * f; }
-static float profile(float d, float r, float a) { float w = 0.5f + 0.08f * r, u = (d - r) / w, v = u + 1.4f; return a * (gauss(u) - 0.45f * gauss(v)); }
-// the wakes' height there: every trail, but trail `own`'s points only once they are minAge old (a boat leaves out its own
-// newest: it would ride on itself)
-// 3.6.10.42 every ring is worked out once a moment (h is asked for each patch of every hull, ten hulls, 120 times a
-// second: the 360 ran a water race at a few frames a second), with a box round each trail's rings, so a trail nowhere
-// near is passed over whole; a ring under 3 mm high (the old, wide, faded ones) is left out
-struct RC { float x, z, r, a, ag; };
-static RC rc[TRAILS][N]; static int rn[TRAILS]; static float bx0[TRAILS], bx1[TRAILS], bz0[TRAILS], bz1[TRAILS]; static float rcNow = -1e30f; static unsigned rcGen = 0;
-static void prepare(float now) {
-    if (now == rcNow && gen == rcGen) return; rcNow = now; rcGen = gen;
-    for (int t = 0; t < TRAILS; t++) { rn[t] = 0; if (!trails[t].made) continue; bx0[t] = bz0[t] = 1e30f; bx1[t] = bz1[t] = -1e30f;
-        for (int k = 0; k < N; k++) { RC& c = rc[t][rn[t]]; if (!ring(t, k, now, c.x, c.z, c.r, c.a, &c.ag)) break; if (c.a < 0.003f) continue; rn[t]++;   // (under 3 mm high: old, wide and flat; nothing to feel)
-            float e = c.r + 4; bx0[t] = std::min(bx0[t], c.x - e); bx1[t] = std::max(bx1[t], c.x + e); bz0[t] = std::min(bz0[t], c.z - e); bz1[t] = std::max(bz1[t], c.z + e); } }
-}
-// a hull's patches all lie within R of its middle: the rings whose crest can reach that circle are picked out once a
-// step (focus), and its patches sum only those, in the same order (a ring left out has nothing within 4 m of any of them)
-static const RC* cand[TRAILS * N]; static int candN = 0; static bool fOn = false; static float fX = 0, fZ = 0, fR = 0, fNow = 0; static int fOwn = -1;
-static void focus(float x, float z, float R, float now, int own, float minAge) {
-    prepare(now); candN = 0; fOn = true; fX = x; fZ = z; fR = R; fNow = now; fOwn = own;
-    for (int t = 0; t < TRAILS; t++) { if (!rn[t] || x < bx0[t] - R || x > bx1[t] + R || z < bz0[t] - R || z > bz1[t] + R) continue;
-        for (int k = 0; k < rn[t]; k++) { const RC& c = rc[t][k]; if (t == own && c.ag < minAge) continue;
-            float dx = x - c.x, dz = z - c.z, d = sqrtf(dx * dx + dz * dz); if (fabsf(d - c.r) < 4 + R) cand[candN++] = &c; } }
-}
-static void unfocus() { fOn = false; }
-static float h(float x, float z, float now, int own = -1, float minAge = 0) {
-    if (fOn && now == fNow && own == fOwn && (x - fX) * (x - fX) + (z - fZ) * (z - fZ) <= fR * fR) { float s = 0;
-        for (int i = 0; i < candN; i++) { const RC& c = *cand[i]; float dx = x - c.x, dz = z - c.z; if (fabsf(dx) > c.r + 4 || fabsf(dz) > c.r + 4) continue; float d = sqrtf(dx * dx + dz * dz); if (fabsf(d - c.r) < 4) s += profile(d, c.r, c.a); }
-        return s; }
-    prepare(now); float s = 0;
-    for (int t = 0; t < TRAILS; t++) { if (!rn[t] || x < bx0[t] || x > bx1[t] || z < bz0[t] || z > bz1[t]) continue;
-        for (int k = 0; k < rn[t]; k++) { const RC& c = rc[t][k]; if (t == own && c.ag < minAge) continue;
-            float dx = x - c.x, dz = z - c.z; if (fabsf(dx) > c.r + 4 || fabsf(dz) > c.r + 4) continue; float d = sqrtf(dx * dx + dz * dz); if (fabsf(d - c.r) < 4) s += profile(d, c.r, c.a); } }
-    return s;
-}
-// --wakeline X0 Z0 X1 Z1 (tests): a boat passed from X0 Z0 to X1 Z1 at 18 m/s just before, its wake (the last trail) left in the water
-static float lineX0 = 0, lineZ0 = 0, lineX1 = 0, lineZ1 = 0; static bool cliLine = false;
-static void layLine(float now) {
-    float dx = lineX1 - lineX0, dz = lineZ1 - lineZ0, L = sqrtf(dx * dx + dz * dz), sp = 18; int n = std::min(N, (int)(L / (sp * STEP)) + 1);
-    for (int i = 0; i < n; i++) { float u = n > 1 ? (float)i / (n - 1) : 0; drop(TRAILS - 1, lineX0 + dx * u, lineZ0 + dz * u, sp, now - (n - 1 - i) * STEP); }
-}
-}   // namespace wake
-static float boltT = 4, boltFlash = 0;
-static const int LAPS = 3, NAI = 9, NPAINT = 8;   // nine opponents: ten cars on the grid
-
-// ------------------------------------------------------------------ cars
-#include "carspec.h"
+#include "base/base.h"
+#include "base/shaders.h"
+#include "engine/world.h"
+#include "base/rt.h"   // 3.6.10.73 ray-traced lighting: Vulkan ray queries feeding the GL renderer (docs/RT.md; -DFCF_RT, else stubs)
+#include "actors/rules.h"   // gravity, crashes and nitro: the numbers driving goes by
+#include "engine/weather.h"   // the weather: its kinds, how it turns, what it does to sea and road
+#include "engine/waves.h"   // the sea's height anywhere: swell, tide, the lake's courses, boats' wakes
+#include "actors/grid.h"   // how many race: laps, opponents, paints (and the lightning's clock)
+#include "actors/carspec.h"
 static const int NCARS = NALLCARS;
 #ifdef __EMSCRIPTEN__
 static const bool WEBGAME = true;    // 3.0 the game in a web page (see docs/WEB.md)
@@ -185,279 +44,26 @@ static const bool WEBGAME = false;
 static const V3 PAINTS[NPAINT] = { {0.75f,0.03f,0.03f},{0.03f,0.16f,0.75f},{0.95f,0.62f,0.02f},{0.03f,0.42f,0.14f},{0.85f,0.85f,0.88f},{0.02f,0.02f,0.025f},{0.42f,0.05f,0.60f},{1.0f,0.80f,0.35f} };
 static const char* PAINT_NAMES[NPAINT] = { "RED", "BLUE", "YELLOW", "GREEN", "WHITE", "BLACK", "PURPLE", "GOLD CHROME" };
 
-#include "cars.h"
-#include "model.h"   // cars made in Blender (tools/blender/fcf_model.py)
-static void buildKey(MB& m) {
-    V3 w(1, 1, 1); const int N = 12;
-    for (int i = 0; i < N; i++) { float a = i * 2 * M_PI / N; m.box(cosf(a) * 0.30f, 0, 0.10f, 0.05f, 0, 0, 0, w, 1, w, 1); }
-    m.v.clear(); m.idx.clear();
-    for (int i = 0; i < N; i++) {   // bow ring in the XY plane
-        float a0 = i * 2 * M_PI / N, a1 = (i + 1) * 2 * M_PI / N;
-        for (int k = 0; k < 4; k++) {
-            float r0 = (k == 0 || k == 3) ? 0.36f : 0.22f, r1 = (k == 0 || k == 1) ? 0.36f : 0.22f, z0 = (k == 0 || k == 1) ? -0.06f : 0.06f, z1 = (k == 1 || k == 2) ? 0.06f : -0.06f;
-            if (k == 0) { r0 = 0.36f; r1 = 0.36f; z0 = -0.06f; z1 = 0.06f; } if (k == 1) { r0 = 0.36f; r1 = 0.22f; z0 = 0.06f; z1 = 0.06f; }
-            if (k == 2) { r0 = 0.22f; r1 = 0.22f; z0 = 0.06f; z1 = -0.06f; } if (k == 3) { r0 = 0.22f; r1 = 0.36f; z0 = -0.06f; z1 = -0.06f; }
-            m.quad(V3(cosf(a0) * r0, 0.55f + sinf(a0) * r0, z0), V3(cosf(a1) * r0, 0.55f + sinf(a1) * r0, z0), V3(cosf(a1) * r1, 0.55f + sinf(a1) * r1, z1), V3(cosf(a0) * r1, 0.55f + sinf(a0) * r1, z1), w, 1);
-        }
-    }
-    m.abox(V3(0, -0.15f, 0), V3(0.065f, 0.45f, 0.05f), w, 1);
-    m.abox(V3(0.15f, -0.50f, 0), V3(0.10f, 0.06f, 0.045f), w, 1); m.abox(V3(0.12f, -0.30f, 0), V3(0.07f, 0.05f, 0.045f), w, 1);
-}
-
-struct Car {
-    int type = 0, paint = 0; V3 pos, vel; float yaw = 0, pitch = 0, roll = 0, lean = 0, pitchV = 0, steer = 0, wheelRot = 0, vf = 0, slip = 0, yawRate = 0;
-    float heave = 0, heaveV = 0, squat = 0, accS = 0, prevVf = 0, droop = 0, slipF = 0, slipR = 0, landT = 0, brakeS = 0, nitro = 1, boost = 0;
-    float squatV = 0, leanV = 0, hbK = 0, accB = 0;   // (accB: the push or brake the body feels, quicker than accS)   // 3.6.10.66 the body on springs (it rocks back as the brakes come off); the handbrake's hold on the rear, eased on and off
-    bool nitroLock = false; float wy[4] = {}, ride = 0;   // each wheel's suspension travel to reach the ground under it, and the body's share of it (drawing only)
-    bool grounded = true, dead = false, sunk = false, braking = false, wheelspin = false, offroad = false, wet = false, afloat = false; float deadT = 0, airT = 0, floatT = 0;   // (3.6.10.23 afloat: the sea carries it; floatT: for how long)
-    // AI / race bookkeeping
-    float stot = 0, lat = 0, latT = 0, speed = 0, aiTop = 60, progress = 0, finishT = -1; int lap = 0, nextCp = 0;
-    bool brOn = false; int brK = 0; float bu = 0, brBase = 0;   // a bot on an alternate route: which one, metres along it, and the lap's start in stot
-    float shield = 0;                              // seconds of shield left (any car)
-    float aiLatV = 0, aiHead = 0, aiPassT = 0; int aiPassing = -1, aiPassSide = 0;   // 2.9.1 a computer driver: how fast it moves across the road, its nose's angle off the road from that, whom it is going round, which side, and how long it keeps that lane
-    float latV = 0, wob = 0, wobV = 0;             // a bot knocked sideways: drift across the road (m/s), and a yaw wobble that springs back
-    int botAmmo = 0, botRLap = -99, botSLap = -99, botShields = 0; float botFireCD = 0;   // (2.9.9.15 botShields: one a lap, raised against a rocket)   // a bot's rockets: how many, the lap it last took a crate, time till it may fire
-    float hp = 100;   // shot damage on foot: a car with no hp left is wrecked
-    mutable float heat = 0, heatT = -1;   // 5.8.1 the engine's warmth, 0 cold to 1 hot, and when it was last reckoned (drawing only: the heat views)
-    bool hardKnock = false;   // 2.9.4 a computer driver drifting from a hard knock (it may leave the road), not a nudge
-    float hurtShow = 0, offT = 0;   // 2.9.2 a computer driver: seconds its health bar stays up after a knock; how long it has been off the road
-};
-struct Input { float steer = 0, gas = 0, brake = 0, lean = 0;   /* (3.6.10.32 lean: the jetski rider's weight, -1 back .. 1 forward: left stick up and down, I and K) */ bool hb = false, nitro = false, fire = false, pedal = false; };   // pedal: the throttle came from an analog trigger (part way holds a lower speed)
-
-// ------------------------------------------------------------------ particles
-#ifdef FCF_GFX_XSDK
-static const float RAIN_MINW = 0.0017f, RAIN_LEN = 1.25f, RAIN_V = 0.12f;   // rain streaks on the 360: wider, longer, shown their whole length
-#else
-static const float RAIN_MINW = 0.0011f, RAIN_LEN = 1.0f, RAIN_V = 1.0f;
-#endif
-struct Particle { V3 p, v; float life, maxLife, size, grow; V3 col; float a, add, seed, buoy, stretch; };   // stretch > 0: drawn as a streak along its velocity, not a billboard
-static std::vector<Particle> parts; static Rng partRng;   // (a particle's own dice: smoke and sparks must never change the race's)
-static void spawn(V3 p, V3 v, float life, float size, float grow, V3 col, float a, float add = 0, float buoy = 0.6f, float stretch = 0) {
-    if (parts.size() > 5200) return; parts.push_back({ p, v, life, life, size, grow, col, a, add, partRng.f(), buoy, stretch });
-}
-
+#include "actors/cars.h"
+#include "actors/model.h"   // cars made in Blender (tools/blender/fcf_model.py)
+#include "actors/car.h"   // a car as the game drives it, a driver's input, and the hidden keys' shape
+#include "base/particles.h"   // particles: smoke, sparks, spray, rain
 // ------------------------------------------------------------------ audio
-#include "audio.h"
-
-// ------------------------------------------------------------------ game state
-enum State { TITLE, CARSEL, TRACKSEL, RACE, PAUSED, RESULTS, NETJOIN, NETLOBBY, OPTS, EDIT, EVEDIT, GARAGE, CAMPMAP };   // CAMPMAP (3.6.10.40): the campaign's district map (campaign.h)   // GARAGE (2.9.8.3): a track's garage, its five races (career.h)   // EVEDIT: the event editor (fcfedit)   // OPTS: the options screens (controls, video)
-static State state = TITLE;
-static World W;
-// 3.6.10.68 the calm behind a shoal (shaders.h shelter(), the same sums). How much a shoal shelters: the shallower the more,
-// rocks and reefs a little more than sand. The four nearest you each frame are the ones the water shader is given, and these
-// sums use the same four, so what you see and what your jetski rides agree
-static float shoalSel[4][6] = {};   // middle x z, half its length along it x z, half-width, how much it shelters
-static float shoalStrength(const float* s) { return clampf((1.8f - s[5]) / 1.5f, 0.1f, 0.92f) * (s[6] < 0.5f ? 0.9f : 1.0f); }
-static void pickShoals(V3 at) {
-    for (auto& q : shoalSel) for (float& v : q) v = 0;
-    if (!W.def || W.def->shoals.empty()) return; const std::vector<float>& S = W.def->shoals; int n = (int)S.size() / 7, idx[8]; float dd[8];
-    for (int i = 0; i < n && i < 8; i++) { idx[i] = i; dd[i] = (S[i * 7] - at.x) * (S[i * 7] - at.x) + (S[i * 7 + 1] - at.z) * (S[i * 7 + 1] - at.z); }
-    for (int i = 0; i < n && i < 8; i++) for (int j = i + 1; j < n && j < 8; j++) if (dd[idx[j]] < dd[idx[i]]) std::swap(idx[i], idx[j]);
-    for (int i = 0; i < 4 && i < n; i++) { const float* s = &S[idx[i] * 7]; float h = s[2] * 0.5f; shoalSel[i][0] = s[0]; shoalSel[i][1] = s[1]; shoalSel[i][2] = sinf(s[3]) * h; shoalSel[i][3] = cosf(s[3]) * h; shoalSel[i][4] = s[4]; shoalSel[i][5] = shoalStrength(s); }
-}
-static float shoalCalm(const float* q, float x, float z, float ux, float uz) {
-    if (q[5] <= 0) return 1; float vx = -uz, vz = ux, rx = x - q[0], rz = z - q[1], t = rx * ux + rz * uz, b = fabsf(rx * vx + rz * vz), hs = fabsf(q[2] * vx + q[3] * vz) + q[4];
-    float al = smooth(-q[4], 0, t) * (1 - smooth(60, 250, t)), la = 1 - smooth(hs * 0.7f, hs + 0.25f * std::max(t, 0.0f) + 12, b); return 1 - q[5] * al * la;
-}
-static float lakeCalm(float x, float z, float kx, float kz) { float l = sqrtf(kx * kx + kz * kz); if (l < 1e-5f) return 1; float r = 1; for (auto& q : shoalSel) r *= shoalCalm(q, x, z, kx / l, kz / l); return r; }
-static float lakeDepthK(float x, float z) { return W.rollDepthK(x, z); }
-float World::swellShelter(float x, float z) const {   // (the swell's way, fixed: mostly +x. Every shoal, baked into the water's mesh)
-    if (!def || def->shoals.empty()) return 1; float r = 1;
-    for (size_t k = 0; k + 6 < def->shoals.size(); k += 7) { const float* s = &def->shoals[k]; float h = s[2] * 0.5f, q[6] = { s[0], s[1], sinf(s[3]) * h, cosf(s[3]) * h, s[4], shoalStrength(s) }; r *= shoalCalm(q, x, z, 0.988f, -0.156f); }
-    return r;
-}
-static float trackWaves() { return W.def ? W.def->waves : 1.0f; }
-static float seaNearShore() { float x = 1500; while (x > 0 && W.seaAmp(x, 0) > 0) x -= 5; return W.seaAmp(x + 60, 0); }   // (tests: the swell's weight 60 m off the shore, east of the middle)
-static Car player, ai[NAI];
-static Mesh carMesh[NCARS], wheelMesh, keyMesh;
-static Mesh carWheel[NCARS][2];               // a Blender car's own wheel: [0] the +X side, [1] mirrored for -X
-static gfx::Tex carTex[NCARS] = {}, whiteTex = 0;   // its baked shading (unit 9; white: none)
-static Prog pGrass, pWorld, pCar, pSky, pWater, pPart, pDepth, pUI;
-static Prog pGbuf;   // 3.6.10.73 the ray-tracing G-buffer (rt.h; FCF_RT builds)
-static gfx::Target refrFBO = 0; static gfx::Tex refrTex = 0, refrDep = 0;   // 3.6.10.13 what is behind the sea, for its refraction (HIGH, OpenGL 4.x)
-static gfx::Target camDepFBO = 0; static gfx::Tex camDep = 0;   // 3.6.10.56 the scene's depth each frame, for motion blur and depth of field (OpenGL 4.x)
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
-static bool depthCopyOK() { return gl4on; }
-#else
-static bool depthCopyOK() { return false; }
-#endif
-static Prog pCarT;     // 3.6.10.24 the cars' bodies tessellated (HIGH, OpenGL 4.x)
-static Prog pWaterT;   // 3.6.10.3 the sea tessellated, with the simulated ripples (HIGH, OpenGL 4.x)
-#ifdef FCF_XENOS_LEAN
-static Prog pGround, pRoad, pRoadWet, pWall, pMisc, pGroundN, pRoadN, pRoadWetN, pWallN, pMiscN;   // (3.3 ...N: the night programs, with the headlights)
-// (the 360's own world shaders, one per kind of surface: xenon/lean_shaders.py)
-static Prog pSkySpace;   // 3.3 the space sky
-static Prog pSlime, pPlanet;   // the space track's see-through road and its planet (xenon/lean_shaders.py)
-#endif
-static UI ui;
-static gfx::Target shadowFBO = 0, cubeFBO = 0; static gfx::Tex shadowTex = 0, cubeTex = 0, cubeDepth = 0; static gfx::Buf partBuf = 0;   // shadow map, reflection cube, particles (and anything else drawn as L_PART triangles)
-#ifdef FCF_GFX_XSDK  // keep each eDRAM pass within Xenos's 2048-tile memory
-static const int CUBE = 64, SHADOW = 512, CUBE_FACES = 1;
-#elif defined(FCF_MOBILE)   // phones (and `make gles`, which tests the same settings): smaller shadow and reflection maps, one reflection face a frame
-static const int CUBE = 128, SHADOW = 1024, CUBE_FACES = 1;
-#else
-static const int CUBE = 256, SHADOW = 2048, CUBE_FACES = 2;
-#endif
-enum DrawMaskBits { DM_SKY=1, DM_TERRAIN=2, DM_PROPS=4, DM_WATER=8, DM_CARS=16, DM_EFFECTS=32, DM_UI=64, DM_SINGLE_CAR=128, DM_WRECKAGE=256 };
-#ifndef DRAW_MASK
-#define DRAW_MASK 383
-#endif
-static M4 lightVP;
-// 3.7.1 the far shadow map (the user: a line across the grass where the sunlight starts, just past the bonnet). The sun's
-// shadow map covers ~105 m round the car (46 m on foot); past it everything was sunlit, so in a hill's or a building's
-// shadow the light switched on in a line. A second map, coarse (0.4 m a texel) and 840 m across round where you look,
-// takes over where the near one ends. A PC only (FCF_HIGH shaders); on unit 3, the menu font's, free while the scene is drawn
-#if !defined(FCF_GFX_XSDK) && !defined(FCF_MOBILE) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(FCF_GLES)
-#define FCF_FAR_SHADOW 1
-#endif
-static gfx::Target farFBO = 0; static gfx::Tex farTex = 0; static M4 lightVPFar; static bool farOn = false, g_noFar = false;
-static const float FAR_R = 420.0f;
-static float T = 0, raceT = 0, countdown = 0, timeLeft = 0, lapStart = 0, bestLapRace = 0, lastLap = 0, msgT = 0, wrongT = 0, shake = 0, resultsT = 0;
-static char msg[96] = ""; static V3 msgCol(1, 1, 1);
-static int selLaps = LAPS;   // laps for an offline race (1..9), chosen on the track screen
-static int selWeather = W_CLEAR, selRow = 0, weatherOf[MAXT] = {};
-static int titleSel = 0, titlePage = 0, brRow = 0;   // 5.0 the front menu: 0 RACING, 1 BATTLE ROYALE; page 1: the battle royale's menu (brRow: its row)
-static int selCourse = 0;   // 5.0 the course raced on the track: 0 the road, 1 gravel, 2 the rally circuit (World::setCourse)
-static int selCar = 0, selPaint = 0, selTrack = 0, selMode = 0, camMode = 0, aiFinished = 0, finalPlace = 0, place = 1, gear = 1, cubeFace = 0, frameNo = 0;
-static bool noSave = false; static float maxAir = 0; static int gasOnly = 0;
-#ifdef FCF_GFX_XSDK
-static int xsdkPasses = 0;   // debug bring-up: 0 direct, 1 post, 2 shadows, 3 reflection cube
-#else
-static int xsdkPasses = 3;
-#endif
-static const int NMODES = 6;   // 0 race, 1 roam, 2 rampage (race with guns, then the showdown), 3 championship (four rampage races), 4 manic, 5 career (2.9.8.3: a track's garage and its five races)
-// Manic (2.5; 2.6.1: against your own ghost): a time trial, your laps against the clock, alone on the track from the
-// middle of the start line. A see-through ghost car drives your best lap on this track (kept in the save's .ghostN file,
-// recorded 20 times a second) in step with your lap; no rockets or shields, nobody fires, no countdown clock. Each lap's
-// time, the split at each checkpoint against your best lap, and the best total for that track and lap count (.trial)
-struct GhostS { float x, y, z, yaw, pitch, roll; };
-static std::vector<GhostS> ghostCur, ghostBest; static float ghostBestT = 0; static int ghostTrack = -1;
-static bool trialMode = false;
-// how far into its lap the ghost was where you are now (seconds), searching near `hint` (its own clock): -1 none
-static float ghostTimeAt(float x, float z, float hint) {
-    if (ghostBest.size() < 20) return -1; int c = (int)(hint * 20), best = -1; float bd = 1e18f;
-    for (int k = std::max(0, c - 200); k < std::min((int)ghostBest.size(), c + 200); k++) { float dx = ghostBest[k].x - x, dz = ghostBest[k].z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = k; } }
-    return best >= 0 && bd < 30 * 30 ? best / 20.0f : -1;
-} static std::vector<float> trialLaps; static float trialSplit[8] = {}, trialBestSplit[8] = {}, trialRecord = 0; static bool trialNewRecord = false;
-static void miniReset();   // minis.h
-static bool delAsk = false;   // the track screen is asking whether to delete the custom track shown
-static std::vector<std::pair<std::string, unsigned>> customKeysSaved;   // from the config: keys found on custom tracks, by file name (applied once they are loaded)
-static bool cliSurvey = false;   // --survey: print where a track has open sea and tall buildings by the road (making event files), and quit
-static std::string cliEvScript; static bool cliEvEdit = false;   // --evedit: straight into the event editor
-// 2.9.9.9 fcfedit: the whole editor. It opens on the track screen, the hub: F4 the track editor (a built-in track in
-// place, SHIFT+F4 a copy), F6 a new track, F7 the track's events, ENTER a test drive; F7 in either editor opens the other
-static const bool edApp =
-#ifdef FCF_EVEDIT_APP
-    true;
-#else
-    false;
-#endif
-static bool cliCacheFill = false, cliFromServer = false;   // 3.6.9 --cachefill, --fromserver
-static std::string cliTrackFile, cliEdScript; static bool cliEdit = false, cliEdNew = false, cliEdCopy = false; static int cliEdTool = 0;   // --trackfile, --edit, --edtool
-static bool champOn = false, champDone = false, cliChamp = false; static int champRound = 0; static int champPts[NAI + 1];   // championship: running, all four rounds done, round 0-3, points (0: you, 1 + k: ai[k])
-static const int CHAMP_COURSE[4] = { 0, 1, 2, 0 };   // (5.0 the road, gravel, the rally, the road)
-static const int CHAMP_TRACK[4] = { 0, 1, 2, 3 }, CHAMP_LAPS[4] = { 1, 2, 2, 3 }, CHAMP_PTS[10] = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
-static bool rampage = false, showdownOn = false;
-#include "fighter.h"
-static int cliCampD = -1, cliCampE = 0;   // (3.6.10.40 --camp D E)
-static bool exploreMode = false, timeUp = false, chromeUnlocked = false, quit = false, debugTop = false, autoDrive = false, hideUI = false;
-static float rpm = 0, camYaw = 0, topH = 900; static V3 camPos, camTgt; static float camFovNow = 62, camAspNow = 16.0f / 9; static bool camInit = false, fixedCam = false;
-static unsigned keysGot[MAXT] = {}; static float bestLap[MAXT] = {};
-static plat::Pad* pad = nullptr;
-static bool netRace = false; static int raceLaps = LAPS; static M4 lastVP;   // online race in progress; laps this race; last view-projection (name tags)
-static void champRaceEnd(); static void champShowdownEnd(); static void champBegin(); static void champAdvance(bool quit); static void champBar(); static void champDraw();
-static void netHitMe(); static void netHitBot(int id); static void remoteWreck(const Car& c);   // called by the net client: a rocket hit us / another player blew up
-#include "netclient.h"
-static_assert(net::TRACKS == NTRACKS, "server and client disagree on the number of tracks");
-#ifndef FCF_XENOS_LOD_NEAR
-#define FCF_XENOS_LOD_NEAR 120
-#endif
-#ifndef FCF_XENOS_LOD_FAR
-#define FCF_XENOS_LOD_FAR 300
-#endif
-#ifndef FCF_XENOS_LOD_ULTRA
-#define FCF_XENOS_LOD_ULTRA 600
-#endif
-#ifndef FCF_XENOS_ROAD_LOD0
-#define FCF_XENOS_ROAD_LOD0 120
-#endif
-// feel: camera springs, screen effects, gear-shift cut, skid marks
-static float frameDt = 1 / 60.f, slowT = 0, flashT = 0, caT = 0, fovKick = 0, shiftCut = 0, camRoll = 0, camLag = 0, camDip = 0, camDipV = 0, gasHold = 0, whooshCD[NAI] = {};
-// 3.6.10.52 the landing thud (the user: a very subtle shake when a car or a jetski hits the surface): a stiff spring the
-// camera rides, about 9 Hz, so a landing knocks it down a few cm and rolls it a fraction of a degree, two or three
-// bounces gone in a third of a second (update.h steps it, hud.h adds it to the chase view and the rider's)
-static float camThud = 0, camThudV = 0, camThudR = 0, camThudRV = 0; static int camThuds = 0;
-// 3.6.10.60 the camera's moments (the user: make the camera add to the feel): a wreck near you is seen from the side for
-// a beat (crashCam, real seconds left; crashAt where; crashSide which side), a long jump eased back and up looking at
-// the landing (camAir), a slide shown from its outside (camSlide), a wall between camera and car pulled in front of
-// (camPull: how much nearer). Camera only: the race runs exactly as before (its slow motion is the wreck's own, as ever)
-static float crashCam = 0, crashSide = 1, camAir = 0, camSlide = 0, camPull = 0; static V3 crashAt; static int crashCams = 0, camPulls = 0;
-static void camKick(float imp, float side) { if (imp < 2.5f) return; camThuds++; camThudV -= clampf((imp - 2.5f) * 0.22f, 0, 2.2f); camThudRV += side * clampf((imp - 2.5f) * 0.045f, 0, 0.45f); }
-static V3 flashCol(1, 1, 1);
-static std::vector<float> marks; static bool marksDirty = false, markOn[2] = { false, false }; static V3 markLast[2]; static gfx::Buf markBuf = 0;
-static gfx::Target sceneFBO = 0, resFBO = 0, blFBO[2] = {}; static gfx::Tex sceneCol = 0, sceneDep = 0, resTex = 0, blTex[2] = {}; static int postW = 0, postH = 0;
-static Prog pMark, pPost, pGlass;   // pGlass: the undersea tunnel's glass
-static std::vector<float> cliGroundAt;   // (3.6.10.66 --groundat)
-static float facadeMs = 0;   // (3.6.10.66 how long drawing the façades took)
-static Prog pVol, pVolC; static bool volPass = false, volPassOff = false; static int volFrames = 0;   // 3.6.10.66 the volumetric fog pass (PC, HIGH): its programs, whether this frame's main view has it, --novolfog, frames drawn with it
-// test instrumentation (see docs/TESTING.md)
-static struct Metrics {
-    float maxBeta = 0, maxSlipF = 0, maxSlipR = 0, maxSpeed = 0, dist = 0, heading = 0, maxYawRate = 0, simT = 0, boostT = 0, minNitro = 1;
-    float floatSecs = 0;   // (3.6.10.23 how long the player's car has floated)
-    int wrecks = 0, sinks = 0, camOffAxis = 0, bigAirs = 0, boosts = 0, rocketsFired = 0, rocketHits = 0, rocketWrecks = 0, rocketDmg = 0, aiAtMinis = 0, aiAtWardens = 0, aiShieldsUp = 0, aiMiniKills = 0, pickups = 0, resets = 0, aiBranch = 0,
-        shields = 0, shieldSaves = 0, aiShields = 0, aiShieldSaves = 0, aiCrates = 0, aiRocketsFired = 0, aiRocketHits = 0, rocketsAtMe = 0,
-        bumps = 0, stomps = 0;
-    float maxShove = 0, maxWob = 0, mechFootErr = 0;
-    float maxWrongT = 0;
-    float maxDeck = 0, maxGap = 0, offroadT = 0, gridDrift = 0;
-} tm;
-struct ScriptKey { float t; float steer, gas, brake; bool hb, nitro; };
-static std::vector<ScriptKey> script; static bool simMode = false;
-static std::vector<V3> waypoints; static size_t wpNext = 0; static float wpSpeed = 14;   // --waypoints: drive through a list of points
-static void rumble(float s, int ms) { if (pad) plat::padRumble(pad, (uint16_t)(clampf(s, 0, 1) * 65535), (uint16_t)(clampf(s, 0, 1) * 45000), ms); }
-static void addMark(int w, V3 p, float alpha) {
-    if (markOn[w]) {
-        V3 d = p - markLast[w]; float l = len(d); if (l < 0.35f) return;
-        if (l < 4) {
-            V3 sd = norm(cross(V3(0, 1, 0), d)) * 0.14f, a = markLast[w]; V3 q[6] = { a - sd, a + sd, p + sd, a - sd, p + sd, p - sd }; static const float u[6] = { -1, 1, 1, -1, 1, -1 };
-            for (int k = 0; k < 6; k++) { float v[11] = { q[k].x, q[k].y, q[k].z, u[k], 0, 0.012f, 0.012f, 0.014f, alpha, 0, 0 }; marks.insert(marks.end(), v, v + 11); }
-            if (marks.size() > 66u * 6000) marks.erase(marks.begin(), marks.begin() + 66 * 1500);
-            marksDirty = true;
-        }
-    }
-    markLast[w] = p; markOn[w] = true;
-}
-
-#ifdef __ANDROID__
-// the app's own private folder: no permission needed, removed when the app is uninstalled
-static std::string savePath() { const char* h = plat::internalStorage(); return std::string(h ? h : ".") + "/fogcityfury.sav"; }
-#elif defined(_WIN32)
-static std::string savePath() { const char* h = getenv("APPDATA"); if (!h) h = getenv("USERPROFILE"); return std::string(h ? h : ".") + "\\fogcityfury.sav"; }
-// ask laptops with two GPUs for the fast one
-extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1; __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }
-#else
-static std::string savePath() { const char* h = getenv("HOME"); return std::string(h ? h : ".") + "/.fogcityfury.sav"; }
-#endif
+#include "engine/audio.h"
+#include "game/state.h"   // the game's shared state: which screen, the world, the cars, what is drawn into, the menus' choices
+#include "actors/fighter.h"
+#include "game/camera_state.h"   // free roam, the camera, your keys and best laps, the online race
+#include "engine/netclient.h"
+#include "game/feel.h"   // how it feels: camera springs and moments, flashes, skid marks, rumble; and the tests' measurements
+#include "game/saves.h"   // where the save file is kept
 // ---- custom tracks: .fcft files (trackfile.h) in a folder next to the save file ----
-#include "trackfile.h"
-static std::string tracksDirOverride; static bool navWalkPending = false;
-static std::string tracksDir() {
-    if (!tracksDirOverride.empty()) return tracksDirOverride;
-#if defined(FCF_GFX_XSDK)
-    return ".";   // (2.9.9.21 the 360: beside its save file, no folder of their own: trackfile.h)
-#elif defined(__ANDROID__)
-    const char* h = plat::internalStorage(); return std::string(h ? h : ".") + "/tracks";
-#elif defined(_WIN32)
-    const char* h = getenv("APPDATA"); if (!h) h = getenv("USERPROFILE"); std::string d = std::string(h ? h : ".") + "\\fogcityfury"; trackMkdir(d); return d + "\\tracks";
-#else
-    const char* h = getenv("HOME"); std::string d = std::string(h ? h : ".") + "/.fogcityfury"; trackMkdir(d); return d + "/tracks";
-#endif
-}
-#include "serverlist.h"   // the server list on the online screen: lookups, asking each server what it runs, joining
-#include "settings.h"   // settings (key bindings, video and effects options, fogcityfury.cfg), the touch-screen layout, the save file
-#include "driveprobe.h"   // 3.6.8 can built tracks be kept on the drive, and how fast (the track cache's first step)
-#include "trackcache.h"   // 3.6.9 built tracks kept on the drive and read instead of built
-#include "radio.h"   // 2.9.9.6 internet radio in the races
+#include "engine/trackfile.h"
+#include "game/tracks_dir.h"   // where your own tracks are kept
+#include "engine/serverlist.h"   // the server list on the online screen: lookups, asking each server what it runs, joining
+#include "game/settings.h"   // settings (key bindings, video and effects options, fogcityfury.cfg), the touch-screen layout, the save file
+#include "engine/driveprobe.h"   // 3.6.8 can built tracks be kept on the drive, and how fast (the track cache's first step)
+#include "engine/trackcache.h"   // 3.6.9 built tracks kept on the drive and read instead of built
+#include "engine/radio.h"   // 2.9.9.6 internet radio in the races
 namespace director { static void reset(); static void placeWardens(); static void placePickups(); }
 namespace fall { static bool collapse(V3 at); static void reset(); static bool fallen(int lot); static int spare(); }   // (collapse.h)
 namespace dolphin { static bool spawn(V3 at, V3 to, float k); static void reset(); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& idx); static void laugh(int idx, V3 at); static void blastAt(V3 p, float r); static bool firstAt(V3& p); }   // (dolphin.h)
@@ -469,242 +75,64 @@ namespace jetdrop { static void spawn(V3 roof, V3 land, int n, bool stay = false
 static float aiDmgTaken = 0, aiOffT = 0; static int aiDmgWrecks = 0, aiCrashes = 0;   // test metrics
 static int cliKnockK = -1; static float cliKnockJ = 0;
 static int aiPasses = 0; static float aiHeadErr = 0, aiLatMax = 0; static long aiHeadErrN = 0;   // (tests) overtakes; how far a driver's nose is off the way it moves; the fastest it crossed the road
-#include "watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
+#include "base/watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
 namespace q2mon { static void step(float dt); static void draw(const M4& VP, V3 cam); static int count(); static bool alive(int k); static bool isFoe(int k); static V3 posOf(int k); static float midOf(int k); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& k); static void hurt(int k, float dmg, V3 dir, bool mine); static void blastAt(V3 p, float r, float dmg); }   // (4.6 q2mon.h: Quake 2's monsters, items and barrels)
 static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float maxT, float& t, float dmg);   // (physobj.h)
-#include "combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets
-#include "events.h"   // the race director: scripted events from a track's event file
-#include "collapse.h"   // buildings that come down (a rocket aimed at one, or an event's cue)
-#include "desert.h"     // 2.9.9.17 the desert's dust devils
-#include "dolphin.h"   // dolphins: pods that roam the sea, and leaps (Tarnyloo's Dolphin, CC-BY 3.0)
-#include "upgrades.h"   // 5.5.0 points and parts: engine, turbo, tyres, gearbox and weight for the car you drive
+#include "actors/combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets
+#include "game/events.h"   // the race director: scripted events from a track's event file
+#include "game/collapse.h"   // buildings that come down (a rocket aimed at one, or an event's cue)
+#include "game/desert.h"     // 2.9.9.17 the desert's dust devils
+#include "game/dolphin.h"   // dolphins: pods that roam the sea, and leaps (Tarnyloo's Dolphin, CC-BY 3.0)
+#include "game/upgrades.h"   // 5.5.0 points and parts: engine, turbo, tyres, gearbox and weight for the car you drive
 static float aiLevelNow();   // 5.5.0 the AI racers' pace for this race: higher the further on in the campaign or the career (campaign.h)
 static void racePoints();     // 5.5.0 points for a campaign or career race (campaign.h)
-#include "driving.h"   // respawning, the player's car physics, the computer drivers, cars bumping each other, input, finishing a race
-#include "foot.h"
-#include "nav.h"   // the way round things on foot (Recast & Detour)
-#include "bt.h"    // a very small behaviour tree
-#include "showdown.h"
-#include "grenade.h"   // 2.9.9.29 hand grenades; the other shoulder
-#include "jetdrop.h"   // mini Wardens that jetpack down off a rooftop (after foot.h: you can shoot them, they shoot you)
-#include "minis.h"
-#include "crafted.h"   // 3.6.10.25 ramps and jumps built in free roam with flowers
-#include "modelload.h"   // 3.6.10.27 licensed models read from a models folder on your machine (the jetski)
-#include "gltf.h"   // 4.0 glTF binaries (.glb): the interiors' format
-#include "interior.h"   // 4.0 the interiors built into the game, fitted into the town's buildings
-#include "jetski.h"   // 3.6.10.25 a jetski on Bayside Breaker's lake in free roam
-#include "marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
+#include "actors/driving.h"   // respawning, the player's car physics, the computer drivers, cars bumping each other, input, finishing a race
+#include "actors/foot.h"
+#include "actors/nav.h"   // the way round things on foot (Recast & Detour)
+#include "engine/bt.h"    // a very small behaviour tree
+#include "game/showdown.h"
+#include "actors/grenade.h"   // 2.9.9.29 hand grenades; the other shoulder
+#include "game/jetdrop.h"   // mini Wardens that jetpack down off a rooftop (after foot.h: you can shoot them, they shoot you)
+#include "game/minis.h"
+#include "game/crafted.h"   // 3.6.10.25 ramps and jumps built in free roam with flowers
+#include "engine/modelload.h"   // 3.6.10.27 licensed models read from a models folder on your machine (the jetski)
+#include "engine/gltf.h"   // 4.0 glTF binaries (.glb): the interiors' format
+#include "engine/interior.h"   // 4.0 the interiors built into the game, fitted into the town's buildings
+#include "actors/jetski.h"   // 3.6.10.25 a jetski on Bayside Breaker's lake in free roam
+#include "game/marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
 namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static bool canTake(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
-#include "br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
-#include "ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
-#include "elemental.h"   // 2.9.9.20 the Sand Elemental
-#include "eyeball.h"   // 2.9.9.24 Eyeball Nate, up out of the sand in free roam
-#include "cactus.h"   // 3.6.10.52 the Giant Cactus: a desert track's last challenge before the portal
-#include "netshd.h"
-#include "netroam.h"
-#include "netbr.h"   // 5.0 the battle royale online (from Pub Dick's BG)
-// ---- the golden UFO and the space race ----
-// In free roam (offline, or on a roam server) a golden UFO hovers over a clearing on every track, its beam reaching up
-// into the sky. Park under it for two seconds: ten seconds later you (offline) or everyone (online: the server counts
-// down) race the secret space track. After the race: offline back to the title screen, online back to roaming.
-namespace secret {
-static Mesh ufo, beam; static bool built = false;
-static const float HOLD = 2.0f, WAIT = 10.0f;
-static float launchT = -1, holdT = 0, sendT = 0;   // offline: seconds to the launch (-1: none); parked under it this long; online: still telling the server
-static int savedTrack = -1, savedMode = 1, launches = 0; static bool on = false;   // offline: in the space race, and where to go back to
-static bool shown() { return W.hasUfo && exploreMode && !W.space && (state == RACE || state == PAUSED); }
-static V3 ufoPos() { return W.ufoAt + V3(0, 5.5f + 0.35f * sinf(T * 1.3f), 0); }
-static bool online() { return netRace && nc.on; }
-static float countdownLeft() { return online() ? (nc.phase == net::ROAM && nc.phaseT > 0 ? nc.phaseT : -1.0f) : launchT; }
-static void build() {
-    built = true; using namespace mech; const V3 GOLD(1, 1, 1), DARK(0.35f, 0.25f, 0.08f), GLOW(1.1f, 0.85f, 0.35f);
-    { MB m;   // the Wardens' saucer, all in gold (paint: the program's uPaint, with chrome)
-        cyl(m, V3(0, 0, 0), V3(0, 0.9f, 0), 2.2f, 4.6f, 28, GOLD, 1); cyl(m, V3(0, 0.9f, 0), V3(0, 1.25f, 0), 4.6f, 4.5f, 28, GOLD, 1);
-        cyl(m, V3(0, 1.25f, 0), V3(0, 1.9f, 0), 4.5f, 2.4f, 28, GOLD, 1); cyl(m, V3(0, 1.9f, 0), V3(0, 2.15f, 0), 2.4f, 2.2f, 24, DARK, 0);
-        cyl(m, V3(0, 2.15f, 0), V3(0, 3.0f, 0), 2.0f, 0.7f, 20, GLOW, 3);
-        for (int i = 0; i < 12; i++) { float a = i * 0.5236f; abox(m, V3(cosf(a) * 4.62f, 1.07f, sinf(a) * 4.62f), V3(0.22f, 0.12f, 0.22f), i % 2 ? V3(1.2f, 0.95f, 0.4f) : V3(1.0f, 1.0f, 1.0f), 3); }
-        cyl(m, V3(0, -0.06f, 0), V3(0, 0.02f, 0), 1.8f, 1.8f, 20, GLOW, 4);
-        ufo.upload(m, "gold-ufo");
-    }
-    { MB m;   // the beam: three crossed sheets (so it never shows edge on), bright up the middle, fading out to the sides and up high
-        const int NY = 10; const float TOP = 900;
-        for (int k = 0; k < 3; k++) { float a = k * 1.0472f; V3 sd(cosf(a), 0, sinf(a));
-            for (int j = 0; j < NY; j++) { float y0 = TOP * powf((float)j / NY, 1.6f), y1 = TOP * powf((float)(j + 1) / NY, 1.6f), w0 = 1.6f + y0 * 0.006f, w1 = 1.6f + y1 * 0.006f;
-                V3 c0 = V3(1.0f, 0.78f, 0.30f) * (0.55f * expf(-y0 / 420)), c1 = V3(1.0f, 0.78f, 0.30f) * (0.55f * expf(-y1 / 420)), z(0, 0, 0), dn(0, -1, 0);
-                unsigned q = m.add(sd * -w0 + V3(0, y0, 0), dn, z, 0, 0, 6); m.add(V3(0, y0, 0), dn, c0, 0, 0, 6); m.add(sd * w0 + V3(0, y0, 0), dn, z, 0, 0, 6);
-                m.add(sd * -w1 + V3(0, y1, 0), dn, z, 0, 0, 6); m.add(V3(0, y1, 0), dn, c1, 0, 0, 6); m.add(sd * w1 + V3(0, y1, 0), dn, z, 0, 0, 6);
-                m.idx.insert(m.idx.end(), { q, q + 1, q + 4, q, q + 4, q + 3, q + 1, q + 2, q + 5, q + 1, q + 5, q + 4 });
-#ifdef FCF_XENOS_CULL
-                for (int t = 0; t < 4; t++) m.triTags.push_back(-1);
-#endif
-            } }
-        beam.upload(m, "ufo-beam");
-    }
-}
-static void drawUfo(Prog& p, bool lit) {
-    if (!shown() || len(W.ufoAt - camPos) > 1600) return; if (!built) build();
-    if (lit) { p.v3("uPaint", V3(1.0f, 0.72f, 0.20f)); p.f1("uChrome", 0.55f); p.f1("uBrake", 0.6f + 0.4f * sinf(T * 5)); p.f1("uBurnt", 0); p.f1("uGone", 0); }
-    p.m4("uModel", mul(translate(ufoPos()), mul(rotY(T * 0.4f), scale(1.6f, 1.6f, 1.6f)))); ufo.draw();
-    if (lit) { p.f1("uChrome", 0); p.f1("uBrake", 0); }
-}
-static void drawBeam(Prog& p) {   // (p: the world program, already set up; drawn added onto what is behind it)
-    if (!shown()) return; if (!built) build();
-    gfx::blend(gfx::B_ADD); gfx::depthWrite(false); p.m4("uModel", translate(ufoPos() + V3(0, 3.0f, 0))); beam.draw(); p.m4("uModel", ident()); gfx::depthWrite(true); gfx::blend(gfx::B_OFF);
-}
-static void launch() {   // offline: off to space
-    savedTrack = W.id; savedMode = selMode; on = true; launches++; launchT = -1; selMode = 0; champOn = false;
-    loadTrack(spaceTrack()); startRace(); say("SPACE RACE  -  DON'T FALL OFF", SAY_INFO, 3.5f);
-}
-static void comeBack() {   // offline: the space race is over (or quit): back where we were
-    if (!on) return; on = false; selMode = savedMode; exploreMode = false; if (savedTrack >= 0) { selTrack = savedTrack; loadTrack(savedTrack); }
-}
-static void step(float dt) {
-    if (W.space) weather = W_CLEAR;
-    bool roam = state == RACE && exploreMode && !W.space && W.hasUfo && countdown <= 0;
-    if (!roam) { holdT = 0; if (state != RACE && state != PAUSED) launchT = -1; return; }
-    if (cliUfoGo) { cliUfoGo = false; placeOnGrid(player, 0, 0); player.pos = V3(W.ufoAt.x, W.ground(W.ufoAt.x, W.ufoAt.z, W.ufoAt.y + 2), W.ufoAt.z); }   // (--ufogo, tests: start under it)
-    V3 c = avatarPos(); float dx = c.x - W.ufoAt.x, dz = c.z - W.ufoAt.z; bool counting = countdownLeft() > 0;
-    bool under = dx * dx + dz * dz < 9 * 9 && !player.dead && (me.on || len(player.vel) < 4);
-    if (under && !counting) holdT += dt; else holdT = std::max(0.0f, holdT - dt * 2);
-    if (holdT >= HOLD) { holdT = 0; tone(330, 0.5f, 0.5f, 2, 330); tone(495, 0.7f, 0.4f, 2, 495, 0.15f); if (online()) sendT = 2; else launchT = WAIT; }
-    if (sendT > 0) { static float gap = 0; sendT -= dt; gap -= dt; if (counting) sendT = 0; else if (gap <= 0) { gap = 0.25f; netSpaceRequest(); } }
-    if (!online() && launchT >= 0) { launchT -= dt; if (launchT <= 0) launch(); }
-}
-static void hud(float Wd, float Hd) {
-    if (!shown() || state != RACE) return; char b[64];
-    float left = countdownLeft();
-    if (left > 0) { snprintf(b, sizeof b, "SPACE RACE IN %d", (int)ceilf(left)); ui.text(Wd / 2, 150, 6, V3(1, 0.8f, 0.3f), b, 1, 1, 0.12f);
-        ui.text(Wd / 2, 215, 2.5f, V3(0.85f, 0.9f, 1), online() ? "EVERYONE IS GOING TO SPACE" : "GET READY", 1); return; }
-    float d = len(avatarPos() - W.ufoAt);
-    if (holdT > 0.05f) { snprintf(b, sizeof b, "HOLD STILL...  %d%%", (int)(holdT / HOLD * 100)); ui.text(Wd / 2, Hd - 200, 3.5f, V3(1, 0.8f, 0.3f), b, 1); }
-    else if (d < 160) ui.text(Wd / 2, Hd - 200, 2.6f, V3(1, 0.85f, 0.4f), "THE GOLDEN UFO - PARK UNDER IT TO GO TO SPACE", 1);
-}
-}   // namespace secret
-#include "champ.h"
-#include "career.h"   // 2.9.8.3 the career: a track's five races, and where you start
-#include "campaign.h"   // 3.6.10.40 the campaign: six districts to take back from the Wardens, then the finale
-#include "objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
-#include "portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
-#include "q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
-#include "q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
-#include "gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
-#include "physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
+#include "game/br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
+#include "game/ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
+#include "game/elemental.h"   // 2.9.9.20 the Sand Elemental
+#include "game/eyeball.h"   // 2.9.9.24 Eyeball Nate, up out of the sand in free roam
+#include "game/cactus.h"   // 3.6.10.52 the Giant Cactus: a desert track's last challenge before the portal
+#include "game/netshd.h"
+#include "game/netroam.h"
+#include "game/netbr.h"   // 5.0 the battle royale online (from Pub Dick's BG)
+#include "game/ufo.h"   // the golden UFO and the space race
+#include "game/champ.h"
+#include "game/career.h"   // 2.9.8.3 the career: a track's five races, and where you start
+#include "game/campaign.h"   // 3.6.10.40 the campaign: six districts to take back from the Wardens, then the finale
+#include "game/objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
+#include "game/portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
+#include "engine/q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
+#include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
+#include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
+#include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)
-#if !defined(FCF_GFX_XSDK) && defined(FCF_EVEDIT_APP)
-#define FCF_EDITOR 1
-#include "editor.h"
-#include "evedit.h"
-namespace director { static bool wxScripted() { return career::on || camp::on || evx::testing || g_wxAlways; } }   // (3.7.3 events.h: the editor's test drive plays the script's weather)   // the event editor (fcfedit): trigger lines and scripted events on a track
-static bool selIsCustom() { return state == TRACKSEL && selTrack >= NTRACKS; }
-static bool edTesting() { return ed::testing; } static int edToolNow() { return state == EDIT ? ed::tool : -1; }
-// the editor by touch: one finger is the mouse (on empty map it moves the map); a second finger turns it into moving and
-// zooming (pinch) until every finger is up
-static struct { SDL_FingerID id[2]; float x[2], y[2]; int n = 0; bool gesture = false; } edt;
-static int edPinches = 0;   // test metric
-static void edTouchDown(SDL_FingerID id, float x, float y) {
-    if (edt.n >= 2) return; int k = edt.n++; edt.id[k] = id; edt.x[k] = x; edt.y[k] = y;
-    if (edt.n == 1 && !edt.gesture) { ed::mouseMove(x, y); ed::mouseDown(SDL_BUTTON_LEFT); if (!ed::drag) ed::pan = true; }
-    else { ed::mouseUp(); edt.gesture = true; edPinches++; ed::mouseMove((edt.x[0] + edt.x[1]) / 2, (edt.y[0] + edt.y[1]) / 2); }
-}
-static void edTouchMove(SDL_FingerID id, float x, float y) {
-    int k = -1; for (int i = 0; i < edt.n; i++) if (edt.id[i] == id) k = i; if (k < 0) return;
-    if (edt.n == 1) { edt.x[0] = x; edt.y[0] = y; if (!edt.gesture) ed::mouseMove(x, y); return; }
-    float d0 = hypotf(edt.x[0] - edt.x[1], edt.y[0] - edt.y[1]); edt.x[k] = x; edt.y[k] = y; float d1 = hypotf(edt.x[0] - edt.x[1], edt.y[0] - edt.y[1]);
-    ed::pan = true; ed::mouseMove((edt.x[0] + edt.x[1]) / 2, (edt.y[0] + edt.y[1]) / 2); ed::pan = false;
-    if (d0 > 20 && d1 > 20) ed::zoom(logf(d1 / d0) / 0.1278f);   // (zoom's step is a factor 0.88: ln(1 / 0.88))
-}
-static bool edTouchUp(SDL_FingerID id) {
-    int k = -1; for (int i = 0; i < edt.n; i++) if (edt.id[i] == id) k = i; if (k < 0) return false;
-    if (k == 0 && edt.n == 2) { edt.id[0] = edt.id[1]; edt.x[0] = edt.x[1]; edt.y[0] = edt.y[1]; } edt.n--;
-    if (!edt.gesture) ed::mouseUp(); if (edt.n == 0) edt.gesture = false; return true;
-}
-// --edtouch (tests): fingers on the map. One finger drags the road's first point 60 px right; two pinch out (zoom in)
-// and slide (the map moves); a tap on the yellow line adds a point. Returns what happened as "moved,zoomed,panned,added"
-static std::string edTouchTest() {
-    TrackDef& d = ed::def(); float sx, sy, x0 = d.ctrl[0]; int n0 = (int)d.ctrl.size(); ed::screenXZ(d.ctrl[0], d.ctrl[1], sx, sy);
-    edTouchDown(1, sx, sy); edTouchMove(1, sx + 30, sy); edTouchMove(1, sx + 60, sy); edTouchUp(1); bool moved = d.ctrl[0] > x0 + 5 && (int)d.ctrl.size() == n0;
-    float h0 = topH; V3 c0 = camTgt; edTouchDown(1, 500, 360); edTouchDown(2, 700, 360); edTouchMove(1, 400, 360); edTouchMove(2, 800, 360); bool zoomed = topH < h0 * 0.8f;
-    edTouchMove(1, 400, 460); edTouchMove(2, 800, 460); bool panned = fabsf(camTgt.z - c0.z) > 5; edTouchUp(1); edTouchUp(2);
-    std::vector<V3> sp; ed::spline(d, sp, 12); V3 m = sp[6]; ed::screenXZ(m.x, m.z, sx, sy); edTouchDown(3, sx, sy); edTouchUp(3); bool added = (int)d.ctrl.size() == n0 + 2;
-    char b[32]; snprintf(b, sizeof b, "%d,%d,%d,%d", (int)moved, (int)zoomed, (int)panned, (int)added); return b;
-}
-// the editor with a controller: the left stick moves a pointer (the map follows at the edges), A is the mouse button,
-// the right stick moves the map and the triggers zoom. The buttons: see the event loop
-static void edPadFrame(float dt) {
-    if (state != EDIT || !pad || ed::naming) return;
-    auto ax = [](plat::PadAxis a) { float v = plat::padAxisRaw(pad, a) / 32767.f; return fabsf(v) < 0.18f ? 0.0f : v; };
-    float lx = ax(plat::AX_LX), ly = ax(plat::AX_LY), rx = ax(plat::AX_RX), ry = ax(plat::AX_RY), zt = plat::padAxisRaw(pad, plat::AX_TRIG_R) / 32767.f - plat::padAxisRaw(pad, plat::AX_TRIG_L) / 32767.f;
-    static bool held = false; bool a = plat::padButton(pad, plat::BT_A);
-    if (lx || ly || rx || ry || fabsf(zt) > 0.1f || a != held) padUI = true;
-    float sp = 380 + 520 * (lx * lx + ly * ly), nx = clampf(ed::mx + lx * sp * dt, 4, uiW - 4), ny = clampf(ed::my + ly * sp * dt, 60, 716);
-    float ex = (nx < 60 ? -1.0f : nx > uiW - 60 ? 1.0f : 0.0f) * fabsf(lx) + rx, ez = (ny < 110 ? -1.0f : ny > 660 ? 1.0f : 0.0f) * fabsf(ly) + ry;   // at the edges the map moves under the pointer
-    if (ex || ez) { camTgt.x = clampf(camTgt.x + ex * topH * 0.8f * dt, -800, 800); camTgt.z = clampf(camTgt.z + ez * topH * 0.8f * dt, -800, 800); }
-    if (nx != ed::mx || ny != ed::my || ex || ez) ed::mouseMove(nx, ny);
-    if (fabsf(zt) > 0.1f) ed::zoom(zt * 9 * dt);
-    if (a && !held) ed::mouseDown(SDL_BUTTON_LEFT); if (!a && held) ed::mouseUp(); held = a;
-}
-#endif
-#ifndef FCF_EDITOR
-namespace director { static bool wxScripted() { return career::on || camp::on || g_wxAlways; } }   // (3.7.3 events.h)
-#endif
-#ifndef FCF_EDITOR
-// the editor is PC-only; these keep the shared HUD / touch code linking on the 360
-static bool selIsCustom() { return false; }
-static bool edTesting() { return false; }
-static int edToolNow() { return -1; }
-#endif
-#include "update.h"   // one step of the game: update(dt)
-#include "facades.h"   // 3.6.10.57 the façades' layers (a texture array drawn at start-up)
-#include "walltex.h"   // 5.5.1 photographed wall materials (a texture array decoded at start-up; a PC)
-#include "scene.h"   // drawing the 3D scene: cars, wreckage, fish, the world cells, grass, drawScene()
+#include "tools/editors.h"   // the editors, where they are built in (fcfedit), and by touch and controller; what stands in for them in the game itself
+#include "game/update.h"   // one step of the game: update(dt)
+#include "base/facades.h"   // 3.6.10.57 the façades' layers (a texture array drawn at start-up)
+#include "base/walltex.h"   // 5.5.1 photographed wall materials (a texture array decoded at start-up; a PC)
+#include "game/scene.h"   // drawing the 3D scene: cars, wreckage, fish, the world cells, grass, drawScene()
 // 3.7.6 a capture (the user: frames from where a bug shows, for me to load back): F12, or three fingers on a phone's
 // screen, saves this frame's picture and a text file: the command line that draws it again (track, mode, weather, ray
 // tracing, detail, the camera's place and aim, the size) and the whole report
 static V3 capEye, capTgt; static bool capWant = false; static int capFingers = 0, capsMade = 0;
-#include "hud.h"   // the 2D layer and the frame: map, logo, HUD and menus drawn, render()
-#include "input.h"   // menus and input: keys, touch, the --sim JSON report and dump, scripted test input, boot colours, branch scans
-static void doCapture(int fw, int fh) {
-#ifdef __ANDROID__
-    const char* base = plat::externalStorage(); if (!base) base = plat::internalStorage(); std::string dir = std::string(base ? base : ".") + "/captures";
-#else
-    std::string sp = savePath(); size_t cut = sp.find_last_of("/\\"); std::string dir = (cut == std::string::npos ? std::string(".") : sp.substr(0, cut)) + "/fcf-captures";
-#endif
-    trackMkdir(dir);
-    time_t now = time(nullptr); struct tm tmv; char stamp[32];
-#ifdef _WIN32
-    localtime_s(&tmv, &now);
-#else
-    localtime_r(&now, &tmv);
-#endif
-    strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tmv); capsMade++;
-    std::string name = dir + "/fcf-" + stamp + "-" + std::to_string(capsMade), bmp = name + ".bmp", txt = name + ".txt";
-    gfx::finish(); writeBMP(bmp.c_str(), fw, fh);
-    FILE* f = fopen(txt.c_str(), "w"); if (!f) { say("COULD NOT SAVE THE CAPTURE", SAY_WARN, 3); return; }
-    int t = W.id; std::string trk = t >= 0 && t < NTRACKS ? "--track " + std::to_string(t) : "--trackfile \"" + (t >= 0 && t < (int)TRACKS.size() ? TRACKS[t].file : std::string()) + "\"";
-    fprintf(f, "# Fog City Fury capture: %s\n", stamp);
-    fprintf(f, "args: %s --state 3 --mode %d --weather %d --rt %d --detail %d --size %d %d --cam %.2f %.2f %.2f %.2f %.2f %.2f%s\n", trk.c_str(), selMode, weather, rt::active() ? rt::preset() : 0, optDetail, fw, fh,
-            capEye.x, capEye.y, capEye.z, capTgt.x, capTgt.y, capTgt.z, me.on ? " --onfoot" : "");
-    fprintf(f, "player: %.2f %.2f %.2f yaw %.3f  ski %d %.2f %.2f %.2f yaw %.3f  onfoot %d %.2f %.2f %.2f  cammode %d  rtAvail %d\n", player.pos.x, player.pos.y, player.pos.z, player.yaw,
-            (int)jet::isRiding(), jet::mine.pos.x, jet::mine.pos.y, jet::mine.pos.z, jet::mine.yaw, (int)me.on, me.pos.x, me.pos.y, me.pos.z, camMode, (int)rt::available());
-    fprintf(f, "report: "); printJSON(f); fclose(f);
-    char m[96]; snprintf(m, sizeof m, "CAPTURE SAVED: FCF-%s-%d", stamp, capsMade); say(m, SAY_COOL, 3);
-    fprintf(stderr, "capture: %s\n", txt.c_str());
-}
-// 3.6.10.5 the cars' meshes and the wheel, for the DETAIL in force (cars.h carFine: HIGH builds them finer, glass lamps)
-static void buildCarMeshes() {
-    carFine = detailHigh();
-    for (int t = 0; t < NCARS; t++) {
-        MB m;
-        if (const CarModel* cm = carModel(t)) {   // made in Blender: its body, its wheel (both sides) and its shading
-            modelMesh(m, cm->bodyV, cm->bodyNV, cm->bodyI, cm->bodyNI, cm->scale, false);
-            for (int s = 0; s < 2; s++) { MB w; modelMesh(w, cm->wheelV, cm->wheelNV, cm->wheelI, cm->wheelNI, 1.0f, s == 1); carWheel[t][s].upload(w); }
-            if (!carTex[t]) modelTexture(carTex[t], *cm);
-        } else buildCar(t, m);
-        carMesh[t].upload(m);
-    }
-    { MB m; buildWheel(m); wheelMesh.upload(m); }
-}   // (3.6.10.54 out of the #else below: inside it the web build had none, and has not linked since 3.6.10.5)
+#include "game/hud.h"   // the 2D layer and the frame: map, logo, HUD and menus drawn, render()
+#include "game/input.h"   // menus and input: keys, touch, the --sim JSON report and dump, scripted test input, boot colours, branch scans
+#include "game/capture.h"   // F12: a frame saved with all it takes to draw it again; and the cars' meshes built
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <unistd.h>

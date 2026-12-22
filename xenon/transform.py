@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transform the game's GLSL (src/shaders.h) into the subset xsdk's xsc compiler accepts.
+"""Transform the game's GLSL (src/base/shaders.h) into the subset xsdk's xsc compiler accepts.
 
 Repo-relative: reads <repo>/src/shaders.h, writes <outdir> (default <repo>/xenon/build/gen).
 Usage: transform.py [outdir]
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_b
 
 HERE = os.path.dirname(os.path.abspath(__file__))          # <repo>/xenon
 REPO = os.path.dirname(HERE)
-SRC = os.path.join(REPO, 'src', 'shaders.h')
+SRC = os.path.join(REPO, 'src', 'base', 'shaders.h')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'build', 'gen')
 s = open(SRC).read()
 sh = {m.group(1): m.group(2) for m in re.finditer(r'static const char\* (\w+) = R"\((.*?)\)";', s, re.S)}

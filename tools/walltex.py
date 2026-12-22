@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # walltex.py - 5.5.1 photo materials for the buildings' walls (the user: "What can we do with building textures"): turns
-# CC0 PBR material folders (ambientCG, Poly Haven: whatever their files are called) into src/walltex_data.h, compiled
+# CC0 PBR material folders (ambientCG, Poly Haven: whatever their files are called) into src/data/walltex_data.h, compiled
 # into the game (the releases are single files: nothing is read from disk).
 #
 #   python3 tools/walltex.py brick=/path/Bricks074 concrete=/path/concrete_layers board+=/path/wood_2.0m [...]
@@ -91,7 +91,7 @@ def main():
         if kind not in KINDS: raise SystemExit('walltex: kinds are ' + ', '.join(KINDS))
         mats.append(material(kind, folder, over))
     def arr(name, b): return 'static const unsigned char %s[] = {%s};\n' % (name, ','.join(str(x) for x in b))
-    with open(os.path.join(REPO, 'src', 'walltex_data.h'), 'w') as f:
+    with open(os.path.join(REPO, 'src', 'data', 'walltex_data.h'), 'w') as f:
         f.write('// walltex_data.h - written by tools/walltex.py from CC0 material photographs; do not edit (run the tool again).\n'
                 '// Each: colour (ambient occlusion in) and height, then normal x, y and roughness, 1024 x 1024 JPEGs; the tile in metres.\n#pragma once\nnamespace walltex_data {\n')
         for i, m in enumerate(mats):
@@ -102,6 +102,6 @@ def main():
         for i, m in enumerate(mats):
             f.write('    { "%s", %.3ff, %d, COL%d, HGT%d, NRM%d, (int)sizeof COL%d, (int)sizeof HGT%d, (int)sizeof NRM%d },\n' % (m['kind'], m['size'], int(m['over']), i, i, i, i, i, i))
         f.write('};\nstatic const int NMAT = %d;\n}   // namespace walltex_data\n' % len(mats))
-    print('walltex: %d materials -> src/walltex_data.h (%d KB)' % (len(mats), os.path.getsize(os.path.join(REPO, 'src', 'walltex_data.h')) // 1024))
+    print('walltex: %d materials -> src/data/walltex_data.h (%d KB)' % (len(mats), os.path.getsize(os.path.join(REPO, 'src', 'data', 'walltex_data.h')) // 1024))
 
 if __name__ == '__main__': main()

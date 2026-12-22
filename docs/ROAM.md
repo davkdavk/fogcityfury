@@ -46,7 +46,7 @@ again.
 
 ## For developers
 
-- `src/minis.h`. Mini Wardens are fighters (`fighter.h`) in slots 1-4 with `mini` set, so they walk, aim, shoot and
+- `src/game/minis.h`. Mini Wardens are fighters (`fighter.h`) in slots 1-4 with `mini` set, so they walk, aim, shoot and
   die through the showdown's code (`stepFighter`, `shootLine`, `damageFighter`). `mini::think` is their brain.
 - They are drawn by `mech::drawMini`: the Warden's own rig, posed from the fighter's stride, run and aim, inside the
   fighter's frame at `mech::MINI` scale.

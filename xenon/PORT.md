@@ -12,7 +12,7 @@ Each program's vertex layout now comes from the shader table (transform.py -> pa
 
 
 ## Done
-- src/platform.h: timing, threads, audio device, gamepad and error dialogs
+- src/platform/platform.h: timing, threads, audio device, gamepad and error dialogs
   are behind plat:: (step 1).
 - The game reads its own input event list (step 2a).
 - xenon/fcfcar: an xsdk test title drawing the real Stallion with the game's
@@ -20,12 +20,12 @@ Each program's vertex layout now comes from the shader table (transform.py -> pa
 - xenon/transform.py + xenon/build_shaders.sh: GLSL to Xenos for all ten
   programs (20 stages). One command; all compile. The world shader is a
   lighter version on the 360 (the full one is too big for Xenos).
-- src/carspec.h: car specs shared by the game and xenon/extract_car.cpp.
-- Step 2b: every draw call goes through src/gfx.h (the interface, with a
-  spec of every function at the top); src/gfx_gl.h is the OpenGL backend.
+- src/actors/carspec.h: car specs shared by the game and xenon/extract_car.cpp.
+- Step 2b: every draw call goes through src/platform/gfx.h (the interface, with a
+  spec of every function at the top); src/platform/gfx_gl.h is the OpenGL backend.
   Desktop renders byte-identical to before. 61 tests pass, plus the 4
   rendering tests (`python3 tests/run_tests.py --render`).
-- `src/gfx_xsdk.h` and the `plat::Display` backend build the real game XEX.
+- `src/platform/gfx_xsdk.h` and the `plat::Display` backend build the real game XEX.
   `xenon/build_game.sh` uses `~/xsdk` and `~/xsdk-gcc`, applies
   `xenon/patches/xsdk-display-lut.patch`, and copies `xenon/dbgprint.txt`
   beside the XEX so startup breadcrumbs appear in Xenia's log.
@@ -194,7 +194,7 @@ Each program's vertex layout now comes from the shader table (transform.py -> pa
   mips. Its `vnoise` is one lookup, `fbm` remains four lookups, and the pass-0
   shadow function compiles to 1. No shader text or water behavior is being
   changed beyond these diagnostics.
-- `src/shaders.h` remains unchanged. Claude's lean-shader patches are commits
+- `src/base/shaders.h` remains unchanged. Claude's lean-shader patches are commits
   `eb7fdf2`, `30fa372`, and the black-ground fix (only
   `xenon/lean_shaders.py`; do not edit that file). The latest patch makes the
   lean depth program use the same vertex shader as ground/world. It also removes
@@ -379,7 +379,7 @@ Each program's vertex layout now comes from the shader table (transform.py -> pa
 **Models.** A new model (a gun, a monster, a car part) needs no shader work. It is converted to a C header by a
 `tools/blender/fcf_*.py` script (textures baked to vertex colours, quantised arrays) and drawn with the existing
 mesh programs (`misc` on the 360), which every platform already compiles. Moving parts are skinned on the
-graphics card (2.9.9.29, `src/skin.h`): up to ten bones, each vertex's two bones and weight packed into its material
+graphics card (2.9.9.29, `src/actors/skin.h`): up to ten bones, each vertex's two bones and weight packed into its material
 number, the bones' rows as uniforms `uB0`..`uB29` read by `VS_MESH` and the 360's `WORLD_VS` with `uSkin` on. A new
 skinned model uses `skin::Body` and needs no shader work either. Keep to that and a model can't break the 360 build.
 
@@ -393,7 +393,7 @@ skinned model uses `skin::Body` and needs no shader work either. Keep to that an
 - No early `return` from `main`. No extra texture fetches late in `FS_POST` (each one held 4 or 5 registers).
 
 **Adding to `FS_POST`.** A PC-only feature that would push the 360 over goes between `// @name-begin` and
-`// @name-end` marker comments in `src/shaders.h`. `fix_post` swaps the block for a plainer 360 version (for
+`// @name-end` marker comments in `src/base/shaders.h`. `fix_post` swaps the block for a plainer 360 version (for
 example the AK scope: `@scope-begin`/`@scope-end` → `SCOPE_360`, with the bend done up front in
 `SCOPE_360_BEND` so it needs no second fetch). Put it last in `main`, after the blur loop, so nothing in it
 stays live through the heavy part.

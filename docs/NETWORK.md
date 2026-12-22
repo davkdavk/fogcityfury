@@ -4,9 +4,9 @@ Up to 10 players race over UDP through a dedicated server. The code is in three 
 
 | File | Role |
 |---|---|
-| `src/net.h` | The wire format and socket helpers. Shared by both sides. No SDL or OpenGL. |
+| `src/engine/net.h` | The wire format and socket helpers. Shared by both sides. No SDL or OpenGL. |
 | `src/server.cpp` | `fogcityfury-server`: a standalone headless program (about 140 lines). |
-| `src/netclient.h` | The game's client: connect, send our car, receive snapshots, move remote cars. |
+| `src/engine/netclient.h` | The game's client: connect, send our car, receive snapshots, move remote cars. |
 
 `netStartRace`, `netReact` and `netLeave` in `game.cpp` connect the client to the game's state
 machine; the lobby/join screens are in `drawHUD` and `onKey`.
@@ -272,7 +272,7 @@ game rolls it from a hash of the pick-up's position and kind (`dropRar` in showd
 `u8 fighter[5]` (player ids, 255 = empty), `u8 place[5]` (0 while standing), `u8 kills[5]`,
 `u8 winner`, `u8 ndrops`, 5 x `FootState`, 12 x `SdDrop` (`f32 x y z`, `u8 kind`, `u8 owner`).
 
-Client side this is `src/netshd.h`. The same trust caveat applies as for cars: a modified client
+Client side this is `src/game/netshd.h`. The same trust caveat applies as for cars: a modified client
 could claim hits or refuse damage.
 
 ## Bots
