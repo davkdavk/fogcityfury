@@ -4950,7 +4950,7 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
     check(k[8] + k[9] >= 5 and k[9] > 0, "only gunfire within 60 m of you shows (some was further off, and left off)", k)
     ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "game", "showdown.h")).read()
     check("suppressed(f) ||" in ft and "% 5 == 0" in ft and "PING_HEARD = 60" in ft and br.count("!pingHeard(q.p)") == 2, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
-    check("n % 25 == 12 ? D_HOLO : n % 10 == 9" in br and "u < 0.75f" in br, "the holo rare on the ground and in one crate in twenty (5.8.3 the suppressor and IR scope come on better guns instead)")
+    check("n % 25 == 12 ? D_HOLO : n % 10 == 9" in br and "u < 0.79f" in br, "the holo rare on the ground and in one crate in twenty (5.8.3 the suppressor and IR scope come on better guns instead)")
     # 5.7.1 (the user: "needs to be able to be attached and removed"): what you pick up goes in your bag; U swaps the sight (the
     # next you carry, then none), J the suppressor; the bag stays, and the fallen drop all of it
     d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--press", "60:U", "--press", "61:J", seconds=70); k = d["kit"]
