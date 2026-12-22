@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fog City Fury</title>
+<meta name="claude:search" content="Website for Fog City Fury, a free arcade street racer and battle royale. Download buttons are green highway signs hung over a foggy road; below are a map of the campaign districts, the battle royale, the editors, the game engine, what is new and the controls.">
+<meta name="description" content="A free arcade street racer and battle royale for Windows, Linux, Android and the browser. The Wardens outlawed racing. Drive anyway.">
+<meta property="og:title" content="Fog City Fury">
+<meta property="og:description" content="The Wardens outlawed racing. Drive anyway. Free, for Windows, Linux, Android and the browser.">
+<meta property="og:image" content="https://thadav.com/fcf/img/share.jpg">
+<meta name="theme-color" content="#a9aeb0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2300573f'/%3E%3Cpath d='M12 5h8v12h7L16 28 5 17h7z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#campaign">Skip to the game</a>
+<header class="hero">
+  <img class="road" src="img/fog.webp" srcset="img/fog-small.webp 1120w, img/fog.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="From the game: a red coupe flames down a wet road into thick fog, a pickup alongside.">
+  <div class="fog" aria-hidden="true"></div>
+  <nav aria-label="On this page"><a href="#campaign">Campaign</a><a href="#royale">Battle royale</a><a href="#make">Make your own</a><a href="#new">What’s new</a><a href="#keys">Controls</a><a href="https://github.com/davkdavk/fogcityfury">Source</a></nav>
+  <div class="gantry">
+    <div class="sign name"><h1>Fog City Fury</h1><p>The Wardens outlawed racing. Drive anyway.</p></div>
+    <a class="sign get" data-os="windows" href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FogCityFury-Windows.exe"><b>Windows</b><span>45 MB</span><svg class="lane" viewBox="0 0 40 44" aria-hidden="true"><path d="M15 0h10v22h13L20 44 2 22h13z"/></svg><em>Your system</em></a>
+    <a class="sign get" data-os="linux" href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FogCityFury-Linux"><b>Linux</b><span>41 MB</span><svg class="lane" viewBox="0 0 40 44" aria-hidden="true"><path d="M15 0h10v22h13L20 44 2 22h13z"/></svg><em>Your system</em></a>
+    <a class="sign get" data-os="android" href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FogCityFury.apk"><b>Android</b><span>88 MB</span><svg class="lane" viewBox="0 0 40 44" aria-hidden="true"><path d="M15 0h10v22h13L20 44 2 22h13z"/></svg><em>Your system</em></a>
+  </div>
+  <p class="plate"><a href="https://thadav.com/fcf/play/">Play in your browser</a></p>
+</header>
+
+<main>
+<p class="terms">Free, with no ads and nothing to buy. One file to download, nothing to install. Version 6.0. <a href="https://github.com/davkdavk/fogcityfury/releases">Every version</a></p>
+
+<section id="campaign">
+  <div class="lead"><h2>They came in with the fog. The city went quiet.</h2>
+  <p>Roadblocks on the streets, drones over the gravel. Win the city back one district at a time: a road race, a gravel race and a rally in each. No guns in the campaign, just driving.</p></div>
+  <figure class="district"><img id="dimg" src="img/hilltop.webp" width="1280" height="720" alt="Hilltop Heights, in the game"><figcaption aria-live="polite"><strong id="dname">Hilltop Heights</strong> <span id="dtext">Where the Wardens first took the streets. A figure of eight with a bridge and steep crests.</span></figcaption></figure>
+  <ol class="route" aria-label="The seven districts, in order"><li><button type="button" data-img="hilltop" data-name="Hilltop Heights" data-text="Where the Wardens first took the streets. A figure of eight with a bridge and steep crests." aria-pressed="true"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M10.8 30.4L12.2 28.9L13.6 27.5L15.2 26.1L16.9 25.0L18.7 24.0L20.6 23.3L22.6 22.8L24.6 23.0L26.5 23.8L28.1 25.0L29.5 26.5L30.7 28.1L31.9 29.8L33.0 31.5L34.2 33.2L35.3 34.9L36.5 36.5L37.7 38.2L39.0 39.8L40.4 41.3L41.8 42.8L43.3 44.3L44.6 45.7L46.1 47.2L47.6 48.6L49.1 50.0L50.5 51.4L52.0 52.9L53.4 54.3L54.9 55.7L56.3 57.2L57.8 58.6L59.2 60.1L60.6 61.5L62.0 63.0L63.3 64.7L64.6 66.3L65.8 67.9L67.0 69.6L68.2 71.2L69.5 72.8L70.8 74.4L72.2 75.8L73.9 77.0L75.8 77.8L77.9 77.9L79.8 77.5L81.8 76.8L83.6 75.9L85.3 74.8L86.9 73.5L88.4 72.1L89.8 70.6L91.0 69.0L92.1 67.2L92.9 65.4L93.7 63.5L94.3 61.6L94.8 59.5L95.2 57.6L95.6 55.5L95.8 53.5L96.0 51.5L96.0 49.5L95.9 47.4L95.7 45.4L95.4 43.4L95.0 41.3L94.5 39.4L94.0 37.4L93.3 35.5L92.5 33.6L91.7 31.7L90.6 29.9L89.5 28.3L88.2 26.7L86.6 25.4L84.9 24.2L83.1 23.2L81.3 22.5L79.2 22.1L77.2 22.1L75.2 22.6L73.4 23.5L71.9 24.9L70.5 26.4L69.3 28.0L68.1 29.6L67.0 31.3L65.8 33.0L64.7 34.8L63.5 36.5L62.4 38.1L61.1 39.7L59.7 41.2L58.3 42.7L56.9 44.2L55.5 45.7L54.0 47.1L52.6 48.6L51.0 49.9L49.6 51.4L48.1 52.8L46.7 54.3L45.2 55.6L43.8 57.1L42.2 58.5L40.9 60.0L39.4 61.4L38.1 62.9L36.8 64.6L35.5 66.2L34.3 67.8L33.0 69.4L31.9 71.1L30.6 72.7L29.3 74.3L27.9 75.7L26.1 76.9L24.3 77.7L22.3 77.9L20.3 77.6L18.3 76.9L16.5 76.0L14.8 74.9L13.2 73.6L11.7 72.2L10.3 70.7L9.0 69.1L8.0 67.4L7.2 65.5L6.4 63.6L5.8 61.7L5.3 59.7L4.9 57.7L4.4 55.6L4.2 53.7L4.0 51.6L4.0 49.6L4.1 47.5L4.3 45.5L4.7 43.4L5.2 41.5L5.8 39.5L6.6 37.6L7.4 35.8L8.3 34.0L9.5 32.3L10.6 30.6Z"/></svg><span>Hilltop Heights</span><small>3.6 km</small></button></li><li><button type="button" data-img="bayside" data-name="Bayside Breaker" data-text="Sunset, and a causeway across the bay." aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M14.9 15.6L16.2 13.8L18.0 12.4L19.8 11.2L21.9 10.2L23.9 9.2L26.0 8.5L28.0 7.7L30.2 7.1L32.4 6.4L34.6 5.9L36.7 5.4L39.0 4.9L41.1 4.6L43.3 4.3L45.6 4.1L47.8 4.0L50.0 4.0L52.3 4.1L54.5 4.2L56.8 4.4L59.0 4.7L61.2 4.9L63.4 5.2L65.6 5.7L67.8 6.1L70.0 6.7L72.0 7.4L74.2 8.2L76.2 9.1L78.1 10.3L80.0 11.6L81.6 13.1L83.0 14.8L84.3 16.7L85.3 18.6L86.2 20.7L87.0 22.8L87.5 25.0L88.0 27.2L88.2 29.4L88.2 31.7L88.1 33.9L88.0 36.2L87.7 38.3L87.5 40.5L87.2 42.8L87.0 45.0L86.7 47.3L86.5 49.5L86.3 51.7L86.2 54.0L86.2 56.2L86.4 58.4L86.6 60.6L87.0 62.8L87.2 65.1L87.6 67.3L88.0 69.4L88.3 71.7L88.4 73.9L88.4 76.1L88.4 78.4L87.9 80.5L87.1 82.7L85.9 84.6L84.7 86.5L83.2 88.2L81.6 89.7L79.9 91.1L78.0 92.4L76.1 93.4L74.0 94.2L71.9 95.0L69.7 95.5L67.5 95.8L65.2 95.9L63.0 96.0L60.8 95.9L58.5 95.7L56.3 95.4L54.1 95.2L51.9 94.9L49.7 94.4L47.5 93.9L45.3 93.5L43.1 92.9L41.0 92.3L38.9 91.7L36.7 91.1L34.6 90.3L32.5 89.6L30.4 88.7L28.3 87.9L26.4 86.9L24.4 85.7L22.5 84.5L20.8 83.1L19.1 81.6L17.7 79.9L16.5 78.0L15.5 76.1L14.6 73.9L13.9 71.9L13.3 69.7L12.8 67.5L12.3 65.3L12.0 63.1L11.7 60.9L11.6 58.6L11.6 56.4L11.7 54.1L12.1 52.0L12.9 49.9L14.3 48.1L15.9 46.6L17.8 45.4L19.7 44.2L21.5 43.0L23.5 41.8L25.3 40.4L26.7 38.8L27.5 36.6L27.1 34.5L26.1 32.5L24.8 30.7L23.3 29.0L21.8 27.3L20.3 25.7L18.8 24.0L17.3 22.3L16.0 20.5L15.0 18.5L14.6 16.4Z"/></svg><span>Bayside Breaker</span><small>3.2 km</small></button></li><li><button type="button" data-img="midnight" data-name="Midnight Mile" data-text="The city after dark: two loops, two bridges." aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M18.9 28.8L20.8 29.7L22.2 31.0L23.5 32.6L24.6 34.3L25.7 36.1L26.7 37.7L27.8 39.5L28.8 41.2L29.9 42.9L31.1 44.5L32.1 46.2L33.2 47.9L34.3 49.7L35.3 51.3L36.4 53.0L37.5 54.8L38.6 56.5L39.8 58.1L41.0 59.7L42.2 61.3L43.4 62.9L44.5 64.6L45.8 66.1L47.2 67.5L49.0 68.6L51.0 68.6L52.7 67.5L54.1 66.1L55.5 64.6L56.6 63.0L57.8 61.3L59.0 59.7L60.2 58.1L61.3 56.5L62.5 54.8L63.6 53.1L64.7 51.4L65.7 49.7L66.8 48.0L67.8 46.2L68.9 44.5L70.0 42.9L71.2 41.2L72.2 39.5L73.3 37.8L74.3 36.1L75.4 34.4L76.5 32.7L77.8 31.1L79.2 29.7L81.1 28.8L83.0 28.8L85.0 29.4L86.9 30.2L88.5 31.2L90.1 32.5L91.6 33.9L92.7 35.5L93.6 37.3L94.3 39.2L94.8 41.1L95.2 43.1L95.5 45.1L95.7 47.1L95.9 49.1L96.0 51.1L96.0 53.1L95.9 55.1L95.7 57.1L95.3 59.1L94.8 61.1L93.9 62.9L92.8 64.6L91.6 66.1L90.0 67.5L88.5 68.8L86.8 69.9L85.0 70.7L83.1 71.2L81.1 71.1L79.3 70.0L78.0 68.6L76.7 67.0L75.5 65.3L74.5 63.6L73.4 61.9L72.3 60.2L71.2 58.6L70.1 56.9L68.9 55.2L67.8 53.5L66.8 51.8L65.7 50.1L64.7 48.3L63.6 46.6L62.5 45.0L61.4 43.3L60.2 41.6L59.0 40.0L57.9 38.4L56.7 36.7L55.5 35.1L54.2 33.5L52.8 32.1L51.0 31.1L49.1 31.1L47.3 32.1L45.9 33.5L44.6 35.1L43.4 36.7L42.2 38.2L41.0 39.9L39.8 41.5L38.7 43.2L37.6 44.9L36.5 46.6L35.4 48.2L34.3 50.0L33.3 51.7L32.2 53.4L31.1 55.1L30.0 56.8L28.8 58.4L27.8 60.1L26.7 61.8L25.6 63.5L24.5 65.2L23.4 66.9L22.1 68.5L20.8 69.9L19.1 71.0L17.1 71.2L15.2 70.7L13.3 69.9L11.6 68.9L10.0 67.6L8.5 66.2L7.3 64.7L6.2 63.0L5.3 61.2L4.7 59.2L4.3 57.3L4.2 55.3L4.0 53.3L4.0 51.3L4.1 49.2L4.3 47.2L4.4 45.2L4.8 43.2L5.1 41.3L5.6 39.3L6.3 37.4L7.2 35.6L8.4 34.0L9.8 32.5L11.4 31.3L13.1 30.2L14.9 29.4L16.8 28.8L18.9 28.8Z"/></svg><span>Midnight Mile</span><small>3.8 km</small></button></li><li><button type="button" data-img="dust" data-name="Dust Bowl" data-text="Ruins, cacti and dust devils. Out in the desert, something stirs." aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5.0 37.2L5.3 34.8L5.5 32.4L5.9 30.1L6.3 27.7L6.7 25.3L7.2 23.0L7.9 20.8L8.6 18.5L9.5 16.3L10.7 14.2L12.1 12.2L13.7 10.6L15.7 9.2L17.9 8.2L20.1 7.5L22.5 6.9L24.8 6.5L27.2 6.3L29.6 6.1L31.9 6.0L34.3 6.1L36.7 6.4L39.1 6.8L41.4 7.3L43.7 7.9L46.1 8.4L48.4 9.0L50.7 9.5L53.0 9.9L55.4 10.0L57.8 9.7L60.0 8.9L62.1 7.7L64.3 6.7L66.7 6.3L69.0 6.4L71.4 6.6L73.7 6.8L76.1 7.2L78.5 7.6L80.8 8.3L83.0 9.1L85.1 10.3L86.9 11.7L88.5 13.5L89.8 15.6L90.9 17.7L91.8 19.9L92.6 22.2L93.3 24.4L93.8 26.7L94.3 29.1L94.7 31.4L95.1 33.8L95.4 36.2L95.6 38.6L95.8 40.9L95.9 43.3L96.0 45.7L96.0 48.1L96.0 50.5L95.9 52.9L95.8 55.3L95.6 57.6L95.4 59.9L95.1 62.3L94.7 64.7L94.2 67.0L93.7 69.4L93.0 71.7L92.3 74.0L91.6 76.3L90.9 78.5L90.0 80.7L89.1 82.9L88.1 85.1L87.0 87.2L85.8 89.2L84.3 91.1L82.4 92.6L80.3 93.7L77.9 94.0L75.6 93.6L73.3 92.7L71.2 91.7L69.1 90.5L67.2 89.2L65.1 87.9L63.1 86.6L61.1 85.3L59.1 84.0L57.1 82.7L55.0 81.6L52.8 80.5L50.5 79.7L48.3 79.2L45.9 78.9L43.5 78.9L41.1 79.1L38.7 79.4L36.4 79.7L34.0 80.1L31.6 80.6L29.4 80.9L27.0 81.0L24.6 81.0L22.2 80.5L19.9 80.0L17.6 79.3L15.3 78.5L13.2 77.6L11.2 76.4L9.3 74.9L7.7 73.1L6.5 71.0L5.6 68.8L5.0 66.5L4.5 64.1L4.3 61.8L4.1 59.4L4.0 57.1L4.0 54.7L4.0 52.3L4.1 49.9L4.2 47.5L4.3 45.1L4.5 42.7L4.7 40.4L4.9 38.0Z"/></svg><span>Dust Bowl</span><small>3.1 km</small></button></li><li><button type="button" data-img="frost" data-name="Frostbite" data-text="Snow, a frozen channel and polar bears." aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M93.5 64.1L94.6 65.6L95.3 67.5L95.5 69.4L95.4 71.3L95.4 73.3L95.2 75.2L95.0 77.1L94.8 79.0L94.5 80.9L94.1 82.8L93.4 84.6L92.7 86.4L91.7 88.1L90.5 89.6L89.2 90.9L87.6 92.1L86.0 93.3L84.3 94.2L82.5 95.0L80.7 95.6L78.8 95.9L76.9 96.0L75.0 95.9L73.0 95.5L71.3 94.9L69.7 93.8L68.2 92.5L66.9 91.1L65.7 89.6L64.6 88.0L63.6 86.3L62.9 84.6L62.2 82.7L61.5 80.9L60.6 79.2L59.5 77.6L58.2 76.2L56.9 74.7L55.6 73.4L54.2 72.1L52.7 70.7L51.4 69.4L49.9 68.0L48.5 66.8L47.2 65.4L45.8 64.0L44.4 62.6L43.1 61.3L41.7 59.9L40.3 58.5L39.0 57.2L37.6 55.8L36.2 54.4L34.9 53.1L33.5 51.7L32.2 50.2L30.9 48.8L29.7 47.3L28.4 45.9L27.1 44.4L25.7 43.1L24.2 41.9L22.7 40.7L21.0 39.8L19.2 39.1L17.3 38.6L15.4 38.3L13.5 38.1L11.6 37.8L9.7 37.4L7.9 36.8L6.3 35.7L5.2 34.0L4.6 32.2L4.5 30.3L4.6 28.3L4.7 26.4L4.9 24.5L5.0 22.6L5.3 20.7L5.6 18.7L6.1 16.9L6.7 15.0L7.5 13.3L8.4 11.7L9.7 10.1L11.1 8.8L12.6 7.6L14.2 6.6L15.9 5.7L17.8 4.9L19.6 4.4L21.5 4.1L23.4 4.0L25.3 4.2L27.3 4.6L29.1 5.3L30.7 6.3L32.0 7.7L33.3 9.2L34.5 10.7L35.6 12.3L36.5 14.0L37.2 15.8L37.8 17.6L38.6 19.4L39.6 21.1L40.7 22.6L41.9 24.1L43.3 25.5L44.7 26.8L46.1 28.2L47.5 29.5L48.9 30.8L50.3 32.2L51.7 33.5L53.1 34.9L54.4 36.2L55.8 37.6L57.2 39.0L58.5 40.3L59.9 41.7L61.3 43.1L62.6 44.4L64.0 45.8L65.4 47.2L66.7 48.5L68.0 50.0L69.3 51.5L70.5 52.9L71.8 54.4L73.1 55.8L74.5 57.1L76.0 58.4L77.6 59.5L79.3 60.4L81.1 61.0L83.0 61.4L84.9 61.8L86.8 62.0L88.7 62.3L90.6 62.7L92.5 63.4Z"/></svg><span>Frostbite</span><small>3.4 km</small></button></li><li><button type="button" data-img="marine" data-name="Marine Mayhem" data-text="No road at all. Jetskis only, round the bay and through the narrows." aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M22.3 75.2L23.8 78.9L25.8 82.3L28.1 85.4L30.9 88.3L34.0 90.7L37.3 92.9L40.9 94.4L44.9 95.3L48.7 95.8L52.6 95.8L56.6 95.3L60.4 94.0L63.5 91.7L66.3 88.9L68.5 85.6L70.3 82.2L71.9 78.5L73.2 74.7L74.6 70.9L75.6 67.1L76.5 63.4L77.2 59.4L77.9 55.6L78.4 51.6L78.7 47.7L78.9 43.7L78.7 39.8L78.0 35.8L77.0 32.0L75.7 28.4L73.9 24.8L71.9 21.3L69.8 18.0L67.3 14.9L64.7 12.1L61.7 9.4L58.4 7.3L54.6 5.8L50.8 4.8L46.9 4.3L42.9 4.0L39.0 4.2L35.0 4.7L31.2 5.6L27.7 7.5L24.8 10.1L22.6 13.4L21.5 17.2L21.1 21.1L21.3 25.1L21.6 29.1L22.0 33.0L22.1 37.0L22.3 40.9L22.1 44.9L22.0 48.8L21.6 52.8L21.3 56.8L21.1 60.7L21.1 64.7L21.1 68.6L21.6 72.4Z"/></svg><span>Marine Mayhem</span><small>1.5 km</small></button></li><li><button type="button" data-img="space" data-name="Space Ring" data-text="Take all six districts and this one opens. Don’t fall off." aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M95.8 52.5L95.9 55.1L95.7 57.6L95.4 60.2L94.9 62.6L94.3 65.1L93.5 67.5L92.7 69.9L91.6 72.3L90.4 74.5L89.2 76.7L87.8 78.8L86.2 80.8L84.6 82.9L82.9 84.8L81.1 86.6L79.3 88.3L77.3 89.9L75.2 91.3L73.1 92.6L70.7 93.7L68.3 94.4L65.8 95.0L63.3 95.5L60.8 95.7L58.2 95.9L55.7 96.0L53.1 95.9L50.6 95.7L48.1 95.3L45.6 94.8L43.1 94.4L40.5 94.1L38.1 93.9L35.5 93.6L33.0 93.4L30.4 92.9L28.0 92.4L25.6 91.7L23.1 90.7L20.8 89.7L18.5 88.7L16.2 87.5L14.1 86.1L12.2 84.4L10.5 82.5L9.0 80.4L7.9 78.2L6.8 75.9L6.0 73.5L5.2 71.1L4.7 68.5L4.3 66.1L4.1 63.6L4.1 61.0L4.2 58.5L4.4 55.9L4.6 53.4L4.8 50.8L5.1 48.3L5.4 45.8L5.9 43.3L6.5 40.8L7.1 38.3L8.1 36.0L9.0 33.7L10.2 31.3L11.4 29.1L12.7 27.0L14.2 25.0L15.9 23.0L17.6 21.2L19.5 19.5L21.5 17.9L23.6 16.3L25.6 14.8L27.7 13.3L29.8 11.9L31.9 10.6L34.2 9.3L36.4 8.0L38.7 7.0L41.0 6.1L43.5 5.5L46.0 4.8L48.5 4.4L51.0 4.1L53.6 4.0L56.1 4.2L58.6 4.7L61.0 5.6L63.3 6.6L65.4 8.0L67.5 9.4L69.6 11.0L71.6 12.6L73.4 14.4L75.1 16.3L76.7 18.3L78.0 20.4L79.5 22.4L80.9 24.6L82.5 26.6L84.1 28.6L85.7 30.6L87.1 32.6L88.6 34.7L90.0 36.9L91.2 39.1L92.2 41.4L93.3 43.7L94.3 46.1L95.1 48.5L95.6 51.0Z"/></svg><span>Space Ring</span><small>2.7 km</small></button></li></ol>
+  <div class="also">
+    <p><strong>Or pick a track and go.</strong> Race nine others, chase your own ghost, or finish a race and fight the top five on foot. Summit Switchbacks, Lagoon Loop, Twin Isles and more are there from the start.</p>
+    <p><strong>Set the weather.</strong> Rain takes grip, storms take more, and in fog you can’t see the corner coming.</p>
+    <p><strong>Bring friends.</strong> Up to ten race online. Anyone can <a href="https://github.com/davkdavk/fogcityfury/blob/master/docs/PLAYING.md#running-your-own-server">run a server</a>.</p>
+  </div>
+</section>
+
+<section id="royale" class="night">
+  <img class="wide" src="img/drop.webp" width="1280" height="720" loading="lazy" alt="A fighter under a parachute above the city at sunset, the fog wall on the horizon.">
+  <div class="words"><h2>Fifty-one jump. The fog does the rest.</h2>
+  <p>Battle royale on the same islands you race on. Land on a roof, find a gun, take a car, and stay ahead of the closing fog. Some matches are at night, so look for the infrared goggles.</p>
+  <p>Play against bots or online. Domination is the other way in: two teams, three flags.</p></div>
+  <figure class="half"><img src="img/gauntlet.webp" width="1280" height="720" loading="lazy" alt="Two fighters meet in a doorway in a gauntlet map."><figcaption><h3>The gauntlet</h3>Go down and you get one duel for your life: four guns, two medkits, one way back. Pick the map, or add your own Quake 2 maps.</figcaption></figure>
+  <figure class="half"><img src="img/roam.webp" width="1280" height="720" loading="lazy" alt="A driver on foot beside a red car on the start line at sunset."><figcaption><h3>Free roam</h3>No clock and no traffic. Leave the car, hunt for hidden keys, and see what the mini Wardens do when you find them.</figcaption></figure>
+</section>
+
+<section id="make">
+  <h2>Make the next one yourself</h2>
+  <div class="tools">
+    <figure><img src="img/editor.webp" width="960" height="540" loading="lazy" alt="The event editor: an island from above, with a Warden and its rocket placed beside the road."><figcaption><h3>Tracks and moments</h3><p>Drag a road round an island and drive it straight away. Then script what happens on it: a Warden’s rocket misfires and a tower comes down as you pass.</p><p><a href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FCFEdit-Windows.exe">Editor for Windows</a> <a href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FCFEdit-Linux">Editor for Linux</a></p></figcaption></figure>
+    <figure><img src="img/painter.webp" width="1280" height="720" loading="lazy" alt="The map painter: a wooden corner being rounded, with a shelf of textures at the side."><figcaption><h3>Gauntlet maps</h3><p>Point at a wall and click a texture. Round off corners, line the bricks up, save. No level editor needed.</p><p><a href="https://github.com/davkdavk/fogcityfury/releases/latest/download/fcf_texpaint-Linux">Map painter for Linux</a></p></figcaption></figure>
+  </div>
+  <div class="engine">
+    <div><h3>Or a different game</h3>
+    <p>Fog City Fury runs on the A12 Engine, which is in the same repository: islands with roads and towns, weather, sound, networking, and OpenGL and Vulkan graphics. One include gives you all of it and none of the game.</p>
+    <p>The buggy in the picture is a whole game in 79 lines. Copy it and start there.</p>
+    <p><a href="https://github.com/davkdavk/fogcityfury/blob/master/examples/island/island.cpp">Read the example</a> <a href="https://github.com/davkdavk/fogcityfury/blob/master/docs/ENGINE.md">Engine guide</a></p></div>
+    <figure><img src="img/island.webp" width="1280" height="720" loading="lazy" alt="The example game: a blocky orange buggy on an island road, with a lantern counter."><pre><code>#include "engine/a12.h"
+
+initTracks();
+W.build(island);          // terrain, road, town
+W.collide(pos, vel, 1.0f, hit);
+W.terrain.draw(); W.props.draw();</code></pre></figure>
+  </div>
+</section>
+
+<section id="new">
+  <h2>New in 6.0</h2>
+  <ul>
+    <li><strong>Tracks load three to four times sooner.</strong> On our test machine the average went from 3.7 seconds to 1.2.</li>
+    <li><strong>The engine stands on its own.</strong> Its code is apart from the game’s, with a small second game to show it.</li>
+    <li><strong>The menu counts right.</strong> A battle royale has been 51 strong for a while. It now says so.</li>
+  </ul>
+  <p><a href="https://github.com/davkdavk/fogcityfury/blob/master/docs/RELEASES.md">Notes for every release</a></p>
+</section>
+
+<section id="keys">
+  <h2>Controls</h2>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">In the car</th><th scope="col">Keyboard</th><th scope="col">Gamepad</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Steer</th><td>A / D or arrows</td><td>Left stick</td></tr>
+    <tr><th scope="row">Accelerate, brake</th><td>W, S or arrows</td><td>Right and left trigger</td></tr>
+    <tr><th scope="row">Handbrake</th><td>Space</td><td>X</td></tr>
+    <tr><th scope="row">Nitro</th><td>Shift</td><td>Right shoulder</td></tr>
+    <tr><th scope="row">Rocket</th><td>F</td><td>Left shoulder</td></tr>
+    <tr><th scope="row">Back on the road</th><td>R</td><td>Back</td></tr>
+    <tr><th scope="row">Get out, get back in</th><td>G</td><td></td></tr>
+    </tbody></table></div>
+  <p>Keys can be changed in the options (F1). On a phone the buttons are on the screen. <a href="https://github.com/davkdavk/fogcityfury/blob/master/docs/PLAYING.md">The player’s guide</a> has the rest.</p>
+  <h3>If it doesn’t start</h3>
+  <p><strong>Windows</strong> may warn about an unknown publisher: choose More info, then Run anyway. It needs a 64-bit PC with OpenGL 3.3. There is a <a href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FogCityFury-Vulkan-Windows.exe">Vulkan version</a> too.</p>
+  <p><strong>Linux</strong>: make the file executable first (<code>chmod +x FogCityFury-Linux</code>). There is a <a href="https://github.com/davkdavk/fogcityfury/releases/latest/download/FogCityFury-Vulkan-Linux">Vulkan version</a> too.</p>
+  <p><strong>Android</strong>: allow installing from your browser when it asks. Android 5.0 or later.</p>
+</section>
+</main>
+<footer><p>Fog City Fury is free software under the GPL, version 3 or later. <a href="https://github.com/davkdavk/fogcityfury">Source</a> <a href="https://github.com/davkdavk/fogcityfury/blob/master/CREDITS.md">Credits</a> <a href="https://github.com/davkdavk/fogcityfury/issues">Report a problem</a></p></footer>
+<script src="site.js"></script>
+</body>
+</html>

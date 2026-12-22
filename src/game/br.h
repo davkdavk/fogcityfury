@@ -1153,7 +1153,7 @@ static void results() {
 static void titleScreen() {
     float Wd = ui.W; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), org(1, 0.5f, 0.1f);
     ui.text(Wd / 2, 100, 12, yel, "PUB DICK'S", 1, 1, 0.12f); ui.text(Wd / 2, 210, 24, org, "BG", 1, 1, 0.12f);
-    ui.text(Wd / 2, 410, 3, white, "25 DROP IN.  LAST ONE STANDING SHOUTS THE BAR.", 1);
+    ui.text(Wd / 2, 410, 3, white, (std::to_string(players) + " DROP IN.  LAST ONE STANDING SHOUTS THE BAR.").c_str(), 1);
     if (fmodf(T, 1.0f) < 0.65f && !touchOn) ui.text(Wd / 2, 520, 5, white, P("PRESS ENTER TO DROP IN", "PRESS {A} TO DROP IN"), 1);
     if (!touchOn) ui.text(Wd / 2, 580, 3.2f, V3(1, 0.82f, 0.15f), P("O: PLAY ONLINE  (25 A MATCH)", "{Y} PLAY ONLINE  (25 A MATCH)"), 1);
     if (!touchOn) ui.text(Wd / 2, 630, 2.6f, V3(0.5f, 0.9f, 1), P("F1: OPTIONS AND CONTROLS      M: MUSIC      ESC: QUIT", "{X} OPTIONS AND CONTROLS"), 1);
