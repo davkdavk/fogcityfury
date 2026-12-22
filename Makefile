@@ -66,6 +66,10 @@ vulkan: fogcityfury-vk
 fogcityfury-vk: src/game.cpp $(wildcard src/*.h src/*/*.h) $(wildcard src/rt/*.comp)
 	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lm
 
+# 6.0 a whole small game on the engine alone (examples/island), to copy from
+island: examples/island/island.cpp $(wildcard src/*/*.h)
+	$(CXX) $(CXXFLAGS) -w -Isrc $(SDL_CFLAGS) -o $@ examples/island/island.cpp $(SDL_LIBS) -lGL -lm
+
 # the event editor: the same engine, opening straight into the event editor (src/tools/evedit.h)
 fcfedit: src/game.cpp $(wildcard src/*.h src/*/*.h)
 	$(CXX) $(CXXFLAGS) -DFCF_EVEDIT_APP $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm

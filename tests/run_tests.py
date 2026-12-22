@@ -5951,5 +5951,41 @@ def dolphins_leap_higher_with_a_little_variety():
     check(e["leapApexK"] == d["leapApexK"], "the same leaps every run", (e["leapApexK"], d["leapApexK"]))
 
 
+@test
+def the_layers_only_reach_down():
+    """6.0: src/ is in layers (docs/MODULES.md): a file includes its own folder and the ones under it, never one above. The
+    two old exceptions are named; the list may only get shorter. And everything lies in a layer."""
+    order = ["data", "private", "platform", "base", "engine", "actors", "game", "tools"]
+    old = {("actors/combat.h", "game/mech.h"), ("actors/combat.h", "game/wardenfx.h")}
+    src = os.path.join(ROOT, "src"); up, seen = [], set()
+    for d, _, fs in os.walk(src):
+        for f in fs:
+            rel = os.path.relpath(os.path.join(d, f), src).replace(os.sep, "/")
+            if "/" not in rel or not f.endswith(".h") or rel.split("/")[0] not in order[2:]: continue
+            for inc in re.findall(r'^\s*#\s*include\s+"([^"]+)"', open(os.path.join(src, rel), encoding="utf-8", errors="replace").read(), re.M):
+                to = os.path.normpath(os.path.join(os.path.dirname(rel), inc)).replace(os.sep, "/")
+                if to.split("/")[0] not in order: continue
+                if order.index(to.split("/")[0]) > order.index(rel.split("/")[0]): (seen.add if (rel, to) in old else up.append)((rel, to))
+    check(not up, "no file reaches up", up)
+    check(seen == old, "an exception that is gone comes off the list", sorted(old - seen))
+    loose = [f for f in os.listdir(src) if f.endswith(".h")]
+    check(not loose, "no header lies outside the layers", loose)
+
+
+@test
+def the_engine_stands_without_the_game():
+    """6.0: a12.h, the engine's front door, brings in nothing of actors/, game/ or tools/; and a whole small game made from
+    it alone (examples/island) builds, drives itself round three islands and gathers every lantern, the same way each time."""
+    out = os.path.join(tempfile.mkdtemp(), "island"); src = os.path.join(ROOT, "examples", "island", "island.cpp")
+    p = subprocess.run(["g++", "-std=c++17", "-MM", "-Isrc", src], capture_output=True, text=True, cwd=ROOT)
+    bad = [w for w in p.stdout.split() if re.search(r"src/(engine/\.\./)?(actors|game|tools)/", os.path.normpath(w) if w != "\\" else "")]
+    check(p.returncode == 0 and not bad, "nothing of the game's is read", bad or p.stderr[-300:])
+    p = subprocess.run("g++ -std=c++17 -O2 -w -Isrc $(sdl2-config --cflags) -o %s %s $(sdl2-config --libs) -lGL -lm" % (out, src), shell=True, capture_output=True, text=True, cwd=ROOT)
+    check(p.returncode == 0, "it builds", p.stderr[-400:])
+    for i in range(3):
+        a, b = [subprocess.run([out, "--sim", "200", "--island", str(i)], capture_output=True, text=True).stdout for _ in range(2)]
+        check(json.loads(a)["found"] == 8, "every lantern on island %d" % i, a.strip()); check(a == b, "the same again", (a, b))
+
+
 if __name__ == "__main__":
     sys.exit(main())

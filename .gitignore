@@ -44,3 +44,4 @@ __pycache__/
 # 6.0 the quicker local build (make dev)
 /build/
 /fogcityfury-dev
+/island

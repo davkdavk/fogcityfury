@@ -45,6 +45,7 @@ anything fails or isn't covered here: stop, change nothing, report.
     src/data/         pictures, models, sounds, maps and ready-made shaders as arrays: made by tools/, never edited or read
     src/server.cpp src/brserver.cpp   the dedicated server      src/wsbridge.cpp   browser players into the UDP lobbies
     A file uses its own folder and those above it in this list, never one below (docs/MODULES.md; a test checks it).
+    src/engine/a12.h  the engine's front door: one include, none of the game     examples/island  a small game made from it
     tests/run_tests.py  every test     events/  stock event files     deploy/  lobby scripts     web/  the browser page
     xenon/            the 360 port tools        android/  the Android project     tools/  helper scripts
 
