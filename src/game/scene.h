@@ -74,6 +74,13 @@ static void bakeProbes() {
                 float* o = &g_probe[((z * 4 + q) * 6 + k) * 4]; o[0] = sum.x / NR; o[1] = sum.y / NR; o[2] = sum.z / NR; o[3] = sky / NR; } } }
 }
 static V3 g_zoneEye(0, 0, 0); static bool g_zoneEyeSet = false;
+static bool heatCone() {   // (6.2 is the IR goggles' cone drawn here? Not on phones)
+#ifdef FCF_GLES
+    return false;
+#else
+    return gl4on && camDepFBO;
+#endif
+}
 static uint8_t g_zoneNearDark[8];   // (6.2 which of the rooms the shaders know of are dark)
 static bool dayZone(const float* z) { for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; if (fabsf(q[0] + q[3] * q[6] * 0.5f - z[0]) < 0.5f && fabsf(q[1] + q[4] * q[6] * 0.5f - z[2]) < 0.5f) return true; } return false; }   // (6.2 a tower's: lit through its windows)
 static void pickIndoors(V3 cam) {
@@ -98,7 +105,7 @@ static void setIndoors(Prog& p) {
     if (g_probeN > 0 && !g_noProbes) p.v4n("uProbe", g_probeN * 24, g_probe); p.f1("uProbesOn", g_probeN > 0 && !g_noProbes ? 1.0f : 0.0f);   // (4.4 the rooms' light probes)
     char nm[24]; p.i1("uZones", g_zoneN); p.i1("uILights", g_ilN); p.f1("uCamIn", getenv("FCF_DEBUG_INDOOR") && atoi(getenv("FCF_DEBUG_INDOOR")) >= 2 && atoi(getenv("FCF_DEBUG_INDOOR")) != 3 ? (float)atoi(getenv("FCF_DEBUG_INDOOR")) : g_camIn);
     for (int i = 0; i < g_zoneN; i++) { const float* z = g_zone[i];
-        snprintf(nm, sizeof nm, "uZoneA[%d]", i); p.v4(nm, z[0], z[1], z[2], z[3]); snprintf(nm, sizeof nm, "uZoneB[%d]", i); p.v4(nm, z[4], z[5], z[6], g_zoneNearDark[i] && !(kit::irK > 0.3f && !(gl4on && camDepFBO)) ? 2.0f : dayZone(z) ? 1.0f : 0.0f);   // (0 lamp-lit, 1 lit by the day, 2 dark)
+        snprintf(nm, sizeof nm, "uZoneA[%d]", i); p.v4(nm, z[0], z[1], z[2], z[3]); snprintf(nm, sizeof nm, "uZoneB[%d]", i); p.v4(nm, z[4], z[5], z[6], g_zoneNearDark[i] && !(kit::irK > 0.3f && !heatCone()) ? 2.0f : dayZone(z) ? 1.0f : 0.0f);   // (0 lamp-lit, 1 lit by the day, 2 dark)
         snprintf(nm, sizeof nm, "uZoneC[%d]", i); p.v4(nm, z[7], z[8], z[9], z[10]); }
     for (int i = 0; i < g_ilN; i++) { const float* l = g_il[i]; snprintf(nm, sizeof nm, "uILP[%d]", i); p.v4(nm, l[0], l[1], l[2], l[3]); snprintf(nm, sizeof nm, "uILC[%d]", i); p.v4(nm, l[4], l[5], l[6], 0); }
 #else
