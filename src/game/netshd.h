@@ -71,7 +71,7 @@ static bool netChooser() { const net::Showdown& m = nc.sd; return netSlot == 0 |
 static net::FootState netFootOf(const Fighter& f) {
     net::FootState s; memset(&s, 0, sizeof s);
     s.x = f.pos.x; s.y = f.pos.y; s.z = f.pos.z; s.vx = f.vel.x; s.vz = f.vel.z; s.yaw = f.yaw;
-    s.hp = (uint8_t)clampf(ceilf(f.hp), 0, 255); s.armour = (uint8_t)clampf(ceilf(f.armour), 0, 255); s.gun = (uint8_t)f.gun; s.fireSeq = (uint8_t)(f.shots & 255);
+    s.hp = lz::burnt(f) ? (uint8_t)(200 + f.burnC) : (uint8_t)clampf(ceilf(f.hp), 0, 255); s.armour = (uint8_t)clampf(ceilf(f.armour), 0, 255); s.gun = (uint8_t)f.gun; s.fireSeq = (uint8_t)(f.shots & 255);
     s.flags = (f.on ? net::FF_ON : 0) | (f.arrived ? net::FF_ARRIVED : 0) | (f.alive ? net::FF_ALIVE : 0) | (f.aim > 0.5f ? net::FF_AIM : 0) | (f.rollT > 0 ? net::FF_ROLL : 0) | (f.sprinting ? net::FF_SPRINT : 0) | (f.gibbed ? net::FF_GIB : 0) | (f.reloadT > 0 ? net::FF_RELOAD : 0);
     s.target = f.target >= 0 && f.target < NFIGHT && nfoot[f.target].slot >= 0 ? (uint8_t)nfoot[f.target].slot : net::NOBODY;
     s.killedBy = f.hitBy >= 0 && f.hitBy < NFIGHT && f.hitBy != f.id && f.hitByT < 8 && nfoot[f.hitBy].slot >= 0 ? (uint8_t)nfoot[f.hitBy].slot : net::NOBODY;
@@ -119,6 +119,7 @@ static void netRemoteFire(Fighter& f) {
         Shell s = { o + fw * 0.4f, to * ROCKET_V, ROCKET_LIFE, 0, f.id }; s.fake = true; shells.push_back(s); return;
     }
     float bt = rayWorld(o, d, g.range, true); if (f.target >= 0 && tgtAlive(f.target)) bt = std::min(bt, len(tgtPos(f.target) - o));
+    if (f.gun == G_SNIPER) { lz::fire(o, o + d * bt, f.id); return; }
     spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);
 }
 
@@ -175,7 +176,7 @@ static void netShdFrame(float dt) {
         int i = netLocal[k]; if (i < 0) continue; Fighter& f = fighters[i]; if (!f.remote) continue; NetFoot& n = nfoot[i]; const net::FootState& s = m.f[k];
         f.place = m.place[k]; f.kills = m.kills[k];
         if (m.place[k] && f.alive) {   // the server has them down (they fell, or they left)
-            f.alive = false; f.deadT = 0; f.hp = 0; f.target = -1; sfx(f.pos, 110, 0.5f, 0.6f, 0, -40); if (s.flags & net::FF_GIB) gibFighter(f, f.pos + yawDir(f.yaw) * 1.5f);
+            f.alive = false; f.deadT = 0; f.hp = 0; f.target = -1; sfx(f.pos, 110, 0.5f, 0.6f, 0, -40); if (s.hp >= 200) lz::ignite(f, s.killedBy < net::SD_FIGHT ? netLocal[s.killedBy] : -1); else if (s.flags & net::FF_GIB) gibFighter(f, f.pos + yawDir(f.yaw) * 1.5f);
             char b[64]; snprintf(b, sizeof b, "%s IS DOWN", f.name); say(b, SAY_INFO, 2.5f);
         }
         f.arrived = s.flags & net::FF_ARRIVED;
@@ -194,7 +195,7 @@ static void netShdFrame(float dt) {
             if (!netLocalFighter(v)) continue; Fighter& t = fighters[v]; int kv = nfoot[v].slot; uint16_t more = (uint16_t)(s.dealt[kv] - n.dealtSeen[kv]);
             if (n.seen && more > 0 && more < 30000 && shdPhase == SH_FIGHT && t.on && t.alive) {
                 V3 d = t.pos - f.pos; d.y = 0; d = len(d) > 0.01f ? norm(d) : V3(0, 0, 1); bool grenade = more >= 5000;   // a hit that big can only be a grenade going off beside them
-                damageFighter(t, more / 10.0f, i, d); if (grenade && !t.alive) gibFighter(t, t.pos - d * 1.5f);
+                lz::burnShot = more >= 3000 && more < 5000; damageFighter(t, more / 10.0f, i, d); lz::burnShot = false; if (grenade && !t.alive) gibFighter(t, t.pos - d * 1.5f);
             }
             n.dealtSeen[kv] = s.dealt[kv];
         }

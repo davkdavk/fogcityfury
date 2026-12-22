@@ -14,6 +14,8 @@
 // and moves between covers; one of each group works round your flank while the others pin you. Their plating sheds
 // pistol and SMG rounds at range (foot.h, plateK). Every choice comes from hashes and the race state, never grng.
 #pragma once
+namespace jetdrop { struct M; }
+namespace brw { static void snipe(jetdrop::M& m, float dt); static void downed(const jetdrop::M& m); }   // (6.2 brwardens.h: the battle royale's)
 namespace jetdrop {
 
 enum St { ROOF, JET, DOWN, AWAY };
@@ -22,6 +24,7 @@ struct M { V3 roof, land, p; float yaw = 0, t = 0, wait = 0, stride = 0, aim = 0
     // 2.9 lz: where the sniper's laser rests (it trails you); cov, peek: the cover and the step out of it; charge: the glow before a burst
     V3 lz, cov, peek; float laserT = 0, tacT = 0, charge = 0, run = 0, seenT = 0, fireT = 0; int tac = T_NONE, peeks = 0, burst = 0, grp = 0, seq = 0;
     bool flank = false, laserOn = false, toned = false, inCover = false;
+    bool br = false; int tg = -1;   // 6.2 the battle royale's (brwardens.h): down out of the sky onto its roof, after anyone; who
     bool roam = false;   // 2.9.9.28 free roam put it there (not a track event): it leaves after a while, or once you're far off
     bool mg = false; float mgCD = 1.5f, mgT = 0, mgCharge = 0; int mgLeft = 0, mgSeq = 0; };   // 2.9.6 a machine gun: bursts at the car
 static std::vector<M> ms;
@@ -202,13 +205,15 @@ static void step(float dt) {
         M& m = ms[i]; m.t += dt; m.hurtT = std::max(0.0f, m.hurtT - dt);
         if (m.st == ROOF && m.stay && m.roam) { V3 you = me.on ? me.pos : player.pos;   // (free roam's: gone after two and a half minutes, a minute if you stay in the car, or once you're 200 m off)
             if (m.t > 150 || (!me.on && m.t > 60) || flatDist(m.p, you) > 200) { m.st = AWAY; m.t = 0; m.laserOn = false; tone(180, 0.9f, 0.35f * nearK(m.p), 1, 260); } }
+        if (m.br && m.st == ROOF) { brw::snipe(m, dt); i++; continue; }
         if (m.st == ROOF && m.stay) { if (m.mg && !me.on) mgFire(m, dt); else snipe(m, dt); i++; continue; }   // a sniper: it keeps the roof (2.9.6 with a machine gun: at the car)
         if (m.st == ROOF) { if (m.t >= m.wait) { m.st = JET; m.t = 0; tone(180, 0.9f, 0.35f * nearK(m.p), 1, 260); } }
         else if (m.st == JET) {   // out and down: an arc from the roof to the ground, a little up first
             float u = clampf(m.t / JET_T, 0, 1), e = u * u * (3 - 2 * u);
             m.p = m.roof + (m.land - m.roof) * e; m.p.y = m.roof.y + (m.land.y - m.roof.y) * (u * u) + 5.0f * sinf(u * 3.14159f) * (1 - u * 0.4f);
             flames(m.p, m.yaw);
-            if (u >= 1) { m.st = DOWN; m.t = 0; m.p = m.land; landed++; for (int k = 0; k < 10; k++) spawn(m.p + V3(0, 0.3f, 0), V3(grng.r(-3, 3), grng.r(0.5f, 2), grng.r(-3, 3)), 1.0f, 0.5f, 1.6f, V3(0.55f, 0.5f, 0.45f), 0.5f, 0, 0.3f); }
+            if (u >= 1 && m.br) { m.st = ROOF; m.t = 0; m.p = m.roof = m.land; m.snipeCD = 1.5f; landed++; }
+            else if (u >= 1) { m.st = DOWN; m.t = 0; m.p = m.land; landed++; for (int k = 0; k < 10; k++) spawn(m.p + V3(0, 0.3f, 0), V3(grng.r(-3, 3), grng.r(0.5f, 2), grng.r(-3, 3)), 1.0f, 0.5f, 1.6f, V3(0.55f, 0.5f, 0.45f), 0.5f, 0, 0.3f); }
         } else if (m.st == DOWN) {   // turn to you; once you are close, one shot just ahead of the car
             V3 to = player.pos - m.p; to.y = 0; float d = len(to);
             if (d > 0.5f && m.tac == T_NONE) { float want = atan2f(to.x, to.z), dd = want - m.yaw; while (dd > 3.14159f) dd -= 6.28318f; while (dd < -3.14159f) dd += 6.28318f; m.yaw += clampf(dd, -2.5f * dt, 2.5f * dt); }
@@ -264,7 +269,7 @@ static int count() { return (int)ms.size(); }
 static V3 posOf(int idx) { return idx >= 0 && idx < (int)ms.size() ? ms[idx].p : V3(); }
 static bool firstAt(V3& p) { if (ms.empty()) return false; p = ms[0].p; return true; }
 static void kill(int idx, V3 dir) {   // down: it comes apart into Warden pieces (foot.h does a mini Warden's), off the roof if it was up there
-    M& m = ms[idx]; Fighter t; t.on = true; t.mini = true; t.pos = m.p; t.paint = 0; gibFighter(t, m.p - dir * 2.0f + V3(0, 0.5f, 0));
+    M& m = ms[idx]; Fighter t; t.on = true; t.mini = true; t.pos = m.p; t.paint = 0; gibFighter(t, m.p - dir * 2.0f + V3(0, 0.5f, 0)); if (m.br) { const M was = m; ms[idx] = ms.back(); ms.pop_back(); downed++; brw::downed(was); return; }
     downed++; say("MINI WARDEN DOWN!", SAY_GOOD, 1.4f); ms[idx] = ms.back(); ms.pop_back();
 }
 static void hurt(int idx, float dmg, V3 dir, bool mine) {

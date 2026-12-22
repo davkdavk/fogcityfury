@@ -102,6 +102,7 @@ struct Fighter {
     // online: remote if somebody else's game simulates this fighter. Health belongs to the victim's game: ours only reports what it dealt
     bool remote = false; float dealtTo[NSLOT] = {}; uint16_t claim = 0; size_t pathI = 0;   // dealtTo[i]: the damage this (locally run) fighter has done to remote fighter i so far; claim: the pick-ups it stands on
     // the showdown, before the fight: the car has reached the ring; where along the track a bot's car is to stop
+    float burnT = -1; int burnBy = -1; uint8_t burnC = 0;   // 6.2 laser.h: its chest alight, for how long (-1: not); who lit it; the colour
     bool gibbed = false;   // blown apart by a grenade: there is no body left to draw
     bool arrived = false, leftRoad = false; V3 park, drvAim; float stopS = 0, lockT = 0, drvT = 0;   // (a bot: leftRoad once it has turned off the road for the ring; park: where its car is to stop)   // lockT: seconds until "you cannot use that yet" may be said again
 };

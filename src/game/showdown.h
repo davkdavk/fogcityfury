@@ -673,6 +673,7 @@ static void footFrame(float dt) {
     for (auto& f : fighters) {
         if (!f.on) continue; if (f.remote) { if (br::net) br::netStepRemote(f, dt); else if (!f.mini) netStepRemote(f, dt); continue; } FootIn in;   // (a remote mini Warden: netroam.h moves it)
         if (act && f.alive) { if (f.mini) in = mini::think(f, dt); else if (f.bot) in = &f == &me && !showdownOn && exploreMode ? mini::youThink(f, dt) : botThink(f, dt); else if (!(simMode && heldKeys.empty() && fingers.empty() && !tstick.on && !taim.on)) in = readFootInput(footTurn, dt); else if (&f == &me && cliAds) { in.ads = in.fire = true; footAdsNow = true; } else if (&f == &me && cliHip) in.fire = true; }   // (--ads, tests: down the sights, firing; --hipfire: firing from the hip, the lock-on aiming)
+        if (&f == &me && lz::camT > 0.35f && f.alive && (in.fire || in.jump || in.mx * in.mx + in.mz * in.mz > 0.1f)) lz::letGo();   // (6.2 watching one you lit: anything you press brings you back)
         if (br::air(f.id) || br::maybeChute(f, in)) { br::stepAir(f, in, dt); continue; }   // (in the plane, falling, under the canopy: br.h. 5.2.2 or a canopy opened falling off a roof)
         if (&f == &me && jet::isRiding()) { jet::stepGun(in, dt, canFire); continue; }   // (3.6.10.25 sat on the jetski: jetski.h moves you; 3.6.10.33 and your gun there)
         stepFighter(f, in, dt, canFire, canMove);
@@ -769,10 +770,10 @@ static void footReset() {
 // 2.9.9.27 the AK's scope: with it raised (down the sights), you look through it from your eye. scopeK: how far into
 // the scope (0 out, 1 in); scopeEye: where your eye is
 static bool scopeWanted() { return me.on && me.alive && !shdSpectate && gunScoped(gunInHand(me)) && footAdsNow; }
-static float scopeK() { if (!me.on || !me.alive || shdSpectate || !gunScoped(gunInHand(me))) return 0; float u = clampf(scopeEase, 0, 1); return u * u * (3 - 2 * u); }
+static float scopeK() { if (lz::camOn() || !me.on || !me.alive || shdSpectate || !gunScoped(gunInHand(me))) return 0; float u = clampf(scopeEase, 0, 1); return u * u * (3 - 2 * u); }
 static V3 scopeEye() { V3 D(sinf(footYaw) * cosf(footPitch), -sinf(footPitch), cosf(footYaw) * cosf(footPitch)); return me.pos + V3(0, footEyeY(me), 0) + D * 0.2f; }
 static bool scopeSeen() { return scopeK() > 0.62f; }
-static float holoK() { if (!me.on || !me.alive || shdSpectate || opticOn(me) != 1 || !kit::takesOptic(gunInHand(me))) return 0; float u = clampf((footAdsK - 0.15f) / 0.7f, 0, 1); return u * u * (3 - 2 * u); }   // (5.7.2 the holographic sight up at your eye)   // (your own body hidden once the camera is up at your head)
+static float holoK() { if (lz::camOn() || !me.on || !me.alive || shdSpectate || opticOn(me) != 1 || !kit::takesOptic(gunInHand(me))) return 0; float u = clampf((footAdsK - 0.15f) / 0.7f, 0, 1); return u * u * (3 - 2 * u); }   // (5.7.2 the holographic sight up at your eye)   // (your own body hidden once the camera is up at your head)
 // where your eye sits off the scope's axis (in the scope's radii, 0 on it): it lags as you turn, bobs as you move and
 // drifts as you breathe, so the tube's shadow creeps in on that side. scopeByPost: the picture's last pass drew the
 // scope's glass and eyepiece (else the HUD draws a plain mask)
@@ -796,12 +797,13 @@ static float camJerkSum = 0, camJerkMax = 0; static int camJerkN = 0;   // (6.1 
 static int q2LiftCarried = 0;   // (5.1.9 tests: frames someone was carried by a Quake 2 lift)
 static int feetN = 0, feetDeepB = 0, feetDeepA = 0; static float feetMaxA = 0;   // (5.1.9 tests)
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
+    if (lz::camera(eye, tgt, up, fov, dt)) return;   // (6.2 the chest alight)
     if (br::camera(eye, tgt, up, fov, dt)) return;   // (in the plane: br.h)
     static V3 eyeS; static bool init = false; static float lastT = -1;
     const Fighter* s = shdSpectate ? &fighters[shdWatch] : &me; float yaw = footYaw, pitch = footPitch - footKick * 0.035f, dist = (footOldMove ? 4.6f : 3.7f) - 0.9f * s->aim + (s->sprinting ? 0.4f : 0.0f), shoulder = s->alive ? 0.6f : 0.0f;   // (3.9.0 in closer over the shoulder)
     if (br::air(0) && me.alive) { dist = 11; shoulder = 0; }   // (falling or under the canopy: further back, to see it and the ground)
     if (!shdSpectate && footAdsK > 0.01f) { dist += (2.1f - dist) * footAdsK; shoulder += 0.4f * footAdsK; }   // down the sights: in close over the shoulder
-    if (showdownOn && !shdSpectate && !me.alive && me.deadT > 1.8f) for (auto& f : fighters) if (f.on && f.alive) { s = &f; break; }            // you are out: watch the others
+    if (showdownOn && !shdSpectate && !me.alive && me.deadT > 1.8f + lz::extra(me)) for (auto& f : fighters) if (f.on && f.alive) { s = &f; break; }            // you are out: watch the others
     if (showdownOn && shdPhase == SH_OVER && shdWinner >= 0) { s = &fighters[shdWinner]; yaw = s->yaw + (float)M_PI + 0.5f * sinf(shdOverT * 0.45f); pitch = 0.10f; dist = 4.4f; shoulder = 0; }
     { float u = clampf((-pitch - 0.5f) / 0.95f, 0, 1); u = u * u * (3 - 2 * u); dist *= 1 - 0.3f * u; shoulder += 0.75f * u; }   // (2.9.9.28 looking up: the camera comes in a little and out to the side, so it stays over the ground and you see the sky past your shoulder, not your arm)
     V3 D(sinf(yaw) * cosf(pitch), -sinf(pitch), cosf(yaw) * cosf(pitch)), pivot = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0) + yawRight(yaw) * (shoulder * (optShoulder ? -1.0f : 1.0f));   // (2.9.9.26 the Options page can put the camera over your left shoulder: you on the right of the screen)

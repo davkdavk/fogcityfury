@@ -105,6 +105,7 @@ static void racePoints();     // 5.5.0 points for a campaign or career race (cam
 #include "game/marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
 namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static bool canTake(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
 #include "game/br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
+#include "game/brwardens.h"   // 6.2 its sniper Wardens, down onto the roofs
 #include "game/ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
 #include "game/elemental.h"   // 2.9.9.20 the Sand Elemental
 #include "game/eyeball.h"   // 2.9.9.24 Eyeball Nate, up out of the sand in free roam
@@ -368,6 +369,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--nossr") g_noSSR = true;   // (3.6.10.22 reflections of the sky only, to compare)
         else if (a == "--nowalltex") g_noWallTex = true; else if (a == "--nowallphoto") walltex::off = true; else if (a == "--wallphoto" && i + 1 < argc) walltex::every = atoi(argv[++i]);   // (5.5.1 the drawn walls, to compare)   // (3.8.3 the walls' patterns from the shader, to compare)
         else if (a == "--noglass") ualb::glassOff = true;   // 5.6.0 the fighters' chests solid, as they were
+        else if ((a == "--killchest" || a == "--chestme") && i + 1 < argc) { lz::cliMe = a == "--chestme"; lz::cliAt = (float)atof(argv[++i]); }   // 6.2 tests: a chest lit, S seconds in
         else if (a == "--killhead" && i + 1 < argc) cliKillHead = (float)atof(argv[++i]);   // 5.6.0 tests: a headshot kill, S seconds in
         else if (a == "--gear") cliGear = true;
         else if (a == "--optic" && i + 1 < argc) cliOptic = atoi(argv[++i]); else if (a == "--supp") cliSupp = true; else if (a == "--heat") kit::cliHeat = true; else if (a == "--goggles") kit::cliGoggles = 1; else if (a == "--heatring" && i + 1 < argc) { kit::cliHeat = true; kit::cliHeatR = (float)atof(argv[++i]); } else if (a == "--strike" && i + 1 < argc) cliStrike = (float)atof(argv[++i]);   // 5.7.0 tests   // 5.6.1 tests: everyone in all four pieces of armour
@@ -869,6 +871,7 @@ int main(int argc, char** argv) { interior::init();
         bool onTape = false;
 #endif
         if (!onTape && slowT > 0) { slowT -= dt; dt *= 0.3f; }   // slow motion on a wreck
+        if (!onTape) dt *= lz::clock(dt);   // (6.2 bullet time)
 #ifdef FCF_GFX_XSDK
         uint64_t updateBegin = plat::ticks();
 #endif

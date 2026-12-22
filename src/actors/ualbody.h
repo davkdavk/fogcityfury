@@ -55,7 +55,7 @@ static void globals(const PoseL& P, M4 G[NJ]) {
 }
 // the clips by name
 // tests
-static struct Stats { int goggles = 0; int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; int glassBodies = 0, hearts = 0, kneels = 0, headless = 0; float bpm = 0; } stats;   // (5.6.0 glassBodies: drawn through their glass chests; hearts: hearts drawn; kneels: frames a headless body knelt or fell; bpm: your heart's pace)   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
+static struct Stats { int goggles = 0; int drawn = 0, posed = 0, bad = 0; float handErr = 0; int lastClip = -1; int gpu = 0, backs = 0, lastDir = -1, carried = 0, rtBodies = 0, punches = 0; int glassBodies = 0, hearts = 0, kneels = 0, burns = 0, headless = 0; float bpm = 0; } stats;   // (5.6.0 glassBodies: drawn through their glass chests; hearts: hearts drawn; kneels: frames a headless body knelt or fell; bpm: your heart's pace)   // (carried: 3.9.4 drawn with the gun in the right hand alone; rtBodies: posed for the ray tracer)   // (lastDir: 3.9.3 of the eight-way clips, the one most in the last pose)
 // 3.9.7 (the user, marking a screenshot: "his feet need to go at the lowest green dot. bum on the line above and hands where
 // the top dot is on the handle grips"): where on the jetski the rider sits, puts his feet and holds on, in the ski's own
 // frame (x to its left, y up, z forward), measured from its model's vertices (jetski.h sets them for the model drawn);
@@ -82,7 +82,7 @@ static void poseFighter(const Fighter& f, const Pose& P, PoseL& o) {
     const float phase = f.stride / (2 * (float)M_PI);   // (a stride's whole cycle: two footfalls, as foot.h counts them)
     const float ma = f.moveAng; const float fwdK = clampf(1 - fabsf(ma) / 0.6f, 0, 1);   // (how nearly forward: the walk and the sprint have one way only)
     int top = C_IDLE;
-    if (!f.alive && f.headOff) { sample(C_IDLE, 0, o); top = C_IDLE; }   // (5.6.0 headless: from standing, it kneels and falls, kneelFall)
+    if (!f.alive && (f.headOff || lz::burnt(f))) { sample(C_IDLE, 0, o); top = C_IDLE; }   // (5.6.0 headless: from standing, it kneels and falls, kneelFall)
     else if (!f.alive) { int dc = (f.id & 1) ? C_DEATH2 : C_DEATH; sample(dc, f.deadT, o); top = dc; }   // (3.9.3 two ways to fall)
     else if (f.riding) { sample(C_SIT, T, o); top = C_SIT; }
     else if (f.swim && C_SWIM >= 0) { int c = sp > 0.6f || C_SWIMIDLE < 0 ? C_SWIM : C_SWIMIDLE; sample(c, c == C_SWIM ? f.strokePh * clipLen(C_SWIM) : T + f.id * 0.7f, o); top = c; }   /* (5.4.0 the strokes in step with how far it swims) */   // (3.9.10 in deep water)
@@ -341,7 +341,7 @@ static float heartPh[64 + NSLOT], heartT[64 + NSLOT];
 static float beat(float ph) { float f = ph - floorf(ph); return std::max(expf(-powf((f - 0.03f) / 0.035f, 2)), 0.6f * expf(-powf((f - 0.21f) / 0.04f, 2))); }
 // a headless body: it drops to its knees (the shins on the ground behind, the thighs upright, slumped a little and
 // swaying), then pitches forward over them onto its front
-static void kneelFall(const Fighter& f, M4 G[NJ], float t) {
+static void kneelFall(const Fighter& f, M4 G[NJ], float t, float arch = 0) {   // (6.2 arch: laser.h, the chest alight: on its knees it bends back instead, its arms thrown out, and rises)
     const V3 up(0, 1, 0), fwd(sinf(f.yaw), 0, cosf(f.yaw)), ax = norm(cross(up, fwd));
     auto P = [&](int j) { return V3(G[j].m[12], G[j].m[13], G[j].m[14]); };
     auto turn = [&](int j, V3 pv, float a) { M4 R = qm(qaxis(ax, a), V3()); G[j] = mul(mul(translate(pv), mul(R, translate(pv * -1))), G[j]); };
@@ -349,7 +349,9 @@ static void kneelFall(const Fighter& f, M4 G[NJ], float t) {
     const float hipY = (P(15).y + P(19).y) * 0.5f, dy = (f.pos.y + l1 * 0.97f + 0.06f - hipY) * k; for (int j = 0; j < NJ; j++) G[j].m[13] += dy;
     for (int sd = 0; sd < 2; sd++) { const int th = sd ? 19 : 15, ft = th + 2, bl = th + 3; const V3 hip = P(th), foot = P(ft), tgt = V3(hip.x, f.pos.y + ah, hip.z) - fwd * (l2 * 0.92f);
         const M4 was = G[ft]; reach(G, th, th + 1, ft, foot + (tgt - foot) * k, fwd); G[bl] = mul(mul(G[ft], skin::invRigid(was)), G[bl]); }
-    const float sl = k * (0.25f + 0.06f * sinf(t * 4.5f)); const V3 pel = P(1); for (int j = 2; j < 15; j++) turn(j, pel, sl);
+    const float sl = arch > 0 ? -k * (0.18f + 0.38f * arch + 0.02f * sinf(t * 21)) : k * (0.25f + 0.06f * sinf(t * 4.5f)); const V3 pel = P(1); for (int j = 2; j < 15; j++) turn(j, pel, sl);
+    if (arch > 0) { const V3 nk = P(5); for (int j = 5; j <= 6; j++) turn(j, nk, -0.55f * k * arch); for (int s0 : { 7, 11 }) { const V3 sh = P(s0 + 1); for (int j = s0 + 1; j < s0 + 4; j++) turn(j, sh, 0.9f * k * (0.4f + 0.6f * arch)); }
+        const float up2 = 0.42f * arch * arch; for (int j = 0; j < NJ; j++) G[j].m[13] += up2; stats.burns++; return; }
     const float u = clampf((t - 1.35f) / 0.55f, 0, 1), a = 1.48f * u * u;
     if (a > 0) { const V3 kn = (P(16) + P(20)) * 0.5f; for (int j = 0; j < NJ; j++) if (j < 16 || j == 19) turn(j, kn, a); for (int j = 0; j < NJ; j++) G[j].m[13] += 0.10f * u; }
     stats.kneels++;
@@ -478,7 +480,8 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         if (sn > 1e-4f) { float a = std::min(atan2f(sn, cs), 0.9f) * 0.85f; V3 pv(G[6].m[12], G[6].m[13], G[6].m[14]); M4 R = qm(qaxis(ax, a), V3()); G[6] = mul(mul(translate(pv), mul(R, translate(pv * -1))), G[6]); }
     }
     V3 neckTop(G[6].m[12], G[6].m[13], G[6].m[14]);
-    if (!f.alive && f.headOff) { kneelFall(f, G, f.deadT); neckTop = V3(G[6].m[12], G[6].m[13], G[6].m[14]); }
+    if (lz::burnt(f)) { kneelFall(f, G, f.burnT, clampf(0.15f + f.burnT / lz::BURN, 0.01f, 1)); if (f.id >= 0 && f.id < NSLOT) { lz::chest[f.id] = xfP(G[4], V3(0, 0.12f, 0.02f)); lz::chestAt[f.id] = T; } }
+    else if (!f.alive && f.headOff) { kneelFall(f, G, f.deadT); neckTop = V3(G[6].m[12], G[6].m[13], G[6].m[14]); }
     if (f.headOff) { G[6] = mul(G[6], scale(0.001f, 0.001f, 0.001f)); stats.headless++; }   // (5.6.0 the head's skin drawn to a point: gone)
     stats.posed++;
     // 3.9.4 (the user: "the shadow only shows the gun shadow"). The ray tracer keeps only meshes sent to it whole: the body bent
@@ -512,7 +515,7 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
             float bpm = 56 + 114 * clampf(f.combat, 0, 1); if (!f.alive) bpm *= clampf(1 - f.deadT / 3.5f, 0, 1);
             if (lit) { float dtc = clampf(T - heartT[slot], 0, 0.1f); heartT[slot] = T; heartPh[slot] += dtc * bpm / 60; }
             const float b = bpm > 1 ? beat(heartPh[slot]) : 0, ck = clampf(f.combat, 0, 1);
-            if (lit) p.f1("uBrake", bpm > 1 ? 0.10f + 0.25f * ck + b * (0.35f + 0.6f * ck) : 0.0f);
+            if (lz::burnt(f)) { if (lit) p.f1("uBrake", 1.0f + 3.0f * f.burnT / lz::BURN); } else if (lit) p.f1("uBrake", bpm > 1 ? 0.10f + 0.25f * ck + b * (0.35f + 0.6f * ck) : 0.0f);
             { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[1][i]]; skin::gpuDraw(p, innerSkin, S10, skin::GPU_NB); }   // (5.6.1 one column, bent with the back)
             const float hk = 1.3f * (1 + 0.17f * b); p.m4("uModel", mul(S[4], mul(translate(heartAt), mul(rotY(-0.35f), scale(hk, hk, hk))))); gore::heart.draw(); stats.hearts++; if (slot == 0) stats.bpm = bpm;
             if (lit) { p.f1("uBrake", 0); p.v3("uPaint", gore::BRASS); p.f1("uChrome", 0.6f); }

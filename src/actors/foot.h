@@ -320,6 +320,7 @@ static void popHead(Fighter& t, V3 dir) {
     for (int i = 0; i < 5; i++) splat(t.pos + d * gore::rr(0.6f, 2.8f) + V3(gore::rr(-0.6f, 0.6f), 0, gore::rr(-0.6f, 0.6f)), gore::rr(0.2f, 0.5f));
 }
 static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce);
+#include "laser.h"   // 6.2 the sniper rifle's beam, and the chest it can light
 // 5.7.0 (the user: "gunfire needs to show play position on the map briefly"): each shot heard marks where it came from on
 // the map for three seconds (one mark a fighter each half second; a suppressed gun leaves none)
 struct ShotPing { V3 p; float t; int who; }; static std::vector<ShotPing> shotPings; static float pingAt[64];
@@ -343,7 +344,9 @@ static void stepBlood(float dt) {
     if (me.on && me.alive) { if (cliOptic > 0 && !(me.bag & cliOptic)) { me.optic = cliOptic; me.bag |= cliOptic; } if (cliSupp && !(me.bag & 4)) { me.suppressor = true; me.bag |= 4; } }   // (5.7.1 once each match: U and J can then take them off)
     if (cliStrike >= 0 && T >= cliStrike && me.on && me.alive) { cliStrike = -1; int best = -1; float bd = 1e9f; for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
         if (best >= 0) { me.strikes++; kit::call(me, fighters[best].pos); } }
-    kit::step(dt);
+    kit::step(dt); lz::step(dt);
+    if (lz::cliAt >= 0 && T >= lz::cliAt && me.on && me.alive) { lz::cliAt = -1; int best = -1; float bd = 1e9f; for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; const float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
+        if (best >= 0) { Fighter& a = lz::cliMe ? fighters[best] : me, & v = lz::cliMe ? me : fighters[best]; const V3 d = norm(v.pos - a.pos); lz::fire(a.pos + V3(0, 1.4f, 0) + d * 0.5f, v.pos + V3(0, 1.25f, 0), a.id); shotGun = G_SNIPER; lz::burnShot = true; damageFighter(v, lz::HURT, a.id, d, false); lz::burnShot = false; shotGun = -1; } }
     for (int i = 1; i < NSLOT; i++) { Fighter& o = fighters[i]; if (o.strikes > 0 && o.on && o.alive && !o.remote && o.target >= 0 && o.target < NSLOT && fighters[o.target].alive && flatDist(fighters[o.target].pos, o.pos) < 250) kit::call(o, fighters[o.target].pos); }   // (5.7.0 a bot with an airstrike calls it on its target)
     if (cliGear) { static bool given[NSLOT]; for (int i = 0; i < NSLOT; i++) { Fighter& o = fighters[i]; if (!o.on || !o.alive || given[i] || o.mini) continue; given[i] = true; o.armour = 50; o.helmet = o.pants = 100; o.boots = true; } }
     if (cliKillHead >= 0 && T >= cliKillHead && me.on) { cliKillHead = -1; int best = -1; float bd = 1e9f;
@@ -496,7 +499,7 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if (mine(t)) { hurtFlash = 0.45f; if (by >= 0) hurtAng = wrapPi(atan2f(-dir.x, -dir.z) - footYaw); shake = std::max(shake, 0.22f); rumble(0.6f, 120); tone(150, 0.12f, 0.45f, 1); }
     else sfx(t.pos, 420, 0.06f, 0.25f, 1);
     if (t.hp <= 0 && headHit && !t.mini && !pierce && !t.headOff && !helmeted) { float ch = shotGun == G_SNIPER || shotGun == G_SHOTGUN ? 0.85f : shotGun == G_RIFLE ? 0.6f : 0.45f; if (cliHeadOff || gore::rr(0, 1) < ch) popHead(t, dir); }
-    if (t.hp <= 0) { if (by == 0 && &t != &me) { killFlash = 0.5f; tone(660, 0.09f, 0.4f, 2); tone(990, 0.18f, 0.4f, 2, 0, 0.08f); } killFighter(t, by); }
+    if (t.hp <= 0) { if (by == 0 && &t != &me) { killFlash = 0.5f; tone(660, 0.09f, 0.4f, 2); tone(990, 0.18f, 0.4f, 2, 0, 0.08f); } if (lz::burnShot && !t.mini) lz::ignite(t, by); killFighter(t, by); }
 }
 static void hurtCar(Car& c, float dmg, V3 at) {
     if (c.dead) return; if (&c == &player) dmg *= carArmourMul; c.hp -= dmg; c.hurtShow = 3; hitFlash = 0.2f;
@@ -524,11 +527,11 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 // ---- shooting ----
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     const float rarDmg = RAR[f.rar[(int)(&g - GUNS)]].dmg;   // (2.7: a better gun hits a little harder)
-    bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false; float bt = rayWorld(o, d, g.range, !racers, &what);
+    bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false, chest = false; const bool laser = &g == &GUNS[G_SNIPER]; float bt = rayWorld(o, d, g.range, !racers, &what);
     if (q2Deep(o)) { float tq = W.ctRay(o, d, bt); if (tq < bt) { bt = tq; what = 1; } }   // (4.6 in a Quake 2 level: its walls stop a round)
     for (int i = 0; i < NSLOT; i++) {
         const Fighter& t = fighters[i]; if (i == f.id || (!t.on && !br::driving(i)) || !t.alive || t.rollT > 0.12f || br::hidden(i) || br::ally(f.id, i)) continue;        // a roll goes under the shot
-        for (float h : { 0.45f, 0.95f, 1.45f }) { V3 q = t.pos + V3(0, h * bodyK(t), 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 0.40f) { bt = tt; tg = i; head = false; } }
+        for (float h : { 0.45f, 0.95f, 1.45f }) { V3 q = t.pos + V3(0, h * bodyK(t), 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 0.40f) { bt = tt; tg = i; head = false; const float hy = (o.y + d.y * tt - t.pos.y) / bodyK(t); chest = hy > 0.98f && hy < 1.56f; } }
         if (!shotNoHead) { V3 q = t.pos + V3(0, headY(t), 0) - o; float tt = dot(q, d); if (tt > 0 && tt <= bt + 0.3f && len(q - d * tt) < 0.17f) { bt = std::min(bt, tt); tg = i; head = true; } }   // the head: small, double damage
     }
     if (racers) for (int k = 0; k < NAI; k++) { if (ai[k].dead) continue; V3 q = ai[k].pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt < 0 || tt > bt) continue; if (len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = FT_AI + k; } }
@@ -540,7 +543,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     { float t2; if (tg < 0 && physHitLine(o, d, bt, t2, g.dmg)) bt = t2; }   // (3.9.13 a bin, a crate, a cone or a drum: knocked by it)
     V3 end = o + d * bt;
     if (o.y > 0 && end.y < 0.05f && d.y < -0.001f) { V3 w = o + d * (o.y / -d.y); ripple::add(w.x, w.z, 0.5f); }   // into the water: a ring where it went in
-    spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);   // tracer
+    if (laser && !f.mini) lz::fire(o, end, f.id); else spawn(o + d * std::min(2.0f, bt * 0.5f), d * 150, clampf(bt / 150, 0.035f, 0.13f), 0.55f, 0, V3(3.2f, 2.5f, 1.2f), 0.9f, 1, 0, 3.2f);   // tracer
     if (tg >= 500) { float dm = g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f); q2mon::hurt(tg - 500, dm, d, &f == &me); if (&f == &me) dmgNum(end, dm, 0, tg); }
     else if (tg == 400) { float dm = g.dmg * rarDmg * footDmgMul; cactus::shot(dm, o + d * bt); dmgNum(o + d * bt, dm, 0, tg); }
     else if (tg >= 300) { float dm = g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f); eyes::hurt(tg - 300, dm, eyePup, &f == &me); if (&f == &me) dmgNum(end, dm * (eyePup ? 3 : 1), eyePup ? 1 : 0, tg); }
@@ -556,7 +559,9 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     else if (tg >= 0) { int gi = (int)(&g - GUNS); const GunFeel& fe = FEEL[gi]; float fall = bt <= fe.falloff ? 1.0f : 1 - (1 - fe.fallMin) * clampf((bt - fe.falloff) / std::max(g.range - fe.falloff, 1.0f), 0, 1);   // (falling off with range)
         float pk = fighters[tg].mini ? plateK(gi, bt, head) : 1.0f, full = g.dmg * rarDmg * fall * brGun(gi) * (&f == &me && !f.bot ? footDmgMul : 1.0f) * (f.mini ? 0.4f : 1.0f);   // (a mini Warden's little gun; 2.9 a mini Warden's plating)
         if (pk < 0.99f) plated(end, d, full * (1 - pk), tg, &f == &me);
-        shotGun = gi; headHit = head; damageFighter(fighters[tg], full * pk, f.id, d); headHit = false; shotGun = -1; }
+        float dm = full * pk; Fighter& v = fighters[tg];
+        if (laser && chest && !head && !v.mini && !f.mini) { const bool kills = v.hp + std::min(v.armour, dm * 0.7f) <= dm; const float ch = lz::cliBurn ? 1.0f : kills ? 0.6f : v.armour < 2 ? 0.25f : 0.0f; if (gore::rr(0, 1) < ch) { lz::burnShot = true; dm = lz::HURT; } }   // 6.2 in the chest: six in ten that would drop them light it, and one in four that would not, if there is no armour over it
+        shotGun = gi; headHit = head; damageFighter(v, dm, f.id, d); headHit = false; shotGun = -1; lz::burnShot = false; }
     else if (bt < g.range - 0.01f) {
         for (int i = 0; i < 3; i++) spawn(end, V3(grng.r(-3, 3), grng.r(0.5f, 4), grng.r(-3, 3)) - d * 2.0f, 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9);
         spawn(end, V3(0, 0.6f, 0) - d * 0.8f, 0.5f, 0.18f, 0.9f, V3(0.42f, 0.40f, 0.38f), 0.5f, 0, 0.5f);

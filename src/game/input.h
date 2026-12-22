@@ -889,7 +889,8 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"towers\":[%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.0f,%.1f,%.1f],", (int)(W.walkUps.size() / 8), W.walkUps.empty() ? 0.0f : W.walkUps[0], W.walkUps.empty() ? 0.0f : W.walkUps[2], W.walkUps.empty() ? 0.0f : W.walkUps[1], W.walkUps.empty() ? 0.0f : W.walkUps[3], W.walkUps.empty() ? 0.0f : W.walkUps[4], W.walkUps.empty() ? 0.0f : W.walkUps[7], W.walkUps.empty() ? 0.0f : W.walkUps[5], W.walkUps.empty() ? 0.0f : W.walkUps[6]);   // 6.1 how many; the first: its door x y z, the way in, storeys, half width, depth
     { int st = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) st += (int)W.walkUps[i + 7]; fprintf(o, "\"towerFloors\":%d,", st); }   // 6.1 the storeys of every tower
     fprintf(o, "\"camShake\":[%.1f,%.1f,%d],", camJerkN ? camJerkSum / camJerkN * 1000 : 0.0f, camJerkMax * 1000, camJerkN);   // 6.1 (FCF_CAMTEST) the on-foot camera's jumps, mm a frame: the mean, the worst; frames
-    fprintf(o, "\"rainDrops\":%d,", rainDrops);
+    fprintf(o, "\"rainDrops\":%d,", rainDrops); fprintf(o, "\"laser\":[%d,%d,%d,%d,%d,%.2f],", lz::fired, lz::lit, lz::booms, lz::slows, lz::cuts, lz::scaleNow);   // 6.2 beams, chests lit, bodies blown, slow ones, times the camera went, time's speed
+
     fprintf(o, "\"lift\":[%d,%d,%.2f,%d],", (int)interior::lifts.size(), interior::liftRides, interior::lifts.empty() ? 0.0f : interior::lifts[0].y, interior::lifts.empty() ? 0 : interior::lifts[0].stop);   // 6.1 lifts; stops reached with someone in; the first: its height, its stop
     fprintf(o, "\"titleAt\":[%d,%d,%d],", titlePage, titleSel, lesson::row);   // 6.1 the front menu: its page, what is chosen, HOW TO PLAY's row
     fprintf(o, "\"scattered\":[%d,%d,%d],", World::scattered[0].load(), World::scattered[1].load(), World::scattered[2].load());
@@ -1194,6 +1195,7 @@ static void stepFixed() { float d = 1 / 60.f; fixedT += d;
         slowT -= d;
         d *= 0.3f;
     }
+    d *= lz::clock(d);
     update(d);
 }
 

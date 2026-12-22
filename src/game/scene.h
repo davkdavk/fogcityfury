@@ -38,6 +38,7 @@ static void rtFeed(V3 cam) {
         if (!player.dead) { V3 hf(sinf(player.yaw), 0, cosf(player.yaw));
             add(player.pos + V3(0, 0.75f, 0) + hf * 2.4f, 80, V3(1.0f, 0.93f, 0.78f) * night, 1, norm(hf + V3(0, -0.07f + sinf(player.pitch), 0)), 0.78f, 20); }
     }
+    for (const Fighter& f : fighters) if (f.on && lz::burning(f)) { const float u = f.burnT / lz::BURN; add(lz::heart(f), 6 + 16 * u, lz::COL[f.burnC] * (0.6f + 2.4f * u), 0, V3(0, -1, 0), 0, 30); }   // (6.2 a chest alight, on what is round it)
     std::sort(ls.begin(), ls.end(), [](const L& a, const L& b) { return a.score > b.score; });
     std::vector<float> flat; for (size_t i = 0; i < ls.size() && i < 64; i++) flat.insert(flat.end(), ls[i].v, ls[i].v + 12);
     rt::setLights(flat.data(), (int)(flat.size() / 12)); rtLightsN = (int)(flat.size() / 12);
@@ -914,7 +915,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         setCommon(pCar, VP, cam, hdr); pCar.v3("uSkyHor", V3(0.03f, 0.20f, 0.27f)); pCar.f1("uFogDen", 0.03f); drawFish(pCar); setCommon(pCar, VP, cam, hdr);
         gfx::blend(gfx::B_ALPHA);
     }
-    if ((DRAW_MASK & DM_EFFECTS) && mainPass && (!parts.empty() || jetdrop::fxOn() || portal::fxOn() || q2fxOn())) {
+    if ((DRAW_MASK & DM_EFFECTS) && mainPass && (!parts.empty() || jetdrop::fxOn() || lz::fxOn() || portal::fxOn() || q2fxOn())) {
         traceDraw("particles");
         V3 R(V.m[0], V.m[4], V.m[8]), U(V.m[1], V.m[5], V.m[9]), F(-V.m[2], -V.m[6], -V.m[10]); static std::vector<float> pv; pv.clear();
         for (auto& p : parts) {
@@ -932,7 +933,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             float vs = p.stretch > 0 ? RAIN_V : 1.0f;
             for (int k = 0; k < 6; k++) { V3 q = p.p + pr * cu[k] + pu * (cv[k] + off); float d[11] = { q.x, q.y, q.z, cu[k], cv[k] * vs, p.col.x, p.col.y, p.col.z, a, p.seed, p.add }; pv.insert(pv.end(), d, d + 11); }
         }
-        jetdrop::fxQuads(pv, R, U, cam); portal::fxQuads(pv, R, U, cam); q2fx(pv, R, U);   // (3.6.10.45 free roam's portal: its vortex)   // (2.9: the snipers' lasers, the charge at a mini Warden's muzzle)
+        jetdrop::fxQuads(pv, R, U, cam); lz::fxQuads(pv, R, U, cam); portal::fxQuads(pv, R, U, cam); q2fx(pv, R, U);   // (3.6.10.45 free roam's portal: its vortex)   // (2.9: the snipers' lasers, the charge at a mini Warden's muzzle)
         setCommon(pPart, VP, cam, hdr); gfx::blend(gfx::B_PREMUL); gfx::depthWrite(false);
         gfx::data(partBuf, pv.data(), pv.size() * 4, true);
         gfx::draw(partBuf, 0, (int)(pv.size() / 11)); gfx::depthWrite(true);

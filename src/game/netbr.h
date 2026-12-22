@@ -55,7 +55,7 @@ static bool connect(const char* h) {
 static net::BrFoot footOf(const Fighter& f) {
     net::BrFoot s; memset(&s, 0, sizeof s);
     s.x = f.pos.x; s.y = f.pos.y; s.z = f.pos.z; s.vx = f.vel.x; s.vy = f.vel.y; s.vz = f.vel.z; s.yaw = f.yaw;
-    s.hp = (uint8_t)clampf(ceilf(f.hp), 0, 255); s.armour = (uint8_t)clampf(ceilf(f.armour), 0, 255); s.gun = (uint8_t)f.gun; s.fireSeq = (uint8_t)(f.shots & 255);
+    s.hp = lz::burnt(f) ? (uint8_t)(200 + f.burnC) : (uint8_t)clampf(ceilf(f.hp), 0, 255); s.armour = (uint8_t)clampf(ceilf(f.armour), 0, 255); s.gun = (uint8_t)f.gun; s.fireSeq = (uint8_t)(f.shots & 255);
     s.flags = (f.on ? net::FF_ON : 0) | (f.alive ? net::FF_ALIVE : 0) | (f.aim > 0.5f ? net::FF_AIM : 0) | (f.rollT > 0 ? net::FF_ROLL : 0) | (f.sprinting ? net::FF_SPRINT : 0) | (f.gibbed ? net::FF_GIB : 0) | (f.reloadT > 0 ? net::FF_RELOAD : 0);
     int ts = slotOfLocal(f.target); s.target = ts >= 0 ? (uint8_t)ts : net::NOBODY; s.move = footMoveBits(f); s.air = (uint8_t)br::air_[f.id].ph;
     for (int g = G_PISTOL; g < NGUNS && g < 8; g++) if (f.ammo[g] > 0) s.guns |= (uint8_t)(1 << g);
@@ -132,7 +132,7 @@ static void apply(float dt) {
             uint32_t more = o.taken - takenSeen[s]; takenSeen[s] = o.taken;
             if (fresh && more > 0 && more < 200000 && f.on && f.alive && !br::over()) {
                 int by = localOfSlot(o.hitBy); V3 d = by >= 0 ? f.pos - fighters[by].pos : V3(0, 0, 1); d.y = 0; d = len(d) > 0.01f ? norm(d) : V3(0, 0, 1);
-                dmgIn += more / 10.0f; damageFighter(f, more / 10.0f, by, d); if (more >= 5000 && !f.alive) gibFighter(f, f.pos - d * 1.5f);
+                dmgIn += more / 10.0f; lz::burnShot = more >= 3000 && more < 5000; damageFighter(f, more / 10.0f, by, d); lz::burnShot = false; if (more >= 5000 && !f.alive) gibFighter(f, f.pos - d * 1.5f);
             }
             continue;
         }
@@ -141,7 +141,7 @@ static void apply(float dt) {
         if (a.ph == br::P_CHUTE) a.chuteK = std::min(1.0f, a.chuteK + dt * 2.5f);
         if (f.alive) { for (int g = G_PISTOL; g < NGUNS && g < 8; g++) f.ammo[g] = (o.s.guns >> g & 1) ? std::max(1, f.ammo[g]) : 0; f.armour = o.s.armour; }   // (what they carry: what they drop)
         if (f.alive && !(o.s.flags & net::FF_ALIVE)) {   // down (their game says so, or they left)
-            f.pos = V3(o.s.x, o.s.y, o.s.z); f.alive = false; f.deadT = 0; f.hp = 0; f.target = -1; sfx(f.pos, 110, 0.5f, 0.6f, 0, -40); if (o.s.flags & net::FF_GIB) gibFighter(f, f.pos + yawDir(f.yaw) * 1.5f);
+            f.pos = V3(o.s.x, o.s.y, o.s.z); f.alive = false; f.deadT = 0; f.hp = 0; f.target = -1; sfx(f.pos, 110, 0.5f, 0.6f, 0, -40); if (o.s.hp >= 200) lz::ignite(f, o.hitBy < NP && o.hitBy != s ? localOfSlot(o.hitBy) : -1); else if (o.s.flags & net::FF_GIB) gibFighter(f, f.pos + yawDir(f.yaw) * 1.5f);
             br::killed(i, o.hitBy < NP && o.hitBy != s ? localOfSlot(o.hitBy) : -1);
         }
         if (fresh) { n.pos = V3(o.s.x, o.s.y, o.s.z); n.vel = V3(o.s.vx, o.s.vy, o.s.vz); n.yaw = o.s.yaw; n.age = 0; }
@@ -171,10 +171,10 @@ static void apply(float dt) {
         else if (br::winner >= 0) { char b[64]; snprintf(b, sizeof b, "%s SHOUTS THE BAR", fighters[br::winner].name); say(b, SAY_WARN, 5); }
     }
     // watching: after we go down (or from the start, if we came late), the camera goes with someone still standing
-    if (mySlot < 0 || (!me.alive && me.deadT > 2.5f)) {
+    if (mySlot < 0 || (!me.alive && me.deadT > 2.5f + lz::extra(me))) {
         if (!shdSpectate) { shdSpectate = true; shdWatch = 0; }
         const Fighter& w = fighters[shdWatch]; watchT += dt;
-        if (!w.on || br::hidden(shdWatch) || (!w.alive && w.deadT > 2.5f) || (shdWatch == 0 && mySlot >= 0)) { int by = me.hitBy; if (by > 0 && by < NP && fighters[by].alive && !br::hidden(by)) shdWatch = by; else nextWatch(); }
+        if (!w.on || br::hidden(shdWatch) || (!w.alive && w.deadT > 2.5f + lz::extra(w)) || (shdWatch == 0 && mySlot >= 0)) { int by = me.hitBy; if (by > 0 && by < NP && fighters[by].alive && !br::hidden(by)) shdWatch = by; else nextWatch(); }
     }
     fresh = false;
 }
