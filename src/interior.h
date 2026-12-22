@@ -29,6 +29,7 @@ static int addLayer(const gltf::Image& im) {
 static float matOf(int layer) { return 9.505f + layer * 0.01f; }
 static void init() {
     static bool done = false; if (done) return; done = true;
+    std::map<std::vector<uint8_t>, gltf::Image> seen; gltf::seenPng = &seen;   // (5.8.8 a picture several interiors share is decoded once)
     for (int bI = 0; bI < interior_data::NBLOBS; bI++) {
         gltf::File f; if (!gltf::read(unb64(interior_data::BLOBS[bI].b64), f)) { failed++; fprintf(stderr, "interior %s: %s\n", interior_data::BLOBS[bI].name, f.why.c_str()); continue; }
         InteriorTpl tp; tp.name = interior_data::BLOBS[bI].name; tp.kind = tp.name.substr(0, tp.name.find('_'));
@@ -48,7 +49,7 @@ static void init() {
             tp.marks.push_back(m); }
         tris += (int)tp.tris.size(); g_interiors.push_back(std::move(tp)); loaded++;
     }
-    layers = (int)g_interiorLayers.size();
+    gltf::seenPng = nullptr; layers = (int)g_interiorLayers.size();
 }
 
 // ---- 4.1 the interiors at play: their doors swing open as anyone on foot comes to them (away from them) and shut behind,

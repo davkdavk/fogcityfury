@@ -55,6 +55,9 @@ static V3 xf(const Mat4& m, V3 p) { return V3(m.m[0] * p.x + m.m[4] * p.y + m.m[
 static V3 xn(const Mat4& m, V3 n) { V3 r(m.m[0] * n.x + m.m[4] * n.y + m.m[8] * n.z, m.m[1] * n.x + m.m[5] * n.y + m.m[9] * n.z, m.m[2] * n.x + m.m[6] * n.y + m.m[10] * n.z); float l = len(r); return l > 1e-8f ? r * (1 / l) : V3(0, 1, 0); }
 
 static uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+// 5.8.8 pictures already decoded, by their PNG's own bytes: set while many files that share pictures are read (interior.h:
+// 122 pictures, 33 of them different), null otherwise
+static std::map<std::vector<uint8_t>, Image>* seenPng = nullptr;
 // read a .glb from its bytes (false, f.why: what was wrong)
 static bool read(const std::vector<uint8_t>& b, File& f) {
     if (b.size() < 20 || memcmp(b.data(), "glTF", 4) || rd32(b.data() + 4) != 2) { f.why = "not a glTF 2 binary (.glb)"; return false; }
@@ -79,8 +82,11 @@ static bool read(const std::vector<uint8_t>& b, File& f) {
     // images (PNG inside the binary chunk)
     for (size_t i = 0; i < g["images"].size(); i++) { const J& im = g["images"][i]; Image I; I.name = im["name"].s; int bv = im["bufferView"].i();
         if (bv >= 0 && bin) { const J& v = g["bufferViews"][(size_t)bv]; size_t off = (size_t)v["byteOffset"].num(0), ln = (size_t)v["byteLength"].num(0);
-            if (off + ln <= bl) { std::vector<uint8_t> png(bin + off, bin + off + ln), px; int w, h, bpp; if (modelload::png(png, w, h, bpp, px)) { I.w = w; I.h = h; I.rgba.resize((size_t)w * h * 4);
-                for (size_t k = 0; k < (size_t)w * h; k++) { I.rgba[k * 4] = px[k * bpp]; I.rgba[k * 4 + 1] = px[k * bpp + (bpp > 1 ? 1 : 0)]; I.rgba[k * 4 + 2] = px[k * bpp + (bpp > 2 ? 2 : 0)]; I.rgba[k * 4 + 3] = bpp == 4 ? px[k * 4 + 3] : 255; } } } }
+            if (off + ln <= bl) { std::vector<uint8_t> png(bin + off, bin + off + ln), px; int w, h, bpp;
+                if (seenPng) { auto it = seenPng->find(png); if (it != seenPng->end()) { std::string nm = I.name; I = it->second; I.name = nm; f.images.push_back(std::move(I)); continue; } }
+                if (modelload::png(png, w, h, bpp, px)) { I.w = w; I.h = h; I.rgba.resize((size_t)w * h * 4);
+                for (size_t k = 0; k < (size_t)w * h; k++) { I.rgba[k * 4] = px[k * bpp]; I.rgba[k * 4 + 1] = px[k * bpp + (bpp > 1 ? 1 : 0)]; I.rgba[k * 4 + 2] = px[k * bpp + (bpp > 2 ? 2 : 0)]; I.rgba[k * 4 + 3] = bpp == 4 ? px[k * 4 + 3] : 255; } }
+                if (seenPng) (*seenPng)[std::move(png)] = I; } }
         f.images.push_back(std::move(I)); }
     for (size_t i = 0; i < g["materials"].size(); i++) { const J& m = g["materials"][i]; Material M; M.name = m["name"].s; const J& pb = m["pbrMetallicRoughness"];
         if (pb["baseColorFactor"].size() == 4) { M.col = V3((float)pb["baseColorFactor"][0].num(), (float)pb["baseColorFactor"][1].num(), (float)pb["baseColorFactor"][2].num()); M.alpha = (float)pb["baseColorFactor"][3].num(1); }

@@ -1522,11 +1522,14 @@ struct World {
                 std::vector<TS> t = loopFrom(c, 1, kind == 1 ? 12 : 7); const int nn = (int)t.size();
                 const float Lmin = relax ? 800.0f : kind == 1 ? 1300 : 1000, Lmax = kind == 1 ? 3400 : 2700; if (nn < Lmin || nn > Lmax) continue;
                 float pen = 0; int nearMain = 0, crossMain = 0, townN = 0;
+                // 5.8.8 the same loops chosen, sooner: any one failed test drops the try and none draws a random number, so
+                // the cheap tests go first, and the dear one (the sea near it) last, only for a loop that would be the best
                 for (int i = 0; i < nn && ok; i += 4) { const TS& a = t[i];
-                    if (baseHeight(a.x, a.z) < 3.5f || shoreDist(a.x, a.z) < 22) { ok = false; break; }
                     for (const V3& q : secrets) if ((a.x - q.x) * (a.x - q.x) + (a.z - q.z) * (a.z - q.z) < q.y * q.y) { ok = false; break; }   // (not through a secret)
-                    if (!ok) break;
-                    float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20; if (gr > (relax ? 0.17f : kind == 1 ? 0.13f : 0.15f)) { ok = false; break; }
+                    if (fabsf(t[(i + 20) % nn].y - a.y) / 20 > (relax ? 0.17f : kind == 1 ? 0.13f : 0.15f)) ok = false; }   // (not too steep)
+                for (int i = 0; i < nn && ok; i += 4) if (baseHeight(t[i].x, t[i].z) < 3.5f) ok = false;   // (on land)
+                for (int i = 0; i < nn && ok; i += 4) { const TS& a = t[i];
+                    float gr = fabsf(t[(i + 20) % nn].y - a.y) / 20;
                     pen += gr * 40 + a.curv * (kind == 1 ? 60 : -25);   // (gravel: sweeping; the rally circuit: corners wanted)
                     if (city(a.x, a.z)) { pen += 60; townN++; }   // (5.0 out in the country, not through the town's streets: buildings would have to make way)
                     float dm = 1e9f; for (int j = 0; j < n; j += 3) { float dx = ts[j].x - a.x, dz = ts[j].z - a.z, d2 = dx * dx + dz * dz; dm = std::min(dm, d2); if ((ts[j].br || ts[j].tun) && d2 < 28 * 28) ok = false; }   // (5.0 not by a bridge or a tunnel of the main road)
@@ -1538,16 +1541,18 @@ struct World {
                 if (!relax && townN * 4.0f / nn > 0.12f) continue;   // (at most an eighth of it in town)
                 const float alongMain = nearMain * 4.0f / nn; if (alongMain > (relax ? 0.55f : 0.3f) || crossMain / 3 > (relax ? 10 : 6)) continue;   // (at most four crossings, and under a fifth of it beside the main road)
                 pen += alongMain * 4000 + fabsf(nn - (kind == 1 ? 2300.0f : 1700.0f)) * 0.3f;
-                if (pen < best) { best = pen; bc = c; }
+                if (!(pen < best)) continue;
+                for (int i = 0; i < nn && ok; i += 4) if (seaNear(t[i].x, t[i].z)) ok = false;
+                if (ok) { best = pen; bc = c; }
             } }
             if (bc.empty()) continue;
             laid.push_back(loopFrom(bc, 1, bc[0] == 1 ? 12 : 7)); out.push_back(bc);
         }
         return out;
     }
-    float shoreDist(float x, float z) const {   // (5.0 genCourses: how far to water, roughly: the nearest of 16 rays out to 60 m)
-        for (float r = 6; r <= 60; r += 6) for (int a = 0; a < 16; a++) { float an = a * 0.3927f; if (baseHeight(x + cosf(an) * r, z + sinf(an) * r) < 0.5f) return r; }
-        return 99;
+    bool seaNear(float x, float z) const {   // (5.0 genCourses: is there water within 22 m, roughly: 16 rays, 6, 12 and 18 m out)   // (5.8.8 it looked out to 60 m, and only "under 22" was ever asked)
+        for (float r = 6; r < 22; r += 6) for (int a = 0; a < 16; a++) { float an = a * 0.3927f; if (baseHeight(x + cosf(an) * r, z + sinf(an) * r) < 0.5f) return true; }
+        return false;
     }
     // 5.0 build the courses: their loops, their heights met to the main road's where they cross it (so the two meet flush),
     // and kept clear of buildings (exclusion all along: the trees keep off by the road distance)
@@ -2017,10 +2022,15 @@ struct World {
     // rail each side, solid to walk on, the rails to lean on. Each building has one of each at most; laid out in lot order
     // from its own numbers, so the same world each time
     static bool inAnyBox(const std::vector<BOut>& outs, float x, float z, float y, float pad, int skip) {
-        for (int k = 0; k < (int)outs.size(); k++) { if (k == skip) continue; for (const Box& b : outs[k].boxes) { float r = b.hx + b.hz + pad;
-            if (fabsf(x - b.cx) > r || fabsf(z - b.cz) > r || y > b.top || y < b.y0 - 0.5f) continue; float dx = x - b.cx, dz = z - b.cz, c = cosf(b.ca), sn = sinf(b.ca);   // (a BOut's box holds its turn in ca until joined)
-            if (fabsf(dx * c - dz * sn) < b.hx + pad && fabsf(dx * sn + dz * c) < b.hz + pad) return true; } }
+        for (int k = 0; k < (int)outs.size(); k++) { if (k == skip) continue; for (const Box& b : outs[k].boxes) if (inBox(b, x, z, y, pad)) return true; }
         return false; }
+    static bool inBox(const Box& b, float x, float z, float y, float pad) { float r = b.hx + b.hz + pad;
+        if (fabsf(x - b.cx) > r || fabsf(z - b.cz) > r || y > b.top || y < b.y0 - 0.5f) return false; float dx = x - b.cx, dz = z - b.cz, c = cosf(b.ca), sn = sinf(b.ca);   // (a BOut's box holds its turn in ca until joined)
+        return fabsf(dx * c - dz * sn) < b.hx + pad && fabsf(dx * sn + dz * c) < b.hz + pad; }
+    // 5.8.8 the boxes that could hold any point within `reach` of x, z (a little to spare): found once, then only those
+    // are tested, where many points close together are asked about (the look before a door: 84 of them)
+    static void boxesNear(const std::vector<BOut>& outs, float x, float z, float reach, int skip, std::vector<const Box*>& to) {
+        for (int k = 0; k < (int)outs.size(); k++) { if (k == skip) continue; for (const Box& b : outs[k].boxes) { float r = b.hx + b.hz + reach; if (fabsf(x - b.cx) <= r && fabsf(z - b.cz) <= r) to.push_back(&b); } } }
     // 4.4 (the user: "interiors for every building") every building that isn't a row of shops gets a ground floor you
     // can walk into: an office or a block of flats a lobby behind its door, a warehouse a hall. The door goes in the
     // face nearest the road with level, open ground before it (no ladder there, nothing built against it). The
@@ -2091,7 +2101,7 @@ struct World {
     void walkInsBuild(std::vector<BOut>& outs, std::vector<BOut>& furn) {
         walkIns.clear(); walkInRooms[0] = walkInRooms[1] = 0; walkInWorst = 0;
         if (g_interiors.empty() || getenv("FCF_NO_WALKINS")) return;
-        int made = 0;
+        int made = 0; std::vector<const Box*> nearB;
         for (size_t k = 0; k < outs.size() && made < 220; k++) {
             BOut& bo = outs[k]; if (bo.shops > 0 || bo.fitted > 0 || bo.doors > 0 || bo.boxes.empty() || bo.shopFronts) continue;   // (not one with shops, nor shopfronts painted on (4.5 real windows above are fine))
             // its ground box: the biggest that starts at the ground
@@ -2106,7 +2116,8 @@ struct World {
                 const InteriorTpl* pick = nullptr; for (const InteriorTpl& q : g_interiors) if (q.kind == (shed ? "hall" : "lobby") && q.fitW + 0.6f <= 2 * A && q.fitD + 0.6f <= 2 * h && (!pick || q.fitW > pick->fitW)) pick = &q;
                 if (!pick) continue; V3 O = ctr + n * h;
                 float g0 = H(O.x + n.x * 2, O.z + n.z * 2), rd = RD(O.x + n.x * 3, O.z + n.z * 3); bool ok = g0 > -0.3f;   // (not over the sea)
-                for (float d = 0.3f; d <= 3.4f && ok; d += 0.3f) for (float sx = -1.2f; sx <= 1.21f && ok; sx += 0.4f) { V3 p = O + n * d + a * sx; if (fabsf(H(p.x, p.z) - g0) > 0.5f || inAnyBox(outs, p.x, p.z, g0 + 1.0f, 0.3f, (int)k) || inAnyBox(furn, p.x, p.z, g0 + 1.0f, 0.3f, -1)) ok = false; }   // (4.5 looked for closely, and the street's furniture too: a planter or a thin wall stood before some doors)
+                nearB.clear(); if (ok) { boxesNear(outs, O.x, O.z, 5.0f, (int)k, nearB); boxesNear(furn, O.x, O.z, 5.0f, -1, nearB); }   // (5.8.8 the points below are within 3.7 m of O, and ask 0.3 m round them)
+                for (float d = 0.3f; d <= 3.4f && ok; d += 0.3f) for (float sx = -1.2f; sx <= 1.21f && ok; sx += 0.4f) { V3 p = O + n * d + a * sx; if (fabsf(H(p.x, p.z) - g0) > 0.5f) ok = false; for (size_t q = 0; q < nearB.size() && ok; q++) if (inBox(*nearB[q], p.x, p.z, g0 + 1.0f, 0.3f)) ok = false; }   // (4.5 looked for closely, and the street's furniture too: a planter or a thin wall stood before some doors)
                 // 4.5 (the user: the ground and its grass still came up through the floor) the floor goes over the highest ground anywhere in the room, its walls and its doorway, looked for every quarter metre; not a room whose ground climbs more than a step
                 float top = g0, low = g0; for (float d = -0.6f; d <= pick->fitD + 0.9f && ok; d += 0.25f) for (float sx = -pick->fitW * 0.5f - 0.5f; sx <= pick->fitW * 0.5f + 0.5f; sx += 0.25f) { V3 p = O - n * d + a * sx; float hh = H(p.x, p.z); top = std::max(top, hh); low = std::min(low, hh); }
                 if (top - g0 > 0.4f || top - low > 1.2f) ok = false;
