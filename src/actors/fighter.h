@@ -112,6 +112,7 @@ static Fighter fighters[NSLOT]; static Fighter& me = fighters[0];   // fighters[
 namespace br { static bool on = false; static bool hidden(int i); static bool air(int i); static void killed(int victim, int by); static bool over(); static FootIn think(Fighter& f, float dt);
                static void stepAir(Fighter& f, const FootIn& in, float dt); static bool maybeChute(Fighter& f, const FootIn& in); static bool net = false; static void netStepRemote(Fighter& f, float dt); static void netClaim(int i, int crate);
                static bool driving(int i); static bool inVehicle(int i); static bool vehToggle(); static bool vehActed = false;
+               static void shotCar(V3 at, float dmg, int by); static void blastCars(V3 p, int by); static void carKnock(float d);   /* (6.2 brcars.h) */
                static bool ally(int a, int b); }   // (5.0 domination: the same side)   // (driving: in a car; inVehicle: a car or a jetski)
 // your attributes, from the levels earned in free roam (minis.h sets them every frame; online they stay at these)
 static float footMaxHp = 100, footLungs = 4.5f, footAimMul = 1, footStartArmour = 0, footDmgMul = 1, carArmourMul = 1, nitroMul = 1;

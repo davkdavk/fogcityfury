@@ -132,7 +132,7 @@ static void apply(float dt) {
             uint32_t more = o.taken - takenSeen[s]; takenSeen[s] = o.taken;
             if (fresh && more > 0 && more < 200000 && f.on && f.alive && !br::over()) {
                 int by = localOfSlot(o.hitBy); V3 d = by >= 0 ? f.pos - fighters[by].pos : V3(0, 0, 1); d.y = 0; d = len(d) > 0.01f ? norm(d) : V3(0, 0, 1);
-                dmgIn += more / 10.0f; lz::burnShot = more >= 3000 && more < 5000; damageFighter(f, more / 10.0f, by, d); lz::burnShot = false; if (more >= 5000 && !f.alive) gibFighter(f, f.pos - d * 1.5f);
+                dmgIn += more / 10.0f; if (more >= 5000 && br::driving(i)) { brc::explodeVeh(br::carRiderOf(i), by); continue; }   /* (6.2 their car blown up under them) */ lz::burnShot = more >= 3000 && more < 5000; damageFighter(f, more / 10.0f, by, d); lz::burnShot = false; if (more >= 5000 && !f.alive) gibFighter(f, f.pos - d * 1.5f);
             }
             continue;
         }
@@ -141,6 +141,7 @@ static void apply(float dt) {
         if (a.ph == br::P_CHUTE) a.chuteK = std::min(1.0f, a.chuteK + dt * 2.5f);
         if (f.alive) { for (int g = G_PISTOL; g < NGUNS && g < 8; g++) f.ammo[g] = (o.s.guns >> g & 1) ? std::max(1, f.ammo[g]) : 0; f.armour = o.s.armour; }   // (what they carry: what they drop)
         if (f.alive && !(o.s.flags & net::FF_ALIVE)) {   // down (their game says so, or they left)
+            if (o.s.flags & net::FF_GIB) if (const int vk = br::driving(i) ? br::carRiderOf(i) : -1; vk >= 0) brc::explodeVeh(vk, -1, false);   // (6.2 in their car: it went up)
             f.pos = V3(o.s.x, o.s.y, o.s.z); f.alive = false; f.deadT = 0; f.hp = 0; f.target = -1; sfx(f.pos, 110, 0.5f, 0.6f, 0, -40); if (o.s.hp >= 200) lz::ignite(f, o.hitBy < NP && o.hitBy != s ? localOfSlot(o.hitBy) : -1); else if (o.s.flags & net::FF_GIB) gibFighter(f, f.pos + yawDir(f.yaw) * 1.5f);
             br::killed(i, o.hitBy < NP && o.hitBy != s ? localOfSlot(o.hitBy) : -1);
         }

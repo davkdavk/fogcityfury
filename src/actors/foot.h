@@ -563,6 +563,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
         if (laser && chest && !head && !v.mini && !f.mini) { const bool kills = v.hp + std::min(v.armour, dm * 0.7f) <= dm; const float ch = lz::cliBurn ? 1.0f : kills ? 0.6f : v.armour < 2 ? 0.25f : 0.0f; if (gore::rr(0, 1) < ch) { lz::burnShot = true; dm = lz::HURT; } }   // 6.2 in the chest: six in ten that would drop them light it, and one in four that would not, if there is no armour over it
         shotGun = gi; headHit = head; damageFighter(v, dm, f.id, d); headHit = false; shotGun = -1; lz::burnShot = false; }
     else if (bt < g.range - 0.01f) {
+        if (what == 2 && br::on) br::shotCar(end, g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), f.id);   // (6.2 a battle royale car)
         for (int i = 0; i < 3; i++) spawn(end, V3(grng.r(-3, 3), grng.r(0.5f, 4), grng.r(-3, 3)) - d * 2.0f, 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9);
         spawn(end, V3(0, 0.6f, 0) - d * 0.8f, 0.5f, 0.18f, 0.9f, V3(0.42f, 0.40f, 0.38f), 0.5f, 0, 0.5f);
         if (what == 2) sfx(end, 2400, 0.04f, 0.2f, 2);
@@ -617,6 +618,7 @@ static void explodeShell(V3 p, int by, bool fake) {
         else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (br::on ? 1.3f : 1.0f) * (1 - (L - gib) / (BLAST_R - gib)), by, dir);
     }
     if (racersAreTargets()) for (auto& a : ai) { float L = len(a.pos - p); if (L < 7) hurtCar(a, GUNS[G_LAUNCHER].carDmg * (1 - L / 7), a.pos + V3(0, 0.8f, 0)); }
+    if (br::on) br::blastCars(p, by);
     jetdrop::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg); dolphin::blastAt(p, BLAST_R); q2mon::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg * 2.0f);
     if (by == 0) { polar::blastAt(p, BLAST_R); sandel::blastAt(p, BLAST_R); eyes::blastAt(p, BLAST_R); cactus::blastAt(p, BLAST_R); }   // (3.6.10.52 yours, a launcher's round or a grenade: the bears, the Sand Elemental and the eyeball too, as a car's rocket does. On foot you had no way to bring the Elemental down)
 }

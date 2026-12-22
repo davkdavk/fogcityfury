@@ -105,6 +105,8 @@ static void racePoints();     // 5.5.0 points for a campaign or career race (cam
 #include "game/marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
 namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static bool canTake(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
 #include "game/br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
+#include "game/brcars.h"      // 6.2 its cars: solid, damaged, blown up
+namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg, by); } static void blastCars(V3 p, int by) { brc::blast(p, by); } static void carKnock(float d) { brc::knock(d); } }
 #include "game/brwardens.h"   // 6.2 its sniper Wardens, down onto the roofs
 #include "game/ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
 #include "game/elemental.h"   // 2.9.9.20 the Sand Elemental
