@@ -361,6 +361,37 @@ static void drawFacade(V3 p, float R) {
     float r2 = (R + 68) * (R + 68); facDrawn = 0;
     for (const World::FacCell& c : W.facCells) { float dx = (c.kx + 0.5f) * 96 - p.x, dz = (c.kz + 0.5f) * 96 - p.z; if (dx * dx + dz * dz > r2) continue; gfx::drawMeshRange(W.facade.buf, c.first, c.count); facDrawn += c.count / 3; }
 }
+// ---- 6.2 the towers, streamed (the user: "We need to get clever about culling and maybe streaming"). Every tower has a shell
+// (its walls, the town's painted windows, its roof), a few hundred triangles, always there; the few nearest have their real
+// insides instead, made on the spot from their plans (engine/towers.h towerMake), at most one a frame, and thrown away once
+// you are well past. So a town can have two hundred, and costs what a handful do
+namespace tws {
+static const int SLOTS = World::LITE ? 4 : 14; static const float IN = World::LITE ? 45.0f : 95.0f, OUT = World::LITE ? 65.0f : 125.0f;
+struct Near { int id = -1; Mesh solid, glass; }; static Near near_[14]; static std::vector<Mesh> shell; static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0; static float msWorst = 0; static bool fresh = true;
+static float dist(const World::Tower& t, V3 p) { const V3 c = t.O - t.n * (t.D * 0.5f); return std::max(0.0f, flatDist(c, p) - std::max(t.A, t.D * 0.5f)); }
+static void put(MB& to, const MB& m) { const unsigned b = (unsigned)to.v.size(); to.v.insert(to.v.end(), m.v.begin(), m.v.end()); for (unsigned i : m.idx) to.idx.push_back(b + i); }
+static void step(V3 cam) {   // once a frame, before anything is drawn
+    if (g_noGL) return;
+    if (gen != W.gen) { gen = W.gen; fresh = true; for (Near& n : near_) n.id = -1; slot.assign(W.twrs.size(), -1); if (shell.size() < W.twrs.size()) shell.resize(W.twrs.size()); trisShell = 0;
+        for (size_t k = 0; k < W.twrs.size(); k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, (int)k); MB m; put(m, o.mb); put(m, o.shop); put(m, o.fac); shell[k].upload(m); trisShell += (int)m.idx.size() / 3; } }
+    if (W.twrs.empty()) return;
+    std::vector<std::pair<float, int>> want; for (size_t k = 0; k < W.twrs.size(); k++) { const float d = dist(W.twrs[k], cam); if (d < IN) want.push_back({ d, (int)k }); } std::sort(want.begin(), want.end()); if ((int)want.size() > SLOTS) want.resize(SLOTS);
+    for (int i = 0; i < SLOTS; i++) { Near& n = near_[i]; if (n.id >= 0 && dist(W.twrs[n.id], cam) > OUT) { slot[n.id] = -1; n.id = -1; } }
+    if (getenv("FCF_TOWERLOG")) { static int every = 0; if (every++ % 5 == 4) { fprintf(stderr, "towers: %d drawn whole (%d triangles), %d shells of %zu (%d triangles in all), %d made, the slowest %.1f ms\n", drawnNear, trisNear, drawnShell, W.twrs.size(), trisShell, made, msWorst); } }
+    int budget = fresh ? SLOTS : 1; fresh = false;   // (all at once behind a loading screen; one a frame from then on)
+    for (auto& w : want) { if (slot[w.second] >= 0 || budget <= 0) continue; int at = -1; float fd = w.first + 10; for (int i = 0; i < SLOTS; i++) { if (near_[i].id < 0) { at = i; break; } const float d = dist(W.twrs[near_[i].id], cam); if (d > fd) { fd = d; at = i; } } if (at < 0) break;   // (a free one, else the furthest, if it is further than this)
+        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glass.upload(o.glass); n.id = w.second; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
+}
+// what: 1 the solid parts, 2 the glass. From p, no further than R; look: a frustum's planes would be better, a cone behind you does (cos of its half angle, 0: all round)
+static void draw(int what, V3 p, float R, const M4* VP = nullptr) {
+    if (g_noGL || W.twrs.empty() || gen != W.gen) return; if (what == 1) { drawnNear = drawnShell = trisNear = 0; }
+    for (size_t k = 0; k < W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; const float d = dist(t, p); if (d > R) continue; const int s = slot[k]; if (what == 2 && s < 0) continue;
+        if (VP && d > 2) {   // out of the picture: every corner of its box to one side
+            const float r = std::max(t.A, t.D * 0.5f) * 1.45f; const V3 c = t.O - t.n * (t.D * 0.5f); int l = 0, rr = 0, bk = 0, up = 0; for (int q = 0; q < 8; q++) { const V3 v(c.x + (q & 1 ? r : -r), q & 2 ? t.fy + t.N * World::TW_F + 4 : t.lo - 2, c.z + (q & 4 ? r : -r)); const float* m = VP->m; const float x = m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12], y = m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13], w = m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15]; l += x < -w; rr += x > w; bk += w < 0; up += y < -w; } if (l == 8 || rr == 8 || bk == 8 || up == 8) continue; }
+        if (what == 2) near_[s].glass.draw(); else if (s >= 0) { near_[s].solid.draw(); drawnNear++; trisNear += near_[s].solid.n / 3; } else { shell[k].draw(); drawnShell++; } }
+}
+static void glass(V3 p, const M4* VP) { if (getenv("FCF_NOGLASS")) return; gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); draw(2, p, 400, VP); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
+}   // namespace tws
 static void drawCars(Prog& p, bool lit, bool withPlayer) {
     marine::drawMine(p, lit);   // (3.6.10.44 in your car: your ski where you left it)
     { V3 pp; float py; if (marine::on() && !marine::inCar && state != TITLE && marine::carSpot(pp, py) && flatDist(pp, camPos) < 500) {   // 3.6.10.38 a water race: your car, parked on the shore by the start (3.6.10.44 or where you left it)
@@ -631,7 +662,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         drawWorldCells((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam, &terrainIndices, &propIndices);
 #endif
         if ((DRAW_MASK & DM_PROPS) && World::SHOPS) {   // 3.8.5 phones and the web: the shops' rooms and the real windows' (the façade's squares near you), their glass over them
-            W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : 150.0f);
+            W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : 150.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); tws::glass(cam, &VP);
             if (W.shopGlass.n && !getenv("FCF_NOGLASS")) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); } }
 #ifdef FCF_VK_CULL
         // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
@@ -668,9 +699,10 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #else
         setCommon(pWorld, VP, cam, hdr);
         if(DRAW_MASK & DM_TERRAIN) W.terrain.draw();
-        if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
+        if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
 #ifndef FCF_XENOS_CULL
         if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if (DRAW_MASK & DM_PROPS) { setCommon(pWorld, VP, cam, hdr); tws::glass(cam, &VP); }
         if ((DRAW_MASK & DM_PROPS) && W.shopGlass.n && !getenv("FCF_NOGLASS")) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.7.3 their glass, over them)   // (3.7.1 the grass: the traced light of the ground it grows from)
 #endif
 #endif

@@ -48,10 +48,10 @@ struct Brain { V3 cover; float coverT = 0, coverCD = 0, stashT = 0;   // (5.2.3 
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
     V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; float carHead = 0, carEvalT = 0, carRevT = 0, carSlowT = 0, carClear = 99, carBest = 1e9f, carProgT = 0; int carRevN = 0; };   // (5.4.1 driving: the heading it has chosen, seconds to the next choice, backing out, seconds held up, metres clear ahead, nearest it has been to the goal and seconds since, times backed out)   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
-struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; int room = -1; };   // (room: 6.2 the building it is in, rooms[])
+struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; int room = -1; bool high = false; };   // (room: 6.2 the building it is in, rooms[])
 // 6.2 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the IR
 // goggles to find the loot") the ground floors that can be walked into: the doorway, the way in, the indoor zone, dark or not
-struct Room { V3 door, in; int zone = -1; bool dark = false, tower = false; }; static std::vector<Room> rooms; static int roomCrates = 0, darkRooms = 0, doorWays = 0, roomOpened = 0;     // tier 0 a crate, 1 a better one, 2 (5.2.1) a stash in a room on a roof; supply: a supply drop (falling: still on its way down)
+struct Room { V3 door, in; int zone = -1; bool dark = false, tower = false; }; static std::vector<Room> rooms; static int towerCrates = 0, roomCrates = 0, darkRooms = 0, doorWays = 0, roomOpened = 0;     // tier 0 a crate, 1 a better one, 2 (5.2.1) a stash in a room on a roof; supply: a supply drop (falling: still on its way down)
 static std::vector<Crate> crates; static int roofStash = 0, roofOpened = 0;   // (5.2.1 tests: stashes laid in roof rooms)
 struct Feed { char text[64]; float t; bool mine; };
 static std::vector<Feed> feed;
@@ -171,21 +171,22 @@ static void findRooms() {
     auto add = [&](V3 door, V3 in, bool tower) { Room r; r.door = door; r.in = in; r.tower = tower; const V3 q = door + in * 1.6f + V3(0, 1, 0); for (size_t z = 0; z + 10 < W.zones.size(); z += 11) if (fabsf(W.zones[z] - q.x) < 40 && fabsf(W.zones[z + 2] - q.z) < 40 && inZone(&W.zones[z], q, 0)) { r.zone = (int)(z / 11); break; } if (r.zone >= 0) rooms.push_back(r); };
     for (size_t i = 0; i + 5 < W.walkIns.size(); i += 6) { const float* w = &W.walkIns[i]; add(V3(w[0], w[1], w[2]), V3(w[3], 0, w[4]), false); }
     for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* w = &W.walkUps[i]; add(V3(w[0], w[2], w[1]), V3(w[3], 0, w[4]), true); }
-    for (size_t i = 0; i < rooms.size(); i++) if (!rooms[i].tower && grng.f() < 0.33f) { rooms[i].dark = true; g_zoneDark[rooms[i].zone] = 1; darkRooms++; }
+    for (size_t i = 0; i < rooms.size(); i++) if (grng.f() < (rooms[i].tower ? 0.2f : 0.33f)) { rooms[i].dark = true; g_zoneDark[rooms[i].zone] = 1; darkRooms++; }
 }
 static void layCrates() {
-    reseed(1); crates.clear(); roofStash = 0; stashFloat = 0; roomCrates = 0; findRooms();
+    reseed(1); crates.clear(); roofStash = 0; stashFloat = 0; roomCrates = towerCrates = 0; findRooms();
     // 6.2 in the buildings, one or two to each (it was beside them, out in the street): a clear bit of floor away from the door
-    for (int i = 0; i < (int)rooms.size(); i++) { const Room& R = rooms[i]; if (R.tower) continue; const float* z = &W.zones[R.zone * 11]; int want = grng.f() < 0.4f ? 2 : 1;
+    for (int i = 0; i < (int)rooms.size(); i++) { const Room& R = rooms[i]; const float* z = &W.zones[R.zone * 11]; if ((int)crates.size() >= 300) break; int want = (int)crates.size() > 240 ? 1 : !R.tower && grng.f() < 0.4f ? 2 : 1;
         for (int tries = 0; tries < 60 && want > 0; tries++) { const float lx = grng.r(-1, 1) * std::max(0.0f, z[3] - 0.9f), lz = grng.r(-1, 1) * std::max(0.0f, z[4] - 0.9f); V3 p(z[0] + z[7] * lx + z[9] * lz, R.door.y, z[2] + z[8] * lx + z[10] * lz);
             const V3 v = p - R.door; const float deep = dot(v, R.in), side = fabsf(v.x * R.in.z - v.z * R.in.x); if (deep < 1.8f || (side < 0.9f && deep < 3.5f) || fabsf(W.ground(p.x, p.z, p.y + 0.4f) - p.y) > 0.25f || solidAt(p + V3(0, 0.9f, 0), false)) continue;
             bool ok = true; for (int k = 0; k < 8 && ok; k++) { const float a = k * 0.7854f; for (float h : { 0.35f, 0.9f }) if (W.ctRay(p + V3(0, h, 0), V3(sinf(a), 0, cosf(a)), 0.75f) < 0.74f) ok = false; } if (!ok) continue;   // (not in a desk)
             for (const Crate& c : crates) if (c.room == i && flatDist(c.p, p) < 2.2f) ok = false; if (!ok) continue;
             Crate c; c.p = p; c.yaw = atan2f(-R.in.x, -R.in.z); c.room = i; c.tier = grng.f() < (R.dark ? 0.45f : 0.16f) ? 1 : 0; crates.push_back(c); roomCrates++; want--; } }   // (the dark ones hold better: worth the goggles)
+    // 6.2 a tower has two: one in its lobby or on the first floors (laid with the rooms'), one further up, on a floor or the roof, the better the higher
+    { std::vector<std::vector<int>> by(W.twrs.size()); for (size_t q = 0; q + 5 < W.towerSpots.size(); q += 6) by[(int)W.towerSpots[q + 5]].push_back((int)q);
+      for (size_t t = 0; t < by.size(); t++) { if (by[t].empty() || (int)crates.size() >= net::BR_LOOT - 24) continue; const int w = (int)(grng.f() * by[t].size()) % (int)by[t].size(); const float* R = &W.towerSpots[by[t][w]]; const float up = (R[1] - W.twrs[t].fy) / World::TW_F; Crate c; c.p = V3(R[0] - R[3] * 0.4f, R[1], R[2] - R[4] * 0.4f); c.yaw = atan2f(R[3], R[4]); c.high = true; c.tier = up >= 6 ? 2 : grng.f() < 0.3f + 0.1f * up ? 1 : 0; crates.push_back(c); towerCrates++; } }
     // 5.2.1 a stash in every room on a roof (world.h roofRooms), at the back of the room, facing the door
-    std::vector<uint8_t> lay(W.roofRooms.size() / 5, 1);   // (6.2 a tower has two, on two of its floors or its roof, picked afresh each match)
-    for (const Room& r : rooms) if (r.tower) { const float* z = &W.zones[r.zone * 11]; std::vector<int> its; for (size_t q = 0; q < lay.size(); q++) { const V3 p(W.roofRooms[q * 5], z[5] + 1, W.roofRooms[q * 5 + 2]); if (inZone(z, p, 0.2f)) { its.push_back((int)q); lay[q] = 0; } } for (int k = 0; k < 2 && !its.empty(); k++) { const int w = (int)(grng.f() * its.size()) % (int)its.size(); lay[its[w]] = 1; its.erase(its.begin() + w); } }
-    for (size_t q = 0; q + 4 < W.roofRooms.size(); q += 5) { if (!lay[q / 5]) continue; const float* R = &W.roofRooms[q];
+for (size_t q = 0; q + 4 < W.roofRooms.size(); q += 5) { if ((int)crates.size() >= net::BR_LOOT) break; const float* R = &W.roofRooms[q];
         Crate c; c.p = V3(R[0] - R[3] * 0.7f, R[1], R[2] - R[4] * 0.7f); c.yaw = atan2f(R[3], R[4]); c.tier = 2; crates.push_back(c); roofStash++; if (fabsf(W.ground(c.p.x, c.p.z, c.p.y + 0.5f) - c.p.y) > 0.4f) stashFloat++; }   // (5.4.1 tests: one with no floor under it)
     // out in the open: the countryside has some too
     for (int tries = 0; tries < 4000 && (int)crates.size() < 300; tries++) {
@@ -356,7 +357,7 @@ static void startPlane() {
         V3 aim; float s = -1, bestSc = -1e9f;
         for (int tries = 0; tries < 60; tries++) {   // 5.0.2 (the user: "they need to spread out over the map"): of the crates it could reach, the one furthest from where the others already mean to land
             const Crate& c = crates.empty() ? Crate() : crates[(int)(grng.f() * crates.size()) % std::max<size_t>(1, crates.size())];
-            if (c.tier == 2) continue;   // (5.2.2 not a roof's stash: they land on the roof and cannot get down)
+            if (c.tier == 2 || c.high) continue;   // (5.2.2 not a roof's stash: they land on the roof and cannot get down)
             V3 d = c.p - planeA; float along = dot(d, planeDir), lat = fabsf(dot(d, side));
             if (!(lat < 250 && along > 200 && along < planeLen - 200 && overMap(planeA + planeDir * along))) continue;
             float near = 400; for (int j = 1; j < i; j++) near = std::min(near, flatDist(c.p, air_[j].aim));
@@ -800,6 +801,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
                 if ((int)i == b.skipCrate && b.skipT > 0) continue;   // (the one it could not reach)
                 { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(c.p, b.skipAt[k]) < 14) near = true; if (near) continue; }   // (5.0.5 nor any by it: the same building's)
                 if (claimed(f.id, (int)i, -1, d)) continue;   // (5.0.2 another bot nearer it is already on its way: another)
+                if (c.high && fabsf(c.p.y - f.pos.y) > 2.0f) continue;   // (6.2 up a tower: they do not climb those yet)
                 if (c.tier == 2 && fabsf(c.p.y - f.pos.y) > 2.0f && (!armed || !nav::ok || d > 80 || b.stashT > 40)) continue;   // (5.2.1 a roof's stash: from the roof. 5.2.3 or an armed bot near enough climbs to it, up the ladders its walking mesh knows; given up after 40 s)
                 float sc = (c.supply ? 9.0f : armed ? 2.0f : 6.0f) * 14 - d; if (sc > bs) { bs = sc; b.crate = (int)i; } }
             for (size_t i = 0; i < drops.size(); i++) { float v = lootValue(f, drops[i]); if (v <= 0) continue; { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(drops[i].p, b.skipAt[k]) < 14) near = true; if (near) continue; } float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
@@ -848,7 +850,8 @@ static void stepWeather() {
     turnWeather(to, 15); wxTurns++; wxNextT = matchT + 100 + 60 * r.f();
     static const char* SAYS[4] = { "THE SKY IS CLEARING", "HERE COMES THE RAIN", "FOG IS ROLLING IN", "A STORM IS BREAKING" }; say(SAYS[to % 4], SAY_COOL, 2.4f);
 }
-static void stop() { rooms.clear(); g_zoneDark.clear(); g_zoneEpoch++; skyBack(); night = false; gnt::end(); if (myVeh >= 0 && !me.on) me.on = true; myVeh = -1; vehs.clear(); jet::leave(); on = false; net = false; stage = S_OFF; crates.clear(); feed.clear(); for (auto& a : air_) a = Air(); }
+static void lightsBack() { rooms.clear(); g_zoneDark.clear(); g_zoneEpoch++; }
+static void stop() { skyBack(); lightsBack(); night = false; gnt::end(); if (myVeh >= 0 && !me.on) me.on = true; myVeh = -1; vehs.clear(); jet::leave(); on = false; net = false; stage = S_OFF; crates.clear(); feed.clear(); for (auto& a : air_) a = Air(); }
 // (online, netbr.h: the server's island, weather and seed; players is already its count)
 static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     static const int POOL[4] = { 0, 1, 5, 4 };   // day tracks with towns: Hilltop Heights, Bayside Breaker, Lagoon Loop, Harbour Deep

@@ -46,7 +46,9 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
           float x = x0 + i * GS, z = z0 + j * GS; g.quad(V3(x, gy[a], z), V3(x, gy[d], z + GS), V3(x + GS, gy[e], z + GS), V3(x + GS, gy[b], z));
           lo = std::min(lo, gy[a]); hi = std::max(hi, gy[a]); } }
     // buildings: their boxes (a roof is a floor; the sides are walls)
-    for (const Box& b : W.boxes) { float r = std::max(b.hx, b.hz) * 1.5f; if (b.cx + r < x0 || b.cx - r > x1 || b.cz + r < z0 || b.cz - r > z1) continue;
+    for (size_t t = 0; t < W.hulls.size(); t++) { const World::Hull& h = W.hulls[t]; if (h.box < 0) continue; const Box& B = W.boxes[h.box]; const float R = std::max(B.hx, B.hz) * 1.5f; if (B.cx + R < x0 || B.cx - R > x1 || B.cz + R < z0 || B.cz - R > z1) continue;   // (6.2 a tower: its floors, walls and furniture, so its stairs are a way up)
+        for (int i = h.first; i < h.first + h.count; i++) { const Box& b = W.tboxes[i]; g.box(V3(b.cx, 0, b.cz), V3(b.ca, 0, -b.sa), V3(b.sa, 0, b.ca), b.hx, b.hz, b.y0, b.top); hi = std::max(hi, b.top); } }
+    for (size_t bi = 0; bi < W.boxes.size(); bi++) { const Box& b = W.boxes[bi]; if (W.hullOf((int)bi) >= 0) continue; float r = std::max(b.hx, b.hz) * 1.5f; if (b.cx + r < x0 || b.cx - r > x1 || b.cz + r < z0 || b.cz - r > z1) continue;
         g.box(V3(b.cx, 0, b.cz), V3(b.ca, 0, -b.sa), V3(b.sa, 0, b.ca), b.hx, b.hz, b.y0, b.top); hi = std::max(hi, b.top); }
     // the triangle collider: rocks, trunks, roofs, steps and the rest
     W.ctNear(x0, z0, x1, z1, [&](const World::CTri& q) { g.tri(q.a, q.b, q.c); hi = std::max(hi, q.y1); });

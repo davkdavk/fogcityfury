@@ -262,6 +262,7 @@ static void zoom(float steps) { V3 a = world(mx, my); topH = clampf(topH * powf(
 
 // ---- keys ----
 static void text(const char* s) { if (!naming) return; TrackDef& d = def(); for (; *s; s++) { char c = (char)toupper((unsigned char)*s); if (d.nameS.size() < 26 && c >= 32 && c < 96) d.nameS += c; } trackNames(d); }
+static bool showUse = true;   // (6.2 the buildings you can go in, marked)
 static void key(SDL_Keycode k) {
     TrackDef& d = def();
     if (naming) {
@@ -270,6 +271,7 @@ static void key(SDL_Keycode k) {
         return;
     }
     float step = topH * 0.12f;
+    if (k == SDLK_b) { showUse = !showUse; tell(showUse ? "SHOWING WHICH BUILDINGS YOU CAN GO IN" : "BUILDINGS NOT MARKED"); return; }
     switch (k) {
     case SDLK_ESCAPE: close(); return;
     case SDLK_RETURN: drive(false); return;
@@ -352,7 +354,7 @@ static void script(const char* p) {
         else if (c == "down" || c == "move" || c == "rdown") { if (sscanf(p, "%f %f%n", &x, &z, &used) == 2) p += used; if (dirty && !drag) rebuild(); float sx, sy; screenXZ(x, z, sx, sy); mouseMove(sx, sy); if (c != "move") mouseDown(c == "down" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT); }
         else if (c == "up") mouseUp();
         else if (c == "key") { if (sscanf(p, " %15[a-z0-9]%n", a, &used) == 1) p += used; std::string k = a;
-            key(k == "r" ? SDLK_r : k == "comma" ? SDLK_COMMA : k == "period" ? SDLK_PERIOD : k == "del" ? SDLK_DELETE : k == "plus" ? SDLK_EQUALS : k == "minus" ? SDLK_MINUS : k == "lb" ? SDLK_LEFTBRACKET : k == "rb" ? SDLK_RIGHTBRACKET : k == "esc" ? SDLK_ESCAPE : k == "enter" ? SDLK_RETURN : k == "f8" ? SDLK_F8 : k == "f7" ? SDLK_F7 : k == "f2" ? SDLK_F2 : k == "race" ? SDLK_t : k.size() == 1 ? (SDL_Keycode)k[0] : SDLK_UNKNOWN); }
+            key(k == "b" ? SDLK_b : k == "r" ? SDLK_r : k == "comma" ? SDLK_COMMA : k == "period" ? SDLK_PERIOD : k == "del" ? SDLK_DELETE : k == "plus" ? SDLK_EQUALS : k == "minus" ? SDLK_MINUS : k == "lb" ? SDLK_LEFTBRACKET : k == "rb" ? SDLK_RIGHTBRACKET : k == "esc" ? SDLK_ESCAPE : k == "enter" ? SDLK_RETURN : k == "f8" ? SDLK_F8 : k == "f7" ? SDLK_F7 : k == "f2" ? SDLK_F2 : k == "race" ? SDLK_t : k.size() == 1 ? (SDL_Keycode)k[0] : SDLK_UNKNOWN); }
         else if (c == "wait") { if (dirty) rebuild(); }
         while (*p && *p != ';') p++; if (*p == ';') p++;
     }
@@ -375,8 +377,29 @@ static void path(const std::vector<TS>& ts, int a, int b, int stepN, V3 c, float
         have = true;
     }
 }
+// 6.2 (the user: "the editor has to show which buildings are usable") every building's plot in a colour: green, every floor can be
+// walked (engine/towers.h); yellow, its ground floor or its shops; grey, shut. A white mark at each door. B turns it off
+struct Use { float c[8]; int kind, floors; V3 door; }; static std::vector<Use> uses; static int useGen = -1, useN[3] = {};   // (kind 0 shut, 1 the ground floor, 2 every floor)
+static void findUses() {
+    if (useGen == W.gen) return; useGen = W.gen; uses.clear(); useN[0] = useN[1] = useN[2] = 0;
+    for (const World::Lot& l : W.lots) { Use u; const float ca = cosf(l.ang), sa = sinf(l.ang); const float q[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }; for (int i = 0; i < 4; i++) { const float lx = q[i][0] * l.hx, lz = q[i][1] * l.hz; u.c[i * 2] = l.x + lx * ca + lz * sa; u.c[i * 2 + 1] = l.z - lx * sa + lz * ca; }
+        auto in = [&](float x, float z, float pad) { const float dx = x - l.x, dz = z - l.z; return fabsf(dx * ca - dz * sa) < l.hx + pad && fabsf(dx * sa + dz * ca) < l.hz + pad; };
+        u.kind = 0; u.floors = 0; for (const World::Tower& t : W.twrs) { const V3 m = t.O - t.n * (t.D * 0.5f); if (in(m.x, m.z, 0)) { u.kind = 2; u.floors = t.N; u.door = t.O; break; } }
+        for (size_t i = 0; i + 5 < W.walkIns.size() && !u.kind; i += 6) if (in(W.walkIns[i], W.walkIns[i + 2], 0.6f)) { u.kind = 1; u.floors = 1; u.door = V3(W.walkIns[i], W.walkIns[i + 1], W.walkIns[i + 2]); }
+        for (size_t i = 0; i + 10 < W.idoors.size() && !u.kind; i += 11) if (in(W.idoors[i], W.idoors[i + 2], 0.6f)) { u.kind = 1; u.floors = 1; u.door = V3(W.idoors[i], W.idoors[i + 1], W.idoors[i + 2]); }
+        useN[u.kind]++; uses.push_back(u); }
+}
+static void drawUses(float Wd) {
+    findUses(); static const V3 COL[3] = { V3(0.45f, 0.48f, 0.55f), V3(1, 0.78f, 0.15f), V3(0.2f, 1.0f, 0.4f) }; char b[96]; const Use* over = nullptr;
+    for (const Use& u : uses) { float x[4], y[4]; bool on = false; for (int i = 0; i < 4; i++) { screenXZ(u.c[i * 2], u.c[i * 2 + 1], x[i], y[i]); on |= x[i] > -40 && x[i] < uiW + 40 && y[i] > -40 && y[i] < 760; } if (!on) continue;
+        const V3 c = COL[u.kind]; const float al = u.kind ? 0.34f : 0.22f; ui.tri(x[0], y[0], x[1], y[1], x[2], y[2], c, al); ui.tri(x[0], y[0], x[2], y[2], x[3], y[3], c, al); for (int i = 0; i < 4; i++) ui.line(x[i], y[i], x[(i + 1) & 3], y[(i + 1) & 3], u.kind ? 2.0f : 1.2f, c, u.kind ? 0.95f : 0.6f);
+        if (u.kind) { float dx, dy; screenXZ(u.door.x, u.door.z, dx, dy); const float r = topH < 700 ? 4.0f : 2.0f; ui.rect(dx - r, dy - r, r * 2, r * 2, WHT, 0.95f); }
+        bool inside = true; int sg = 0; for (int i = 0; i < 4; i++) { const int j = (i + 1) & 3; const float k = (x[j] - x[i]) * (my - y[i]) - (y[j] - y[i]) * (mx - x[i]); const int s = k > 0 ? 1 : -1; if (sg && s != sg) inside = false; sg = s; } if (inside) over = &u; }
+    const float w = 330, x0 = Wd - w - 12, y0 = warn.empty() ? 100.0f : 100.0f + 26 * warn.size(); panel(x0, y0, w, 104, 0.6f); static const char* const NAME[3] = { "SHUT", "GROUND FLOOR", "EVERY FLOOR" }; for (int i = 0; i < 3; i++) { const int k = 2 - i; const float y = y0 + 12 + i * 28; ui.rect(x0 + 14, y + 1, 16, 16, COL[k], 0.9f); ui.text(x0 + 40, y, 2.2f, WHT, NAME[k]); snprintf(b, sizeof b, "%d", useN[k]); ui.text(x0 + w - 14, y, 2.2f, WHT, b, 2); }
+    if (over) { if (over->kind == 2) snprintf(b, sizeof b, "WALK IN: %d FLOORS, STAIRS, A LIFT, THE ROOF", over->floors); else snprintf(b, sizeof b, "%s", over->kind ? "WALK IN: THE GROUND FLOOR" : "SHUT: NO WAY IN"); const float tw = ui.textW(b, 2.2f); panel(mx + 16, my + 14, tw + 20, 30, 0.8f); ui.text(mx + 26, my + 21, 2.2f, COL[over->kind], b); }
+}
 static void draw(float Wd) {
-    const TrackDef& d = def(); char b[160]; float sx, sy;
+    const TrackDef& d = def(); char b[160]; float sx, sy; if (showUse && !dirty) drawUses(Wd);
     // the centre line, straight from the points
     { std::vector<V3> sp; spline(d, sp, 10); float px = 0, py = 0; for (size_t i = 0; i <= sp.size() && !sp.empty(); i++) { const V3& q = sp[i % sp.size()]; screenXZ(q.x, q.z, sx, sy); if (i) ui.line(px, py, sx, sy, 2, YEL, tool == ROAD ? 0.75f : 0.35f); px = sx; py = sy; } }
     if (!dirty) {
@@ -463,12 +486,12 @@ static void draw(float Wd) {
       for (int t = 0; t < NTOOL; t++) { if (t < 8) snprintf(nb, sizeof nb, "%d %s", t + 1, TOOL_NAME[t]); else snprintf(nb, sizeof nb, "F9 %s", TOOL_NAME[t]); if (t == tool) ui.rect(x - 8, 8, w[t] + 16, 38, V3(1, 0.55f, 0.1f), 0.9f); ui.text(x, 17, 2.4f, t == tool ? V3(0.05f, 0.05f, 0.08f) : WHT, nb, 0, 1, 0, t != tool); x += w[t] + 26; } }
     // left: the settings
     const bool keys = !touchOn && !padUI;   // the keyboard's letters only when there is one
-    panel(12, 66, 300, 196, 0.6f); float y = 78;
+    panel(12, 66, 300, 272, 0.6f); float y = 78;
     auto row = [&](const char* k, const char* name, const char* val) { if (keys) ui.text(24, y, 2.2f, YEL, k); ui.text(keys ? 64 : 24, y, 2.2f, GREY, name); ui.text(300, y, 2.2f, WHT, val, 2); y += 26; };
     if (slot < NTRACKS) row("F8", "ORIGINAL", stockEdited[slot] ? "EDITED" : "AS BUILT"); else row("F2", "NAME", naming ? "TYPE, THEN ENTER" : ""); row("W", "WATER RACE", d.water ? "ON" : "OFF"); row("K", "SKY", SKY_NAME[sky]); row("X", "WEATHER", WX[d.wx % NWX].name);
     { static int seenFor = -1; static std::string mus; if (seenFor != slot) { seenFor = slot; director::load(slot); mus = director::music; }   // (2.9.9.9 the event file's music line)
       if (director::loadedKey == director::keyFor(slot)) mus = director::music; row("M", "MUSIC", mus.empty() ? "ITS OWN MP3" : mus.c_str()); row("F7", "EVENTS", ""); }
-    snprintf(b, sizeof b, "%d%%", (int)lroundf((0.8f - d.cityThr) / 0.55f * 100)); row("C", "CITY", b); row("G", "NEW CITY LAYOUT", ""); row("Z", "UNDO", undo.empty() ? "-" : "");
+    snprintf(b, sizeof b, "%d%%", (int)lroundf((0.8f - d.cityThr) / 0.55f * 100)); row("C", "CITY", b); row("G", "NEW CITY LAYOUT", ""); row("B", "BUILDINGS", showUse ? "MARKED" : "OFF"); row("Z", "UNDO", undo.empty() ? "-" : "");
     // bottom: what the mouse does with this tool
     static const char* const HELP[NTOOL] = {
         "DRAG A POINT   -   CLICK THE YELLOW LINE TO ADD A POINT   -   RIGHT-CLICK A POINT TO REMOVE IT",

@@ -25,7 +25,7 @@ enum { CONE, BIN, CRATE, DRUM, NKIND };
 struct Kind { const char* name; V3 h; float mass, bounce, grip; };
 static const Kind KINDS[NKIND] = { { "cone", V3(0.2f, 0.36f, 0.2f), 3, 0.25f, 0.6f }, { "bin", V3(0.3f, 0.52f, 0.36f), 14, 0.15f, 0.55f },
                                    { "crate", V3(0.4f, 0.4f, 0.4f), 18, 0.12f, 0.7f }, { "drum", V3(0.3f, 0.45f, 0.3f), 30, 0.2f, 0.45f } };
-struct Body { int kind = 0; V3 p, v, w, home; Q q; float yaw0 = 0, still = 0, hitCool = 0; bool sleep = true; int tint = 0; bool in = false; };   // (in: 6.2 a tower's stock, drawn from nearer)
+struct Body { int kind = 0; V3 p, v, w, home; Q q; float yaw0 = 0, still = 0, hitCool = 0; bool sleep = true; int tint = 0; bool in = false; int tower = -1; };   // (in: 6.2 a tower's stock, drawn from nearer; whose)
 static std::vector<Body> bodies;
 static int worldGen = -1, carHits = 0, kicks = 0, blasts = 0, shots = 0, awakeN = 0; static Rng rr;
 static Mesh mesh[NKIND]; static bool meshesBuilt = false;
@@ -118,7 +118,9 @@ static float standOn(float x, float z, float y) {   // the top of an upright one
     return g;
 }
 static float ceilAt(float x, float z, float y) {   // the underside of the lowest box over this point
-    float c = 1e9f; if (!W.flat) for (int bi : W.cell(x, z)) { const Box& q = W.boxes[bi]; if (q.y0 < y || q.y0 > c) continue; const float dx = x - q.cx, dz = z - q.cz; if (fabsf(dx * q.ca - dz * q.sa) <= q.hx && fabsf(dx * q.sa + dz * q.ca) <= q.hz) c = q.y0; }
+    float c = 1e9f; if (!W.flat) for (int bi : W.cell(x, z)) {
+        if (const int h = W.hullOf(bi); h >= 0) { W.hullNear(h, x, z, 0, y, y + World::TW_F, [&](const Box& q) { if (q.y0 < y || q.y0 > c) return; const float dx = x - q.cx, dz = z - q.cz; if (fabsf(dx * q.ca - dz * q.sa) <= q.hx && fabsf(dx * q.sa + dz * q.ca) <= q.hz) c = q.y0; }); continue; }
+        const Box& q = W.boxes[bi]; if (q.y0 < y || q.y0 > c) continue; const float dx = x - q.cx, dz = z - q.cz; if (fabsf(dx * q.ca - dz * q.sa) <= q.hx && fabsf(dx * q.sa + dz * q.ca) <= q.hz) c = q.y0; }
     return c;
 }
 static void stepBody(Body& b, float dt) {
@@ -174,8 +176,18 @@ static void touch(float dt) {
             a.p = a.p - n * (pen * mb / (ma + mb)); b.p = b.p + n * (pen * ma / (ma + mb)); float vn = dot(a.v - b.v, n);
             if (vn > 0) { float j2 = (1.3f * vn) / (1 / ma + 1 / mb); a.v = a.v - n * (j2 / ma); b.v = b.v + n * (j2 / mb); wake(b); } } }
 }
+// 6.2 the towers' crates and drums: only in those near you (a town has thousands); away for good when you have gone far, new when you come back
+static std::vector<uint8_t> stocked;
+static void stockTowers() {
+    static float t = -9; if (stocked.size() != W.twrs.size()) stocked.assign(W.twrs.size(), 0); else if (fabsf(T - t) < 0.5f) return; t = T; if (stocked.empty()) return;
+    const V3 p = avatarPos(); bool drop = false; std::vector<uint8_t> add(stocked.size(), 0);
+    for (size_t k = 0; k < stocked.size(); k++) { const float d = flatDist(W.twrs[k].O, p); if (!stocked[k] && d < 90) { stocked[k] = 1; add[k] = 1; } else if (stocked[k] && d > 150) { stocked[k] = 0; drop = true; } }
+    if (drop) { size_t w = 0; for (size_t i = 0; i < bodies.size(); i++) if (bodies[i].tower < 0 || stocked[bodies[i].tower]) bodies[w++] = bodies[i]; bodies.resize(w); }
+    for (size_t i = 0; i + 5 < W.towerStock.size(); i += 6) { const float* q = &W.towerStock[i]; if (!add[(int)q[5]]) continue; put((int)q[0], q[1], q[3], q[4], (int)(i / 6) % 3, q[2]); bodies.back().tower = (int)q[5]; }
+}
 static void step(float dt) {
-    if (W.gen != worldGen) { worldGen = W.gen; place(); }
+    if (W.gen != worldGen) { worldGen = W.gen; place(); stocked.clear(); }
+    stockTowers();
     if (bodies.empty() || dt <= 0) return;
     for (Body& b : bodies) b.hitCool = std::max(0.0f, b.hitCool - dt);
     touch(dt);

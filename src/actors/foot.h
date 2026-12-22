@@ -93,6 +93,7 @@ static bool carAt(V3 p) {
 static int solidAt(V3 p, bool cars) {
     if (p.y < W.H(p.x, p.z) && !q2Deep(p)) return 1;
     if (!W.flat) for (int bi : W.cell(p.x, p.z)) {
+        if (const int h = W.hullOf(bi); h >= 0) { bool in = false; W.hullNear(h, p.x, p.z, 0, p.y, p.y, [&](const Box& b) { if (in || p.y > b.top || p.y < b.y0) return; const float dx = p.x - b.cx, dz = p.z - b.cz; in = fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz; }); if (in) return 1; continue; }   // (6.2 a tower: its pieces)
         const Box& b = W.boxes[bi]; if (p.y > b.top || p.y < b.y0) continue; float dx = p.x - b.cx, dz = p.z - b.cz;
         if (fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz) return 1;
     }
@@ -103,17 +104,21 @@ static int solidAt(V3 p, bool cars) {
 // 6.2 along a ray to the first solid box of a tower (engine/towers.h), exactly: the walk below looks every 0.6 m, and a tower's
 // walls are 0.3 m thick outside and 0.12 inside: the camera and shots went through them. maxT if none
 static float rayTowers(V3 o, V3 d, float maxT) {
-    static int gen = -1; static std::vector<std::vector<int>> of; const std::vector<float>& K = W.walkUps; if (K.empty()) return maxT;
-    if (gen != W.gen || of.size() != K.size() / 8) { gen = W.gen; of.assign(K.size() / 8, {}); for (size_t t = 0; t < of.size(); t++) { const float* q = &K[t * 8]; const float cx = q[0] + q[3] * q[6] * 0.5f, cz = q[1] + q[4] * q[6] * 0.5f;
-            for (int i = 0; i < (int)W.boxes.size(); i++) { const Box& b = W.boxes[i]; const float dx = b.cx - cx, dz = b.cz - cz, lx = fabsf(dx * q[4] - dz * q[3]), lz = fabsf(dx * q[3] + dz * q[4]); if (lx < q[5] + 0.6f && lz < q[6] * 0.5f + 0.6f) of[t].push_back(i); } } }
-    float best = maxT;
-    for (size_t t = 0; t < of.size(); t++) { const float* q = &K[t * 8]; const V3 c(q[0] + q[3] * q[6] * 0.5f, 0, q[1] + q[4] * q[6] * 0.5f); const float R = hypotf(q[5], q[6] * 0.5f) + 1;
-        const float fx = c.x - o.x, fz = c.z - o.z, dl = d.x * d.x + d.z * d.z, u = dl > 1e-8f ? clampf((fx * d.x + fz * d.z) / dl, 0, best) : 0, ex = fx - d.x * u, ez = fz - d.z * u; if (ex * ex + ez * ez > R * R) continue;   // (it goes nowhere near)
-        const float ylo = std::min(o.y, o.y + d.y * best), yhi = std::max(o.y, o.y + d.y * best); if (yhi < q[2] - 3 || ylo > q[2] + q[7] * World::TW_F + 4) continue;
-        for (int i : of[t]) { const Box& b = W.boxes[i]; if (b.top < ylo || b.y0 > yhi) continue; const float dx = o.x - b.cx, dz = o.z - b.cz;
-            const float ro[3] = { dx * b.ca - dz * b.sa, o.y, dx * b.sa + dz * b.ca }, rd[3] = { d.x * b.ca - d.z * b.sa, d.y, d.x * b.sa + d.z * b.ca }, lo[3] = { -b.hx, b.y0, -b.hz }, hi[3] = { b.hx, b.top, b.hz };
-            float t0 = 0, t1 = best; bool hit = true; for (int k = 0; k < 3 && hit; k++) { if (fabsf(rd[k]) < 1e-7f) { hit = ro[k] >= lo[k] && ro[k] <= hi[k]; continue; } float a = (lo[k] - ro[k]) / rd[k], e = (hi[k] - ro[k]) / rd[k]; if (a > e) std::swap(a, e); t0 = std::max(t0, a); t1 = std::min(t1, e); hit = t0 <= t1; }
-            if (hit && t0 > 1e-4f && t0 < best) best = t0; } }   // (one it starts in is left to the walk)
+    float best = maxT; const float dl = d.x * d.x + d.z * d.z;
+    for (size_t t = 0; t < W.hgrid.size(); t++) { const World::HullGrid& g = W.hgrid[t]; if (!g.nx) continue; const float R = 0.75f * World::HG * (g.nx + g.nz), fx = g.cx - o.x, fz = g.cz - o.z, u = dl > 1e-8f ? clampf((fx * d.x + fz * d.z) / dl, 0, best) : 0, ex = fx - d.x * u, ez = fz - d.z * u; if (ex * ex + ez * ez > R * R) continue;   // (it goes nowhere near)
+        const float ylo = std::min(o.y, o.y + d.y * best), yhi = std::max(o.y, o.y + d.y * best); if (yhi < g.y0 || ylo > g.y0 + g.ny * World::TW_F) continue;
+        // along the ray through the tower's squares, one after another, till something is hit before the next
+        const float ox = o.x - g.cx, oz = o.z - g.cz, lx = ox * g.ca - oz * g.sa - g.x0, lz = ox * g.sa + oz * g.ca - g.z0, dx = d.x * g.ca - d.z * g.sa, dz = d.x * g.sa + d.z * g.ca, X = g.nx * World::HG, Z = g.nz * World::HG;
+        float t0 = 0, t1 = best; { const float P0[2] = { lx, lz }, D0[2] = { dx, dz }, M[2] = { X, Z }; bool in = true; for (int k = 0; k < 2 && in; k++) { if (fabsf(D0[k]) < 1e-7f) { in = P0[k] >= 0 && P0[k] <= M[k]; continue; } float a = -P0[k] / D0[k], e = (M[k] - P0[k]) / D0[k]; if (a > e) std::swap(a, e); t0 = std::max(t0, a); t1 = std::min(t1, e); in = t0 <= t1; } if (!in) continue; }
+        int i = std::max(0, std::min(g.nx - 1, (int)((lx + dx * t0) / World::HG))), j = std::max(0, std::min(g.nz - 1, (int)((lz + dz * t0) / World::HG)));
+        for (int guard = 0; guard < 64; guard++) {
+            const float tx = dx > 1e-7f ? ((i + 1) * World::HG - lx) / dx : dx < -1e-7f ? (i * World::HG - lx) / dx : 1e9f, tz = dz > 1e-7f ? ((j + 1) * World::HG - lz) / dz : dz < -1e-7f ? (j * World::HG - lz) / dz : 1e9f, tn = std::min(std::min(tx, tz), t1);
+            const float ya = o.y + d.y * t0, yb = o.y + d.y * tn; const int k0 = World::hgy(g, std::min(ya, yb)), k1 = World::hgy(g, std::max(ya, yb));
+            for (int k = k0; k <= k1; k++) { const int c = (k * g.nz + j) * g.nx + i; for (int q = g.start[c]; q < g.start[c + 1]; q++) { const Box& b = W.tboxes[g.item[q]]; if (b.top < ylo || b.y0 > yhi) continue; const float bx = o.x - b.cx, bz = o.z - b.cz;
+                const float ro[3] = { bx * b.ca - bz * b.sa, o.y, bx * b.sa + bz * b.ca }, rd[3] = { d.x * b.ca - d.z * b.sa, d.y, d.x * b.sa + d.z * b.ca }, lo[3] = { -b.hx, b.y0, -b.hz }, hi[3] = { b.hx, b.top, b.hz };
+                float s0 = 0, s1 = best; bool hit = true; for (int m = 0; m < 3 && hit; m++) { if (fabsf(rd[m]) < 1e-7f) { hit = ro[m] >= lo[m] && ro[m] <= hi[m]; continue; } float a = (lo[m] - ro[m]) / rd[m], e = (hi[m] - ro[m]) / rd[m]; if (a > e) std::swap(a, e); s0 = std::max(s0, a); s1 = std::min(s1, e); hit = s0 <= s1; }
+                if (hit && s0 > 1e-4f && s0 < best) best = s0; } }   // (one it starts in is left to the walk)
+            if (best <= tn || tn >= t1 - 1e-5f) break; t0 = tn; if (tx < tz) i += dx > 0 ? 1 : -1; else j += dz > 0 ? 1 : -1; if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) break; } }
     return best;
 }
 static float rayWalk(V3 o, V3 d, float maxT, bool cars, int* what) {

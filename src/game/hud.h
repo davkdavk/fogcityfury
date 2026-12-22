@@ -634,7 +634,7 @@ static bool rtTracePass(const M4& P, const M4& V, V3 eye, int rw, int rh) {
 #else
         W.terrain.draw(); W.props.draw();
 #endif
-        W.shopIn.draw(); drawFacade(eye, 280.0f); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
+        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
         drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
         { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
         rtFeed(eye); rt::trace(VPg, eye, W.def->sun); on = rt::active(); rtScrW = (float)rw; rtScrH = (float)rh; if (on) rtFrames++;
@@ -709,6 +709,7 @@ static void render(int fbw, int fbh) {
         }
     }
     if (!chase) eye = camPos;
+    tws::step(eye);   // (6.2 the towers near you made, the far ones dropped)
     capEye = eye; capTgt = camTgt;   // (3.7.6 for a capture: the camera this frame)
     kit::vmEye = eye; kit::vmTgt = camTgt;   // (5.7.2 the holo at your eye: drawn from this camera)
     camFovNow = fov; camAspNow = asp; M4 V = lookAt(eye, camTgt, debugTop ? V3(0, 0, -1) : upv), P = perspective(fov * M_PI / 180, asp, 0.3f, 6000); lastVP = mul(P, V);
@@ -735,10 +736,10 @@ static void render(int fbw, int fbh) {
             if (g_rtRec && g_rtDraw && W.terrain.rtKey) g_rtDraw((const void*)(uintptr_t)W.terrain.rtKey);   // (the range draw bypasses Mesh::draw: the terrain's ray-tracing instance by hand)
             gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();
 #ifdef FCF_VK_CULL
-            W.shopIn.draw(); drawFacade(focus, 170.0f);   // (the PC's shops' shadows and the ray tracer's rooms, kept under culling)
+            W.shopIn.draw(); drawFacade(focus, 170.0f); tws::draw(1, focus, 2000.0f);   // (the PC's shops' shadows and the ray tracer's rooms, kept under culling)
 #endif
 #else
-            W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
+            W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f); tws::draw(1, focus, 2000.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
 #endif
             if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);   // (the cars' and the UFO's shadows keep their shape)
             drawCars(pDepth, false, true); drawWreckage(pDepth, false);

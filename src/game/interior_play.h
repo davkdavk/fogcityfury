@@ -23,15 +23,16 @@ static void rebuild() {
         World::CDyn cd; for (V3 o : { a, b }) { cd.tris.push_back(ctri(o, o + e, o + e + u)); cd.tris.push_back(ctri(o, o + e + u, o + u)); }
         cd.off = V3(); cd.lo = V3(std::min(std::min(a.x, b.x), std::min(a.x + e.x, b.x + e.x)), d.hinge.y, std::min(std::min(a.z, b.z), std::min(a.z + e.z, b.z + e.z))) - V3(0.05f, 0, 0.05f);
         cd.hi = V3(std::max(std::max(a.x, b.x), std::max(a.x + e.x, b.x + e.x)), d.hinge.y + d.h, std::max(std::max(a.z, b.z), std::max(a.z + e.z, b.z + e.z))) + V3(0.05f, 0, 0.05f);
-        d.dyn = (int)W.ctDyn.size(); W.ctDyn.push_back(cd); doors.push_back(d); }
+        d.dyn = (int)W.ctDyn.size(); cd.fixed = true; W.ctDyn.push_back(cd); doors.push_back(d); }
     lifts.clear(); liftRides = 0;
-    for (size_t i = 0; i + 17 < W.lifts.size(); i += 18) { const float* L = &W.lifts[i]; Lift l; l.c = V3(L[0], 0, L[1]); l.out = V3(L[2], 0, L[3]); l.h = L[4]; for (int k = 0; k < (int)L[5] && k < 12; k++) l.at.push_back(L[6 + k]); if (l.at.size() < 2) continue; l.y = l.at[0];
+    for (size_t i = 0; i + 6 < W.lifts.size(); i += 7) { const float* L = &W.lifts[i]; Lift l; l.c = V3(L[0], 0, L[1]); l.out = V3(L[2], 0, L[3]); l.h = L[4]; for (int k = 0; k < (int)L[5]; k++) l.at.push_back(L[6] + k * World::TW_F); if (l.at.size() < 2) continue; l.y = l.at[0];
         const V3 u(-l.out.z, 0, l.out.x), o = l.out; auto Q = [&](float s, float d, float y) { return V3(l.c.x + u.x * s + o.x * d, y, l.c.z + u.z * s + o.z * d); };
         auto add = [&](std::vector<World::CTri> tr) { World::CDyn cd; cd.tris = tr; cd.lo = V3(1e9f, 1e9f, 1e9f); cd.hi = V3(-1e9f, -1e9f, -1e9f); for (auto& t : tr) for (V3 p : { t.a, t.b, t.c }) { cd.lo = V3(std::min(cd.lo.x, p.x), std::min(cd.lo.y, p.y), std::min(cd.lo.z, p.z)); cd.hi = V3(std::max(cd.hi.x, p.x), std::max(cd.hi.y, p.y), std::max(cd.hi.z, p.z)); }
-            cd.lo = cd.lo - V3(0.05f, 0.05f, 0.05f); cd.hi = cd.hi + V3(0.05f, 0.05f, 0.05f); W.ctDyn.push_back(cd); return (int)W.ctDyn.size() - 1; };
+            cd.lo = cd.lo - V3(0.05f, 0.05f, 0.05f); cd.hi = cd.hi + V3(0.05f, 0.05f, 0.05f); cd.fixed = true; W.ctDyn.push_back(cd); return (int)W.ctDyn.size() - 1; };
         const float h = l.h; l.cab = add({ ctri(Q(-h, -h, 0.02f), Q(h, -h, 0.02f), Q(h, h + 0.15f, 0.02f)), ctri(Q(-h, -h, 0.02f), Q(h, h + 0.15f, 0.02f), Q(-h, h + 0.15f, 0.02f)) }); W.ctDyn[l.cab].off = V3(0, l.y, 0);
         for (float y : l.at) l.gate.push_back(add({ ctri(Q(-h, h + 0.07f, y), Q(h, h + 0.07f, y), Q(h, h + 0.07f, y + 2.2f)), ctri(Q(-h, h + 0.07f, y), Q(h, h + 0.07f, y + 2.2f), Q(-h, h + 0.07f, y + 2.2f)) }));
         lifts.push_back(l); }
+    W.dynBuilt = (size_t)-1;
     const std::vector<float>& S = W.iswitches;
     for (size_t i = 0; i + 4 < S.size(); i += 5) { Switch w; w.p = V3(S[i], S[i + 1], S[i + 2]); w.face = norm(V3(S[i + 3], 0, S[i + 4])); w.zone = zoneOf(w.p); switches.push_back(w); }
 }

@@ -27,6 +27,10 @@ The editor shows the island from straight above. Every change rebuilds the world
 | 8 Sea | Click the water: a stretch of sea of its own kind (up to four), drag it. Right-click removes it. | R its kind: calm, swell, slow rolls, fast rolls, mixed rolls (with none chosen, R sets the rest of the sea: AUTO is mixed rolls racing, the swell roaming). + and - its size. Del removes it |
 | F9 Shoals | Click the sea: a shoal there (up to eight), drag it. Right-click removes it. | R sandbar, reef or rocks; + and - its depth (shallower with +, 0.1 to 3 m under the calm water); 9 and 0 its width, [ and ] its length, `,` and `.` turn it. The swell and the rolling waves die over it, and behind it (the way they travel) the water is calm for a couple of hundred metres; a jetski scrapes and slows in under 75 cm of water and grounds under 35 cm; cars wade it. A shoal across a water race's course is kept at least 60 cm deep there, so racers skim it. |
 
+**Which buildings can be used** (6.2): each building's plot is coloured. Green: every floor can be walked, with stairs, a lift and
+the roof. Yellow: the ground floor or its shops. Grey: shut. The white square is the door. Point at one to read it, the count of
+each is at the right, and **B** turns the colours off and on.
+
 Everywhere: **W** makes the track a water race (everyone on jetskis, the course dug into a channel; on one, the ROAD tool's **9** and **0** narrow and widen the channel at the chosen point, 16 to 80 m across), wheel (or PgUp/PgDn) zooms, right-drag or the arrow keys move the map, **Z** undoes,
 **F2** renames, **K** sky, **X** weather, **M** song, **C** how much city, **G** a new city layout,
 **Enter** drives the track (free roam), **T** races it, **F4** comes back from the drive, **Esc** is done.
