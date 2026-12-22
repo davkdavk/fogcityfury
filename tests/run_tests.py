@@ -4704,6 +4704,17 @@ def bots_take_cover_and_play_domination_as_a_team():
 
 
 @test
+def patient_bots_snipe_from_hiding():
+    """6.2 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill"): with the sniper
+    rifle a bot now and then, by its patience, makes for a spot with cover close by and a long view, waits there, shoots from
+    it, and moves off when it is found or has shot a few times. Never more than a quarter of those left at once."""
+    d = _br("--br", "--brtrack", 0, "--seed", 2, seconds=300); c = d["camps"]   # (nests taken, shots from them, left for being found, seconds in them)
+    check(c[0] >= 3 and c[1] >= 3 and c[2] >= 1, "nests taken, shot from, and left when found", c)
+    check(c[3] < 0.25 * 300 * 50, "and not all the time", c)
+    src = open(os.path.join(ROOT, "src", "game", "br.h")).read(); check("std::max(1, left / 4)" in src and "IDEAL[NGUNS] = { 1.0f, 14, 26, 11, 6, 20, 48 }" in src, "a quarter at the most, and the rifle keeps its distance")
+
+
+@test
 def proper_swimming():
     """5.4.0 (the user: "The players need proper swimming mechanics"; surface swimming, diving, climbing out, bots swim
     too, guns put away). Off a beach you float at the surface, head out, with strokes (a crawl sprinting); crouch dives,

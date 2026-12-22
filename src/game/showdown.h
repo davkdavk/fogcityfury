@@ -359,14 +359,15 @@ static bool botCoverAt(const Fighter& f, V3 eye, BotCov& bc) {
 // Id Software, GPL v2 or later; adapted here to this game's fighters, guns and metres: see CREDITS.md) ----
 // Each bot has a character, as Quake's bots have theirs: how well it fights, how much it jumps and crouches in a
 // fight, how steadily it holds the trigger, how fast it reacts. Fixed per fighter slot, so every game agrees.
-struct Q3Bot { float skill = 0.7f, jumper = 0.1f, croucher = 0.1f, throttle = 0.9f, react = 0.4f;
+struct Q3Bot { float patience = 0.3f, skill = 0.7f, jumper = 0.1f, croucher = 0.1f, throttle = 0.9f, react = 0.4f;
                V3 lastSeen; float sightT = -99, visT = -99, strafeAcc = 0, crouchUntil = -99, jumpUntil = -99, waitUntil = -99, shootUntil = -99, backUntil = -99; int seenWho = -1; bool set = false; };
 static Q3Bot q3bots[NSLOT];
 static void q3Reset() { for (auto& b : q3bots) b = Q3Bot(); }
 static Q3Bot& q3bot(const Fighter& f) {
     Q3Bot& q = q3bots[f.id];
     if (!q.set) { q.set = true; auto r = [&](unsigned k) { return wfx::R01((uint32_t)(f.car + 7), (uint32_t)f.id, k, 0x51u); };
-        q.skill = 0.55f + 0.4f * r(1); q.jumper = 0.02f + 0.10f * r(2); q.croucher = 0.02f + 0.12f * r(3); q.throttle = 0.75f + 0.2f * r(4); q.react = 0.25f + 0.45f * (1 - q.skill) + 0.1f * r(5); }
+        q.skill = 0.55f + 0.4f * r(1); q.jumper = 0.02f + 0.10f * r(2); q.croucher = 0.02f + 0.12f * r(3); q.throttle = 0.75f + 0.2f * r(4); q.react = 0.25f + 0.45f * (1 - q.skill) + 0.1f * r(5);
+        const float p = r(6); q.patience = p < 0.3f ? 0.7f + p : 0.6f * r(7); }   // 6.2 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill") three in ten are campers at heart; the rest do it now and then, or hardly ever
     return q;
 }
 // BotAggression: how much it wants the fight, 0..100, from its health, armour and best gun (Quake's numbers, scaled to this game's health and guns)
