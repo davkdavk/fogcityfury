@@ -2,6 +2,16 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.8.6
+
+- **Paint your gauntlet maps by pointing and clicking.** `fcf_texpaint` (Linux) opens a built Quake 2 map in 3D, drawn
+  as the game draws it, with the map's own lighting.
+  - Click a wall, floor or ceiling and the whole of it is selected. Shift-click adds more.
+  - Move the mouse over a texture to see it on the wall, and click to keep it. Right-click paints straight onto a surface.
+  - One piece, whole wall, or everything with the same texture. Undo, redo, or back to the original.
+  - It saves `yourmap_tex.bsp` next to the map. The map you opened is never changed.
+  - Drop a map on the window, or pick from the list of maps it finds.
+
 ## What's new in 5.8.5
 
 - **Vulkan works on Android again.** Phones that run the Vulkan version stopped at once with "The Vulkan renderer is
