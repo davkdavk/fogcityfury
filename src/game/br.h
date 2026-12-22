@@ -42,6 +42,7 @@ struct Brain { V3 cover; float coverT = 0, coverCD = 0, stashT = 0;   // (5.2.3 
     int tg = -1, crate = -1, drop = -1; float fleeT = 0, scanT = 0, lootT = 0, stuckT = 0, sideT = 0, wanderT = 0, seenT = -99; V3 last, wander, lastSeen;
     V3 anchor, steerDir, pinAt; float pinT = 0, anchorT = 0, steerAt = -99; int steerSide = 1;   // (steer*: 5.0.5 its way round what is in the way, off the walking mesh)
       // (5.0.5 where it last was 4 m from: a bot on its way somewhere more than 6 m off that has not got 4 m in 8 s is wedged)
+    V3 outPos; float outAt = -99; int outN = 0;   // (6.0 let out of hopping on the spot: where, when, times running)
     V3 skipAt[4]; float skipUntil[4] = { -99, -99, -99, -99 }; int skipN = 0;   // (5.0.5 places it could not get to a crate: none near them for a while)
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
     V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; float carHead = 0, carEvalT = 0, carRevT = 0, carSlowT = 0, carClear = 99, carBest = 1e9f, carProgT = 0; int carRevN = 0; };   // (5.4.1 driving: the heading it has chosen, seconds to the next choice, backing out, seconds held up, metres clear ahead, nearest it has been to the goal and seconds since, times backed out)   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
@@ -418,7 +419,7 @@ static void stepAir(Fighter& f, const FootIn& in, float dt) {
 }
 
 // ---- the bots ----
-static int wedged = 0, steered = 0, fielded = 0, unpinned = 0; static std::vector<V3> wedgedAt;   // (5.0.5 tests: bots stuck in one place 8 s while wanting to go)
+static int wedged = 0, steered = 0, fielded = 0, unpinned = 0, hopsOut = 0; static std::vector<V3> wedgedAt;   // (5.0.5 tests: bots stuck in one place 8 s while wanting to go)
 static V3 toward(const Fighter& f, V3 p) { V3 d(p.x - f.pos.x, 0, p.z - f.pos.z); float L = len(d); return L > 0.01f ? d * (1 / L) : V3(); }
 // 5.0.5 (the user: "ai is getting stuck in buildings still. they need to be way smarter") off the walking mesh a bot no
 // longer walks straight at a wall: it looks a couple of metres ahead along the way it wants, and failing that along ways
@@ -659,6 +660,18 @@ static FootIn thinkCore(Fighter& f, float dt) {
                 if (gq < f.pos.y - 4 && !solidAt(V3(q.x, f.pos.y + 1.0f, q.z), true)) { f.pos = V3(q.x, f.pos.y + 0.6f, q.z); f.lastPos = f.pos; f.vel = d * 2; f.air = true;
                     Air& a2 = air_[f.id]; a2.ph = P_CHUTE; a2.t = 0; a2.chuteK = 0.5f; a2.cut = false; roofEscapes++; b.anchor = f.pos; b.anchorT = 0; done = true; } } }
     }
+    // 6.0 hopping on the spot for 5 s (between a tree and a wall, on a ledge it slides back off): the rule above never sees it,
+    // for each hop moves it a little, and a bot could be there for minutes. Out to clear ground that the island's field
+    // reaches, nearer the way on if there is any, a little further off each time; no further than a step while you look on
+    if (b.anchorT > 5 && b.outAt < T - 2.5f && f.wantMove && bfStage == 0 && !bfDist.empty() && air_[f.id].ph == P_GROUND && f.pos.y - W.H(f.pos.x, f.pos.z) < 4) {
+        if (flatDist(f.pos, b.outPos) > 12) b.outN = 0; b.outPos = f.pos; b.outAt = T; b.outN++;
+        int ci, cj; const int here = bfCellOf(f.pos, ci, cj) ? bfDist[cj * BF_N + ci] : 0xFFFF; const bool seen = me.alive && flatDist(me.pos, f.pos) < 60 && canSee(me.pos + V3(0, 1.5f, 0), f.pos + V3(0, 1.2f, 0), false);
+        const float r0 = seen ? 1.0f : 1.0f + 1.5f * std::min(b.outN, 5), r1 = seen ? 3.0f : r0 + 5; V3 to; float best = 1e9f;
+        for (float r = r0; r <= r1; r += 1.0f) for (int k = 0; k < 16; k++) { const float a = k * 0.3927f; const V3 q = f.pos + V3(sinf(a), 0, cosf(a)) * r; if (!bfCellOf(q, ci, cj) || bfDist[cj * BF_N + ci] == 0xFFFF) continue;
+            const float g = footGround(q, W.H(f.pos.x, f.pos.z) + 1.5f); if (fabsf(g - W.H(f.pos.x, f.pos.z)) > 3 || W.HW(q.x, q.z) < -0.8f || solidAt(V3(q.x, g + 1.0f, q.z), true) || solidAt(V3(q.x, g + 0.4f, q.z), true) || W.ctRay(V3(q.x, g + 0.3f, q.z), V3(0, 1, 0), 1.6f) < 1.6f) continue;
+            const float sc = r + (here == 0xFFFF ? 0 : clampf((float)bfDist[cj * BF_N + ci] - here, -4, 8)); if (sc < best) { best = sc; to = V3(q.x, g, q.z); } }
+        if (best < 1e8f) { f.pos = to; f.lastPos = to; f.vel = V3(); hopsOut++; }
+    }
     if (flatDist(f.pos, b.anchor) > 4 || !f.wantMove || T - b.goalT > 0.5f || flatDist(f.pos, b.goal) < 6) { b.anchor = f.pos; b.anchorT = 0; } else if ((b.anchorT += dt) > 8) { wedged++; b.anchor = f.pos; b.anchorT = 0; if (wedgedAt.size() < 40) wedgedAt.push_back(f.pos); }
     b.sideT = std::max(0.0f, b.sideT - dt);
     // who to fight: whoever is shooting at it, else the nearest in sight (looked for a few times a second, not every step)
@@ -766,7 +779,7 @@ static void stop() { skyBack(); night = false; gnt::end(); if (myVeh >= 0 && !me
 // (online, netbr.h: the server's island, weather and seed; players is already its count)
 static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     static const int POOL[4] = { 0, 1, 5, 4 };   // day tracks with towns: Hilltop Heights, Bayside Breaker, Lagoon Loop, Harbour Deep
-    net = seed != 0; netSeed = seed; mode = 0; wedged = steered = fielded = unpinned = 0; coverRuns = 0; domRoleT = -1; botDriven = 0; wedgedAt.clear(); bfFor = V3(1e9f, 0, 1e9f); bfStage = 0;
+    net = seed != 0; netSeed = seed; mode = 0; wedged = steered = fielded = unpinned = hopsOut = 0; coverRuns = 0; domRoleT = -1; botDriven = 0; wedgedAt.clear(); bfFor = V3(1e9f, 0, 1e9f); bfStage = 0;
     track = t >= 0 ? t : POOL[(int)(grng.f() * 4) % 4];
     selMode = 0; exploreMode = false; rampage = trialMode = champOn = false; netRace = false;
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)

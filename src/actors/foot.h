@@ -320,7 +320,7 @@ static void stepBlood(float dt) {
     if (cliGear) { static bool given[NSLOT]; for (int i = 0; i < NSLOT; i++) { Fighter& o = fighters[i]; if (!o.on || !o.alive || given[i] || o.mini) continue; given[i] = true; o.armour = 50; o.helmet = o.pants = 100; o.boots = true; } }
     if (cliKillHead >= 0 && T >= cliKillHead && me.on) { cliKillHead = -1; int best = -1; float bd = 1e9f;
         for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
-        if (best >= 0) { if (!cliGear) fighters[best].helmet = 0; V3 d = norm(fighters[best].pos - me.pos); shotGun = G_SNIPER;   // (5.6.1 a bare head, unless the test is of helmets)
+        if (best >= 0) { fighters[best].helmet = cliGear ? 100.0f : 0.0f; V3 d = norm(fighters[best].pos - me.pos); shotGun = G_SNIPER;   // (5.6.1 a bare head, unless the test is of helmets)
                           headHit = true; damageFighter(fighters[best], 999, 0, d, false); headHit = false; shotGun = -1; } }
     for (auto& s : splats) s.age += dt; while (!splats.empty() && splats.front().age > 45) splats.erase(splats.begin());
     for (size_t i = 0; i < gibs.size();) {

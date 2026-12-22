@@ -180,7 +180,7 @@ static void touchLayout() {
         if (careerToGrid()) pKey("TO THE GRID", W / 2 - 130, 120, 260, SDLK_RETURN, TS_GO, 60);   // 2.9.8.3 straight to your grid spot
         { int it = touchItems(); if (it & 3) { cAct((it & 4) ? "GHOST" : "SHIELD", W - 650, H - 250, 50, TA_ITEM, IC_NONE, TS_NITRO); if ((it & 3) == 3) cAct("SWAP", W - 650, H - 350, 34, TA_ITEMSEL); } }   // 2.9.8.3 the item you hold: tap to use; SWAP when you hold both
         break;
-    case TITLE: if (titlePage == 1) { dpad(true, brRow == 3); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
+    case TITLE: if (titlePage == 2) { dpad(true, false); okBack("SET", "BACK"); break; } if (titlePage == 1) { dpad(true, brRow == 3); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
         pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey(titleSel ? "RACING" : "ROYALE", W - 490, H - 110, 220, SDLK_RIGHT, TS_PLAIN, 84); pKey("ONLINE", W - 730, H - 110, 220, SDLK_o, TS_PLAIN, 84); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
     case CARSEL: dpad(true, true); okBack("OK", "BACK"); break;
     case GARAGE: dpad(true, false); okBack("DRIVE OUT", "TRACKS"); break;   // 2.9.8.3

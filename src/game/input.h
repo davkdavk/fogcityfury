@@ -81,9 +81,15 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         break; }
     case TITLE:
+        if (titlePage == 2) {   // 6.0 every gauntlet map
+            const int n = (int)gnt::maps.size() + 1; if (k == SDLK_UP) { gnt::listAt = (gnt::listAt + n - 1) % n; blip(); } if (k == SDLK_DOWN) { gnt::listAt = (gnt::listAt + 1) % n; blip(); }
+            if (k == SDLK_RETURN || k == SDLK_SPACE) { gnt::setMapTo(gnt::listAt - 1); saveCfg(); ok(); titlePage = 1; } if (k == SDLK_ESCAPE) { blip(); titlePage = 1; }
+            break;
+        }
         if (titlePage == 1) {   // 5.0 the battle royale's menu: a match against bots, domination, online, back
             if (k == SDLK_UP) { brRow = (brRow + 4) % 5; blip(); } if (k == SDLK_DOWN) { brRow = (brRow + 1) % 5; blip(); }
-            if (brRow == 3 && (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_SPACE)) { gnt::chooseMap(k == SDLK_LEFT ? -1 : 1); saveCfg(); blip(); break; }   // (5.8.7 the gauntlet's map)
+            if (brRow == 3 && (k == SDLK_RETURN || k == SDLK_SPACE)) { ok(); gnt::openList(); titlePage = 2; break; }   // (6.0 the whole list)
+            if (brRow == 3 && (k == SDLK_LEFT || k == SDLK_RIGHT)) { gnt::chooseMap(k == SDLK_LEFT ? -1 : 1); saveCfg(); blip(); break; }   // (5.8.7 the gauntlet's map)
             if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_SPACE) && brRow == 4)) { blip(); titlePage = 0; break; }
             if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
             break;

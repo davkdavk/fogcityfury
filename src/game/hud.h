@@ -328,11 +328,12 @@ static void drawHUD() {
                 ui.rect(x, y, w, 150, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.6f); if (on) ui.rect(x, y + 146, w, 4, org, 1);
                 ui.text(x + w / 2, y + 22, 4.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), tt[c], 1); ui.text(x + w / 2, y + 82, 2.1f, on ? white : V3(0.55f, 0.57f, 0.62f), s1[c], 1); ui.text(x + w / 2, y + 110, 2.1f, on ? (c ? V3(0.6f, 0.9f, 1) : V3(1, 0.85f, 0.3f)) : V3(0.5f, 0.52f, 0.56f), s2[c], 1); }
             if (!touchOn) ui.text(Wd / 2, 626, 2.6f, white, P("LEFT / RIGHT: CHOOSE     ENTER: GO", "{DPAD} CHOOSE     {A} GO"), 1);
+        } else if (!WEBGAME && titlePage == 2) { gnt::drawList(Wd);   // 6.0 every gauntlet map
         } else if (!WEBGAME) {   // 5.0 the battle royale's menu
             const std::string gm = std::string("GAUNTLET MAP     ") + (brRow == 3 ? "<  " : "") + gnt::chosenName() + (brRow == 3 ? "  >" : ""); const std::string pl = "PLAY  -  YOU AND " + std::to_string(br::players - 1) + " BOTS"; const char* rows[5] = { pl.c_str(), "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", gm.c_str(), "BACK" };   // (5.8.7 the gauntlet's map)
             ui.text(Wd / 2, 420, 4.4f, yel, "BATTLE ROYALE", 1);
             for (int r = 0; r < 5; r++) { const bool on = brRow == r; const float y = 466 + r * 38; ui.rect(Wd / 2 - 330, y - 4, 660, 34, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.55f); ui.text(Wd / 2, y + 4, 2.6f, on ? white : V3(0.62f, 0.64f, 0.7f), rows[r], 1); }
-            if (!touchOn) ui.text(Wd / 2, 662, 2.3f, V3(0.75f, 0.8f, 0.9f), brRow == 3 ? P("LEFT / RIGHT: CHANGE THE MAP     ESC: BACK", "{DPAD} CHANGE THE MAP     {B} BACK") : P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
+            if (!touchOn) ui.text(Wd / 2, 662, 2.3f, V3(0.75f, 0.8f, 0.9f), brRow == 3 ? P("ENTER: LIST EVERY MAP     LEFT / RIGHT: CHANGE IT     ESC: BACK", "{A} LIST EVERY MAP     {DPAD} CHANGE IT     {B} BACK") : P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
         }
         if (WEBGAME) { if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE"), 1); }
         if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, 660, 2.5f, V3(1, 0.4f, 0.3f), nc.error, 1);

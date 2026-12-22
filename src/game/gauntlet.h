@@ -35,23 +35,57 @@ static bool live() { return duel[0] >= 0 && duel[1] >= 0; }
 static int waiting() { return wq.empty() ? -1 : wq[0]; }
 static bool parked(const Fighter& f) { return f.pos.y < q2::AT.y - 100; }
 static V3 parkAt(int i) { return q2::AT + V3((i % 5) * 4.0f, -300, (i / 5) * 4.0f); }   // (queued while a duel is on: kept out of it, out of sight under the map)
+static int nBuiltIn = 0;   // (maps: those built in first, then yours)
+static std::string baseName(const std::string& m) { size_t s = m.find_last_of("/\\"); return s == std::string::npos ? m : m.substr(s + 1); }
+static std::string lower(std::string n) { for (auto& c : n) c = (char)tolower((unsigned char)c); return n; }
+// 6.0 (the user: "there are embedded gauntlets and loose gauntlets. i need the menu to list all"): every map there is. Before,
+// only the first gauntlet folder with anything in it was read, and a loose map with a built-in one's name (amap3.bsp with
+// your own textures) could not be told from it, so the menu's row stuck there and never came to the ones after
 static void findMaps() {
     if (looked) return; looked = true; maps.clear();
-    std::vector<std::string> dirs = { "gauntlet", "Gauntlet" }; if (char* b = SDL_GetBasePath()) { dirs.push_back(std::string(b) + "gauntlet"); dirs.push_back(std::string(b) + "Gauntlet"); SDL_free(b); }
-    for (const auto& d : dirs) { DIR* dp = opendir(d.c_str()); if (!dp) continue;
-        while (dirent* e = readdir(dp)) { std::string n = e->d_name; if (n.size() > 4) { std::string x = n.substr(n.size() - 4); for (auto& c : x) c = (char)tolower((unsigned char)c); if (x == ".bsp") maps.push_back(d + "/" + n); } }
-        closedir(dp); if (!maps.empty()) break; }
-    std::sort(maps.begin(), maps.end());
-    // 5.7.2 Grind (the user's own map) is built in, first, for everyone; a copy of it in the folder, under any name, is the same map
-    maps.erase(std::remove_if(maps.begin(), maps.end(), [](const std::string& m) { std::vector<uint8_t> b; return q2::readAll(m, b) && ((b.size() == GRIND_BSP_LEN && !memcmp(b.data(), GRIND_BSP, b.size())) || (b.size() == AMAP3_BSP_LEN && !memcmp(b.data(), AMAP3_BSP, b.size()))); }), maps.end());   // (5.8.4 and amap3)
-    maps.insert(maps.begin(), q2::BUILTIN_AMAP3); maps.insert(maps.begin(), q2::BUILTIN_GRIND);   // (5.8.4 Grind first, amap3 second)
+    std::vector<std::string> homes = { "" }; if (char* b = SDL_GetBasePath()) { homes.push_back(b); SDL_free(b); }
+    { std::string h = savePath(); size_t s = h.find_last_of("/\\"); if (s != std::string::npos) {   // (and gauntlet beside your tracks: the one place a phone has)
+        homes.push_back(h.substr(0, s + 1) + (h.find("/.fogcityfury.sav") != std::string::npos ? ".fogcityfury/" : h.find("\\fogcityfury.sav") != std::string::npos ? "fogcityfury\\" : "")); } }
+    auto same = [](const std::vector<uint8_t>& b, const uint8_t* d, size_t n) { return b.size() == n && !memcmp(b.data(), d, n); };
+    for (const auto& h : homes) for (const char* sub : { "gauntlet", "Gauntlet", "" }) {   // ("": beside the game itself, a duel map only: a Quake 2 level left there is not one)
+        if (!*sub && &h == &homes.back() && homes.size() > 1) continue;
+        const std::string d = h + sub; DIR* dp = opendir(d.empty() ? "." : d.c_str()); if (!dp) continue; std::vector<std::string> here;
+        while (dirent* e = readdir(dp)) { std::string n = e->d_name; if (n.size() > 4 && lower(n.substr(n.size() - 4)) == ".bsp") here.push_back(n); }
+        closedir(dp);
+        for (const auto& n : here) { bool had = false; for (const auto& m : maps) had = had || lower(baseName(m)) == lower(n); if (had) continue;   // (the same folder by another road)
+            const std::string f = *sub ? d + "/" + n : h + n; std::vector<uint8_t> b; if (!q2::readAll(f, b)) { maps.push_back(f); continue; }   // (it says why when it is picked)
+            if (same(b, GRIND_BSP, GRIND_BSP_LEN) || same(b, AMAP3_BSP, AMAP3_BSP_LEN)) continue;   // 5.7.2 a copy of one built in, under any name, is the same map
+            if (!*sub) { const std::string t((const char*)b.data(), b.size()); const char* k = "info_player_deathmatch"; size_t a = t.find(k); if (a == std::string::npos || t.find(k, a + 1) == std::string::npos) continue; }
+            maps.push_back(f); } }
+    std::sort(maps.begin(), maps.end(), [](const std::string& a, const std::string& b) { const std::string x = lower(baseName(a)), y = lower(baseName(b)); return x != y ? x < y : a < b; });
+    maps.insert(maps.begin(), q2::BUILTIN_AMAP3); maps.insert(maps.begin(), q2::BUILTIN_GRIND); nBuiltIn = 2;   // (5.7.2 Grind first, 5.8.4 amap3 second)
 }
-// 5.8.7 (the user: "i want to set the gauntlet map") the battle royale's menu picks one, or leaves it to chance
-static std::string fileOf(const std::string& m) { size_t s = m.find_last_of("/\\ "); if (m.compare(0, 1, "(") != 0) s = m.find_last_of("/\\"); return s == std::string::npos ? m : m.substr(s + 1); }
-static int chosen() { findMaps(); for (int i = 0; i < (int)maps.size(); i++) if (!optGauntlet.empty() && fileOf(maps[i]) == optGauntlet) return i; return -1; }   // (-1: random)
-static std::string nameAt(int i) { if (i < 0 || i >= (int)maps.size()) return "RANDOM"; std::string n = fileOf(maps[i]); n = n.substr(0, n.size() - 4); for (auto& c : n) c = (char)toupper((unsigned char)c); return n; }
-static std::string chosenName() { return nameAt(chosen()); }
-static void chooseMap(int d) { findMaps(); int n = (int)maps.size() + 1, i = (chosen() + 1 + d + n) % n; optGauntlet = i ? fileOf(maps[i - 1]) : ""; }
+// 5.8.7 (the user: "i want to set the gauntlet map") the battle royale's menu picks one, or leaves it to chance. Kept in the
+// settings by its file's name; a built-in one with "(built in) " before it (6.0; a plain name from 5.8.7 that no loose map has is the built-in one)
+static int chosen() {
+    findMaps(); if (optGauntlet.empty()) return -1;   // (-1: random)
+    for (int i = 0; i < (int)maps.size(); i++) if (baseName(maps[i]) == optGauntlet) return i;
+    for (int i = 0; i < nBuiltIn && i < (int)maps.size(); i++) if (maps[i] == "(built in) " + optGauntlet) return i;
+    return -1;
+}
+static bool builtIn(int i) { return i >= 0 && i < nBuiltIn; }
+static std::string nameAt(int i) { if (i < 0 || i >= (int)maps.size()) return "RANDOM"; std::string n = baseName(maps[i]); if (builtIn(i)) n = n.substr(11); n = n.substr(0, n.size() - 4); for (auto& c : n) c = (char)toupper((unsigned char)c); return n; }
+static std::string chosenName() { const int c = chosen(); std::string n = nameAt(c); if (c >= 0) for (int i = 0; i < (int)maps.size(); i++) if (i != c && nameAt(i) == n) return n + (builtIn(c) ? " (BUILT IN)" : " (YOURS)"); return n; }   // (two of one name: which)
+static void setMapTo(int i) { findMaps(); optGauntlet = i >= 0 && i < (int)maps.size() ? baseName(maps[i]) : ""; }
+static void chooseMap(int d) { findMaps(); const int n = (int)maps.size() + 1; setMapTo((chosen() + 1 + d + n) % n - 1); }
+// 6.0 the whole list (titlePage 2): random, then every map, one a line, a screenful at a time
+static const int LISTROWS = 12; static int listAt = 0;   // (0: random; then maps[listAt - 1])
+static void openList() { looked = false; listAt = chosen() + 1; }
+static void drawList(float Wd) {
+    findMaps(); const int n = (int)maps.size() + 1; listAt = std::max(0, std::min(n - 1, listAt)); const V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.62f, 0.64f, 0.7f); const float w = std::min(820.0f, Wd - 40), x = Wd / 2 - w / 2;
+    ui.rect(x, 84, w, 590, V3(0.03f, 0.04f, 0.07f), 0.94f); ui.text(Wd / 2, 100, 4.4f, yel, "GAUNTLET MAP", 1); char b[96]; snprintf(b, sizeof b, "%d BUILT IN, %d IN YOUR FOLDERS", nBuiltIn, n - 1 - nBuiltIn); ui.text(Wd / 2, 142, 2.0f, dim, b, 1);
+    const int top = std::max(0, std::min(n - LISTROWS, listAt - LISTROWS / 2)), cur = chosen() + 1;
+    for (int r = top; r < n && r < top + LISTROWS; r++) { const bool on = r == listAt; const float y = 176 + (r - top) * 37; ui.rect(x + 16, y - 4, w - 32, 33, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.06f, 0.07f, 0.11f), 0.95f);
+        std::string nm = nameAt(r - 1); if (nm.size() > 30) nm = nm.substr(0, 28) + "..."; ui.text(x + 34, y + 3, 2.5f, r == cur ? yel : on ? white : V3(0.8f, 0.82f, 0.86f), nm.c_str());
+        ui.text(x + w - 230, y + 5, 2.0f, on ? white : dim, r == 0 ? "ANY OF THEM" : builtIn(r - 1) ? "BUILT IN" : "YOURS"); if (r == cur) ui.text(x + w - 80, y + 5, 2.0f, yel, "SET"); }
+    if (top > 0) ui.text(x + w - 40, 142, 2.0f, white, "MORE", 1); if (top + LISTROWS < n) { snprintf(b, sizeof b, "%d MORE BELOW", n - top - LISTROWS); ui.text(Wd / 2, 622, 2.0f, white, b, 1); }
+    if (!touchOn) ui.text(Wd / 2, 646, 2.3f, V3(0.75f, 0.8f, 0.9f), P("UP / DOWN: CHOOSE     ENTER: SET IT     ESC: BACK", "{DPAD} CHOOSE     {A} SET IT     {B} BACK"), 1);
+}
 static V3 origin(const q2::Ent& e) { float q[3] = { 0, 0, 0 }; sscanf(q2::str(e, "origin").c_str(), "%f %f %f", &q[0], &q[1], &q[2]); return q2::toWorld(q); }
 static V3 floorAt(V3 p) { float y = W.ctFloor(p.x, p.z, p.y + 0.5f); return V3(p.x, y > p.y - 4 ? y : p.y, p.z); }
 // a match begins (br::start): a map at random, read and its spots found. Not there, or not a duel map: no gauntlet
@@ -59,7 +93,8 @@ static void begin() {
     closed = false; closedAtPhase = -1; refused = 0;
     for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; wq.clear(); turns = maxQ = 0; qWatch = false; duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
     looked = false; findMaps(); if (maps.empty()) return;   // (5.8.7 looked for again each match: one put in the folder since is found)
-    mapNo = (int)(grng.f() * maps.size()) % (int)maps.size(); { const int c = br::net ? -1 : chosen(); if (c >= 0) mapNo = c; } if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
+    { const int n = br::net ? nBuiltIn : (int)maps.size(); mapNo = (int)(grng.f() * n) % n; }   // (6.0 online one everyone has: folders differ, and the players of a duel must be in the same map)
+    { const int c = br::net ? -1 : chosen(); if (c >= 0) mapNo = c; } if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
     if (q2::dir.empty() && !getenv("FCF_Q2")) q2::dir = "gauntlet";   // (no Quake 2: the loader finds no textures there and makes stand-ins)
     q2::mapName = maps[mapNo]; q2::mapGiven = true; q2::loaded = false; q2::load();
     if (!q2::loaded) { fprintf(stderr, "gauntlet: %s: %s\n", maps[mapNo].c_str(), q2::why.c_str()); ::say(("GAUNTLET MAP " + nameAt(mapNo) + ": " + q2::why).c_str(), SAY_WARN, 6); return; }
@@ -262,5 +297,5 @@ static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++)
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else
-namespace gnt { static bool looked = false; static int mapNo = -1; static int chosen() { return -1; } static std::string chosenName() { return "RANDOM"; } static void chooseMap(int) {} static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static bool canTake(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
+namespace gnt { static int listAt = 0; static std::vector<std::string> maps; static void openList() {} static void drawList(float) {} static void setMapTo(int) {} static bool looked = false; static int mapNo = -1; static int chosen() { return -1; } static std::string chosenName() { return "RANDOM"; } static void chooseMap(int) {} static void setCli(int) {} static void setMap(int) {} static void end() {} static bool in(int) { return false; } static bool take(int) { return false; } static bool canTake(int) { return false; } static void begin() {} static void step(float) {} static FootIn think(Fighter&, float) { return FootIn(); } static void hud(float, float) {} static void spectate() {} static void json(FILE*) {} }
 #endif
