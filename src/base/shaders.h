@@ -407,22 +407,27 @@ float gAO = 1.0, gSun = -1.0;   // (3.6.10.73 the traced occlusion, set by shado
 // the floor, its half width and depth, its floor and ceiling heights, the way along and in) and the lamps in them (up to
 // 8: where, how far they reach, their colour). gIn: how far inside one this point is (0 out, 1 in), set by shadow() for
 // ambient(): inside, the sky's light comes only through the windows and the room's lamps light it. The 360 has none
-float gIn = 0.0; vec3 gWP = vec3(0.0);
+float gIn = 0.0, gDay = 0.0, gEdge = 0.0, gPane = 1.0; vec3 gWP = vec3(0.0);   // (6.2 gDay: inside a tower, whose rooms are lit through real windows; gEdge: metres to its nearest outside wall)
 #ifdef FCF_GLAPI
 uniform vec4 uZoneA[8], uZoneB[8], uZoneC[8], uILP[8], uILC[8]; uniform int uZones, uILights; uniform float uCamIn; uniform float uRtBounce;   // (4.2 1: the ray tracer brings the bounce; ambient() then leaves out its own stand-in for it)
 float indoorK(vec3 p){
-  float k = 0.0;
+  float k = 0.0; gDay = 0.0; gPane = 1.0;
   for(int i = 0; i < 8; i++){ if(i >= uZones) break;
     vec3 d = p - uZoneA[i].xyz; float lx = dot(d.xz, uZoneC[i].xy), lz = dot(d.xz, uZoneC[i].zw);
     float e = max(abs(lx) - uZoneA[i].w, abs(lz) - uZoneB[i].x);
     float v = step(uZoneB[i].y - 0.3, p.y)*step(p.y, uZoneB[i].z + 0.3);
-    k = max(k, smoothstep(0.3, 0.05, e)*v); }   // (4.4 a room's own walls fully inside it: half in, the sun striped them)
+    float w = smoothstep(0.3, 0.05, e)*v; if(w > k){ gDay = uZoneB[i].w; gEdge = max(-e, 0.0); gPane = 1.0;
+      if(gDay > 0.5){   // (6.2 the sun comes in at a tower's windows and not through its ceilings, which are thinner than the far map's texels: on its way to the sun, this point must be past the outside wall before it is above the window heads)
+        vec2 l = vec2(lx, lz), s = vec2(dot(uSunDir.xz, uZoneC[i].xy), dot(uSunDir.xz, uZoneC[i].zw)), h = vec2(uZoneA[i].w, uZoneB[i].x);
+        vec2 t = (h - l*sign(s))/max(abs(s), vec2(1e-4)); float out1 = max(min(t.x, t.y), 0.0), y0 = mod(p.y - uZoneB[i].y + 0.05, 3.25);
+        gPane = 1.0 - smoothstep(2.62, 2.78, y0 + uSunDir.y*out1); } } k = max(k, w); }   // (4.4 a room's own walls fully inside it: half in, the sun striped them)
   return k;
 }
 vec3 indoorLight(vec3 p, vec3 n){
   vec3 s = vec3(0.0);
   for(int i = 0; i < 8; i++){ if(i >= uILights) break;
-    vec3 L = uILP[i].xyz - p; float d = length(L); float a = clamp(1.0 - d/uILP[i].w, 0.0, 1.0); a *= a;
+    vec3 L = uILP[i].xyz - p; float d = length(L); float a = clamp(1.0 - d/uILP[i].w, 0.0, 1.0); a *= a; if(gDay > 0.5 && (L.y < -0.3 || L.y > 3.2)) a = 0.0;   // (6.2 not through a tower's floors)
+   
     s += uILC[i].rgb*a*(0.35 + 0.65*max(dot(n, L/max(d, 1e-3)), 0.0)); }
   return s;
 }
@@ -492,7 +497,7 @@ float shadowFar(vec3 wp, vec3 n){
   return mix(1.0, r/9.0, 1.0-smoothstep(0.40, 0.5, max(abs(s.x-0.5), abs(s.y-0.5))));
 }
 #ifdef FCF_GLAPI
-#define FCF_FAR(wp, n) (gIn > 0.1 ? 1.0 : shadowFar(wp, n))   // (4.4 indoors the coarse map only shades the walls in stripes: the near one, or the room's own dark, does)
+#define FCF_FAR(wp, n) (gIn > 0.1 && gDay < 0.5 ? 1.0 : shadowFar(wp, n))   // (4.4 indoors the coarse map only shades the walls in stripes: the near one, or the room's own dark, does)
 #else
 #define FCF_FAR(wp, n) shadowFar(wp, n)
 #endif
@@ -501,6 +506,13 @@ float shadowFar(vec3 wp, vec3 n){
 #endif
 #ifdef FCF_GLAPI
 vec3 indoorAmb(vec3 a, vec3 n){   // (inside: the sky only through the windows, traced or a share of it; the room's lamps)
+  if(gDay > 0.5){   // 6.2 (the user: "it sould mainly be lit from the light outside with slight enhancement by the internal lighting") a tower: the day comes in at its windows, strongest by them, thrown about by pale walls; the sun itself through the openings (shadow()). Its lamps add a little by day, and are the light at night
+    float by = 0.55 + 0.45*exp(-gEdge/4.0), lampK = clamp(0.16 + 0.84*uNight + 0.25*uOvercast, 0.0, 1.0);
+    if(!)" FCF_GLSL_RT_TRACED R"() a *= by*0.85;
+    vec3 sky = uSkyHor*0.5 + uSkyTop*0.3; sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))), 0.45);
+    a = mix(a, vec3(dot(a, vec3(0.3, 0.55, 0.15))), 0.35) + sky*0.36*by*(1.0 - 0.5*uRtBounce) + uSunCol*0.10*by*(0.7 + 0.3*max(-n.y, 0.0));
+    return a + lampK*(vec3(1.0, 0.92, 0.78)*0.13*(0.75 + 0.25*n.y) + 0.45*indoorLight(gWP, n));
+  }
   if(!)" FCF_GLSL_RT_TRACED R"() a *= mix(1.0, 0.22, gIn);   // (4.1 a share of the sky, less of it: rooms read lamp-lit, not sky-blue)
   a = mix(a, vec3(dot(a, vec3(0.3, 0.55, 0.15))), 0.5*gIn);
 #ifdef FCF_HIGH
@@ -512,11 +524,11 @@ vec3 indoorAmb(vec3 a, vec3 n){   // (inside: the sky only through the windows, 
 float shadow(vec3 wp, vec3 n){
 #ifdef FCF_GLAPI
   gWP = wp; gIn = uZones > 0 ? indoorK(wp) : 0.0;
-  if(gIn > 0.5){ gSun = 0.0; return 0.0; }   // (4.4 well inside a room: no sun, and not the ray tracer's speckled guess at it; the probes and lamps light it)
+  if(gIn > 0.5 && gDay < 0.5){ gSun = 0.0; return 0.0; }   // (4.4 well inside a room: no sun, and not the ray tracer's speckled guess at it; the probes and lamps light it)
 #endif
 )" FCF_GLSL_RT_SHADOW R"(
   vec4 lp = uLightVP*vec4(wp + n*0.12, 1.0); vec3 s = lp.xyz/lp.w*0.5+0.5;
-  if(s.x<0.0||s.x>1.0||s.y<0.0||s.y>1.0||s.z>1.0){ )" FCF_GLSL_RT_SRC_FAR R"( gSun = FCF_FAR(wp, n); return gSun; }   // (3.7.1 past the near map: the far one)
+  if(s.x<0.0||s.x>1.0||s.y<0.0||s.y>1.0||s.z>1.0){ )" FCF_GLSL_RT_SRC_FAR R"( gSun = FCF_FAR(wp, n)*gPane; return gSun; }   // (3.7.1 past the near map: the far one)
   float r = 0.0; vec2 t = vec2(1.0/2048.0);
   // (3.7.5 the user, on a phone: a dark band across the road ahead. Phones and the 360 draw the ground in 96 m cells, coarser
   // past 120 m (scene.h FCF_XENOS_LOD_NEAR), but the shadow map is drawn from the finest ground; where the coarse ground lay
@@ -525,7 +537,7 @@ float shadow(vec3 wp, vec3 n){
   float lodB = 0.0026*smoothstep(100.0, 125.0, length(wp - uCamPos));
   for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) r += texture(uShadow, vec3(s.xy + vec2(x,y)*t, s.z - 0.0012 - lodB));
   float edge = 1.0-smoothstep(0.30, 0.5, max(abs(s.x-0.5), abs(s.y-0.5)));   // (3.7.1 a wider hand-over, 0.30 from 0.42: the far map's softer shadow blends in)
-  )" FCF_GLSL_RT_SRC_NEAR R"( gSun = mix(FCF_FAR(wp, n), r/9.0, edge); return gSun;
+  )" FCF_GLSL_RT_SRC_NEAR R"( gSun = mix(FCF_FAR(wp, n), r/9.0, edge)*gPane; return gSun;
 }
 // the fog's optical depth to d along rd, from the eye: thickest at the ground where you are (uFogBase) and thinning upwards (half
 // as thick every 17 m), so roofs and hills stand out of it (3.5 HIGH; 3.6.10.66 every platform: a phone and the web had fog by

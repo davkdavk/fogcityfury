@@ -9,6 +9,9 @@
 // and the races' don't change): bins by the town's buildings, crates and drums in twos and threes, cones round roadworks at
 // the road's edge. Simulated within 160 m of the camera. Offline and online alike, each game its own (cosmetic: they hurt
 // no one and decide nothing).
+// 6.2 (the user: "instead of the boxes youve drawn, add the boxes and barrels that have physics on them"): the towers' open
+// floors are stocked with them, some stacked. One stands on another (standOn) and comes down when that goes; a wall as low as
+// a window sill stops them, and a ceiling does.
 namespace phys {
 struct Q { float w = 1, x = 0, y = 0, z = 0; };
 static Q qmul(const Q& a, const Q& b) { return { a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w }; }
@@ -22,7 +25,7 @@ enum { CONE, BIN, CRATE, DRUM, NKIND };
 struct Kind { const char* name; V3 h; float mass, bounce, grip; };
 static const Kind KINDS[NKIND] = { { "cone", V3(0.2f, 0.36f, 0.2f), 3, 0.25f, 0.6f }, { "bin", V3(0.3f, 0.52f, 0.36f), 14, 0.15f, 0.55f },
                                    { "crate", V3(0.4f, 0.4f, 0.4f), 18, 0.12f, 0.7f }, { "drum", V3(0.3f, 0.45f, 0.3f), 30, 0.2f, 0.45f } };
-struct Body { int kind = 0; V3 p, v, w, home; Q q; float yaw0 = 0, still = 0, hitCool = 0; bool sleep = true; int tint = 0; };
+struct Body { int kind = 0; V3 p, v, w, home; Q q; float yaw0 = 0, still = 0, hitCool = 0; bool sleep = true; int tint = 0; bool in = false; };   // (in: 6.2 a tower's stock, drawn from nearer)
 static std::vector<Body> bodies;
 static int worldGen = -1, carHits = 0, kicks = 0, blasts = 0, shots = 0, awakeN = 0; static Rng rr;
 static Mesh mesh[NKIND]; static bool meshesBuilt = false;
@@ -71,16 +74,16 @@ static bool roomAt(float x, float z, float r) {
     for (const Body& b : bodies) if (flatDist(b.p, V3(x, 0, z)) < 1.3f) return false;
     return true;
 }
-static void put(int kind, float x, float z, float yaw, int tint = 0, float yHint = NAN) { kind = std::min(kind, NKIND - 1);
-    Body b; b.kind = kind; float h = groundAt(x, z, std::isfinite(yHint) ? yHint + 1 : W.H(x, z) + 1); b.p = V3(x, h + KINDS[kind].h.y + 0.01f, z); b.home = b.p; b.yaw0 = yaw; b.tint = tint;
+static void put(int kind, float x, float z, float yaw, int tint = 0, float yHint = NAN) { const bool in = kind >= 100; const int up = kind % 100 / 10; kind %= 10; kind = std::min(kind, NKIND - 1);
+    Body b; b.kind = kind; float h = groundAt(x, z, std::isfinite(yHint) ? yHint + 1 : W.H(x, z) + 1); b.p = V3(x, h + KINDS[kind].h.y + 0.01f + up * 0.8f, z); b.in = in; b.home = b.p; b.yaw0 = yaw; b.tint = tint;
     b.q = { cosf(yaw * 0.5f), 0, sinf(yaw * 0.5f), 0 }; bodies.push_back(b);
 }
 static void place() {
     bodies.clear(); rr.s = 99173u + (unsigned)W.id * 7919u; carHits = kicks = blasts = shots = 0;
-    if (std::isfinite(testAt[0])) { put((int)testAt[2], testAt[0], testAt[1], testAt[3]); if (testAt[2] >= 9) { bodies.clear(); for (int k = 0; k < 8; k++) put(k % 4, testAt[0] + (k % 4) * 1.3f, testAt[1] + (k / 4) * 1.4f, k * 0.4f, k % 3); } }   // (KIND 9: two of each in a row, for a look)
-    for (size_t i = 0; i + 4 < W.iprops.size(); i += 5) put((int)W.iprops[i], W.iprops[i + 1], W.iprops[i + 3], W.iprops[i + 4], (int)(i / 5) % 3, W.iprops[i + 2]);   // (4.1 the interiors' stock, on their floors)
+    if (std::isfinite(testAt[0])) { put(std::min((int)testAt[2], NKIND - 1), testAt[0], testAt[1], testAt[3]); if (testAt[2] >= 9) { bodies.clear(); for (int k = 0; k < 8; k++) put(k % 4, testAt[0] + (k % 4) * 1.3f, testAt[1] + (k / 4) * 1.4f, k * 0.4f, k % 3); } }   // (KIND 9: two of each in a row, for a look)
+    for (size_t i = 0; i + 4 < W.iprops.size(); i += 5) put((int)W.iprops[i], W.iprops[i + 1], W.iprops[i + 3], W.iprops[i + 4], (int)(i / 5) % 3, W.iprops[i + 2]);   // (4.1 the interiors' stock, on their floors; 6.2 a kind + 100 is a tower's, + 10 stands on a crate)
     if (W.space || W.flat || (W.def && W.def->water)) return;
-    const int CAP = 260;
+    int inT = 0; for (const Body& b : bodies) inT += b.in; const int CAP = 260 + inT;   // (6.2 the towers' are over and above the town's)
     for (const auto& l : W.lots) { if ((int)bodies.size() >= CAP) break; if (rr.f() > 0.32f) continue;   // by a third of the town's buildings: a bin or two, or crates and drums
         float ca = cosf(l.ang), sa = sinf(l.ang); int side = (int)(rr.f() * 3.99f); float along = rr.r(-0.7f, 0.7f);
         float lx = side < 2 ? (side ? 1 : -1) * (l.hx + 0.85f) : along * l.hx, lz = side < 2 ? along * l.hz : (side == 2 ? 1 : -1) * (l.hz + 0.85f);
@@ -105,15 +108,29 @@ static V3 iInvWorld(const Body& b, V3 v) {   // (the inverse of its inertia, in 
 }
 static void impulse(Body& b, V3 at, V3 J) { const Kind& K = KINDS[b.kind]; b.v = b.v + J * (1 / K.mass); b.w = b.w + iInvWorld(b, cross(at - b.p, J)); b.sleep = false; b.still = 0; }
 static void wake(Body& b) { b.sleep = false; b.still = 0; }
+static float reachY(const Body& b) { V3 X, Y, Z; axes(b.q, X, Y, Z); const V3 h = KINDS[b.kind].h; return fabsf(X.y) * h.x + fabsf(Y.y) * h.y + fabsf(Z.y) * h.z; }   // 6.2 from its middle to its lowest point
+static bool upright(const Body& b) { return 1 - 2 * (b.q.x * b.q.x + b.q.z * b.q.z) > 0.94f; }
+static bool restsOn(const Body& a, const Body& b) { return upright(b) && a.p.y - reachY(a) > b.p.y + KINDS[b.kind].h.y - 0.2f; }   // (a is over b, not beside it)
+static std::vector<int> nearBy;   // (what the body being stepped could stand on)
+static float standOn(float x, float z, float y) {   // the top of an upright one under this point, or far below
+    float g = -1e9f; for (int i : nearBy) { const Body& o = bodies[i]; const V3 h = KINDS[o.kind].h; const float top = o.p.y + h.y; if (y < top - 0.15f || top < g || !upright(o)) continue;
+        V3 X, Y, Z; axes(o.q, X, Y, Z); const float dx = x - o.p.x, dz = z - o.p.z; if (fabsf(dx * X.x + dz * X.z) <= h.x && fabsf(dx * Z.x + dz * Z.z) <= h.z) g = top; }
+    return g;
+}
+static float ceilAt(float x, float z, float y) {   // the underside of the lowest box over this point
+    float c = 1e9f; if (!W.flat) for (int bi : W.cell(x, z)) { const Box& q = W.boxes[bi]; if (q.y0 < y || q.y0 > c) continue; const float dx = x - q.cx, dz = z - q.cz; if (fabsf(dx * q.ca - dz * q.sa) <= q.hx && fabsf(dx * q.sa + dz * q.ca) <= q.hz) c = q.y0; }
+    return c;
+}
 static void stepBody(Body& b, float dt) {
     const Kind& K = KINDS[b.kind]; float invM = 1 / K.mass;
     b.v.y -= 9.81f * dt; b.v = b.v * (1 - 0.05f * dt); b.w = b.w * (1 - 0.6f * dt);
     float wl = len(b.w); if (wl > 25) b.w = b.w * (25 / wl);
+    if (b.v.y > 0) { const float rh = reachY(b), c = ceilAt(b.p.x, b.p.z, b.p.y); if (b.p.y + rh + b.v.y * dt > c) { b.v.y *= -0.2f; b.p.y = std::min(b.p.y, c - rh); } }   // (6.2 a ceiling: a blast upstairs threw them through it)
     b.p = b.p + b.v * dt;
     { Q dq{ 0, b.w.x * dt * 0.5f, b.w.y * dt * 0.5f, b.w.z * dt * 0.5f }; Q d = qmul(dq, b.q); b.q.w += d.w; b.q.x += d.x; b.q.y += d.y; b.q.z += d.z; qnorm(b.q); }
     // the ground: each corner below it is pushed up, with an impulse against its speed into it (and friction across)
     V3 X, Y, Z; axes(b.q, X, Y, Z); V3 c[8]; float gy[8]; bool any = false; float deep = 0;
-    for (int i = 0; i < 8; i++) { c[i] = b.p + X * (i & 1 ? K.h.x : -K.h.x) + Y * (i & 2 ? K.h.y : -K.h.y) + Z * (i & 4 ? K.h.z : -K.h.z); gy[i] = groundAt(c[i].x, c[i].z, c[i].y + 0.45f); if (c[i].y < gy[i]) { any = true; deep = std::max(deep, gy[i] - c[i].y); } }
+    for (int i = 0; i < 8; i++) { c[i] = b.p + X * (i & 1 ? K.h.x : -K.h.x) + Y * (i & 2 ? K.h.y : -K.h.y) + Z * (i & 4 ? K.h.z : -K.h.z); gy[i] = std::max(groundAt(c[i].x, c[i].z, std::min(c[i].y + 0.45f, b.p.y - 0.85f)), standOn(c[i].x, c[i].z, c[i].y)); if (c[i].y < gy[i]) { any = true; deep = std::max(deep, gy[i] - c[i].y); } }
     if (any) {
         for (int it = 0; it < 3; it++) for (int i = 0; i < 8; i++) { if (c[i].y >= gy[i]) continue; V3 r = c[i] - b.p, vr = b.v + cross(b.w, r); float vn = vr.y;
             V3 n(0, 1, 0); float kn = invM + dot(n, cross(iInvWorld(b, cross(r, n)), r));
@@ -124,7 +141,7 @@ static void stepBody(Body& b, float dt) {
         if (b.v.y < 0 && deep > 0.02f) b.v.y *= 0.5f;
     }
     // walls: buildings' sides and the solid props
-    { float imp = 0; V3 pc = b.p; float rad = std::min(K.h.x, K.h.z) + 0.02f; if (W.collide(pc, b.v, rad, imp)) { b.p.x = pc.x; b.p.z = pc.z; b.w = b.w * 0.8f; } }
+    { float imp = 0; V3 pc = b.p; pc.y = b.p.y - reachY(b) - 0.68f; float rad = std::min(K.h.x, K.h.z) + 0.02f; if (W.collide(pc, b.v, rad, imp)) { b.p.x = pc.x; b.p.z = pc.z; b.w = b.w * 0.8f; } }
     { V3 feet = b.p - V3(0, K.h.y, 0); V3 v2 = b.v; if (W.ctPush(feet, std::min(K.h.x, K.h.z), v2, 0.6f)) { b.p.x = feet.x; b.p.z = feet.z; b.v.x = v2.x; b.v.z = v2.z; } }
     if (b.p.y < -60) { b.p = b.home; b.v = b.w = V3(); b.q = { cosf(b.yaw0 * 0.5f), 0, sinf(b.yaw0 * 0.5f), 0 }; b.sleep = true; }   // (off the world: back where it stood)
     // settled: asleep
@@ -153,7 +170,7 @@ static void touch(float dt) {
     // one another: pushed apart, and what moves passes some of it on
     for (size_t i = 0; i < bodies.size(); i++) { Body& a = bodies[i]; if (a.sleep) continue;
         for (size_t j = 0; j < bodies.size(); j++) { if (j == i) continue; Body& b = bodies[j]; float ra = len(KINDS[a.kind].h) * 0.75f, rb = len(KINDS[b.kind].h) * 0.75f; V3 d = b.p - a.p; float L = len(d);
-            if (L > ra + rb || L < 1e-4f) continue; V3 n = d * (1 / L); float ma = KINDS[a.kind].mass, mb = KINDS[b.kind].mass, pen = ra + rb - L;
+            if (L > ra + rb || L < 1e-4f || restsOn(a, b) || restsOn(b, a)) continue; V3 n = d * (1 / L); float ma = KINDS[a.kind].mass, mb = KINDS[b.kind].mass, pen = ra + rb - L;
             a.p = a.p - n * (pen * mb / (ma + mb)); b.p = b.p + n * (pen * ma / (ma + mb)); float vn = dot(a.v - b.v, n);
             if (vn > 0) { float j2 = (1.3f * vn) / (1 / ma + 1 / mb); a.v = a.v - n * (j2 / ma); b.v = b.v + n * (j2 / mb); wake(b); } } }
 }
@@ -163,7 +180,9 @@ static void step(float dt) {
     for (Body& b : bodies) b.hitCool = std::max(0.0f, b.hitCool - dt);
     touch(dt);
     awakeN = 0; int n = std::max(1, (int)ceilf(dt / (1 / 120.0f))); float h = dt / n;
-    for (Body& b : bodies) { if (b.sleep || (flatDist(b.p, camPos) > 160 && flatDist(b.p, avatarPos()) > 160)) continue; awakeN++; for (int k = 0; k < n && !b.sleep; k++) stepBody(b, h); }
+    for (Body& b : bodies) { if (b.sleep || (flatDist(b.p, camPos) > 160 && flatDist(b.p, avatarPos()) > 160)) continue; awakeN++;
+        nearBy.clear(); const bool going = len(b.v) > 0.15f; for (int i = 0; i < (int)bodies.size(); i++) { Body& o = bodies[i]; if (&o == &b || fabsf(o.p.y - b.p.y) > 1.6f || flatDist(o.p, b.p) > 1.3f) continue; nearBy.push_back(i); if (going && o.sleep && flatDist(o.p, b.p) < 0.9f && restsOn(o, b)) wake(o); }   // (6.2 what stood on it comes with it, or down)
+        for (int k = 0; k < n && !b.sleep; k++) stepBody(b, h); }
 }
 // a blast at p: what is within r is thrown out from it and up, the nearer the harder
 static void blastAt(V3 p, float r) {
@@ -182,12 +201,13 @@ static void draw(Prog& p, bool lit) {
     if (bodies.empty()) return; if (!meshesBuilt) buildMeshes();
     static const V3 TINT[3] = { V3(1, 1, 1), V3(0.75f, 0.85f, 1.3f), V3(1.25f, 0.9f, 0.7f) };
     for (const Body& b : bodies) {
-        if (flatDist(b.p, camPos) > (lit ? 220.0f : 120.0f)) continue;
+        if (flatDist(b.p, camPos) > (lit ? (b.in ? 70.0f : 220.0f) : (b.in ? 30.0f : 120.0f))) continue;
         V3 X, Y, Z; axes(b.q, X, Y, Z); M4 m = ident(); m.m[0] = X.x; m.m[1] = X.y; m.m[2] = X.z; m.m[4] = Y.x; m.m[5] = Y.y; m.m[6] = Y.z; m.m[8] = Z.x; m.m[9] = Z.y; m.m[10] = Z.z; m.m[12] = b.p.x; m.m[13] = b.p.y; m.m[14] = b.p.z;
         if (lit) p.v3("uPaint", b.kind == BIN || b.kind == DRUM ? TINT[b.tint] : V3(1, 1, 1)); p.m4("uModel", m); mesh[b.kind].draw();
     }
 }
 static int moved() { int n = 0; for (const Body& b : bodies) if (flatDist(b.p, b.home) > 0.5f) n++; return n; }
+static int upstairs() { int n = 0; for (const Body& b : bodies) n += b.in; return n; }
 static int toppled() { int n = 0; for (const Body& b : bodies) { V3 X, Y, Z; axes(b.q, X, Y, Z); if (Y.y < 0.7f) n++; } return n; }
 }   // namespace phys
 static void physStep(float dt) { phys::step(dt); }

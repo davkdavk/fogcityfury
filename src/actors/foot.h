@@ -100,7 +100,23 @@ static int solidAt(V3 p, bool cars) {
     return cars && carAt(p) ? 2 : 0;
 }
 // distance to the first solid thing along a ray (maxT if it is clear all the way)
-static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
+// 6.2 along a ray to the first solid box of a tower (engine/towers.h), exactly: the walk below looks every 0.6 m, and a tower's
+// walls are 0.3 m thick outside and 0.12 inside: the camera and shots went through them. maxT if none
+static float rayTowers(V3 o, V3 d, float maxT) {
+    static int gen = -1; static std::vector<std::vector<int>> of; const std::vector<float>& K = W.walkUps; if (K.empty()) return maxT;
+    if (gen != W.gen || of.size() != K.size() / 8) { gen = W.gen; of.assign(K.size() / 8, {}); for (size_t t = 0; t < of.size(); t++) { const float* q = &K[t * 8]; const float cx = q[0] + q[3] * q[6] * 0.5f, cz = q[1] + q[4] * q[6] * 0.5f;
+            for (int i = 0; i < (int)W.boxes.size(); i++) { const Box& b = W.boxes[i]; const float dx = b.cx - cx, dz = b.cz - cz, lx = fabsf(dx * q[4] - dz * q[3]), lz = fabsf(dx * q[3] + dz * q[4]); if (lx < q[5] + 0.6f && lz < q[6] * 0.5f + 0.6f) of[t].push_back(i); } } }
+    float best = maxT;
+    for (size_t t = 0; t < of.size(); t++) { const float* q = &K[t * 8]; const V3 c(q[0] + q[3] * q[6] * 0.5f, 0, q[1] + q[4] * q[6] * 0.5f); const float R = hypotf(q[5], q[6] * 0.5f) + 1;
+        const float fx = c.x - o.x, fz = c.z - o.z, dl = d.x * d.x + d.z * d.z, u = dl > 1e-8f ? clampf((fx * d.x + fz * d.z) / dl, 0, best) : 0, ex = fx - d.x * u, ez = fz - d.z * u; if (ex * ex + ez * ez > R * R) continue;   // (it goes nowhere near)
+        const float ylo = std::min(o.y, o.y + d.y * best), yhi = std::max(o.y, o.y + d.y * best); if (yhi < q[2] - 3 || ylo > q[2] + q[7] * 3.25f + 4) continue;
+        for (int i : of[t]) { const Box& b = W.boxes[i]; if (b.top < ylo || b.y0 > yhi) continue; const float dx = o.x - b.cx, dz = o.z - b.cz;
+            const float ro[3] = { dx * b.ca - dz * b.sa, o.y, dx * b.sa + dz * b.ca }, rd[3] = { d.x * b.ca - d.z * b.sa, d.y, d.x * b.sa + d.z * b.ca }, lo[3] = { -b.hx, b.y0, -b.hz }, hi[3] = { b.hx, b.top, b.hz };
+            float t0 = 0, t1 = best; bool hit = true; for (int k = 0; k < 3 && hit; k++) { if (fabsf(rd[k]) < 1e-7f) { hit = ro[k] >= lo[k] && ro[k] <= hi[k]; continue; } float a = (lo[k] - ro[k]) / rd[k], e = (hi[k] - ro[k]) / rd[k]; if (a > e) std::swap(a, e); t0 = std::max(t0, a); t1 = std::min(t1, e); hit = t0 <= t1; }
+            if (hit && t0 > 1e-4f && t0 < best) best = t0; } }   // (one it starts in is left to the walk)
+    return best;
+}
+static float rayWalk(V3 o, V3 d, float maxT, bool cars, int* what) {
     const float step = 0.6f; if (what) *what = 0;
     for (float t = step; t < maxT + step; t += step) {
         float tt = std::min(t, maxT); int s = solidAt(o + d * tt, cars); if (!s) continue;
@@ -108,6 +124,9 @@ static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
         if (what) *what = s; return std::max(hi, 0.0f);
     }
     return maxT;
+}
+static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
+    const float tw = rayTowers(o, d, maxT), r = rayWalk(o, d, tw, cars, what); if (tw < maxT && r >= tw - 1e-3f) { if (what) *what = 1; return tw; } return r;
 }
 static bool canSee(V3 a, V3 b, bool cars) { V3 d = b - a; float L = len(d); if (L < 1.2f) return true; if (q2Deep(a) && W.ctRay(a, d * (1 / L), L - 0.8f) < L - 0.81f) return false; return rayWorld(a, d * (1 / L), L - 0.8f, cars) >= L - 0.81f; }   // (4.6 in a Quake 2 level its walls are the collider's triangles: they hide too)
 // 4.4 what the place you're in sounds like (audio.h acou): rays out from your ear, a dozen round and one up. Walls all

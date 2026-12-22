@@ -779,6 +779,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt);
 static float footCamAboveNow() {   // (tests: how far the on-foot camera sits above the ground under it)
     V3 e, t, u; float f; footCamera(e, t, u, f, 0.5f); return e.y - W.H(e.x, e.z); }
 static int camFrames = 0, camBlocked = 0;   // (5.1.8 tests)
+static float camJerkSum = 0, camJerkMax = 0; static int camJerkN = 0;   // (6.2 tests: how far the eye jumps from where it was going, a frame: metres, all of them and the worst)
 static int q2LiftCarried = 0;   // (5.1.9 tests: frames someone was carried by a Quake 2 lift)
 static int feetN = 0, feetDeepB = 0, feetDeepA = 0; static float feetMaxA = 0;   // (5.1.9 tests)
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
@@ -805,17 +806,28 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     auto camRay = [](V3 o, V3 d, float m) { return std::min(rayWorld(o, d, m, false), W.ctRay(o, d, m)); };
     { const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0); V3 sd = pivot - body; sd.y = 0; const float sl = len(sd);
       if (sl > 0.01f) { sd = sd * (1 / sl); const float t = camRay(body, sd, sl + 0.3f); if (t < sl + 0.3f) { pivot.x = body.x + sd.x * std::max(0.0f, t - 0.3f); pivot.z = body.z + sd.z * std::max(0.0f, t - 0.3f); } } }
+    // 6.2 in a tower's stairwell the camera comes in closer, gently, before the floors and flights round you make it
+    { static float wellK = 0, wT = -9; float in = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; const float dx = s->pos.x - q[0], dz = s->pos.z - q[1], d = dx * q[3] + dz * q[4], c = dx * q[4] - dz * q[3], c0 = q[6] - 4.6f;
+          if (s->pos.y > q[2] - 0.5f && s->pos.y < q[2] + q[7] * 3.25f + 2.5f && d > c0 - 2.2f && d < q[6] + 0.3f && fabsf(fabsf(c) - 1.9f) < 1.8f) in = clampf((d - c0 + 2.2f) / 1.6f, 0, 1); }
+      if (T - wT > 0.25f) wellK = in; const float gone = clampf(T - wT, 0, 0.1f); wT = T; wellK += clampf(in - wellK, -1.6f * gone, 2.6f * gone); const float k = wellK * wellK * (3 - 2 * wellK); dist += (std::min(dist, 1.15f) - dist) * k; }
     const float minD = 0.25f;   // (it was 0.7 in the town: that held it 0.7 m back even through a wall right behind you)
     { const V3 rt = yawRight(yaw), upv2(0, 1, 0); float dd = camRay(pivot, D * -1.0f, dist + 0.4f) - 0.4f;
       for (V3 off : { rt * 0.28f, rt * -0.28f, upv2 * 0.2f, upv2 * -0.2f }) { const float ol = len(off); if (camRay(pivot, off * (1 / ol), ol + 0.05f) < ol + 0.05f) continue;   // (that corner of the lens starts in a wall: not counted)
           dd = std::min(dd, camRay(pivot + off, D * -1.0f, dist + 0.4f) - 0.4f); }
-      dist = clampf(dd, minD, dist); }
+      dist = clampf(dd, minD, dist);
+      // 6.2 (the user: "the camera shakes like crazy going up the stairs") in at once when something comes between, but out again
+      // only slowly, and only once there has been room for a moment: on stairs what is behind you changes with every step,
+      // and the camera went in and out by up to three metres from one frame to the next
+      static float dS = 3, dT = -9, room = 0; if (T - dT > 0.25f || dS > dist + 6) dS = dist; const float gone = clampf(T - dT, 0, 0.1f); dT = T;
+      if (dist < dS) { dS += std::max(dist - dS, -std::max(9.0f, (dS - dist) * 14) * gone); if (dist < dS - 0.6f) dS = dist + 0.6f; room = 0; } else { room += gone; if (room > 0.25f) dS = std::min(dist, dS + 2.2f * gone); }
+      dist = dS; }
     V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
     if (!init || T - lastT > 0.25f || len(want - eyeS) > 8) { eyeS = want; init = true; } lastT = T;
     eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt));
     { V3 v = eyeS - pivot; const float L = len(v); if (L > 0.05f) { const float t = camRay(pivot, v * (1 / L), L + 0.3f) - 0.3f; if (t < L) eyeS = pivot + v * (std::max(t, std::min(minD, L)) / L); }
       const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0), w = eyeS - body; const float M = len(w); if (M > 0.3f) { const float t2 = camRay(body, w * (1 / M), M + 0.2f) - 0.2f; if (t2 < M) eyeS = body + w * (std::max(t2, 0.25f) / M); } }   // (and seen from your head: not round the corner of a wall the shoulder is past)   // (5.1.8 the smoothed eye never left behind a wall the view swung or walked into: in, at once)
     eye = eyeS;
+    { static V3 e1, e2; static float lt = -9; static int run = 0; if (T - lt > 0.1f) run = 0; if (T > lt) { if (run >= 2 && T > 0.6f) { const float j = len(eye - e1 * 2.0f + e2); camJerkSum += j; camJerkN++; camJerkMax = std::max(camJerkMax, j); } e2 = e1; e1 = eye; run++; lt = T; } }
     if (s == &me && me.alive && !me.riding) { camFrames++; const V3 body = me.pos + V3(0, footEyeY(me), 0), v = eye - body; const float L = len(v); if (L > 0.3f && camRay(body, v * (1 / L), L) < L - 0.05f) camBlocked++; }   // (5.1.8 tests: frames the eye was behind something from your head)
     tgt = pivot + D * 12.0f; up = V3(0, 1, 0); static float sprintK = 0; sprintK += ((me.sprinting ? 1.0f : 0.0f) - sprintK) * (1 - expf(-6 * dt)); fov = 60 + (footOldMove ? 5.0f : 9.0f) * sprintK + 6 * me.slideK - 6 * me.aim * (1 - footAdsK) - 24 * footAdsK + fovKick;   // (3.9.0 the sprint widens the view, eased in and out)
     if (me.on && footAdsK > 0) fov *= 1 - footAdsK * (1 - kit::adsZoom(me, gunInHand(me)));   // (5.7.0 a holographic sight a touch closer, the IR scope twice)

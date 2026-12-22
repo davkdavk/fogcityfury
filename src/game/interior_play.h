@@ -50,7 +50,7 @@ static void step(float dt) {
         bool aboard = false, doorway = false; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive) continue; if (in(f, 0)) { aboard = true; const V3 d = f.pos - l.c; if (d.x * l.out.x + d.z * l.out.z > l.h - 0.3f) doorway = true; } }
         if (!l.moving) {
             l.door = std::min(1.0f, l.door + dt * 1.6f); l.wait += dt; int want = -1;
-            if (aboard) { if (l.wait > 2.2f && !doorway) want = l.stop + l.dir; }
+            if (aboard) { if (l.wait > 1.7f && !doorway) want = l.stop + l.dir; }
             else { float bd = 2.6f; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive) continue; const V3 g = l.c + l.out * (l.h + 0.9f); const float d = flatDist(f.pos, g); if (d < bd) for (int k = 0; k < (int)l.at.size(); k++) if (fabsf(f.pos.y - l.at[k]) < 1.0f && k != l.stop) { bd = d; want = k; } else if (fabsf(f.pos.y - l.at[k]) < 1.0f) { bd = d; want = -1; } } if (want >= 0 && l.wait < 1.0f) want = -1; }
             if (want >= 0) { if (want >= (int)l.at.size()) { l.dir = -1; want = l.stop - 1; } else if (want < 0) want = 1; l.stop = want; l.moving = true; sfx(V3(l.c.x, l.y + 1, l.c.z), 220, 0.12f, 0.2f, 0, -40); }
         } else if (l.door > 0) l.door = std::max(0.0f, l.door - dt * 1.8f);
