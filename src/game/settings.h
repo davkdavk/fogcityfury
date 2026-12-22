@@ -57,7 +57,7 @@ static int optSteerSens = 100, optAimSens = 100, optTouchSteer = 0, optTouchWide
 static const int NSTICKROWS = 6;   // (2.9.9.26 + ON FOOT, YOU STAND)
 // 2.9.9.9 the AUDIO page: master, music, engines, effects, weather (0-150 %), where the races' music comes from, and the
 // races' song picked from the mp3s in music/ ("" each track's own)
-static const int NAUDROWS = 7; static int optVol[5] = { 100, 100, 100, 100, 100 }; static std::string optSong, optGauntlet;
+static const int NAUDROWS = 7; static int optVol[5] = { 100, 100, 100, 100, 100 }; static std::string optSong, optGauntlet; static int optLesson = 0;   // (optLesson: 6.1 the HOW TO PLAY lesson has been done, or left)
 static std::vector<std::string> songList;   // (the mp3s in music/, found when the page opens)
 static void applyAudio() { snd.master = 0.5f * optVol[0] / 100; snd.music = 0.6f * optVol[1] / 100; snd.vEng = optVol[2] / 100.0f; snd.vFx = optVol[3] / 100.0f; snd.vWx = optVol[4] / 100.0f; }
 static void findSongs() {
@@ -103,7 +103,7 @@ static bool haveGun(const Fighter& f, int g); static bool usesMag(const Fighter&
 static bool touchHasAmmo(); static int touchItems(); static bool careerToGrid(); static bool edTesting(); static int edToolNow(); static bool selIsCustom();
 namespace camp { static bool inStory(); }   // (5.0 campaign.h)
 static void touchLayout() {
-    long long sig = (camp::inStory() ? 7000000000LL : 0) + (titlePage * 2 + titleSel) * 9000000000LL + (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
+    long long sig = (camp::inStory() ? 7000000000LL : 0) + (titlePage * 3 + titleSel) * 9000000000LL + (lessonOn ? 4000000000LL : 0) + (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
                   + ((long long)touchHasAmmo() << 32) + ((long long)touchItems() << 59) + ((long long)careerToGrid() << 62) + ((long long)edTesting() << 36) + ((long long)edToolNow() << 37) + ((long long)selIsCustom() << 41) + ((long long)(voteOpen() && !voteMine()) << 33) + ((long long)shareOpen << 34) + ((long long)!shareList().empty() << 35)
                   + ((long long)optTouchSteer << 58) + ((long long)touchGunMenu << 42) + ((long long)(me.on ? me.gun : 0) << 43) + ((long long)[] { int m = 0; for (int g = 0; g < NGUNS; g++) if (haveGun(me, g)) m |= 1 << g; return m; }() << 47);
     static long long laidSig = -1; if (sig == laidSig && touchLaid >= 0) return;
@@ -168,6 +168,7 @@ static void touchLayout() {
             { size_t a0 = tbtn.size(); cAct("AIM", W - 58, H - 300, 44, TA_AIM); if (touchAds && tbtn.size() > a0) tbtn.back().style = TS_FIRE; }   // 2.9.9.29 aim down the sights (a toggle: lit while on)
             cAct("NADE", W - 400, H - 340, 40, TA_NADE);   // 2.9.9.29 a grenade
             cHold("PUNCH", W - 190, H - 410, 40, H_MELEE);   // 5.2.1 a quick punch, whatever gun is in hand
+            if (lessonOn) pKey("SKIP", W - 190, 24, 160, SDLK_RETURN, TS_PLAIN, 60);
             if (showdownOn) pKey("SKIP", 390, topY - 30, 120, SDLK_RETURN, TS_PLAIN, 60);
             break;
         }
@@ -177,11 +178,12 @@ static void touchLayout() {
         cHold("GAS", W - 125, H - 125, 95, B_GAS, IC_NONE, TS_GO); cHold("BRAKE", W - 305, H - 80, 62, B_BRAKE, IC_NONE, TS_STOP);
         cHold("NITRO", W - 445, H - 92, 56, B_NITRO, IC_NONE, TS_NITRO); cHold("DRIFT", W - 370, H - 236, 50, B_HB);
         if (touchHasAmmo()) cAct("ROCKET", W - 530, H - 250, 54, TA_FIRE, IC_NONE, TS_FIRE);   // only with rockets on board
+        if (lessonOn) { pKey("SKIP", W - 190, 24, 160, SDLK_RETURN, TS_PLAIN, 60); }   // 6.1 the lesson's next step; at its end, the campaign
         if (careerToGrid()) pKey("TO THE GRID", W / 2 - 130, 120, 260, SDLK_RETURN, TS_GO, 60);   // 2.9.8.3 straight to your grid spot
         { int it = touchItems(); if (it & 3) { cAct((it & 4) ? "GHOST" : "SHIELD", W - 650, H - 250, 50, TA_ITEM, IC_NONE, TS_NITRO); if ((it & 3) == 3) cAct("SWAP", W - 650, H - 350, 34, TA_ITEMSEL); } }   // 2.9.8.3 the item you hold: tap to use; SWAP when you hold both
         break;
-    case TITLE: if (titlePage == 2) { dpad(true, false); okBack("SET", "BACK"); break; } if (titlePage == 1) { dpad(true, brRow == 3); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
-        pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey(titleSel ? "RACING" : "ROYALE", W - 490, H - 110, 220, SDLK_RIGHT, TS_PLAIN, 84); pKey("ONLINE", W - 730, H - 110, 220, SDLK_o, TS_PLAIN, 84); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
+    case TITLE: if (titlePage == 3) { dpad(true, false); okBack("OK", "BACK"); break; } if (titlePage == 2) { dpad(true, false); okBack("SET", "BACK"); break; } if (titlePage == 1) { dpad(true, brRow == 3); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
+        pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey(titleSel ? "RACING" : "ROYALE", W - 490, H - 110, 220, SDLK_RIGHT, TS_PLAIN, 84); pKey("ONLINE", W - 730, H - 110, 220, SDLK_o, TS_PLAIN, 84); if (!WEBGAME) pKey("HOW TO PLAY", W - 250, 24, 220, SDLK_h, optLesson ? TS_PLAIN : TS_GO, 64); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
     case CARSEL: dpad(true, true); okBack("OK", "BACK"); break;
     case GARAGE: dpad(true, false); okBack("DRIVE OUT", "TRACKS"); break;   // 2.9.8.3
     case CAMPMAP: if (camp::inStory()) okBack("ON", "SKIP"); else { dpad(true, true); okBack("GO", "TITLE"); } break;   // 3.6.10.40
@@ -316,7 +318,8 @@ static void loadCfg() {
         { int a = 1, b2 = 1; if (fscanf(f, " camfx %d %d", &a, &b2) == 2) { optMB = std::max(0, std::min(2, a)); optDof = b2 ? 1 : 0; } }
         { int a = -1; if (fscanf(f, " rt %d", &a) == 1) rtWant = std::max(-1, std::min(3, a)); }
         { int a = 1; if (fscanf(f, " lens %d", &a) == 1) optLens = std::max(0, std::min(2, a)); }   // (4.5.3, after the rt line)   // (3.6.10.73, after the camfx line)   // (3.6.10.56)   // (3.4, after the shoulder line)   // (2.9.9.26, after the song line)   // (" CUBANO ...": the codes typed)
-        { char nm[200]; if (fscanf(f, " gauntlet %199[^\n]", nm) == 1) optGauntlet = strcmp(nm, "-") ? nm : ""; }   // (5.8.7 the battle royale's gauntlet map, by its file's name; none: a random one)
+        { char nm[200]; if (fscanf(f, " gauntlet %199[^\n]", nm) == 1) optGauntlet = strcmp(nm, "-") ? nm : ""; }
+        { int a = 0; if (fscanf(f, " lesson %d", &a) == 1) optLesson = a ? 1 : 0; }   // (6.1, after the gauntlet line)   // (5.8.7 the battle royale's gauntlet map, by its file's name; none: a random one)
     }
     fclose(f);
     if (lobbiesAdd) {   // the lobbies a list saved before them lacks, after what is there (the list holds MAX_SERVERS)
@@ -371,7 +374,7 @@ static void saveCfg() {
     fprintf(f, "gfunk %d\n", mus::songsOn ? 1 : 0);
     fprintf(f, "audio %d %d %d %d %d %d\n", optVol[0], optVol[1], optVol[2], optVol[3], optVol[4], snd.musicOn ? 1 : 0);   // (2.9.9.9)
     fprintf(f, "song %s\n", optSong.empty() ? "-" : optSong.c_str());
-    fprintf(f, "shoulder %d\ndetail %d\ncamfx %d %d\nrt %d\nlens %d\n", optShoulder, optDetail, optMB, optDof, rtWant, optLens); fprintf(f, "gauntlet %s\n", optGauntlet.empty() ? "-" : optGauntlet.c_str());   // (2.9.9.26, after the song line)   // (2.9.9.7 the built-in songs: 0 off)   // (2.9.9.3, after the lobbies line: fscanf reads in order)   // the added cars' codes typed (last: fscanf reads in order)
+    fprintf(f, "shoulder %d\ndetail %d\ncamfx %d %d\nrt %d\nlens %d\n", optShoulder, optDetail, optMB, optDof, rtWant, optLens); fprintf(f, "gauntlet %s\nlesson %d\n", optGauntlet.empty() ? "-" : optGauntlet.c_str(), optLesson);   // (2.9.9.26, after the song line)   // (2.9.9.7 the built-in songs: 0 off)   // (2.9.9.3, after the lobbies line: fscanf reads in order)   // the added cars' codes typed (last: fscanf reads in order)
     fclose(f);
 }
 // make the window, the swap interval and the texture filter match the settings. Anti-aliasing and the

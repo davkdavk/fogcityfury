@@ -71,7 +71,7 @@ static void make() {   // the track's three
     else list.push_back(jumpOrSpeed);
     if (list.size() < 3) list.push_back({ SPEED, 170 });
 }
-static bool roaming() { State st = viewState(); return st == RACE && exploreMode && !netRace && !W.space && W.n > 0; }
+static bool roaming() { State st = viewState(); return st == RACE && exploreMode && !lessonOn && !netRace && !W.space && W.n > 0; }
 static void step(float dt) {   // each frame (update.h)
     if (!roaming()) { was = false; cactus::want = false; return; }
     if (!was) {   // a new visit: its counts from here

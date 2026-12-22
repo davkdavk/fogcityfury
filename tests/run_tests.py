@@ -6004,5 +6004,26 @@ def the_engine_stands_without_the_game():
         check(json.loads(a)["found"] == 8, "every lantern on island %d" % i, a.strip()); check(a == b, "the same again", (a, b))
 
 
+@test
+def how_to_play_teaches_by_doing():
+    """6.1 (the user: "Lets do a how to play"; lesson.h): HOW TO PLAY on the front menu (DOWN, or H), a page a mode and a lesson at
+    the wheel. Each step is done by doing it, with the game's own keys; ENTER skips one; the tower comes down at the end;
+    leaving it puts you back on the page, and it never comes on by itself."""
+    T0 = ("--nosave", "--state", 0)
+    def at(n, *a, seconds): return sim(*T0, "--lesson", n, *a, seconds=seconds)["lesson"]
+    check(sim(*T0, *_presses("DOWN", "UP"), seconds=1)["titleAt"][:2] == [0, 0] and sim(*T0, *_presses("RIGHT", "DOWN", "UP"), seconds=1)["titleAt"][:2] == [0, 1], "DOWN to it, UP back where you were")
+    d = sim(*T0, *_presses("DOWN", "RETURN", "DOWN", "DOWN"), seconds=1); check(d["titleAt"] == [3, 2, 2] and d["lesson"][0] == 0, "the page, a row a mode", d["titleAt"])
+    d = sim(*T0, *_presses("h", "RETURN"), seconds=2); check(d["state"] == 3 and d["lesson"][:3] == [1, 0, 0] and d["explore"] == 1, "its first row: the lesson, waiting for you", d["lesson"])
+    for n, what, keys, secs in ((0, "drive", ["--holdat", "0.2:W:6"], 6), (2, "stop", ["--holdat", "0.2:W:3", "--holdat", "3.4:S:4"], 8), (3, "slide", ["--holdat", "0.2:W:5", "--holdat", "4:D:3", "--holdat", "4.1:Space:2"], 8),
+                                (4, "nitro", ["--holdat", "0.2:W:6", "--hold", "1:Left Shift"], 6), (5, "a rocket", ["--press", "1:F"], 2), (6, "back on the road", ["--press", "1:R"], 2), (9, "back in the car", ["--press", "1:G"], 2)):
+        a = at(n, *keys, seconds=secs); check(a[1] == n + 1 and a[2] == 1 and a[3] == 0, what + ": done by doing it", a)
+    a = at(7, "--press", "1:G", "--aimmini", "--holdat", "4:F:12", seconds=16); check(a[1] == 9 and a[2] == 2, "out, and the mini Warden shot", a)
+    d = sim(*T0, "--lesson", 10, "--auto", seconds=14); check(d["lesson"][1] == 11 and d["fallen"] == 1, "a tower comes down, and that is the end of it", (d["lesson"], d["fallen"]))
+    a = at(0, *_presses(*["RETURN"] * 9, start=0.3), seconds=2); check(a[1] == 11 or a[3] >= 8, "every step can be skipped", a)
+    d = sim(*T0, "--lesson", 11, "--press", "0.5:ESCAPE", seconds=1); check(d["state"] == 0 and d["lesson"][0] == 0 and d["titleAt"][0] == 3, "ESC at the end: the page again", (d["state"], d["titleAt"]))
+    d = sim(*T0, "--lesson", 11, "--press", "0.5:RETURN", seconds=1); check(d["state"] == 12, "ENTER: the campaign", d["state"])
+    d = sim(*T0, "--lesson", 2, "--press", "0.5:ESCAPE", "--press", "0.8:q", seconds=1.2); check(d["state"] == 0 and d["lesson"][0] == 0, "or out of it from the pause menu", (d["state"], d["lesson"]))
+
+
 if __name__ == "__main__":
     sys.exit(main())

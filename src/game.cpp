@@ -118,6 +118,7 @@ namespace gnt { static void setCli(int n); static bool in(int i); static bool ta
 #include "game/campaign.h"   // 3.6.10.40 the campaign: six districts to take back from the Wardens, then the finale
 #include "game/objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
 #include "game/portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
+#include "game/lesson.h"   // 6.1 HOW TO PLAY: a lesson at the wheel, and a page a mode
 #include "engine/q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
 #include "game/q2walk.h"   // you in it: the portals, its doors, lifts and light
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
@@ -259,6 +260,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--holdat") { std::string q = argv[++i]; size_t c = q.find(':'), c2 = q.find(':', c + 1); if (c != std::string::npos) { int sc = SDL_GetScancodeFromName(q.substr(c + 1, c2 == std::string::npos ? std::string::npos : c2 - c - 1).c_str()); if (sc) holdAts.push_back({ (float)atof(q.c_str()), c2 == std::string::npos ? 0.15f : (float)atof(q.c_str() + c2 + 1), sc }); } }
         else if (a == "--campdone" && i + 1 < argc) { const char* q = argv[++i]; for (int d = 0; d < camp::ND && *q; d++) { camp::done[d] = atoi(q) & 7; while (*q && *q != ',') q++; if (*q) q++; } camp::noLoad = true; }   // (tests: progress as given, mask per district)
         else if (a == "--objdone") obj::cliDone = 1;
+        else if (a == "--lesson" && i + 1 < argc) lesson::cliAt = atoi(argv[++i]);   // 6.1 straight into the HOW TO PLAY lesson, at step N (0 the first)
         else if (a == "--noscatter") World::noScatter = true;
         else if (a == "--cactusnow") cactus::now(); else if (a == "--aimcactus") { cliAim = true; cliAimCactus = true; cliAimAt = V3(0, -100, 0); }   // (tests: the Giant Cactus up at once, roaming a desert track)
         else if (a == "--roll" && i + 1 < argc) jet::lake::cliRoll = atoi(argv[++i]);   // (tests: a water race's rolls all of one kind: 0 slow, 1 slow double, 2 fast, 3 fast double)   // (tests: no rocks, plants or wrecks)   // (tests: free roam's objectives done)
@@ -476,6 +478,7 @@ int main(int argc, char** argv) { interior::init();
         if (cliOverlap && state == RACE) { player.pos = ai[0].pos + V3(0, 0.05f, 0); player.yaw = ai[0].yaw; }
         if (wxSet) { weatherOf[selTrack] = selWeather; writeSave(); } else if (cliCampD < 0) { selWeather = weatherOf[selTrack]; weather = selWeather; }   // (5.0 a campaign event keeps its own)   // remember the weather chosen for each track
         if (cliCareer >= 0) { if (cliQual > 0) career::qual[selTrack] = cliQual; career::enter(selTrack); if (cliCareer > 0) career::startRace_(std::min(cliCareer, 5) - 1); }
+        if (lesson::cliAt >= 0) { lesson::begin(); const int at = std::min(lesson::cliAt, (int)lesson::END); if (at == lesson::SHOOT || at == lesson::BACKIN) { footLeaveCar(); me.ammo[G_RIFLE] = 240; fillMags(me); selectGun(me, G_RIFLE); } if (at > 0) lesson::enterStep(at); }
         if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else br::start(cliBrTrack); }
         if (netWanted) { nc.skipMenus = true; player.type = selCar; player.paint = selPaint; state = NETJOIN; netConnect(); }   // --connect: straight to the server's lobby
         if (brn::wanted) { char h[96]; snprintf(h, sizeof h, "%s", brn::host); state = NETJOIN; brn::connect(h); }   // --brconnect: the battle royale server
@@ -787,7 +790,7 @@ int main(int argc, char** argv) { interior::init();
             }
 #endif
             if (e.type == plat::EV_PAD_DOWN) {
-                padUI = true; switch (e.button) { case SDL_CONTROLLER_BUTTON_START: onKey(state == RACE || state == PAUSED ? SDLK_ESCAPE : SDLK_RETURN); break; case SDL_CONTROLLER_BUTTON_A: if (state != RACE) onKey(SDLK_RETURN); else if (career::toGrid) career::snapToGrid(); else showdownSkip(); break;
+                padUI = true; switch (e.button) { case SDL_CONTROLLER_BUTTON_START: onKey(state == RACE || state == PAUSED ? SDLK_ESCAPE : SDLK_RETURN); break; case SDL_CONTROLLER_BUTTON_A: if (state != RACE || (lesson::atEnd() && fabsf(player.vf) < 3)) onKey(SDLK_RETURN); else if (career::toGrid) career::snapToGrid(); else showdownSkip(); break;
                 case SDL_CONTROLLER_BUTTON_B:
                     if (state != RACE) onKey(SDLK_ESCAPE);
                     break;
@@ -804,7 +807,7 @@ int main(int argc, char** argv) { interior::init();
                 case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: if (state == OPTS) onKey(SDLK_PAGEUP); else if (!me.on) fireRocket(); break;   // (2.7.1 on foot LB is held to aim down the sights: foot.h; RB and Y change guns)
                 case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: if (state == OPTS) onKey(SDLK_TAB); else if (state == RACE && me.on && !jet::isRiding()) cycleGunDir(1); else if (state == PAUSED || state == TITLE) onKey(SDLK_m); break;   // (2.9.9.8 RB paused or on the title: the music, as M)
                 case SDL_CONTROLLER_BUTTON_X: if (state == TITLE || state == PAUSED) handleKey(SDLK_F1, SDL_SCANCODE_F1); else if (state == NETJOIN) onKey(SDLK_r); else if (state == RACE && me.on) reloadMe(); break;   // (on foot X reloads)
-                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (state == RACE && !me.on) switchItem(); else onKey(SDLK_LEFT); break;   // (2.9.8.3 in the car the D-pad: left / right switch shield and ghost, up uses it)
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (state == RACE && lessonOn) lesson::skip(); else if (state == RACE && !me.on) switchItem(); else onKey(SDLK_LEFT); break;   // (2.9.8.3 in the car the D-pad: left / right switch shield and ghost, up uses it)
                 case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (state == RACE && !me.on) switchItem(); else if (state == RACE && jet::isRiding()) cycleGunDir(1); else if (state == RACE && me.on) swapShoulder(); else onKey(SDLK_RIGHT); break;   // (2.9.9.29 on foot: the other shoulder)
                 case SDL_CONTROLLER_BUTTON_DPAD_UP:
                     if (state == RACE && !me.on) useItem();

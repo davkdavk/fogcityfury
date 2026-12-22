@@ -11,7 +11,7 @@ static const void* atDef = nullptr; static int atN = -1; static V3 P; static flo
 static bool armed = false; static float leaveT = -1; static int used = 0;   // (armed: you've been well away from it; used: tests)
 static Mesh frame; static bool built = false;
 
-static bool on() { return state == RACE && exploreMode && !netRace && !showdownOn && !W.space && W.n > 0 && countdown <= 0; }
+static bool on() { return state == RACE && exploreMode && !lessonOn && !netRace && !showdownOn && !W.space && W.n > 0 && countdown <= 0; }
 static void place() {   // beside the road near the start, facing it: you turn off to go through (on the road, every lap went through it)
     if (atDef == W.def && atN == W.n) return; atDef = W.def; atN = W.n; have = false; armed = false;
     if (W.n < 8) return; const bool wet = W.def && W.def->water;

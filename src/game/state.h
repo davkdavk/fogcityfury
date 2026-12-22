@@ -53,6 +53,7 @@ static char msg[96] = ""; static V3 msgCol(1, 1, 1);
 static int selLaps = LAPS;   // laps for an offline race (1..9), chosen on the track screen
 static int selWeather = W_CLEAR, selRow = 0, weatherOf[MAXT] = {};
 static int titleSel = 0, titlePage = 0, brRow = 0;   // 5.0 the front menu: 0 RACING, 1 BATTLE ROYALE; page 1: the battle royale's menu (brRow: its row)
+static bool lessonOn = false;   // 6.1 the HOW TO PLAY lesson is on (lesson.h)
 static int selCourse = 0;   // 5.0 the course raced on the track: 0 the road, 1 gravel, 2 the rally circuit (World::setCourse)
 static int selCar = 0, selPaint = 0, selTrack = 0, selMode = 0, camMode = 0, aiFinished = 0, finalPlace = 0, place = 1, gear = 1, cubeFace = 0, frameNo = 0;
 static bool noSave = false; static float maxAir = 0; static int gasOnly = 0;

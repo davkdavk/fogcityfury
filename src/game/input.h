@@ -81,6 +81,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         break; }
     case TITLE:
+        if (titlePage == 3) { lesson::pageKey(k); break; }   // 6.1 HOW TO PLAY
         if (titlePage == 2) {   // 6.0 every gauntlet map
             const int n = (int)gnt::maps.size() + 1; if (k == SDLK_UP) { gnt::listAt = (gnt::listAt + n - 1) % n; blip(); } if (k == SDLK_DOWN) { gnt::listAt = (gnt::listAt + 1) % n; blip(); }
             if (k == SDLK_RETURN || k == SDLK_SPACE) { gnt::setMapTo(gnt::listAt - 1); saveCfg(); ok(); titlePage = 1; } if (k == SDLK_ESCAPE) { blip(); titlePage = 1; }
@@ -94,7 +95,8 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
             break;
         }
-        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { titleSel ^= 1; blip(); } }   // (5.0 RACING or BATTLE ROYALE)
+        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { static int above = 0; if (k == SDLK_DOWN || k == SDLK_UP) { if (titleSel == 2) titleSel = above; else { above = titleSel; titleSel = 2; } } else titleSel = titleSel == 0 ? 1 : 0; blip(); } }   // (5.0 RACING or BATTLE ROYALE; 6.1 HOW TO PLAY below them)
+        if ((k == SDLK_h || ((k == SDLK_RETURN || k == SDLK_SPACE) && titleSel == 2)) && !WEBGAME) { ok(); lesson::openPage(); break; }
         if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (titleSel == 1 && !WEBGAME) { titlePage = 1; brRow = 0; gnt::looked = false; break; } if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
@@ -138,6 +140,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
     case GARAGE: career::key(k); break;
     case CAMPMAP: camp::key(k); break;
     case RACE:
+        if (lesson::raceKey(k)) break;   // 6.1
         if (k == SDLK_ESCAPE) { state = PAUSED; break; }
         if (career::toGrid && k == SDLK_RETURN) { career::snapToGrid(); break; }   // 2.9.8.3 straight to your grid spot
         if (introT > 0 && (k == SDLK_RETURN || k == SDLK_SPACE || bindHit(B_GAS, sc))) introT = 0;   // skip the fly-in
@@ -170,6 +173,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         if (k == SDLK_q && br::on && br::net) { writeSave(); brn::leave(""); break; }   // (online: off the server)
         if (k == SDLK_q && br::on) { writeSave(); br::stop(); footReset(); state = TITLE; setupCars(false); break; }   // (Pub Dick's BG: back to the title)
+        if (k == SDLK_q && lessonOn) { lesson::finish(false); break; }
         if (k == SDLK_q) {
             writeSave();
             if (netRace) netLeave("");
@@ -880,6 +884,8 @@ static void printJSON(FILE* o) {
     { fprintf(o, "\"objKinds\":["); for (size_t i = 0; i < obj::list.size(); i++) fprintf(o, "%s%d", i ? "," : "", (int)obj::list[i].k); fprintf(o, "],"); }
     { fprintf(o, "\"objHave\":["); for (size_t i = 0; i < obj::list.size(); i++) fprintf(o, "%s%.2f", i ? "," : "", obj::have(obj::list[i])); fprintf(o, "],"); }
     fprintf(o, "\"objOpen\":%d,", (int)obj::allDone());
+    fprintf(o, "\"lesson\":[%d,%d,%d,%d,%.2f],", (int)lessonOn, lesson::step_, lesson::doneN, lesson::skips, lesson::amount);   // 6.1 on, the step, steps done, steps skipped, how far through this one
+    fprintf(o, "\"titleAt\":[%d,%d,%d],", titlePage, titleSel, lesson::row);   // 6.1 the front menu: its page, what is chosen, HOW TO PLAY's row
     fprintf(o, "\"scattered\":[%d,%d,%d],", World::scattered[0].load(), World::scattered[1].load(), World::scattered[2].load());
     fprintf(o, "\"styled\":[%d,%d,%d,%d,%d],", World::styledN[1].load(), World::styledN[2].load(), World::styledN[3].load(), World::styledN[4].load(), World::styledN[5].load());
     fprintf(o, "\"portal\":[%d,%.1f,%.1f,%.1f,%.2f,%d],", (int)portal::have, portal::P.x, portal::P.y, portal::P.z, portal::yaw, portal::used);

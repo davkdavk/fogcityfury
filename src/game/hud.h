@@ -327,7 +327,11 @@ static void drawHUD() {
             for (int c = 0; c < 2; c++) { const bool on = titleSel == c; const float w = 470, x = Wd / 2 + (c ? 20 : -20 - w), y = 452;
                 ui.rect(x, y, w, 150, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.6f); if (on) ui.rect(x, y + 146, w, 4, org, 1);
                 ui.text(x + w / 2, y + 22, 4.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), tt[c], 1); ui.text(x + w / 2, y + 82, 2.1f, on ? white : V3(0.55f, 0.57f, 0.62f), s1[c], 1); ui.text(x + w / 2, y + 110, 2.1f, on ? (c ? V3(0.6f, 0.9f, 1) : V3(1, 0.85f, 0.3f)) : V3(0.5f, 0.52f, 0.56f), s2[c], 1); }
-            if (!touchOn) ui.text(Wd / 2, 626, 2.6f, white, P("LEFT / RIGHT: CHOOSE     ENTER: GO", "{DPAD} CHOOSE     {A} GO"), 1);
+            if (!touchOn) {   // 6.1 below them both: HOW TO PLAY, glowing until the lesson has been done once
+                const bool on = titleSel == 2; const float glow = optLesson || on ? 0 : 0.5f + 0.5f * sinf(T * 3.5f); ui.rect(Wd / 2 - 490, 610, 980, 36, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f + 0.10f * glow, 0.04f + 0.16f * glow, 0.07f), on ? 0.9f : 0.65f); if (on) ui.rect(Wd / 2 - 490, 643, 980, 3, org, 1);
+                ui.text(Wd / 2, 619, 2.6f, on ? yel : optLesson ? V3(0.6f, 0.62f, 0.68f) : white, optLesson ? "HOW TO PLAY" : "NEW HERE?  HOW TO PLAY, IN THREE MINUTES AT THE WHEEL", 1); }
+            if (!touchOn) ui.text(Wd / 2, 658, 2.4f, white, P("ARROWS: CHOOSE     ENTER: GO", "{DPAD} CHOOSE     {A} GO"), 1);
+        } else if (!WEBGAME && titlePage == 3) { lesson::drawPage(Wd);   // 6.1 HOW TO PLAY
         } else if (!WEBGAME && titlePage == 2) { gnt::drawList(Wd);   // 6.0 every gauntlet map
         } else if (!WEBGAME) {   // 5.0 the battle royale's menu
             const std::string gm = std::string("GAUNTLET MAP     ") + (brRow == 3 ? "<  " : "") + gnt::chosenName() + (brRow == 3 ? "  >" : ""); const std::string pl = "PLAY  -  YOU AND " + std::to_string(br::players - 1) + " BOTS"; const char* rows[5] = { pl.c_str(), "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", gm.c_str(), "BACK" };   // (5.8.7 the gauntlet's map)
@@ -336,7 +340,7 @@ static void drawHUD() {
             if (!touchOn) ui.text(Wd / 2, 662, 2.3f, V3(0.75f, 0.8f, 0.9f), brRow == 3 ? P("ENTER: LIST EVERY MAP     LEFT / RIGHT: CHANGE IT     ESC: BACK", "{A} LIST EVERY MAP     {DPAD} CHANGE IT     {B} BACK") : P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
         }
         if (WEBGAME) { if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE"), 1); }
-        if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, 660, 2.5f, V3(1, 0.4f, 0.3f), nc.error, 1);
+        if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, titlePage ? 660 : 676, titlePage ? 2.5f : 2.0f, V3(1, 0.4f, 0.3f), nc.error, 1);
         if (!touchOn) ui.text(Wd / 2, 696, 2, V3(0.8f, 0.8f, 0.8f), P(WEBGAME ? "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN" : "O: ONLINE      F1: OPTIONS      M: MUSIC      F11: FULL SCREEN      ESC: QUIT", WEBGAME ? "{X} CONTROLS AND VIDEO SETTINGS" : "{X} CONTROLS AND VIDEO SETTINGS      {B} QUIT"), 1);
     } else if (state == CARSEL) {
         const CarSpec& S = SPECS[selCar]; ui.text(Wd / 2, 40, 6, yel, "CHOOSE YOUR CAR", 1, 1, 0.12f);
@@ -496,10 +500,13 @@ static void drawHUD() {
                 ui.text(Wd / 2, 22, 10, tc, b, 1, 1, 0.12f);
                 ui.text(Wd / 2, 100, 2, white, "TIME", 1);
             }
-        } else { panel(20, 20, 230, 50); ui.text(36, 36, 3, V3(0.4f, 1, 0.6f), "FREE ROAM"); obj::hud(Wd); cactus::hud(Wd); if (!netRace || nc.phase == net::ROAM) { mini::hud(20, 80); craft::hud(20, 80 + (mini::level() < mini::NPERK ? 104 : 74) + 8); jet::hud(Wd, Hd); } secret::hud(Wd, Hd); }
+        } else if (lessonOn) lesson::hud(Wd);   // 6.1 what to do next, in place of free roam's panels
+        else { panel(20, 20, 230, 50); ui.text(36, 36, 3, V3(0.4f, 1, 0.6f), "FREE ROAM"); obj::hud(Wd); cactus::hud(Wd); if (!netRace || nc.phase == net::ROAM) { mini::hud(20, 80); craft::hud(20, 80 + (mini::level() < mini::NPERK ? 104 : 74) + 8); jet::hud(Wd, Hd); } secret::hud(Wd, Hd); }
+        if (!lessonOn) {   // (6.1 no laps in the lesson)
         panel(Wd - 300, 20, 280, 86); fmtTime(t, player.lap > 0 ? raceT - lapStart : 0); snprintf(b, sizeof b, "LAP  %s", t); ui.text(Wd - 284, 34, 3, white, b);
         if (bestLap[W.id] > 0) fmtTime(t, bestLap[W.id]); else snprintf(t, 32, "-:--.--"); snprintf(b, sizeof b, "BEST %s", t); ui.text(Wd - 284, 58, 3, yel, b);
         for (int k = 0; k < (int)W.keys.size(); k++) keyIcon(Wd - 284 + k * 44, 84, 3.6f, (keysGot[W.id] >> k & 1) ? yel : V3(0.35f, 0.35f, 0.4f), (keysGot[W.id] >> k & 1) ? 1 : 0.7f);
+        }
         }
         drawFootHUD(Hb); drawShdDriveHUD();
         if (state == RACE && introT > 0) { float a = clampf(introT * 2, 0, 1) * clampf((INTRO_LEN - introT) * 3, 0, 1); ui.text(Wd / 2, 150, 8, yel, W.def->name, 1, a, 0.12f); ui.text(Wd / 2, 232, 3, white, WX[weather].name, 1, a); }
