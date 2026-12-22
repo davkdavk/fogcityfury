@@ -1,5 +1,6 @@
 // world.h - track definitions, terrain generation, colliders, scenery, hidden-key "secrets"
 #pragma once
+#include <map>
 #include "../base/base.h"
 
 static const float HALF = 768, CELL = 3, ROADW = 8.0f, GCELL = 48, BRANCH_W = 5.5f;   // BRANCH_W: half the alternate route's width   // world is 1536 m square; collider grid cells are 48 m
@@ -17,7 +18,11 @@ struct Ladder { float x, z, nx, nz, y0, y1; };
 struct ITri { V3 p[3], n[3]; float uv[6]; float mat; V3 col; };
 struct IMark { std::string name; V3 pos, scale{ 1, 1, 1 }, col{ 0.42f, 0.30f, 0.20f }; float yaw = 0; };   // (4.0 a door, a switch, a crate...: where, which way it faces (about +Y), its size)
 struct InteriorTpl { std::string name, kind; float fitW = 0, fitH = 3, fitD = 0, floorMat = 0, wallMat = 0, ceilMat = 0; std::vector<ITri> tris; std::vector<V3> lights, lightCol; std::vector<IMark> marks; };
+static bool inZone(const float* z, V3 p, float pad) { float dx = p.x - z[0], dz = p.z - z[2]; float lx = dx * z[7] + dz * z[8], lz = dx * z[9] + dz * z[10];
+    return fabsf(lx) < z[3] + pad && fabsf(lz) < z[4] + pad && p.y > z[5] - 0.3f && p.y < z[6] + 0.3f; }
+static std::vector<uint8_t> g_zoneDark;   // 6.1 rooms with the power cut (the battle royale's, br.h): pitch black, their lamps out, the switch does nothing
 static std::vector<uint8_t> g_zoneOff; static int g_zoneEpoch = 0;   // (4.1 rooms whose lamps a switch turned off; bumped when one does)
+static std::map<std::string, float> g_kit;   // (6.1 the interiors' textures by name (wood, steel, fabric_grey ...): the shader's material for each, for what is built here in code: towers.h)
 static std::vector<InteriorTpl> g_interiors; static std::vector<std::vector<uint8_t>> g_interiorLayers; static int g_interiorShops = 0; static float g_interiorAt[5] = {};   // (g_interiorShops: tests, shops fitted with one this build)   // (3.9.4 where a person stands to climb it, the wall's outward way, its foot, the roof it reaches)
 struct Ramp { float x, z, ca, sa, len, hw, base, rise; float thick = 1e9f; bool sea = false; };   // (3.6.10.52 sea: a jump standing in a water track's sea, its lip under the calm water: jetski.h rides it)   // thick: bridge decks are this deep and open underneath; ordinary ramps are solid
 static const int GRID_SLOTS = 10; static float gridS(int k) { return -8.0f * (k + 1); } static float gridLat(int k) { return (k % 2) ? 3.2f : -3.2f; }   // starting grid: slot 0 is pole
@@ -317,8 +322,12 @@ struct World {
     std::vector<CTri> ctris; std::unordered_map<int, std::vector<int>> ctGrid; size_t ctBuilt = (size_t)-1; mutable std::vector<unsigned> ctStamp; mutable unsigned ctNow = 0;
     // 3.9.10 moving solids (a Quake 2 level's doors, buttons and lifts): each its own triangles where it was built, carried
     // by off, inside lo..hi there
-    struct CDyn { std::vector<CTri> tris; V3 off, lo, hi; };
-    std::vector<CDyn> ctDyn;
+    struct CDyn { std::vector<CTri> tris; V3 off, lo, hi; bool fixed = false; };   // (fixed: 6.2 it only goes up and down: a tower's doors and lifts, a thousand of them, found by where they are)
+    std::vector<CDyn> ctDyn; std::vector<int> dynLoose; std::vector<int> dynCell[48 * 48]; size_t dynBuilt = (size_t)-1; bool dynSome = false;
+    static int dynKey(float v) { return std::max(0, std::min(47, (int)floorf((v + HALF) / 32.0f))); }
+    void dynGrid() { dynLoose.clear(); if (dynSome) for (auto& c : dynCell) c.clear(); dynSome = false; dynBuilt = ctDyn.size();
+        for (int i = 0; i < (int)ctDyn.size(); i++) { const CDyn& D = ctDyn[i]; if (!D.fixed) { dynLoose.push_back(i); continue; } dynSome = true; for (int x = dynKey(D.lo.x - 1); x <= dynKey(D.hi.x + 1); x++) for (int z = dynKey(D.lo.z - 1); z <= dynKey(D.hi.z + 1); z++) dynCell[x * 48 + z].push_back(i); } }
+    template <class Fn> void dynNear(float x0, float z0, float x1, float z1, Fn fn) { if (dynBuilt != ctDyn.size()) dynGrid(); for (int i : dynLoose) fn(ctDyn[i]); if (dynSome) for (int x = dynKey(x0); x <= dynKey(x1); x++) for (int z = dynKey(z0); z <= dynKey(z1); z++) for (int i : dynCell[x * 48 + z]) fn(ctDyn[i]); }
     static constexpr float CT_CELL = 8.0f; float ctRock[4] = {};   // (tests: a rock to jump onto, alone: its middle x z, its top, the ground round it)
     static int ctKey(int i, int j) { return i * 8192 + j; }
     void addColBox(float cx, float cz, float hx, float hz, float y0, float y1) {   // (an upright box's sides and top)
@@ -347,12 +356,12 @@ struct World {
             float u = ((x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (z - q.a.z)) / d, v = ((q.b.x - q.a.x) * (z - q.a.z) - (x - q.a.x) * (q.b.z - q.a.z)) / d;
             if (u < 0 || v < 0 || u + v > 1) return; float y = q.a.y + (q.b.y - q.a.y) * u + (q.c.y - q.a.y) * v;
             if (curY >= y - 0.9f && y > best) best = y; });
-        for (const CDyn& D : ctDyn) { float lx = x - D.off.x, lz = z - D.off.z; if (lx < D.lo.x || lx > D.hi.x || lz < D.lo.z || lz > D.hi.z) continue;
+        dynNear(x, z, x, z, [&](const CDyn& D) { float lx = x - D.off.x, lz = z - D.off.z; if (lx < D.lo.x || lx > D.hi.x || lz < D.lo.z || lz > D.hi.z) return;
             for (const CTri& q : D.tris) { if (fabsf(q.n.y) < 0.7f) continue;
                 float d = (q.b.x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (q.b.z - q.a.z); if (fabsf(d) < 1e-9f) continue;
                 float u = ((lx - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (lz - q.a.z)) / d, v = ((q.b.x - q.a.x) * (lz - q.a.z) - (lx - q.a.x) * (q.b.z - q.a.z)) / d;
                 if (u < 0 || v < 0 || u + v > 1) continue; float y = q.a.y + (q.b.y - q.a.y) * u + (q.c.y - q.a.y) * v + D.off.y;
-                if (curY >= y - 0.9f && y > best) best = y; } }
+                if (curY >= y - 0.9f && y > best) best = y; } });
         return best;
     }
     // 3.9.9 how far along a ray (d unit) to the first triangle, maxT if none (the camera in a Quake 2 level's corridors)
@@ -362,10 +371,10 @@ struct World {
             V3 e1 = q.b - q.a, e2 = q.c - q.a, h = ::cross(d, e2); float a = dot(e1, h); if (fabsf(a) < 1e-8f) return; float f = 1 / a; V3 s = o - q.a;
             float u = f * dot(s, h); if (u < 0 || u > 1) return; V3 qq = ::cross(s, e1); float v = f * dot(d, qq); if (v < 0 || u + v > 1) return;
             float t = f * dot(e2, qq); if (t > 0 && t < best) best = t; });
-        for (const CDyn& D : ctDyn) for (const CTri& q0 : D.tris) { CTri q = q0; q.a = q.a + D.off; q.b = q.b + D.off; q.c = q.c + D.off;
+        dynNear(std::min(o.x, e.x), std::min(o.z, e.z), std::max(o.x, e.x), std::max(o.z, e.z), [&](const CDyn& D) { if (D.fixed && (D.off.y < -500 || std::max(o.y, e.y) < D.lo.y + D.off.y || std::min(o.y, e.y) > D.hi.y + D.off.y)) return; for (const CTri& q0 : D.tris) { CTri q = q0; q.a = q.a + D.off; q.b = q.b + D.off; q.c = q.c + D.off;
             V3 e1 = q.b - q.a, e2 = q.c - q.a, h = ::cross(d, e2); float a = dot(e1, h); if (fabsf(a) < 1e-8f) continue; float f = 1 / a; V3 s = o - q.a;
             float u = f * dot(s, h); if (u < 0 || u > 1) continue; V3 qq = ::cross(s, e1); float v = f * dot(d, qq); if (v < 0 || u + v > 1) continue;
-            float t = f * dot(e2, qq); if (t > 0 && t < best) best = t; }
+            float t = f * dot(e2, qq); if (t > 0 && t < best) best = t; } });
         return best;
     }
     static V3 ctClosest(const CTri& t, V3 p) {   // the point of a triangle nearest p (Ericson)
@@ -390,8 +399,8 @@ struct World {
                     float pen = r - L; if (pen <= 0) continue; p.x += nh.x * pen; p.z += nh.z * pen;
                     float vn = vel.x * nh.x + vel.z * nh.z; if (vn < 0) { vel.x -= nh.x * vn; vel.z -= nh.z * vn; } hit = true; } };
             ctNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CTri& q) { if (q.y1 < p.y + 0.6f || q.y0 > p.y + 1.45f * tall + r) return; one(q, V3()); });
-            for (const CDyn& D : ctDyn) { V3 l = p - D.off; if (l.x < D.lo.x - r || l.x > D.hi.x + r || l.z < D.lo.z - r || l.z > D.hi.z + r || l.y + 2 < D.lo.y || l.y > D.hi.y) continue;
-                for (const CTri& q : D.tris) one(q, D.off); } }
+            dynNear(p.x - r, p.z - r, p.x + r, p.z + r, [&](const CDyn& D) { V3 l = p - D.off; if (l.x < D.lo.x - r || l.x > D.hi.x + r || l.z < D.lo.z - r || l.z > D.hi.z + r || l.y + 2 < D.lo.y || l.y > D.hi.y) return;
+                for (const CTri& q : D.tris) one(q, D.off); }); }
         return hit;
     }
     struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; };   // (3.6.10.71 ang: turned with its building, MB::box's sense)   // a town building, for bringing it down (collapse.h): its lot, ground, roof, colour
@@ -656,6 +665,9 @@ struct World {
         if (space && RD(x, z) > SPACE_EDGE + 0.5f) return SPACE_DEEP;   // off the edge of the space track: nothing under you
         float g = RD(x, z) > ROADW + 0.7f && CRD(x, z) > ROADW + 0.7f ? drawnH(x, z) : ribbonH(x, z, curY);   // off the ribbon, stand on the terrain exactly as it is drawn (it dips a little beside the road)
         for (int bi : cell(x, z)) {
+            if (const int h = hullOf(bi); h >= 0) { const HullGrid& hg = hgrid[h]; const Box& hb = boxes[bi]; const float hx = x - hb.cx, hz = z - hb.cz; if (fabsf(hx * hb.ca - hz * hb.sa) > hb.hx + 1 || fabsf(hx * hb.sa + hz * hb.ca) > hb.hz + 1) continue;
+                for (float yy = std::min(curY + 0.9f, hg.y0 + (hg.ny - 0.5f) * TW_F); yy > hg.y0 - TW_F; yy -= TW_F) { const float g0 = g; hullNear(h, x, z, 0, yy, yy, [&](const Box& b) { if (curY < b.top - 0.9f || b.top < g) return; const float dx = x - b.cx, dz = z - b.cz; if (fabsf(dx * b.ca - dz * b.sa) <= b.hx && fabsf(dx * b.sa + dz * b.ca) <= b.hz) g = b.top; }); if (g > g0) break; }   // (a storey down at a time, till there is a floor)
+                continue; }
             const Box& b = boxes[bi]; if (curY < b.top - 0.9f || b.top < g) continue;
             float dx = x - b.cx, dz = z - b.cz, lx = dx * b.ca - dz * b.sa, lz = dx * b.sa + dz * b.ca;
             if (fabsf(lx) <= b.hx && fabsf(lz) <= b.hz) g = b.top;
@@ -681,7 +693,9 @@ struct World {
             if (vn < 0) { impact = std::max(impact, -vn); vel.x -= wx * vn * 1.2f; vel.z -= wz * vn * 1.2f; vel.x *= 0.985f; vel.z *= 0.985f; }
             hit = true;
         };
-        for (int bi : cell(p.x, p.z)) { const Box& b = boxes[bi]; if (b.top < p.y + 0.9f || b.y0 > p.y + 1.7f) continue; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, b.hz, 0, 0); }
+        for (int bi : cell(p.x, p.z)) {
+            if (const int h = hullOf(bi); h >= 0) { hullNear(h, p.x, p.z, rad, p.y + 0.9f, p.y + 1.7f, [&](const Box& b) { if (b.top < p.y + 0.9f || b.y0 > p.y + 1.7f) return; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, b.hz, 0, 0); }); continue; }
+            const Box& b = boxes[bi]; if (b.top < p.y + 0.9f || b.y0 > p.y + 1.7f) continue; resolve(b.cx, b.cz, b.ca, b.sa, b.hx, b.hz, 0, 0); }
         for (const Disc& d : discs) {   // round things that move or come and go (the Wardens' feet, wrecked UFOs)
             if (d.top < p.y + 0.4f || d.y0 > p.y + 1.7f) continue; float dx = p.x - d.x, dz = p.z - d.z, rr = d.r + rad, d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue;
             float L = sqrtf(d2); float nx = L > 1e-4f ? dx / L : 1, nz = L > 1e-4f ? dz / L : 0; p.x += nx * (rr - L); p.z += nz * (rr - L);
@@ -1991,7 +2005,7 @@ struct World {
           // (3.8.0 fac: the façade's sills, heads and frames; facX, facZ: where, for its square)
         float spot[5] = {};   // (spot: one shop window's middle x y z, and the way out of it x z)   // (3.7.3 the shops behind its windows, and their glass: a PC only)
         std::vector<float> neon;   // (3.7 its neon lights: x, y, z, r, g, b each)
-        std::vector<V3> col; int fitted = 0; float fitAt[5] = {}; std::vector<float> idoors, iswitches, iprops;   // (4.0 its interiors' doors (hinge x y z, along x z, width, height, thickness, r g b: 11 each), switches (x y z, facing x z: 5), stock (kind, x y z, yaw: 5))
+        std::vector<V3> col; int fitted = 0; float fitAt[5] = {}; std::vector<float> idoors, iswitches, iprops, tspots, tstock, tlift; bool tower = false, styled = false; int style = 0;   // (6.1 towers.h; styled: a district's own style)   // (4.0 its interiors' doors (hinge x y z, along x z, width, height, thickness, r g b: 11 each), switches (x y z, facing x z: 5), stock (kind, x y z, yaw: 5))
         std::vector<float> zones;   // (4.0 its rooms, indoors: middle x y z (on the floor), half width, half depth, floor, ceiling, along x z, in x z: 11 each)   // (4.0 an interior's furniture, solid on foot: three corners a triangle; shops fitted with one)
         void light(float x, float y, float z, V3 c) { neon.insert(neon.end(), { x, y, z, c.x, c.y, c.z }); }
         void box(float cx, float cz, float hx, float hz, float ang, float y0, float top) { boxes.push_back({ cx, cz, hx, hz, ang, 0, y0, top }); }   // (ca holds the angle until it is joined)
@@ -2041,11 +2055,19 @@ struct World {
     int walkInRooms[2] = {}; float walkInWorst = 0;
     // cut a doorway out of a mesh: triangles in the face's plane (within tol of it) lose the rectangle s0..s1 across,
     // y0..y1 up; small parts standing off the wall over it (sills, frames) go
+    // 6.1 (a mesh drawn by cells, Vulkan's and the phones', has a cell for each triangle: what is cut keeps its own)
+    static void retag(MB& m, const std::vector<int>& from) {
+#ifdef FCF_XENOS_CULL
+        if (m.triTags.empty()) return; std::vector<int> t(from.size()); for (size_t k = 0; k < from.size(); k++) t[k] = from[k] >= 0 && from[k] < (int)m.triTags.size() ? m.triTags[from[k]] : m.triTags[0]; m.triTags.swap(t);
+#else
+        (void)m; (void)from;
+#endif
+    }
     static void cutDoor(MB& m, V3 O, V3 n, V3 a, float s0, float s1, float y0, float y1, float tol) {
         std::vector<unsigned> keep; keep.reserve(m.idx.size()); size_t nt = m.idx.size() / 3;
         auto sy = [&](const Vtx& v, float& ss, float& yy, float& dd) { V3 d(v.px - O.x, v.py - O.y, v.pz - O.z); ss = dot(d, a); yy = v.py; dd = dot(d, n); };
         auto lerp = [](const Vtx& p, const Vtx& q, float t) { Vtx r; const float* A = &p.px; const float* B = &q.px; float* R = &r.px; for (int i = 0; i < 12; i++) R[i] = A[i] + (B[i] - A[i]) * t; r.mat = p.mat; return r; };
-        for (size_t t = 0; t < nt; t++) {
+        std::vector<int> from; for (size_t t = 0; t < nt; t++) { while (from.size() * 3 < keep.size()) from.push_back((int)t - 1);
             unsigned i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2]; const Vtx V[3] = { m.v[i0], m.v[i1], m.v[i2] };
             float S[3], Y[3], Dd[3]; bool near = true; for (int c = 0; c < 3; c++) { sy(V[c], S[c], Y[c], Dd[c]); if (fabsf(Dd[c]) > tol) near = false; }
             float smin = std::min({ S[0], S[1], S[2] }), smax = std::max({ S[0], S[1], S[2] }), ymin = std::min({ Y[0], Y[1], Y[2] }), ymax = std::max({ Y[0], Y[1], Y[2] });
@@ -2068,7 +2090,8 @@ struct World {
                 for (size_t i = 1; i + 1 < poly.size(); i++) keep.insert(keep.end(), { b, b + (unsigned)i, b + (unsigned)i + 1 });
             }
         }
-        m.idx.swap(keep);
+        while (from.size() * 3 < keep.size()) from.push_back((int)nt - 1);
+        m.idx.swap(keep); retag(m, from);
     }
     // what the building had made inside where the room now is (the rooms behind its windows, their blinds): gone
     // what the building had made inside where the room now is (the rooms behind its windows, their blinds, a pane): cut away.
@@ -2082,7 +2105,7 @@ struct World {
         const std::vector<std::vector<HP>> regions = { { { 0, s0, -1 } }, { { 0, s1, 1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d0, -1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d1, 1 } },
             { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d0, 1 }, { 1, d1, -1 }, { 2, y0, -1 } }, { { 0, s0, 1 }, { 0, s1, -1 }, { 1, d0, 1 }, { 1, d1, -1 }, { 2, y1, 1 } } };
         std::vector<unsigned> keep; keep.reserve(m.idx.size()); const size_t nt = m.idx.size() / 3;
-        for (size_t t = 0; t < nt; t++) {
+        std::vector<int> from; for (size_t t = 0; t < nt; t++) { while (from.size() * 3 < keep.size()) from.push_back((int)t - 1);
             unsigned i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2]; const Vtx V[3] = { m.v[i0], m.v[i1], m.v[i2] };
             float lo[3], hi[3]; for (int e = 0; e < 3; e++) { lo[e] = 1e9f; hi[e] = -1e9f; for (int c = 0; c < 3; c++) { float u = co(V[c], e); lo[e] = std::min(lo[e], u); hi[e] = std::max(hi[e], u); } }
             if (hi[0] <= s0 || lo[0] >= s1 || hi[1] <= d0 || lo[1] >= d1 || hi[2] <= y0 || lo[2] >= y1) { keep.insert(keep.end(), { i0, i1, i2 }); continue; }
@@ -2096,7 +2119,8 @@ struct World {
                 for (size_t i = 1; i + 1 < poly.size(); i++) keep.insert(keep.end(), { b0, b0 + (unsigned)i, b0 + (unsigned)i + 1 });
             }
         }
-        m.idx.swap(keep);
+        while (from.size() * 3 < keep.size()) from.push_back((int)nt - 1);
+        m.idx.swap(keep); retag(m, from);
     }
     void walkInsBuild(std::vector<BOut>& outs, std::vector<BOut>& furn) {
         walkIns.clear(); walkInRooms[0] = walkInRooms[1] = 0; walkInWorst = 0;
@@ -2218,6 +2242,7 @@ struct World {
             walkIns.insert(walkIns.end(), { O.x, fy, O.z, -n.x, -n.z, shed ? 1.0f : 0.0f }); walkInRooms[shed ? 1 : 0]++; made++;
         }
     }
+#include "towers.h"   // 6.1 towers you can go up
     // 5.2.1 (the user: "The ladders and boardwalks actually need to make sense and lead to rooms with extra power ups")
     // a way up is a route now, and every route ends in a room. A boardwalk is built only with a ladder up to one end of
     // it, and a room on the roof at the other: ladder, roof, boardwalk, room. A ladder of its own leads to a room on its
@@ -2229,7 +2254,7 @@ struct World {
         Rng r; r.s = 0x51ad0e5u ^ ((uint32_t)def->seed * 2654435761u); r.f();
         const V3 steel(0.30f, 0.31f, 0.33f), wood(0.46f, 0.33f, 0.21f), rung(0.55f, 0.56f, 0.58f), wallC(0.47f, 0.46f, 0.44f), amber(1.0f, 0.62f, 0.15f);
         std::vector<int> tall(outs.size(), -1);   // (each building's tallest box)
-        for (size_t k = 0; k < outs.size(); k++) { float best = -1e9f; for (int i = 0; i < (int)outs[k].boxes.size(); i++) if (outs[k].boxes[i].top > best) { best = outs[k].boxes[i].top; tall[k] = i; } }
+        for (size_t k = 0; k < outs.size(); k++) { float best = -1e9f; for (int i = 0; i < (int)outs[k].boxes.size(); i++) if (outs[k].boxes[i].top > best) { best = outs[k].boxes[i].top; tall[k] = i; } if (outs[k].tower) tall[k] = -1; }   // (6.1 not on a tower: it has its own stairs, and a parapet)
         int nLad = 0, nWalk = 0; std::vector<char> walked(outs.size(), 0), laddered(outs.size(), 0), roomed(outs.size(), 0);
         // a ladder up building k (build false: only whether one fits). top: where you step off it onto the roof
         auto ladder = [&](size_t k, int face0, bool build, V3& top) {
@@ -2911,7 +2936,7 @@ struct World {
             // 4.0 an interior made for a shop this size, if there is one: its shell's textures over the room, its fittings in
             // place of the made ones (picked by the shop's place, not its dice, so the rest of the town comes out as before)
             const InteriorTpl* tp = nullptr;
-#ifndef FCF_XENOS_CULL
+#ifndef FCF_GFX_XSDK
             { std::vector<const InteriorTpl*> fit; for (const InteriorTpl& q : g_interiors) if (q.kind == "shop" && q.fitW <= W + 0.05f && q.fitD <= D + 0.05f && q.fitH <= cy - fy + 0.1f) fit.push_back(&q);
               float wmax = 0; for (const InteriorTpl* q : fit) wmax = std::max(wmax, q->fitW);   // (4.1 the widest that fits: a wide shop is not left half empty)
               fit.erase(std::remove_if(fit.begin(), fit.end(), [&](const InteriorTpl* q) { return q->fitW < wmax - 0.01f; }), fit.end());
@@ -3036,7 +3061,7 @@ struct World {
         if (desert() && br.f() < 0.45f) {   // 3.6.10.49 an adobe pueblo standing whole among the ruins
             bool st4[4]; float dc4 = RD(x, z);
             for (int f = 0; f < 4; f++) { float nx = f == 0 ? 1.f : f == 1 ? -1.f : 0.f, nz = f == 2 ? 1.f : f == 3 ? -1.f : 0.f; st4[f] = frontF >= 0 ? f == frontF : RD(x + nx * (hx + 7), z + nz * (hz + 7)) < dc4 - 3; }
-            styledBuilding(ST_ADOBE, x, z, hx, hz, ht, col, ct, uOff, bo, S, br, y0, gy, ref, st4, false, rich); bo.kinds[B_PLAIN]++; styledN[ST_ADOBE]++;
+            styledBuilding(ST_ADOBE, x, z, hx, hz, ht, col, ct, uOff, bo, S, br, y0, gy, ref, st4, false, rich); bo.kinds[B_PLAIN]++; bo.styled = true; bo.style = ST_ADOBE; styledN[ST_ADOBE]++;
 #ifdef FCF_XENOS_CULL
             bo.mb.cellTag = oldTag; bo.small.cellTag = oldSmall;
 #endif
@@ -3074,7 +3099,7 @@ struct World {
         {   // 3.6.10.49 the district's own
             int style = districtStyle(ct, ht, nearSea);
             if (style != ST_NONE && styledBuilding(style, x, z, hx, hz, ht, col, ct, uOff, bo, S, br, y0, gy, ref, street, nearSea, rich)) {
-                bo.kinds[B_PLAIN]++; styledN[style]++;
+                bo.kinds[B_PLAIN]++; bo.styled = true; bo.style = style; styledN[style]++;
 #ifdef FCF_XENOS_CULL
                 bo.mb.cellTag = oldTag; bo.small.cellTag = oldSmall;
 #endif
@@ -3301,7 +3326,7 @@ struct World {
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
-        g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
+        g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); walkUps.clear(); lifts.clear(); twrs.clear(); towerSpots.clear(); towerStock.clear(); hulls.clear(); tboxes.clear(); hullAt.clear(); hgrid.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
 #ifdef FCF_XENOS_CULL
         for (auto& c : worldCells) c = WorldCell();
 #endif
@@ -3578,13 +3603,13 @@ struct World {
           std::vector<const BOut*> parts; parts.reserve(plan.size() * 2 + 1); for (size_t k = 0; k < plan.size(); k++) { parts.push_back(&outs[k]); parts.push_back(&furn[k]); }
           BOut sky;   // (3.9.4 ladders and boardwalks, from every building's boxes; not on the 360, whose props budget they'd break)
 #ifndef FCF_GFX_XSDK
+          towersBuild(outs, furn);   // (6.1 before the ladders and lobbies, which go by what stands there. On Vulkan and phones too: they had none of the lobbies either, a different town from everyone else's online)
           skyways(outs, sky); sky.pcTris = (int)(sky.mb.idx.size() / 3);
-#ifndef FCF_XENOS_CULL
           walkInsBuild(outs, furn);   // (4.4 a ground floor to walk into in every building that isn't shops)
 #endif
-#endif
           parts.push_back(&sky);
-          joinAll(parts); }
+          joinAll(parts);
+          hullsFind(); hullsGrid(); }   // (6.1 the towers' pieces)
 #endif
         lampY.assign(49 * 49, NAN);   // (3.6 where the lamps are, for HIGH's lights: scene.h uLamps)
         lmark("lamps");

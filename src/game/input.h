@@ -81,6 +81,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         break; }
     case TITLE:
+        if (titlePage == 3) { lesson::pageKey(k); break; }   // 6.1 HOW TO PLAY
         if (titlePage == 2) {   // 6.0 every gauntlet map
             const int n = (int)gnt::maps.size() + 1; if (k == SDLK_UP) { gnt::listAt = (gnt::listAt + n - 1) % n; blip(); } if (k == SDLK_DOWN) { gnt::listAt = (gnt::listAt + 1) % n; blip(); }
             if (k == SDLK_RETURN || k == SDLK_SPACE) { gnt::setMapTo(gnt::listAt - 1); saveCfg(); ok(); titlePage = 1; } if (k == SDLK_ESCAPE) { blip(); titlePage = 1; }
@@ -94,7 +95,8 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
             break;
         }
-        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { titleSel ^= 1; blip(); } }   // (5.0 RACING or BATTLE ROYALE)
+        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { static int above = 0; if (k == SDLK_DOWN || k == SDLK_UP) { if (titleSel == 2) titleSel = above; else { above = titleSel; titleSel = 2; } } else titleSel = titleSel == 0 ? 1 : 0; blip(); } }   // (5.0 RACING or BATTLE ROYALE; 6.1 HOW TO PLAY below them)
+        if ((k == SDLK_h || ((k == SDLK_RETURN || k == SDLK_SPACE) && titleSel == 2)) && !WEBGAME) { ok(); lesson::openPage(); break; }
         if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (titleSel == 1 && !WEBGAME) { titlePage = 1; brRow = 0; gnt::looked = false; break; } if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
@@ -138,6 +140,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
     case GARAGE: career::key(k); break;
     case CAMPMAP: camp::key(k); break;
     case RACE:
+        if (lesson::raceKey(k)) break;   // 6.1
         if (k == SDLK_ESCAPE) { state = PAUSED; break; }
         if (career::toGrid && k == SDLK_RETURN) { career::snapToGrid(); break; }   // 2.9.8.3 straight to your grid spot
         if (introT > 0 && (k == SDLK_RETURN || k == SDLK_SPACE || bindHit(B_GAS, sc))) introT = 0;   // skip the fly-in
@@ -170,6 +173,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         if (k == SDLK_q && br::on && br::net) { writeSave(); brn::leave(""); break; }   // (online: off the server)
         if (k == SDLK_q && br::on) { writeSave(); br::stop(); footReset(); state = TITLE; setupCars(false); break; }   // (Pub Dick's BG: back to the title)
+        if (k == SDLK_q && lessonOn) { lesson::finish(false); break; }
         if (k == SDLK_q) {
             writeSave();
             if (netRace) netLeave("");
@@ -776,6 +780,7 @@ static void printJSON(FILE* o) {
 #endif
     { fprintf(o, "\"walkIns\":[%d,%d", W.walkInRooms[0], W.walkInRooms[1]); for (int q = 0; q < 6; q++) fprintf(o, ",%.2f", W.walkIns.size() >= 6 ? W.walkIns[q] : 0.0f); fprintf(o, "],"); }   // (4.4 lobbies, halls, the first one's doorway x y z, way in x z, kind)
     fprintf(o, "\"walkInWorst\":%.3f,", W.walkInWorst);
+    if (getenv("FCF_TOWERS_ALL")) { fprintf(o, "\"towersAll\":["); for (size_t k = 0; k < W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; fprintf(o, "%s[%.2f,%.2f,%.2f,%.3f,%.3f,%d,%.1f,%.1f,%d,%d,%d,%.1f]", k ? "," : "", t.O.x, t.fy, t.O.z, -t.n.x, -t.n.z, t.N, t.A, t.D, t.look, t.shop, t.up[0], t.in[1]); } fprintf(o, "],"); }   // (6.1 tests: every tower: door x y z, way in, storeys, half width, depth, look, a shop, its first step)
     if (getenv("FCF_WALKINS_ALL")) { fprintf(o, "\"walkInsAll\":["); for (size_t q = 0; q < W.walkIns.size(); q++) fprintf(o, "%s%.2f", q ? "," : "", W.walkIns[q]); fprintf(o, "],"); }   // (4.5 tests: every doorway)
     { int gr = 0; for (size_t q = 0; q + 11 <= W.zones.size(); q += 11) { const float* Z = &W.zones[q]; for (float u = -Z[3] + 0.2f; u < Z[3]; u += 0.5f) for (float v = -Z[4] + 0.2f; v < Z[4]; v += 0.5f) { V3 c; float y; if (W.grassAt(Z[0] + Z[7] * u + Z[9] * v, Z[2] + Z[8] * u + Z[10] * v, c, y)) gr++; } } fprintf(o, "\"roomGrass\":%d,", gr); }   // (4.5 places in a room where grass would grow: none)
     { int hall = -1; for (size_t q = 0; q + 6 <= W.walkIns.size(); q += 6) if (W.walkIns[q + 5] > 0.5f) { hall = (int)q; break; }
@@ -880,6 +885,12 @@ static void printJSON(FILE* o) {
     { fprintf(o, "\"objKinds\":["); for (size_t i = 0; i < obj::list.size(); i++) fprintf(o, "%s%d", i ? "," : "", (int)obj::list[i].k); fprintf(o, "],"); }
     { fprintf(o, "\"objHave\":["); for (size_t i = 0; i < obj::list.size(); i++) fprintf(o, "%s%.2f", i ? "," : "", obj::have(obj::list[i])); fprintf(o, "],"); }
     fprintf(o, "\"objOpen\":%d,", (int)obj::allDone());
+    fprintf(o, "\"lesson\":[%d,%d,%d,%d,%.2f],", (int)lessonOn, lesson::step_, lesson::doneN, lesson::skips, lesson::amount);   // 6.1 on, the step, steps done, steps skipped, how far through this one
+    fprintf(o, "\"towers\":[%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.0f,%.1f,%.1f],", (int)(W.walkUps.size() / 8), W.walkUps.empty() ? 0.0f : W.walkUps[0], W.walkUps.empty() ? 0.0f : W.walkUps[2], W.walkUps.empty() ? 0.0f : W.walkUps[1], W.walkUps.empty() ? 0.0f : W.walkUps[3], W.walkUps.empty() ? 0.0f : W.walkUps[4], W.walkUps.empty() ? 0.0f : W.walkUps[7], W.walkUps.empty() ? 0.0f : W.walkUps[5], W.walkUps.empty() ? 0.0f : W.walkUps[6]);   // 6.1 how many; the first: its door x y z, the way in, storeys, half width, depth
+    { int st = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) st += (int)W.walkUps[i + 7]; fprintf(o, "\"towerFloors\":%d,", st); }   // 6.1 the storeys of every tower
+    fprintf(o, "\"camShake\":[%.1f,%.1f,%d],", camJerkN ? camJerkSum / camJerkN * 1000 : 0.0f, camJerkMax * 1000, camJerkN);   // 6.1 (FCF_CAMTEST) the on-foot camera's jumps, mm a frame: the mean, the worst; frames
+    fprintf(o, "\"lift\":[%d,%d,%.2f,%d],", (int)interior::lifts.size(), interior::liftRides, interior::lifts.empty() ? 0.0f : interior::lifts[0].y, interior::lifts.empty() ? 0 : interior::lifts[0].stop);   // 6.1 lifts; stops reached with someone in; the first: its height, its stop
+    fprintf(o, "\"titleAt\":[%d,%d,%d],", titlePage, titleSel, lesson::row);   // 6.1 the front menu: its page, what is chosen, HOW TO PLAY's row
     fprintf(o, "\"scattered\":[%d,%d,%d],", World::scattered[0].load(), World::scattered[1].load(), World::scattered[2].load());
     fprintf(o, "\"styled\":[%d,%d,%d,%d,%d],", World::styledN[1].load(), World::styledN[2].load(), World::styledN[3].load(), World::styledN[4].load(), World::styledN[5].load());
     fprintf(o, "\"portal\":[%d,%.1f,%.1f,%.1f,%.2f,%d],", (int)portal::have, portal::P.x, portal::P.y, portal::P.z, portal::yaw, portal::used);
@@ -980,6 +991,8 @@ static void printJSON(FILE* o) {
       fprintf(o, "\"q2mon\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],", q2mon::monsters, aliveN, awake, q2mon::kills, q2mon::items, q2mon::taken, q2mon::barrels, q2mon::shotsAt, q2mon::hitsOn, q2mon::modelsRead, q2mon::skinsRead, q2mon::drawnTris, q2mon::respawns); }   // (4.6 monsters, alive, after you, killed; items, taken; barrels; shots at you, hits; models and skins read; triangles drawn; 4.6.1 times back at its start)
     fprintf(o, "\"q2parts\":[%d,%d,%d,%d,%d,%d],", (int)q2::movers.size(), q2::opened, q2::pressed, (int)q2::waters.size(), (int)me.swim, q2::beaconN);   // (3.9.10 its moving parts, doors opened, buttons pressed, water volumes; you swimming)   // (3.9.9 the Quake 2 level: loaded, faces, triangles, textures, times in, times out, inside now, its start)
 #endif
+    { const phys::Body* s0 = nullptr; const phys::Body* s1 = nullptr; int mv = 0; for (const auto& b : phys::bodies) if (b.in) { if (!s0) s0 = &b; if (!s1 && fabsf(b.home.y - s0->home.y) > 0.5f && flatDist(b.home, s0->home) < 0.1f) s1 = &b; mv += len(b.p - b.home) > 0.3f; }
+      fprintf(o, "\"towerStock\":[%d,%d,%.2f,%.2f,%.2f,%.2f],", phys::upstairs(), mv, s0 ? s0->home.x : 0.0f, s0 ? s0->home.y : 0.0f, s0 ? s0->home.z : 0.0f, s1 ? s1->p.y - s1->home.y : 0.0f); }   // 6.1 the crates and drums up the towers: how many, how many moved; the first's place; how far the one on it has come down
     { const phys::Body* b0 = phys::bodies.empty() ? nullptr : &phys::bodies[0]; fprintf(o, "\"phys\":[%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f],", (int)phys::bodies.size(), phys::awakeN, phys::moved(), phys::toppled(), phys::carHits, phys::kicks, phys::blasts, phys::shots,
         b0 ? b0->p.x : 0.0f, b0 ? b0->p.y : 0.0f, b0 ? b0->p.z : 0.0f, b0 ? flatDist(b0->p, b0->home) : 0.0f); }   // (3.9.13 physics objects: how many, awake, moved, toppled, car hits, shoves, blasts, shots; the first's place and how far it went)
     if (colProbeOn) { colProbe(); fprintf(o, "\"colProbe\":[%d,%d,%d,%d],", colProbeRes[0], colProbeRes[1], colProbeRes[2], colProbeRes[3]); }   // (3.9.12)

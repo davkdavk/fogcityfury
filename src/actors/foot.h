@@ -93,6 +93,7 @@ static bool carAt(V3 p) {
 static int solidAt(V3 p, bool cars) {
     if (p.y < W.H(p.x, p.z) && !q2Deep(p)) return 1;
     if (!W.flat) for (int bi : W.cell(p.x, p.z)) {
+        if (const int h = W.hullOf(bi); h >= 0) { bool in = false; W.hullNear(h, p.x, p.z, 0, p.y, p.y, [&](const Box& b) { if (in || p.y > b.top || p.y < b.y0) return; const float dx = p.x - b.cx, dz = p.z - b.cz; in = fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz; }); if (in) return 1; continue; }   // (6.1 a tower: its pieces)
         const Box& b = W.boxes[bi]; if (p.y > b.top || p.y < b.y0) continue; float dx = p.x - b.cx, dz = p.z - b.cz;
         if (fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz) return 1;
     }
@@ -100,7 +101,27 @@ static int solidAt(V3 p, bool cars) {
     return cars && carAt(p) ? 2 : 0;
 }
 // distance to the first solid thing along a ray (maxT if it is clear all the way)
-static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
+// 6.1 along a ray to the first solid box of a tower (engine/towers.h), exactly: the walk below looks every 0.6 m, and a tower's
+// walls are 0.3 m thick outside and 0.12 inside: the camera and shots went through them. maxT if none
+static float rayTowers(V3 o, V3 d, float maxT) {
+    float best = maxT; const float dl = d.x * d.x + d.z * d.z;
+    for (size_t t = 0; t < W.hgrid.size(); t++) { const World::HullGrid& g = W.hgrid[t]; if (!g.nx) continue; const float R = 0.75f * World::HG * (g.nx + g.nz), fx = g.cx - o.x, fz = g.cz - o.z, u = dl > 1e-8f ? clampf((fx * d.x + fz * d.z) / dl, 0, best) : 0, ex = fx - d.x * u, ez = fz - d.z * u; if (ex * ex + ez * ez > R * R) continue;   // (it goes nowhere near)
+        const float ylo = std::min(o.y, o.y + d.y * best), yhi = std::max(o.y, o.y + d.y * best); if (yhi < g.y0 || ylo > g.y0 + g.ny * World::TW_F) continue;
+        // along the ray through the tower's squares, one after another, till something is hit before the next
+        const float ox = o.x - g.cx, oz = o.z - g.cz, lx = ox * g.ca - oz * g.sa - g.x0, lz = ox * g.sa + oz * g.ca - g.z0, dx = d.x * g.ca - d.z * g.sa, dz = d.x * g.sa + d.z * g.ca, X = g.nx * World::HG, Z = g.nz * World::HG;
+        float t0 = 0, t1 = best; { const float P0[2] = { lx, lz }, D0[2] = { dx, dz }, M[2] = { X, Z }; bool in = true; for (int k = 0; k < 2 && in; k++) { if (fabsf(D0[k]) < 1e-7f) { in = P0[k] >= 0 && P0[k] <= M[k]; continue; } float a = -P0[k] / D0[k], e = (M[k] - P0[k]) / D0[k]; if (a > e) std::swap(a, e); t0 = std::max(t0, a); t1 = std::min(t1, e); in = t0 <= t1; } if (!in) continue; }
+        int i = std::max(0, std::min(g.nx - 1, (int)((lx + dx * t0) / World::HG))), j = std::max(0, std::min(g.nz - 1, (int)((lz + dz * t0) / World::HG)));
+        for (int guard = 0; guard < 64; guard++) {
+            const float tx = dx > 1e-7f ? ((i + 1) * World::HG - lx) / dx : dx < -1e-7f ? (i * World::HG - lx) / dx : 1e9f, tz = dz > 1e-7f ? ((j + 1) * World::HG - lz) / dz : dz < -1e-7f ? (j * World::HG - lz) / dz : 1e9f, tn = std::min(std::min(tx, tz), t1);
+            const float ya = o.y + d.y * t0, yb = o.y + d.y * tn; const int k0 = World::hgy(g, std::min(ya, yb)), k1 = World::hgy(g, std::max(ya, yb));
+            for (int k = k0; k <= k1; k++) { const int c = (k * g.nz + j) * g.nx + i; for (int q = g.start[c]; q < g.start[c + 1]; q++) { const Box& b = W.tboxes[g.item[q]]; if (b.top < ylo || b.y0 > yhi) continue; const float bx = o.x - b.cx, bz = o.z - b.cz;
+                const float ro[3] = { bx * b.ca - bz * b.sa, o.y, bx * b.sa + bz * b.ca }, rd[3] = { d.x * b.ca - d.z * b.sa, d.y, d.x * b.sa + d.z * b.ca }, lo[3] = { -b.hx, b.y0, -b.hz }, hi[3] = { b.hx, b.top, b.hz };
+                float s0 = 0, s1 = best; bool hit = true; for (int m = 0; m < 3 && hit; m++) { if (fabsf(rd[m]) < 1e-7f) { hit = ro[m] >= lo[m] && ro[m] <= hi[m]; continue; } float a = (lo[m] - ro[m]) / rd[m], e = (hi[m] - ro[m]) / rd[m]; if (a > e) std::swap(a, e); s0 = std::max(s0, a); s1 = std::min(s1, e); hit = s0 <= s1; }
+                if (hit && s0 > 1e-4f && s0 < best) best = s0; } }   // (one it starts in is left to the walk)
+            if (best <= tn || tn >= t1 - 1e-5f) break; t0 = tn; if (tx < tz) i += dx > 0 ? 1 : -1; else j += dz > 0 ? 1 : -1; if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) break; } }
+    return best;
+}
+static float rayWalk(V3 o, V3 d, float maxT, bool cars, int* what) {
     const float step = 0.6f; if (what) *what = 0;
     for (float t = step; t < maxT + step; t += step) {
         float tt = std::min(t, maxT); int s = solidAt(o + d * tt, cars); if (!s) continue;
@@ -108,6 +129,9 @@ static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
         if (what) *what = s; return std::max(hi, 0.0f);
     }
     return maxT;
+}
+static float rayWorld(V3 o, V3 d, float maxT, bool cars, int* what = nullptr) {
+    const float tw = rayTowers(o, d, maxT), r = rayWalk(o, d, tw, cars, what); if (tw < maxT && r >= tw - 1e-3f) { if (what) *what = 1; return tw; } return r;
 }
 static bool canSee(V3 a, V3 b, bool cars) { V3 d = b - a; float L = len(d); if (L < 1.2f) return true; if (q2Deep(a) && W.ctRay(a, d * (1 / L), L - 0.8f) < L - 0.81f) return false; return rayWorld(a, d * (1 / L), L - 0.8f, cars) >= L - 0.81f; }   // (4.6 in a Quake 2 level its walls are the collider's triangles: they hide too)
 // 4.4 what the place you're in sounds like (audio.h acou): rays out from your ear, a dozen round and one up. Walls all
@@ -204,6 +228,10 @@ static void colProbe() {
       for (size_t i = 0; i < v.size() && i < 40; i++) { V3 q = kindAt[v[i].second]; fprintf(stderr, "  %5d  %-48s at %.1f %.2f %.1f\n", v[i].first, v[i].second.c_str(), q.x, q.y, q.z); } }
     for (auto& kv : rays) { fprintf(stderr, "  %-12s met %5d, walked through %5d", kv.first.c_str(), kv.second, hits[kv.first]); for (auto& e : ex[kv.first]) fprintf(stderr, "\n      %s", e.c_str()); fprintf(stderr, "\n"); }
 }
+// 6.1 (the user: "BR needs balancing") the guns against each other in the battle royale, from tests/br_balance.py's matches: the
+// starter pistol had a third of all the kills, the SMG and the shotgun next to none. A share of each gun's usual damage
+static const float BR_BOT[NGUNS] = { 1, 2.9f, 2.3f, 1.5f, 1.05f, 2.3f, 2.3f };   // (how much worse than the gun a bot shoots: one number for all had a bot's SMG and shotgun hit nothing)
+static float brGun(int g) { static const float K[NGUNS] = { 1, 0.86f, 0.92f, 1.28f, 1.15f, 1, 1.0f }; return br::on && g >= 0 && g < NGUNS ? K[g] : 1.0f; }
 static float headY(const Fighter& t) { return t.mini ? 1.62f : 1.74f - 0.46f * t.crouchK - 0.30f * t.slideK; }   // the head's centre above the feet (the headshot)
 static float bodyK(const Fighter& t) { return t.mini ? 1.0f : 1 - 0.30f * t.crouchK - 0.18f * t.slideK; }        // how tall the body is (the body shots' heights scale by it)
 static float footEyeY(const Fighter& t) { return 1.55f - 0.45f * t.crouchK - 0.28f * t.slideK - 0.10f * t.landK; } // the camera's pivot above the feet
@@ -422,8 +450,10 @@ static void stepHandling(Fighter& f, float dt) {   // the clocks, and the dip ea
     if (!f.remote) stepReload(f, dt);
     f.dip += (handDipWant(f) - f.dip) * (1 - expf(-20 * dt));
 }
+namespace gnt { static bool in(int i); }
 static void killFighter(Fighter& t, int by) {
     t.hp = 0; t.alive = false; t.deadT = 0; t.target = -1; t.rollT = 0; if (by >= 0 && by != t.id) fighters[by].kills++;
+    if (br::on && getenv("FCF_BRSTATS")) { const Fighter* k = by >= 0 && by < NSLOT ? &fighters[by] : nullptr; fprintf(stderr, "%s %.1f gun %d dist %.1f vgun %d vhad %.0f up %.1f id %d by %d\n", gnt::in(t.id) ? "DUEL" : "DOWN", T, k ? k->gun : -1, k ? len(k->pos - t.pos) : 0.0f, bestGun(t), t.armour, t.pos.y - W.H(t.pos.x, t.pos.z), t.id, by); }   // (6.1 for balancing: tests/br_balance.py)
     t.streak = 0; if (by >= 0 && by < NSLOT && by != t.id && ++fighters[by].streak % 5 == 0) { fighters[by].strikes++; if (by == 0) say("AIRSTRIKE READY  [B]", SAY_GOOD, 2.0f); }   // 5.7.0 five kills in a life: an airstrike
     if (showdownOn) t.place = shdAlive() + 1;
     sfx(t.pos, 110, 0.5f, 0.6f, 0, -40);
@@ -524,7 +554,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     else if (tg >= FT_AI) hurtCar(ai[tg - FT_AI], g.carDmg * rarDmg, end);
     else if (tg == FT_CAR) hurtCar(player, g.carDmg * 0.25f, end);
     else if (tg >= 0) { int gi = (int)(&g - GUNS); const GunFeel& fe = FEEL[gi]; float fall = bt <= fe.falloff ? 1.0f : 1 - (1 - fe.fallMin) * clampf((bt - fe.falloff) / std::max(g.range - fe.falloff, 1.0f), 0, 1);   // (falling off with range)
-        float pk = fighters[tg].mini ? plateK(gi, bt, head) : 1.0f, full = g.dmg * rarDmg * fall * (&f == &me && !f.bot ? footDmgMul : 1.0f) * (f.mini ? 0.4f : 1.0f);   // (a mini Warden's little gun; 2.9 a mini Warden's plating)
+        float pk = fighters[tg].mini ? plateK(gi, bt, head) : 1.0f, full = g.dmg * rarDmg * fall * brGun(gi) * (&f == &me && !f.bot ? footDmgMul : 1.0f) * (f.mini ? 0.4f : 1.0f);   // (a mini Warden's little gun; 2.9 a mini Warden's plating)
         if (pk < 0.99f) plated(end, d, full * (1 - pk), tg, &f == &me);
         shotGun = gi; headHit = head; damageFighter(fighters[tg], full * pk, f.id, d); headHit = false; shotGun = -1; }
     else if (bt < g.range - 0.01f) {
@@ -541,7 +571,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     const bool hipMouse = &f == &me && !f.bot && !ads && !tAim && footLookMouse && !footTouchAim;   // 5.1.7 from the hip with a mouse: where the crosshair is, no lock
     const bool settled = f.bot && f.aimT > 1.0f && f.run < FOOT_RUN * 0.35f && f.target >= 0;   // 5.1.7 a bot that has tracked them a second, not running: its aimed shot
     V3 d = norm((ads || tAim || hipMouse ? footAimPt : f.target >= 0 ? tgtPos(f.target) : o + yawDir(aimYaw) * 40) - o);
-    float s = g.spread * (1 + std::min(f.run, f.slideT > 0 ? 2.0f : 99.0f) / FOOT_RUN * 1.3f + f.bloom * 2.5f) * (f.bot ? BOT_SPREAD : footAimMul) * (ads ? 0.3f : 1.0f) * (1 - 0.35f * f.crouchK) * (f.air ? 1.5f : 1.0f) * RAR[f.rar[gi]].spread;   // (2.8: steadier crouched or sliding, wilder in the air)
+    float s = g.spread * (1 + std::min(f.run, f.slideT > 0 ? 2.0f : 99.0f) / FOOT_RUN * 1.3f + f.bloom * 2.5f) * (f.bot ? (br::on ? BR_BOT[gi] : BOT_SPREAD) : footAimMul) * (ads ? 0.3f : 1.0f) * (1 - 0.35f * f.crouchK) * (f.air ? 1.5f : 1.0f) * RAR[f.rar[gi]].spread;   // (2.8: steadier crouched or sliding, wilder in the air)
     if (ads && f.run < 0.4f && f.bloom < 0.05f && g.pellets == 1) s = 0;
     if (!ads && !settled) s = std::max(s, HIP_SPREAD[gi] * (1 - 0.3f * f.crouchK) * (f.air ? 1.5f : 1.0f) * (f.bot ? 1.0f + 1.2f * expf(-f.aimT / 0.5f) : 1.0f));   // 5.1.7 the hip is the hip (a bot that has just seen them, wilder still)
     shotNoHead = (f.bot && !settled) || (!f.bot && !ads && !tAim && !hipMouse && f.target >= 0);   // (5.1.7 the lock's shot or an unsettled bot's: never the head)   // (settled, still, down the sights: the first shot goes exactly where it points)
@@ -577,8 +607,9 @@ static void explodeShell(V3 p, int by, bool fake) {
     blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)
-        if (L < GIB_R) { damageFighter(t, 1000, by, dir); if (!t.alive && !t.remote) gibFighter(t, p); }
-        else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (1 - (L - GIB_R) / (BLAST_R - GIB_R)), by, dir);
+        const float gib = br::on ? 2.0f : GIB_R; if (L < gib) { damageFighter(t, 1000, by, dir);   // (6.1 in the battle royale nearer: one launcher had five kills to its name)
+            if (!t.alive && !t.remote) gibFighter(t, p); }
+        else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (br::on ? 1.3f : 1.0f) * (1 - (L - gib) / (BLAST_R - gib)), by, dir);
     }
     if (racersAreTargets()) for (auto& a : ai) { float L = len(a.pos - p); if (L < 7) hurtCar(a, GUNS[G_LAUNCHER].carDmg * (1 - L / 7), a.pos + V3(0, 0.8f, 0)); }
     jetdrop::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg); dolphin::blastAt(p, BLAST_R); q2mon::blastAt(p, BLAST_R, GUNS[G_LAUNCHER].dmg * 2.0f);

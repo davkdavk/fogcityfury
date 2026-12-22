@@ -33,6 +33,7 @@ by `server.cpp`), `src/game/gauntlet.h`.
   in the first 90 s, steps fled.
 - Server: `fogcityfury-server --royale|--domination [--players N] [--nobots] [--min N] [--lobby S] [--track N]
   [--fixedmode] [--nogauntlet]`, UDP 27019. Lobby votes: `BrMe::voteI`, `voteM`; tallied in `startMatch`.
+- 6.1: loot is in the buildings (`towerStock`, `BR_LOOT` 384 is all the network can number). Bots climb with `towerWay`, leave with `viaDoor`, snipe from `findNest`. Balance: `brGun` and `BR_BOT` in `src/actors/foot.h`, `gunFor` and the fog in `br.h`. Change a number, run `python3 tests/br_balance.py`, compare.
 - 6.0: `gnt::findMaps` lists the built-in maps, then every loose one (`gauntlet/` where the game runs and beside it, beside your tracks, and duel maps beside the game). Online only the built-in ones are used.
 - Tests: Pub Dick's `tests/br_tests.py` and `br_net_tests.py` pass against this build (run from that repository with
   the paths changed); they are not yet part of `tests/run_tests.py`.

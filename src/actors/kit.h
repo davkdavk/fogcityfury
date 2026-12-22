@@ -115,6 +115,7 @@ static bool heatOut = false; static float ambT = 0.3f, diedAt[64];
 static float bodyTemp(const Fighter& f) { if (f.alive) return 0.95f; float a = T - diedAt[f.id & 63]; return ambT + (0.9f - ambT) * expf(-a / 35.0f); }
 static float carTemp(float heat) { return ambT + (0.92f - ambT) * heat * 0.85f; }
 static float wreckTemp(float age) { return ambT + (0.97f - ambT) * expf(-age / 45.0f); }
+static float ambient() { return ambT; }
 static void temp(Prog& p, float t) { if (heatOut && p.has("uTemp")) p.f1("uTemp", t); }
 static void stepIR(float dt) {
     if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; }

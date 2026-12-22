@@ -66,3 +66,15 @@ The rooms near the camera have light probes (`scene.h` `bakeProbes`): four each,
 of the lamps' light bounced once off the room and of the sky seen through its front. `shaders.h` `probeAt` blends the
 four by position and reads them by normal. PC only (`FCF_HIGH`); the ray tracer's bounce takes over on High.
 `--noprobes` turns them off.
+
+## Whole buildings (6.1)
+
+`src/engine/towers.h` (inside `struct World`) draws the buildings you can walk through. `towerPlan()` picks the plots and
+grows each to fit, off the streets; `towerMake(t, out, mode, which)` makes one: `TW_DATA` its solids, doors, rooms and
+stairs (always there), `TW_NEAR` its picture in full, `TW_FAR` a shell. The looks are `LK_PLAIN`, `LK_FLATS`, `LK_GLASS`,
+`LK_DECO` and `LK_HOME`. A storey is 4 m; its shaders know that.
+
+- **Finding a wall:** the town grid holds one box a building. `hullOf` and `hullNear` find the solids inside it.
+- **Streaming:** `namespace tws` in `src/game/scene.h` keeps those within 95 m in full (14, or 4 on phones), one made a
+  frame. `FCF_TOWERLOG=1` logs what is drawn.
+- **To test:** `FCF_NO_TOWERS=1` leaves them out, `FCF_TOWERS=n` limits them, `FCF_TOWERS_ALL=1` lists them in the report.

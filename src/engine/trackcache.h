@@ -17,7 +17,7 @@
 #include <functional>
 
 namespace tcache {
-static const uint32_t FORMAT = 18;   // (5.4.0 18: the piers' swim ladders)   // (5.2.1 17: the rooms on the roofs)   // (5.0.2 16: the town on the island's own ground)   // (5.0 13: the other courses)   // (4.5 12: the rooms kept)   // (4.0 9: interiors in the shops; 4.2 10: roofs drawn once, not twice)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
+static const uint32_t FORMAT = 20;   // (6.1 20: the towers)   // (5.4.0 18: the piers' swim ladders)   // (5.2.1 17: the rooms on the roofs)   // (5.0.2 16: the town on the island's own ground)   // (5.0 13: the other courses)   // (4.5 12: the rooms kept)   // (4.0 9: interiors in the shops; 4.2 10: roofs drawn once, not twice)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
 static const char* const BUILD_ID = __DATE__ " " __TIME__;   // (game.cpp is the one translation unit: this is the build)
 
 // ---- writing and reading the World's members ----
@@ -78,7 +78,7 @@ static void world(Ar& a, World& w) {
     a.pod(w.rng); a.pod(w.fr); a.pod(w.space); a.pod(w.hasSlime); a.pod(w.spaceFall); a.pod(w.hasPlanet); a.pod(w.hasUfo); a.pod(w.ufoAt);
     a.pod(w.cacti); a.vec(w.townBlk); a.vec(w.jumpObs); a.vec(w.keyLot); a.vec(w.patch); a.vec(w.landD); a.pod(w.slimeTris);
     a.pod(w.kinds); a.pod(w.propTris); a.pod(w.buildSum); a.pod(w.propSum); a.vec(w.neon); a.pod(w.shopTris); a.pod(w.shopRooms); a.pod(w.shopSpot); a.vec(w.facCells); a.pod(w.facTris); a.pod(w.propPc); a.pod(w.shopDoors); a.pod(w.shopDoor); a.vec(w.ladders); a.vec(w.ctris); a.pod(w.ctRock); a.pod(w.skyWalks); a.pod(w.skyWalk0);
-    a.vec(w.zones); a.vec(w.idoors); a.vec(w.iswitches); a.vec(w.iprops); a.vec(w.walkIns); a.pod(w.walkInRooms); a.vec(w.roofRooms);   // (4.5 the rooms, their doors, switches and stock, and the lobbies: a town read from the cache had none of them, its rooms lit as outdoors, blue)   // (3.7.3 the neon lights (3.7) were not kept: a track read from the cache lit none)
+    a.vec(w.zones); a.vec(w.idoors); a.vec(w.iswitches); a.vec(w.iprops); a.vec(w.walkIns); a.pod(w.walkInRooms); a.vec(w.roofRooms); a.vec(w.walkUps); a.vec(w.lifts); a.vec(w.twrs); a.vec(w.towerSpots); a.vec(w.towerStock); a.vec(w.hulls); a.vec(w.tboxes); a.vec(w.hullAt); if (!a.out && a.ok) w.hullsGrid();   // (4.5 the rooms, their doors, switches and stock, and the lobbies: a town read from the cache had none of them, its rooms lit as outdoors, blue)   // (3.7.3 the neon lights (3.7) were not kept: a track read from the cache lit none)
 #ifdef FCF_XENOS_CULL
     a.pod(w.worldCells); a.pod(w.terrainLod0);
 #endif

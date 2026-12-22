@@ -88,28 +88,23 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.0
+## What's new in 6.1
 
-- **Tracks load three to four times sooner.** On our test machine the average went from 3.7 seconds to 1.2. The islands are
-  exactly the same ones.
-- **The A12 Engine stands on its own.** The code is in layers now, and the engine uses nothing of the game's.
-  - One include, `engine/a12.h`, gives you the engine without Fog City Fury.
-  - `examples/island` is a small second game made that way, in 79 lines: a buggy, an island and eight lanterns. `make island`
-    builds it. Start your own from there.
-  - A test fails if the engine ever leans on the game again.
-- **Every gauntlet map on one list.** On the battle royale's menu, press Enter on GAUNTLET MAP: the built-in maps and all of
-  your own, each marked.
-  - Your own copy of a built-in map (amap3 with new textures, say) is its own entry. Before, the row stuck there and never
-    reached the maps after it.
-  - Maps are found in the `gauntlet` folder by the game, in `~/.fogcityfury/gauntlet` (`%APPDATA%\fogcityfury\gauntlet` on
-    Windows), and beside the game itself.
-  - Online matches now use the built-in maps only, so both players in a duel are always in the same one.
-- **Battle royale bots don't get stuck hopping.** A bot caught between a tree and a wall could stay there for minutes. It now
-  finds its way out in a few seconds. Over a five-minute match on four islands, stuck bots went from 19 to 43 a match down to
-  0 to 7.
-- **A new website.** It is in `site/`, ready to copy to a web server.
-- **The battle royale's menu counts right.** It said 25 players. A match has had 51 for a while.
-- **For working on the code:** `make dev` builds the game in about a minute, half the time it took.
+- **You can go into the buildings.** The painted-on windows are gone from the blocks, flats, painted houses, neon and glass
+  towers: behind the glass are real rooms, on every floor, with stairs, a lift and a way onto the roof. Hundreds of them on
+  each of the big islands, many with a shop at street level. Shops, sheds, cabins and container yards are as they were.
+  - Rooms are lit by the day through their windows. Crates and drums inside can be knocked about.
+  - Only the buildings near you are drawn in full, so the towns take less memory than before, not more.
+- **The battle royale's loot is indoors.** One or two crates in a building. About a third have no power: pitch black inside,
+  unless you have the IR goggles. On the biggest islands there are more buildings than crates, so some are empty.
+- **Bots use the buildings.** They go in by the door, climb for loot, and come back out. A bot with a sniper rifle sometimes
+  picks a hidden spot or a roof, waits there, and moves on when it's found.
+- **A fairer battle royale.** Measured over 12 matches between bots:
+  - The fog and falls take 3 people a match, down from 9.
+  - 18% fall without ever having a gun, down from 27%.
+  - The SMG and shotgun make 16% of the kills, up from 9%. The rocket launcher and sniper rifle make fewer.
+- **How to play.** On the front menu, press Down or H: a lesson at the wheel, one thing at a time, and a page on each mode.
+- **The editor shows which buildings can be used.** Press B for a colour over each plot.
 
 ## For developers and AI models
 

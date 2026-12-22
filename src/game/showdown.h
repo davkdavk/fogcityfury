@@ -160,6 +160,8 @@ static void shdBuildField() {
         V3 c = ffCentre(i, j); float h = W.H(c.x, c.z), y = W.ground(c.x, c.z, std::max(h, 0.0f) + 0.6f); int k = j * FF_N + i;
         g[k] = y; ok[k] = h >= -1.0f && !solidAt(V3(c.x, y + 1.0f, c.z), false) && !solidAt(V3(c.x, y + 0.5f, c.z), false);
     }
+    for (const World::Tower& t : W.twrs) { const V3 c = t.O - t.n * (t.D * 0.5f); const float R = hypotf(t.A, t.D * 0.5f) + FF_CELL; if (flatDist(c, shdSite) > R + FF_CELL * FF_N * 0.75f) continue;   // (6.1 not through a building: its walls fall between two cells. Out of one: by the mesh, nav.h)
+        for (int j = 0; j < FF_N; j++) for (int i = 0; i < FF_N; i++) { const V3 d = ffCentre(i, j) - c; if (fabsf(dot(d, t.a)) < t.A + 0.2f && fabsf(dot(d, t.n)) < t.D * 0.5f + 0.2f) ok[j * FF_N + i] = 0; } }
     std::vector<int> q; q.reserve(N);
     for (int j = 0; j < FF_N; j++) for (int i = 0; i < FF_N; i++) { int k = j * FF_N + i; if (ok[k] && flatDist(ffCentre(i, j), shdSite) < 5.0f) { ffDist[k] = 0; q.push_back(k); } }
     static const int DI[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DJ[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
@@ -195,6 +197,16 @@ static bool ffWay(V3 p, V3& dir) {
     V3 d(goal.x - p.x, 0, goal.z - p.z); float L = len(d); if (L < 0.05f) return false; dir = d * (1 / L); return true;
 }
 
+// 6.1 where no map or mesh reaches (the run from the road to a far ring), straight on, but round a building: not in at its
+// door and up against its back wall. In one already: out by the door
+static V3 roundTowers(V3 p, V3 dir) {
+    if (W.twrs.empty() || len(dir) < 0.1f) return dir;
+    for (int bi : W.cell(p.x, p.z)) { const int h = W.hullOf(bi); if (h < 0) continue; const World::Tower& t = W.twrs[h]; const V3 v = p - t.O; const float s = dot(v, t.a), d = -dot(v, t.n); auto P = [&](float a, float b) { const V3 w = t.O + t.a * a - t.n * b - p; return norm(V3(w.x, 0, w.z)); };
+        if (fabsf(s) < t.A && d > 0 && d < t.D) { if (p.y < t.fy - 0.5f || p.y > t.fy + 2) continue; return fabsf(s) > 0.6f && d > 0.8f ? P(0, std::min(d, 1.6f)) : P(0, -2.5f); }
+        const V3 q = v + dir * 3.0f; const float qs = dot(q, t.a), qd = -dot(q, t.n); if (fabsf(qs) > t.A + 0.8f || qd < -0.9f || qd > t.D + 0.8f) continue;   // (not in its way)
+        const float ds = dot(dir, t.a), dd = -dot(dir, t.n); if (d <= 0.2f || d >= t.D - 0.2f) return P((ds >= 0 ? 1 : -1) * (t.A + 1.6f), d <= 0.2f ? std::min(d, -1.2f) : std::max(d, t.D + 1.2f)); return P((s > 0 ? 1 : -1) * std::max(fabsf(s), t.A + 1.2f), dd >= 0 ? t.D + 1.6f : -1.6f); }
+    return dir;
+}
 // can a runner at p still get back into the ring? (off the walking map counts as no)
 static bool ffReach(V3 p) {
     if (flatDist(ffSite, shdSite) > 0.5f) shdBuildField();
@@ -359,14 +371,15 @@ static bool botCoverAt(const Fighter& f, V3 eye, BotCov& bc) {
 // Id Software, GPL v2 or later; adapted here to this game's fighters, guns and metres: see CREDITS.md) ----
 // Each bot has a character, as Quake's bots have theirs: how well it fights, how much it jumps and crouches in a
 // fight, how steadily it holds the trigger, how fast it reacts. Fixed per fighter slot, so every game agrees.
-struct Q3Bot { float skill = 0.7f, jumper = 0.1f, croucher = 0.1f, throttle = 0.9f, react = 0.4f;
+struct Q3Bot { float patience = 0.3f, skill = 0.7f, jumper = 0.1f, croucher = 0.1f, throttle = 0.9f, react = 0.4f;
                V3 lastSeen; float sightT = -99, visT = -99, strafeAcc = 0, crouchUntil = -99, jumpUntil = -99, waitUntil = -99, shootUntil = -99, backUntil = -99; int seenWho = -1; bool set = false; };
 static Q3Bot q3bots[NSLOT];
 static void q3Reset() { for (auto& b : q3bots) b = Q3Bot(); }
 static Q3Bot& q3bot(const Fighter& f) {
     Q3Bot& q = q3bots[f.id];
     if (!q.set) { q.set = true; auto r = [&](unsigned k) { return wfx::R01((uint32_t)(f.car + 7), (uint32_t)f.id, k, 0x51u); };
-        q.skill = 0.55f + 0.4f * r(1); q.jumper = 0.02f + 0.10f * r(2); q.croucher = 0.02f + 0.12f * r(3); q.throttle = 0.75f + 0.2f * r(4); q.react = 0.25f + 0.45f * (1 - q.skill) + 0.1f * r(5); }
+        q.skill = 0.55f + 0.4f * r(1); q.jumper = 0.02f + 0.10f * r(2); q.croucher = 0.02f + 0.12f * r(3); q.throttle = 0.75f + 0.2f * r(4); q.react = 0.25f + 0.45f * (1 - q.skill) + 0.1f * r(5);
+        const float p = r(6); q.patience = p < 0.3f ? 0.7f + p : 0.6f * r(7); }   // 6.1 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill") three in ten are campers at heart; the rest do it now and then, or hardly ever
     return q;
 }
 // BotAggression: how much it wants the fight, 0..100, from its health, armour and best gun (Quake's numbers, scaled to this game's health and guns)
@@ -465,7 +478,7 @@ static FootIn botThink(Fighter& f, float dt) {
     for (size_t i = 0; i < drops.size(); i++) { float v = dropValue(f, drops[i]); if (v <= 0 || flatDist(drops[i].p, shdSite) > shdRing - 2 || !ffReach(drops[i].p)) continue; float sc = v * (fight ? 14.0f : 40.0f) - flatDist(f.pos, drops[i].p); if (sc > bv) { bv = sc; bd = (int)i; } }
     V3 mv; float ringD = flatDist(f.pos, shdSite); Q3Bot& q = q3bot(f);
     auto toward = [&](V3 p) { V3 d(p.x - f.pos.x, 0, p.z - f.pos.z); float L = len(d); return L > 0.01f ? d * (1 / L) : V3(); };
-    auto goTo = [&](V3 p) { V3 d; return nav::way(f.id, f.pos, p, d) ? d : toward(p); };   // round whatever is in the way (nav.h); straight at it if the mesh has no answer
+    auto goTo = [&](V3 p) { V3 d; return nav::way(f.id, f.pos, p, d) ? d : roundTowers(f.pos, toward(p)); };   // round whatever is in the way (nav.h); straight at it if the mesh has no answer
     bool closing = shdRingTgt < shdRing - 0.4f;
     if (tg >= 0 && see) { if (T - q.visT > 1.0f) q.sightT = T; q.visT = T; q.lastSeen = fighters[tg].pos; q.seenWho = tg; }   // (first sight starts the reaction time)
     if (tg != q.seenWho) q.visT = -99;
@@ -779,6 +792,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt);
 static float footCamAboveNow() {   // (tests: how far the on-foot camera sits above the ground under it)
     V3 e, t, u; float f; footCamera(e, t, u, f, 0.5f); return e.y - W.H(e.x, e.z); }
 static int camFrames = 0, camBlocked = 0;   // (5.1.8 tests)
+static float camJerkSum = 0, camJerkMax = 0; static int camJerkN = 0;   // (6.1 tests: how far the eye jumps from where it was going, a frame: metres, all of them and the worst)
 static int q2LiftCarried = 0;   // (5.1.9 tests: frames someone was carried by a Quake 2 lift)
 static int feetN = 0, feetDeepB = 0, feetDeepA = 0; static float feetMaxA = 0;   // (5.1.9 tests)
 static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
@@ -805,17 +819,28 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     auto camRay = [](V3 o, V3 d, float m) { return std::min(rayWorld(o, d, m, false), W.ctRay(o, d, m)); };
     { const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0); V3 sd = pivot - body; sd.y = 0; const float sl = len(sd);
       if (sl > 0.01f) { sd = sd * (1 / sl); const float t = camRay(body, sd, sl + 0.3f); if (t < sl + 0.3f) { pivot.x = body.x + sd.x * std::max(0.0f, t - 0.3f); pivot.z = body.z + sd.z * std::max(0.0f, t - 0.3f); } } }
+    // 6.1 in a tower's stairwell the camera comes in closer, gently, before the floors and flights round you make it
+    { static float wellK = 0, wT = -9; float in = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* q = &W.walkUps[i]; const float dx = s->pos.x - q[0], dz = s->pos.z - q[1], d = dx * q[3] + dz * q[4], c = dx * q[4] - dz * q[3], c0 = q[6] - World::TW_CORE;
+          if (s->pos.y > q[2] - 0.5f && s->pos.y < q[2] + q[7] * World::TW_F + 2.5f && d > c0 - 2.2f && d < q[6] + 0.3f && c > -5.3f && c < -0.3f) in = clampf((d - c0 + 2.2f) / 1.6f, 0, 1); }
+      if (T - wT > 0.25f) wellK = in; const float gone = clampf(T - wT, 0, 0.1f); wT = T; wellK += clampf(in - wellK, -1.6f * gone, 2.6f * gone); const float k = wellK * wellK * (3 - 2 * wellK); dist += (std::min(dist, 1.5f) - dist) * k; }
     const float minD = 0.25f;   // (it was 0.7 in the town: that held it 0.7 m back even through a wall right behind you)
     { const V3 rt = yawRight(yaw), upv2(0, 1, 0); float dd = camRay(pivot, D * -1.0f, dist + 0.4f) - 0.4f;
       for (V3 off : { rt * 0.28f, rt * -0.28f, upv2 * 0.2f, upv2 * -0.2f }) { const float ol = len(off); if (camRay(pivot, off * (1 / ol), ol + 0.05f) < ol + 0.05f) continue;   // (that corner of the lens starts in a wall: not counted)
           dd = std::min(dd, camRay(pivot + off, D * -1.0f, dist + 0.4f) - 0.4f); }
-      dist = clampf(dd, minD, dist); }
+      dist = clampf(dd, minD, dist);
+      // 6.1 (the user: "the camera shakes like crazy going up the stairs") in at once when something comes between, but out again
+      // only slowly, and only once there has been room for a moment: on stairs what is behind you changes with every step,
+      // and the camera went in and out by up to three metres from one frame to the next
+      static float dS = 3, dT = -9, room = 0; if (T - dT > 0.25f || dS > dist + 6) dS = dist; const float gone = clampf(T - dT, 0, 0.1f); dT = T;
+      if (dist < dS) { dS += std::max(dist - dS, -std::max(9.0f, (dS - dist) * 14) * gone); if (dist < dS - 0.6f) dS = dist + 0.6f; room = 0; } else { room += gone; if (room > 0.25f) dS = std::min(dist, dS + 2.2f * gone); }
+      dist = dS; }
     V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
     if (!init || T - lastT > 0.25f || len(want - eyeS) > 8) { eyeS = want; init = true; } lastT = T;
     eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt));
     { V3 v = eyeS - pivot; const float L = len(v); if (L > 0.05f) { const float t = camRay(pivot, v * (1 / L), L + 0.3f) - 0.3f; if (t < L) eyeS = pivot + v * (std::max(t, std::min(minD, L)) / L); }
       const V3 body = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0), w = eyeS - body; const float M = len(w); if (M > 0.3f) { const float t2 = camRay(body, w * (1 / M), M + 0.2f) - 0.2f; if (t2 < M) eyeS = body + w * (std::max(t2, 0.25f) / M); } }   // (and seen from your head: not round the corner of a wall the shoulder is past)   // (5.1.8 the smoothed eye never left behind a wall the view swung or walked into: in, at once)
     eye = eyeS;
+    { static V3 e1, e2; static float lt = -9; static int run = 0; if (T - lt > 0.1f) run = 0; if (T > lt) { if (run >= 2 && T > 0.6f) { const float j = len(eye - e1 * 2.0f + e2); camJerkSum += j; camJerkN++; camJerkMax = std::max(camJerkMax, j); } e2 = e1; e1 = eye; run++; lt = T; } }
     if (s == &me && me.alive && !me.riding) { camFrames++; const V3 body = me.pos + V3(0, footEyeY(me), 0), v = eye - body; const float L = len(v); if (L > 0.3f && camRay(body, v * (1 / L), L) < L - 0.05f) camBlocked++; }   // (5.1.8 tests: frames the eye was behind something from your head)
     tgt = pivot + D * 12.0f; up = V3(0, 1, 0); static float sprintK = 0; sprintK += ((me.sprinting ? 1.0f : 0.0f) - sprintK) * (1 - expf(-6 * dt)); fov = 60 + (footOldMove ? 5.0f : 9.0f) * sprintK + 6 * me.slideK - 6 * me.aim * (1 - footAdsK) - 24 * footAdsK + fovKick;   // (3.9.0 the sprint widens the view, eased in and out)
     if (me.on && footAdsK > 0) fov *= 1 - footAdsK * (1 - kit::adsZoom(me, gunInHand(me)));   // (5.7.0 a holographic sight a touch closer, the IR scope twice)
@@ -848,6 +873,7 @@ namespace br { static void draw(Prog& p, bool lit); static bool near(V3 p, float
 static void drawShowdown(Prog& p, bool lit) {
     drawFighters(p, lit); br::draw(p, lit);
     if (lit) { p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", 0); p.v3("uPaint", V3(0.5f, 0.5f, 0.5f)); }
+    if (br::on) kit::temp(p, 0.55f);   // (6.1 found in the dark with the goggles, as the crates are)
     for (size_t i = 0; i < drops.size(); i++) {
         const Drop& d = drops[i]; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
         if (lit) { p.m4("uModel", translate(d.p)); padMesh.draw(); }
@@ -859,6 +885,7 @@ static void drawShowdown(Prog& p, bool lit) {
         else if (isKit(d.kind)) { kit::build(); p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(4.5f, 4.5f, 4.5f)))); (d.kind == D_HOLO ? kit::holoM : d.kind == D_IRSCOPE ? kit::irM : d.kind == D_GOGGLES ? kit::gogM : kit::suppM).draw(); }   // (5.7.0 an attachment, big enough to see)
         else { p.m4("uModel", mul(translate(q), mul(rotY(spin), mul(rotX(-0.35f), scale(2.3f, 2.3f, 2.3f))))); gunMesh[d.kind].draw(); }
     }
+    if (br::on) kit::temp(p, kit::ambient());
 }
 // the ring: a wall of light standing on the ground all the way round
 static void drawRing(const M4& VP, V3 cam, float hdr) {

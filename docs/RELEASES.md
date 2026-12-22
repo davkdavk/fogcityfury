@@ -2,6 +2,29 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.0
+
+- **Tracks load three to four times sooner.** On our test machine the average went from 3.7 seconds to 1.2. The islands are
+  exactly the same ones.
+- **The A12 Engine stands on its own.** The code is in layers now, and the engine uses nothing of the game's.
+  - One include, `engine/a12.h`, gives you the engine without Fog City Fury.
+  - `examples/island` is a small second game made that way, in 79 lines: a buggy, an island and eight lanterns. `make island`
+    builds it. Start your own from there.
+  - A test fails if the engine ever leans on the game again.
+- **Every gauntlet map on one list.** On the battle royale's menu, press Enter on GAUNTLET MAP: the built-in maps and all of
+  your own, each marked.
+  - Your own copy of a built-in map (amap3 with new textures, say) is its own entry. Before, the row stuck there and never
+    reached the maps after it.
+  - Maps are found in the `gauntlet` folder by the game, in `~/.fogcityfury/gauntlet` (`%APPDATA%\fogcityfury\gauntlet` on
+    Windows), and beside the game itself.
+  - Online matches now use the built-in maps only, so both players in a duel are always in the same one.
+- **Battle royale bots don't get stuck hopping.** A bot caught between a tree and a wall could stay there for minutes. It now
+  finds its way out in a few seconds. Over a five-minute match on four islands, stuck bots went from 19 to 43 a match down to
+  0 to 7.
+- **A new website.** It is in `site/`, ready to copy to a web server.
+- **The battle royale's menu counts right.** It said 25 players. A match has had 51 for a while.
+- **For working on the code:** `make dev` builds the game in about a minute, half the time it took.
+
 ## What's new in 5.8.7
 
 - **Set the gauntlet's map.** The battle royale's menu has a GAUNTLET MAP row: random, or any one map, from Grind, amap3
