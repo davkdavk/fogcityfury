@@ -2,6 +2,20 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 5.8.7
+
+- **Set the gauntlet's map.** The battle royale's menu has a GAUNTLET MAP row: random, or any one map, from Grind, amap3
+  and the maps in your gauntlet folder. The game remembers it. The map's name shows during a duel, and a map that can't be loaded says why.
+  (Online matches still pick their own.)
+- **Curved walls in the map painter** (`fcf_texpaint`). Press Round corners and click where two walls meet: the wall
+  curves round into the next one, inside corners and outside ones.
+  - Each curve is yours to shape: its size, how smooth it is, which wall's texture it carries or a texture of its own.
+  - Or round every corner in the map at once. Players and bots walk into curves like any wall.
+- **Textures that line up.** Bricks and planks carry on from one wall to the next and round the curves, as you paint or
+  for the whole map in one press. Or move, turn and size a texture by hand.
+- **Edits you can go on with.** The painter keeps your work in a small `.paint` file beside the map. Open the map again,
+  or a new build of it, and it's all still there to change.
+
 ## What's new in 5.8.6
 
 - **Paint your gauntlet maps by pointing and clicking.** `fcf_texpaint` (Linux) opens a built Quake 2 map in 3D, drawn

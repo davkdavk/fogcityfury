@@ -134,6 +134,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.8.5 | Vulkan on Android finds its shaders (the gauntlet on the phone); textures for the gauntlet maps; fcf_texturize | shaders.h, game.cpp, q2tex.h, q2level.h, tools/texturize | done |
 | 5.8.6 | A point-and-click texture painter for gauntlet maps | tools/texturize/fcf_texpaint.cpp, q2tex.h | done |
 | 5.8.7 | The gauntlet map set on the menu; curved corners and lined-up textures in the painter | gauntlet.h, hud.h, input.h, settings.h, fcf_texpaint.cpp | done |
+| 6.0 | Quicker loading; the engine in layers, standing without the game; a second small game; a new website | src/, engine/a12.h, examples/island, tools/dev.py, site/ | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

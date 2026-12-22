@@ -2,8 +2,7 @@
 
 An arcade street racer with big air, exploding wrecks, shortcuts, hidden keys, a Warden that drops buildings on
 you, and weather that turns mid-race. Online lobbies for up to ten, a track and event editor, your own music or an
-internet radio station in the races. Original code, names, tracks and cars; no assets: everything is generated at
-start-up.
+internet radio station in the races. Original code, names, tracks and cars. The islands are made as they load.
 
 Runs on **Linux, Windows, Android, the Xbox 360** and **in the browser** (online only). C++17 and SDL2, OpenGL 3.3
 (WebGL 2 in the browser), on the in-house A12 Engine.
@@ -18,7 +17,7 @@ Runs on **Linux, Windows, Android, the Xbox 360** and **in the browser** (online
 Fog City Fury runs on the **A12 Engine**, which is in this repository too: generated island worlds with roads,
 towns and weather, a track editor, vehicle and on-foot physics, synthesised sound and music, online play, and
 a headless test harness. No dependencies beyond SDL2 and OpenGL, and it runs on Linux, Windows, Android and the
-Xbox 360. To make a different game from it, start with `docs/ENGINE.md`.
+Xbox 360. To make a different game from it, start with `examples/island` and `docs/ENGINE.md`.
 
 ## Build and run
 
@@ -32,19 +31,17 @@ Xbox 360. To make a different game from it, start with `docs/ENGINE.md`.
     make
     ./fogcityfury              # add --fullscreen, or --size 1920 1080
 
-Download prebuilt binaries from the [Actions tab](https://github.com/davkdavk/fogcityfury/actions) —
-every push builds them automatically (or click **"Run workflow"** to rebuild). Choose the artifact
-that matches your system:
+Or download it from the **[newest release](https://github.com/davkdavk/fogcityfury/releases/latest)**. Each is one file, with nothing to install:
 
-- **Linux client** (`FogCityFury-LinuxClient`): needs a distro with glibc 2.31+ and libstdc++ 7+.
-  Run `./fogcityfury --fullscreen`, or add `--size WIDTH HEIGHT`. If it does not start on your
-  distro, run `make` (see below). Progress is saved in `~/.fogcityfury.sav`.
-- **Linux server** (`FogCityFuryServer`): static x86-64 binary. Start with `./fogcityfury-server`; it
-  listens on UDP port 27015. Needs no graphics. For Raspberry Pi / SBCs, download the ARM64 build.
-- **Windows client** + **server** (`.exe`): single files, nothing to install. Needs 64-bit Windows
-  and a graphics driver with OpenGL 3.3. Progress is saved in `%APPDATA%\fogcityfury.sav`.
-- **ARM64 server** (`FogCityFury-ARM64Server`): statically linked for Raspberry Pi and other ARM
-  boards running Linux.
+- **Windows:** `FogCityFury-Windows.exe` (64-bit, OpenGL 3.3), or `FogCityFury-Vulkan-Windows.exe`.
+- **Linux:** `FogCityFury-Linux` (64-bit, glibc 2.31 or newer), or `FogCityFury-Vulkan-Linux`. Make it executable first:
+  `chmod +x FogCityFury-Linux`.
+- **Android:** `FogCityFury.apk` (Android 5.0 or later).
+- **The editors:** `FCFEdit` (tracks and events), `fcf_texpaint` (gauntlet maps).
+- **A server:** `FogCityFury-Server-Linux`, `-ARM64` (Raspberry Pi and the like) or `-Windows.exe`. It listens on UDP port
+  27015 and needs no graphics.
+
+Progress is saved in `~/.fogcityfury.sav`, or `%APPDATA%\fogcityfury.sav` on Windows.
 
 ### Build from source
 
@@ -62,9 +59,8 @@ other on a server running on either platform.
 
 ## Android
 
-The source builds for Android too (OpenGL ES 3.0, on-screen buttons): see `docs/ANDROID.md`. There
-is no prebuilt APK yet - it has to be built with GitHub Actions (nothing to install) or Android
-Studio, and it has not been run on a device.
+The APK is on every release. To build it yourself, see `docs/ANDROID.md`. It uses Vulkan where the phone can, and OpenGL ES 3.0
+where it can't.
 
 Touchscreens on Windows and Linux get the same on-screen buttons the moment the screen is touched
 (or start with `--touch` to try them with the mouse).
@@ -92,19 +88,18 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 5.8.7
+## What's new in 6.0
 
-- **Set the gauntlet's map.** The battle royale's menu has a GAUNTLET MAP row: random, or any one map, from Grind, amap3
-  and the maps in your gauntlet folder. The game remembers it. The map's name shows during a duel, and a map that can't be loaded says why.
-  (Online matches still pick their own.)
-- **Curved walls in the map painter** (`fcf_texpaint`). Press Round corners and click where two walls meet: the wall
-  curves round into the next one, inside corners and outside ones.
-  - Each curve is yours to shape: its size, how smooth it is, which wall's texture it carries or a texture of its own.
-  - Or round every corner in the map at once. Players and bots walk into curves like any wall.
-- **Textures that line up.** Bricks and planks carry on from one wall to the next and round the curves, as you paint or
-  for the whole map in one press. Or move, turn and size a texture by hand.
-- **Edits you can go on with.** The painter keeps your work in a small `.paint` file beside the map. Open the map again,
-  or a new build of it, and it's all still there to change.
+- **Tracks load three to four times sooner.** On our test machine the average went from 3.7 seconds to 1.2. The islands are
+  exactly the same ones.
+- **The A12 Engine stands on its own.** The code is in layers now, and the engine uses nothing of the game's.
+  - One include, `engine/a12.h`, gives you the engine without Fog City Fury.
+  - `examples/island` is a small second game made that way, in 79 lines: a buggy, an island and eight lanterns. `make island`
+    builds it. Start your own from there.
+  - A test fails if the engine ever leans on the game again.
+- **A new website.** It is in `site/`, ready to copy to a web server.
+- **The battle royale's menu counts right.** It said 25 players. A match has had 51 for a while.
+- **For working on the code:** `make dev` builds the game in about a minute, half the time it took.
 
 ## For developers and AI models
 
