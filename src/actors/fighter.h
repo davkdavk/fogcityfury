@@ -62,6 +62,8 @@ struct Fighter {
     float helmet = 0, pants = 0; bool boots = false;
     // 5.7.0 (the user: "Can we do weapon attachments as well, like holographic scopes, IR scopes" and a suppressor): the
     // optic on your guns, 0 iron sights, 1 holographic, 2 infrared; the suppressor quiets them and keeps them off the map
+    int meds = 0;   // 6.2.2 medkits carried
+    uint8_t irOff = 0;   // 6.2.2 the guns whose scope you have turned its heat off on (a bit each)
     int optic = 0; bool suppressor = false; int bag = 0; bool goggles = false;   // (5.8.0 goggles: the IR goggles on, bag 8)
       // (5.7.1 attachments carried, on or off: 1 holo, 2 IR scope, 4 suppressor)
     int streak = 0, strikes = 0;   // (5.7.0 kills this life; airstrikes to call: one each fifth kill)

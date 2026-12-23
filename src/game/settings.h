@@ -169,6 +169,8 @@ static void touchLayout() {
             cAct("RELOAD", W - 270, H - 330, 44, TA_RELOAD); if (!showdownOn) cAct("CAR", W - 420, 56, 36, TA_EXIT);
             { size_t a0 = tbtn.size(); cAct("AIM", W - 58, H - 300, 44, TA_AIM); if (touchAds && tbtn.size() > a0) tbtn.back().style = TS_FIRE; }   // 2.9.9.29 aim down the sights (a toggle: lit while on)
             if (const int l = liftTouch(); l == 1) { pAct("LIFT", W / 2 - 80, H - 250, 160, TA_LIFT, TS_GO, 64); } else if (l == 2) { pAct("DOWN", W / 2 - 200, H - 190, 120, TA_LIFTDN, TS_PLAIN, 64); pAct(liftGoLabel(), W / 2 - 70, H - 190, 140, TA_LIFT, TS_GO, 64); pAct("UP", W / 2 + 80, H - 190, 120, TA_LIFTUP, TS_PLAIN, 64); }   // 6.2 a lift's buttons
+            if (me.meds > 0) cKey("HEAL", W - 515, H - 440, 40, (SDL_Keycode)(SDLK_1 + 6), IC_NONE, me.hp <= 50 ? TS_FIRE : TS_PLAIN);
+            if (me.bag & 8) cKey("IR", W - 515, H - 340, 40, SDLK_h, IC_NONE, me.goggles ? TS_FIRE : TS_PLAIN);   // (6.2.2 the goggles)
             cAct("NADE", W - 400, H - 340, 40, TA_NADE);   // 2.9.9.29 a grenade
             cHold("PUNCH", W - 190, H - 410, 40, H_MELEE);   // 5.2.1 a quick punch, whatever gun is in hand
             if (lessonOn) pKey("SKIP", W - 190, 24, 160, SDLK_RETURN, TS_PLAIN, 60);

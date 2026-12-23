@@ -153,11 +153,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         if ((k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) && liftPick(k == SDLK_PAGEUP ? 1 : -1)) break;   // (6.2 the floor, in its cab)
         if (bindHit(B_WEAPON, sc)) { if (jet::isRiding()) jet::holster(); else lastGunToggle(); }   // (3.6.10.33 on the jetski Q draws and holsters)   // (2.7: Q is the quick toggle; the wheel and 1-5 pick)
         if (me.on && k >= SDLK_1 && k < SDLK_1 + NGSLOT) slotGun((int)(k - SDLK_1) + 1);
-        if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (me.on && k == SDLK_h) swapShoulder();
-        if (wasOnFoot && me.on && me.alive && k == SDLK_u && ((me.bag & 1) || gunIR(me))) { int o = opticOn(me); do o = (o + 1) % 3; while (o && !(o == 1 ? (me.bag & 1) : gunIR(me))); me.optic = o; kit::swaps++;   // (5.7.1 U: the next sight you carry, then none)
-            say(o == 1 ? "HOLOGRAPHIC SIGHT ON" : o == 2 ? "SCOPE SEES HEAT" : "SIGHT OFF", V3(0.95f, 0.6f, 1.0f), 1.2f); }
-        if (wasOnFoot && me.on && me.alive && k == SDLK_l && (me.bag & 8)) { me.goggles = !me.goggles; kit::swaps++; if (me.goggles) placedSfx(gsfx::S_CHARGE, me.pos + V3(0, 1.6f, 0), 0.6f); say(me.goggles ? "IR GOGGLES ON" : "IR GOGGLES OFF", V3(1.0f, 0.35f, 0.25f), 1.2f); }   // (5.8.0 L: the IR goggles on or off)
-        if (wasOnFoot && me.on && me.alive && k == SDLK_j && gunSupp(me)) { me.suppressor = !me.suppressor; kit::swaps++; say(me.suppressor ? "SUPPRESSOR ON" : "SUPPRESSOR OFF", V3(0.95f, 0.6f, 1.0f), 1.2f); }   // (5.7.1 J: the suppressor on or off)
+        if (wasOnFoot && me.on && k == SDLK_g && !br::vehActed) throwGrenade(); if (wasOnFoot && me.on && k == SDLK_1 + 6) tapMed(); if (wasOnFoot && me.on && k == SDLK_h) tapGoggles();   // (6.2.2 H the goggles; which shoulder is on the Options page)
         if (wasOnFoot && me.on && me.alive && k == SDLK_b && me.strikes > 0) kit::call(me, footAdsK > 0.3f || len(footAimPt - me.pos) < 400 ? footAimPt : me.pos + yawDir(footYaw) * 60);   // (5.7.0 B calls the airstrike where you aim)   // (2.9.9.29 on foot: G throws a grenade, H moves you to the other side of the screen)
         if (me.on && me.alive && bindHit(B_RELOAD, sc)) reloadMe();   // on foot R reloads; in the car it is still BACK ON TRACK
         else if (bindHit(B_RESET, sc)) doReset();
@@ -876,7 +872,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"camMoments\":[%d,%d,%.2f,%.2f],", crashCams, camPulls, camAir, camSlide);
     fprintf(o, "\"camfx\":[%d,%d],", optMB, optDof);
     fprintf(o, "\"facadeLayers\":%d,", facade::layersMade);
-    fprintf(o, "\"kit\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],", me.optic, me.suppressor ? 1 : 0, kit::called, kit::bombs, (int)shotPings.size(), me.streak, me.strikes, kit::thermalFrames, pingsNear, pingsFar, me.bag, kit::swaps);   // 5.7.0 your optic and suppressor, airstrikes called and bombs dropped, gunfire marks, your streak and strikes, frames seen in heat
+    fprintf(o, "\"kit\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],", opticOn(me), suppressed(me) ? 1 : 0, kit::called, kit::bombs, (int)shotPings.size(), me.streak, me.strikes, kit::thermalFrames, pingsNear, pingsFar, me.bag, kit::swaps);   // 5.7.0 your optic and suppressor, airstrikes called and bombs dropped, gunfire marks, your streak and strikes, frames seen in heat
     fprintf(o, "\"holoView\":%d,", holoViewFrames);
     fprintf(o, "\"goggles\":[%d,%d,%d,%d,%.2f,%.2f,%.2f],", (me.bag & 8) ? 1 : 0, me.goggles ? 1 : 0, kit::irFrames, ualb::stats.goggles, me.pos.x, me.pos.y, me.pos.z);   // 5.8.0 carried, on, frames the cone showed, goggles drawn; where you stand   // 5.7.2 frames the holographic sight was drawn at your eye
     fprintf(o, "\"armour\":[%.0f,%.0f,%.0f,%d,%d,%d,%d],", me.armour, me.helmet, me.pants, me.boots ? 1 : 0, helmetHits, helmetsOff, ualb::gearDrawn);   // 5.6.1 your flak jacket, helmet, pants, boots; helmet hits and helmets knocked off; pieces drawn on bodies
@@ -891,6 +887,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"towers\":[%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.0f,%.1f,%.1f],", (int)(W.walkUps.size() / 8), W.walkUps.empty() ? 0.0f : W.walkUps[0], W.walkUps.empty() ? 0.0f : W.walkUps[2], W.walkUps.empty() ? 0.0f : W.walkUps[1], W.walkUps.empty() ? 0.0f : W.walkUps[3], W.walkUps.empty() ? 0.0f : W.walkUps[4], W.walkUps.empty() ? 0.0f : W.walkUps[7], W.walkUps.empty() ? 0.0f : W.walkUps[5], W.walkUps.empty() ? 0.0f : W.walkUps[6]);   // 6.1 how many; the first: its door x y z, the way in, storeys, half width, depth
     { int st = 0; for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) st += (int)W.walkUps[i + 7]; fprintf(o, "\"towerFloors\":%d,", st); }   // 6.1 the storeys of every tower
     fprintf(o, "\"camShake\":[%.1f,%.1f,%d],", camJerkN ? camJerkSum / camJerkN * 1000 : 0.0f, camJerkMax * 1000, camJerkN);   // 6.1 (FCF_CAMTEST) the on-foot camera's jumps, mm a frame: the mean, the worst; frames
+    fprintf(o, "\"meds\":[%d,%d,%d],\"jolt\":[%.3f,%.3f],\"look\":[%.2f,%.2f,%.2f,%.2f,%.2f,%.2f],", me.meds, medsKept, medsUsed, quakeK, dazeK, kit::lookYaw, kit::lookPitch, kit::irDir.x, kit::irDir.y, kit::irDir.z, kit::irApex.y - me.pos.y);   // 6.2.2 (and how high it starts) medkits carried, kept, used; the camera's rumble and daze; the head after the mouse, the goggles' way
     fprintf(o, "\"rainDrops\":%d,", rainDrops); fprintf(o, "\"laser\":[%d,%d,%d,%d,%d,%.2f],", lz::fired, lz::lit, lz::booms, lz::slows, lz::cuts, lz::scaleNow);   // 6.2 beams, chests lit, bodies blown, slow ones, times the camera went, time's speed
 
     fprintf(o, "\"lift\":[%d,%d,%.2f,%d],", (int)interior::lifts.size(), interior::liftRides, interior::lifts.empty() ? 0.0f : interior::lifts[0].y, interior::lifts.empty() ? 0 : interior::lifts[0].stop);   // 6.1 lifts; stops reached with someone in; the first: its height, its stop
@@ -1118,7 +1115,7 @@ static void touchPress(int b) {
     if (t.act == TA_RESET) { if (state == PAUSED) state = RACE; doReset(); } else if (t.act == TA_FIRE) { if (!me.on) fireRocket(); } else if (t.act == TA_ITEM) useItem(); else if (t.act == TA_ITEMSEL) switchItem(); else if (t.act == TA_CAM) camMode = (camMode + 1) % 3;
     else if (t.act == TA_EXIT) { if (!liftUse()) footToggle(); } else if (t.act == TA_RELOAD) reloadMe(); else if (t.act == TA_LIFT) liftUse(); else if (t.act == TA_LIFTUP || t.act == TA_LIFTDN) liftPick(t.act == TA_LIFTUP ? 1 : -1);   // (6.2)
     else if (t.act == TA_AIM) { if (me.on && me.alive) { touchAds = !touchAds; tone(touchAds ? 760 : 520, 0.05f, 0.25f, 2); } } else if (t.act == TA_NADE) throwGrenade();   // (2.9.9.29)
-    else if (t.act == TA_GUNSEL) { if (me.on && me.alive && haveGun(me, (int)t.key)) selectGun(me, (int)t.key); touchGunMenu = false; touchLaid = -1; tone(900, 0.05f, 0.25f, 2); }   // 2.9.1 a gun picked from the menu   // (TA_WEAPON acts when the finger lifts: touchUp)
+    else if (t.act == TA_GUNSEL) { if (me.on && me.alive && haveGun(me, (int)t.key)) { if ((int)t.key == me.gun) tapGun(); else selectGun(me, (int)t.key); } touchGunMenu = false; touchLaid = -1; tone(900, 0.05f, 0.25f, 2); }   // 2.9.1 a gun picked from the menu   // (TA_WEAPON acts when the finger lifts: touchUp)
     else if (t.key) handleKey(t.key, t.key == SDLK_RETURN ? SDL_SCANCODE_RETURN : 0);
 }
 static int touchHit(float x, float y) { for (size_t i = 0; i < tbtn.size(); i++) if (x >= tbtn[i].x && x <= tbtn[i].x + tbtn[i].w && y >= tbtn[i].y && y <= tbtn[i].y + tbtn[i].h) return (int)i; return -1; }

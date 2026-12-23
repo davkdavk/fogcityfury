@@ -402,20 +402,22 @@ static void update(float dt) {
     // --- weather: rain around the car, spray off the road, lightning ---
     // 6.2 (the user: "rain needs to actually have raindrops coming down") round whoever you are: on foot it still fell round the car,
     // wherever that had been left, so a whole battle royale had wet roads and no rain. And it stops at what it lands on: a roof keeps you dry
-    const bool rainFoot = footView(); const V3 rainC = rainFoot ? (shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0) : player.pos, rainV = rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
+    const bool plane = br::on && br::inPlane();   // 6.2.2 (the user: "Rain when i plane is just a circle around the plane, rather than falling from the whole sky"): round the camera, which hangs 48 m behind it, and wide
+    const bool rainFoot = footView(); const V3 rainC = plane ? camPos : rainFoot ? (shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0) : player.pos, rainV = plane ? br::planeVel() : rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
     const bool rainIn = rainFoot && (otherWorld(rainC) || interior::zoneOf(rainC) >= 0);
     bool covered = W.dry(rainC.x, rainC.z) || rainIn;   // in the undersea tunnel: no rain   (nor, 6.2, heard as loud indoors)
     if (covered) snd.rain *= rainIn ? 0.35f : 0.15f;
     if (driving && wx().rain > 0 && !(covered && !rainIn) && !(rainFoot && otherWorld(rainC))) {
         V3 wind(wx().wind * 13, 0, wx().wind * 5); float rn = wx().rain, dim = W.def->night > 0.5f ? (rainFoot ? 1.7f : 0.7f) : rainFoot ? 2.3f : 1.7f; rainRel = rainV * 0.75f;
-        const float R = rainFoot ? 17.0f : 24.0f; int n = (int)((rainFoot ? 2500 : 1700) * rn * dt + grng.f());                                // many thin streaks, not a few fat ones
+        const float R = plane ? 46.0f : rainFoot ? 17.0f : 24.0f; int n = (int)((plane ? 5200 : rainFoot ? 2500 : 1700) * rn * dt + grng.f());                                // many thin streaks, not a few fat ones
         for (int i = 0; i < n; i++) {
-            V3 c = rainC + rainV * 0.45f + V3(grng.r(-R, R), grng.r(1.5f, rainFoot ? 12.0f : 16.0f), grng.r(-R, R));
+            V3 c = rainC + rainV * 0.45f + V3(grng.r(-R, R), grng.r(plane ? -26.0f : 1.5f, plane ? 34.0f : rainFoot ? 12.0f : 16.0f), grng.r(-R, R));
             float vy = -27 - grng.f() * 8; if (W.dry(c.x, c.z)) continue;   // (none falling inside the tunnel)
+            if (plane) { spawn(c, V3(wind.x, vy, wind.z) + rainV * 0.85f, 0.42f, 0.2f, 0, V3(0.20f, 0.24f, 0.31f) * dim, 0.5f, 1, 0, 4.5f); rainDrops++; continue; }
             const V3 land = c + V3(wind.x, vy, wind.z) * 0.2f; const float top = std::max(0.0f, W.ground(land.x, land.z, rainC.y + 220)); if (c.y < top + 0.5f) continue;   // (under a roof: dry)
             spawn(c, V3(wind.x, vy, wind.z), std::min(0.42f, (c.y - top) / -vy), 0.2f, 0, V3(0.20f, 0.24f, 0.31f) * dim, 0.5f, 1, 0, 4.5f); rainDrops++;
         }
-        n = (int)(230 * rn * dt + grng.f());                                     // drops bursting on the ground
+        n = plane ? 0 : (int)(230 * rn * dt + grng.f());                                     // drops bursting on the ground
         for (int i = 0; i < n; i++) {
             float x = rainC.x + rainV.x * 0.5f + grng.r(-14, 14), z = rainC.z + rainV.z * 0.5f + grng.r(-14, 14), g = W.ground(x, z, rainC.y + 220); if (g < 0) g = 0;
             if (W.dry(x, z) || g > rainC.y + 3) continue;   // (no splashes on the tunnel's road, nor on roofs over your head)
@@ -474,7 +476,7 @@ static void update(float dt) {
             }
         }
     }
-    sayStep(dt); shake *= expf(-5 * dt); flashT = std::max(0.0f, flashT - dt * 1.8f); caT *= expf(-6 * dt); fovKick *= expf(-4 * dt); shiftCut = std::max(0.0f, shiftCut - dt);
+    sayStep(dt); stepJolt(dt); shake *= expf(-5 * dt); flashT = std::max(0.0f, flashT - dt * 1.8f); caT *= expf(-6 * dt); fovKick *= expf(-4 * dt); shiftCut = std::max(0.0f, shiftCut - dt);
     camDipV += (-camDip * 120 - camDipV * 13) * dt; camDip = clampf(camDip + camDipV * dt, -0.9f, 0.4f);
     { int n = std::max(1, (int)ceilf(dt / 0.004f)); float h = dt / n; for (int k = 0; k < n; k++) {   // (3.6.10.52 the landing thud: 56 rad/s, damped to about 0.3)
         camThudV += (-camThud * 3200 - camThudV * 34) * h; camThud = clampf(camThud + camThudV * h, -0.12f, 0.12f);

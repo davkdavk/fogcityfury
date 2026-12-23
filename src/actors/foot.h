@@ -335,19 +335,22 @@ static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, yo
 static bool cliGear = false;   // (5.6.1 tests: --gear, everyone in all four pieces of armour, once they are on their feet)
 // 5.8.3 (the user: "make the suppressor and ir sight come on the higher grade weapons you find rather than a pickup"):
 // a rare gun or better comes suppressed (6.2.1 the IR is the goggles'); it goes with the gun (bag 4 and 2 now
-// only --supp and --optic 2). J the suppressor on or off, U the sight (the holo you found, the gun's IR, or none)
+// only --supp and --optic 2). 6.2.2 (the user: "need to simplify the controls"): U, J and L are gone. A suppressor is simply on; a
+// scope sees heat while you have the goggles, and the gun's own number pressed again turns that off and on (tapGun); H the goggles
 static bool gunSupp(const Fighter& f) { return (f.bag & 4) || (f.gun != G_FISTS && f.gun != G_LAUNCHER && f.rar[f.gun] >= R_RARE); }   // (bag 4: --supp, whatever's in hand)
 // 6.2.1 (the user: "if you have IR goggles, it only makes sense that scopes have IR. make IR goggles the only source of IR"): the
 // goggles do it, on whatever sight is on the gun; no gun brings its own any more
-static bool gunIR(const Fighter& f) { return (f.bag & 2) || ((f.bag & 8) && f.gun != G_FISTS && f.gun != G_LAUNCHER); }   // (bag 2: --optic 2)
-static int opticOn(const Fighter& f) { return f.optic == 2 ? (gunIR(f) ? 2 : (f.bag & 1) ? 1 : 0) : f.optic == 1 && !(f.bag & 1) ? 0 : f.optic; }   // (the sight in use: an IR the gun in hand hasn't falls back to your holo)
-static bool suppressed(const Fighter& f) { return f.gun != G_FISTS && f.gun != G_LAUNCHER && gunSupp(f) && (f.bot || f.suppressor); }   // (bots keep theirs on)
+static bool hasScope(const Fighter& f, int g) { return g == G_RIFLE || g == G_SNIPER || ((f.bag & 1) && (g == G_PISTOL || g == G_SMG || g == G_SHOTGUN)); }   // (its own, or the holographic sight you found)
+static bool gunIR(const Fighter& f) { return (f.bag & 2) ? f.gun != G_FISTS && f.gun != G_LAUNCHER : (f.bag & 8) && hasScope(f, f.gun); }   // (bag 2: --optic 2)
+static int opticOn(const Fighter& f) { return gunIR(f) && !(f.irOff >> f.gun & 1) ? 2 : (f.bag & 1) ? 1 : 0; }   // (the sight in use: 2 heat, 1 the holo, 0 the gun's own)
+static bool suppressed(const Fighter& f) { return f.gun != G_FISTS && f.gun != G_LAUNCHER && gunSupp(f); }
 static int cliOptic = -1; static bool cliSupp = false; static float cliStrike = -1;   // (5.7.0 tests: --optic N and --supp on you; --strike S: S seconds in, an airstrike on the nearest one standing)
+static void stepMeds();   // (kit.h)
 static void stepBlood(float dt) {
-    if (me.on && me.alive) { if (cliOptic > 0 && !(me.bag & cliOptic)) { me.optic = cliOptic; me.bag |= cliOptic; } if (cliSupp && !(me.bag & 4)) { me.suppressor = true; me.bag |= 4; } }   // (5.7.1 once each match: U and J can then take them off)
+    if (me.on && me.alive) { if (cliOptic > 0 && !(me.bag & cliOptic)) me.bag |= cliOptic; if (cliSupp && !(me.bag & 4)) me.bag |= 4; }
     if (cliStrike >= 0 && T >= cliStrike && me.on && me.alive) { cliStrike = -1; int best = -1; float bd = 1e9f; for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
         if (best >= 0) { me.strikes++; kit::call(me, fighters[best].pos); } }
-    kit::step(dt); lz::step(dt);
+    kit::step(dt); lz::step(dt); stepMeds();
     if (lz::cliAt >= 0 && T >= lz::cliAt && me.on && me.alive) { lz::cliAt = -1; int best = -1; float bd = 1e9f; for (int i = 1; i < NSLOT; i++) { const Fighter& o = fighters[i]; if (!o.on || !o.alive || o.mini) continue; const float d = flatDist(o.pos, me.pos); if (d < bd) { bd = d; best = i; } }
         if (best >= 0) { Fighter& a = lz::cliMe ? fighters[best] : me, & v = lz::cliMe ? me : fighters[best]; const V3 d = norm(v.pos - a.pos); lz::fire(a.pos + V3(0, 1.4f, 0) + d * 0.5f, v.pos + V3(0, 1.25f, 0), a.id); shotGun = G_SNIPER; lz::burnShot = true; damageFighter(v, lz::HURT, a.id, d, false); lz::burnShot = false; shotGun = -1; } }
     for (int i = 1; i < NSLOT; i++) { Fighter& o = fighters[i]; if (o.strikes > 0 && o.on && o.alive && !o.remote && o.target >= 0 && o.target < NSLOT && fighters[o.target].alive && flatDist(fighters[o.target].pos, o.pos) < 250) kit::call(o, fighters[o.target].pos); }   // (5.7.0 a bot with an airstrike calls it on its target)
@@ -417,9 +420,10 @@ static void cycleGunDir(int dir) {
     for (int k = 1; k <= NGUNS; k++) { int g = ((me.gun + dir * k) % NGUNS + NGUNS) % NGUNS; if (haveGun(me, g)) { selectGun(me, g); break; } }
 }
 static void cycleGun() { cycleGunDir(1); }
+static const int MEDS = 3; static void tapGun();   // (kit.h: the number of the gun in hand)
 static void slotGun(int slot) {   // number keys 1-5 (slot 1 is your fists until the first key is found)
     if (!me.on || !me.alive || slot < 1 || slot > NGSLOT) return; int g = slot == 1 ? baseGun() : slot;
-    if (haveGun(me, g)) selectGun(me, g); else { tone(180, 0.06f, 0.25f, 2); char b[48]; snprintf(b, sizeof b, gunUnlocked(g) ? "NO %s" : "%s: LOCKED", GUNS[g].name); say(b, SAY_INFO, 0.9f); }
+    if (haveGun(me, g) && g == me.gun) { if (me.swapT <= 0) tapGun(); } else if (haveGun(me, g)) selectGun(me, g); else { tone(180, 0.06f, 0.25f, 2); char b[48]; snprintf(b, sizeof b, gunUnlocked(g) ? "NO %s" : "%s: LOCKED", GUNS[g].name); say(b, SAY_INFO, 0.9f); }
 }
 static void lastGunToggle() { if (!me.on || !me.alive) return; if (me.lastGun >= 0 && me.lastGun != me.gun && haveGun(me, me.lastGun)) selectGun(me, me.lastGun); else cycleGunDir(1); }   // Q, Y: back to the one before
 static void reloadMe() { if (me.on && me.alive && !shdSpectate) startReload(me); }
@@ -499,7 +503,7 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if (t.mini) { for (int i = 0; i < 6; i++) spawn(t.pos + V3(0, 1.1f, 0), V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.3f, 0.07f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9); }   // a mini Warden sparks, it does not bleed
     else if (!pierce) bleed(t.pos + V3(0, 1.15f, 0), len(dir) > 0.1f ? dir : V3(0, 0.3f, 0), dmg);
     if (by == 0 && &t != &me) { me.hits++; hitFlash = 0.2f; if (headHit) { me.heads++; headshots++; headFlash = 0.3f; tone(3300, 0.06f, 0.32f, 2, 900); } else tone(1900, 0.035f, 0.22f, 2); }
-    if (mine(t)) { hurtFlash = 0.45f; if (by >= 0) hurtAng = wrapPi(atan2f(-dir.x, -dir.z) - footYaw); shake = std::max(shake, 0.22f); rumble(0.6f, 120); tone(150, 0.12f, 0.45f, 1); }
+    if (mine(t)) { hurtFlash = 0.45f; if (by >= 0 || dmg >= 8) daze(clampf(dmg / 80, 0.12f, 0.5f), dot(dir, yawRight(footYaw)) > 0 ? 1.0f : -1.0f);   /* (6.2.2 not the fog's small bites) */ if (by >= 0) hurtAng = wrapPi(atan2f(-dir.x, -dir.z) - footYaw); shake = std::max(shake, 0.22f); rumble(0.6f, 120); tone(150, 0.12f, 0.45f, 1); }
     else sfx(t.pos, 420, 0.06f, 0.25f, 1);
     if (t.hp <= 0 && headHit && !t.mini && !pierce && !t.headOff && !helmeted) { float ch = shotGun == G_SNIPER || shotGun == G_SHOTGUN ? 0.85f : shotGun == G_RIFLE ? 0.6f : 0.45f; if (cliHeadOff || gore::rr(0, 1) < ch) popHead(t, dir); }
     if (t.hp <= 0) { if (by == 0 && &t != &me) { killFlash = 0.5f; tone(660, 0.09f, 0.4f, 2); tone(990, 0.18f, 0.4f, 2, 0, 0.08f); } if (lz::burnShot && !t.mini) lz::ignite(t, by); killFighter(t, by); }
@@ -545,6 +549,7 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     { float t2; int k2; if (q2mon::hitLine(o, d, bt, t2, k2)) { bt = t2; tg = 500 + k2; } }   // (4.6 a Quake 2 monster or barrel)   // (3.6.10.52 the Giant Cactus: yours hit it)   // (3.6.10 Eyeball Nate: the eye, its pupil)
     if (roamCarTarget && f.mini && !me.on && !player.dead) { V3 q = player.pos + V3(0, 0.7f, 0) - o; float tt = dot(q, d); if (tt > 0 && tt < bt + 2.6f && len(q - d * tt) < 1.5f) { bt = std::max(tt - 1.2f, 0.5f); tg = FT_CAR; } }   // a mini Warden shooting at your car (+2.6: the round that stopped on its body is the hit)
     { float t2; if (tg < 0 && physHitLine(o, d, bt, t2, g.dmg)) bt = t2; }   // (3.9.13 a bin, a crate, a cone or a drum: knocked by it)
+    if (&f != &me && me.on && me.alive && bt < g.range - 0.01f && len(o + d * bt - (me.pos + V3(0, 1.2f, 0))) < 3.2f) { shake = std::max(shake, 0.07f); quake(0.14f); }   // (6.2.2 a round striking close by you)
     glassShot(o, d, bt);   // (6.2 the panes it went through)
     V3 end = o + d * bt; if (q2Deep(o)) q2::shotRing(o, end, nullptr);   // (6.2 a ring where it went into a pool)
     if (o.y > 0 && end.y < 0.05f && d.y < -0.001f) { V3 w = o + d * (o.y / -d.y); ripple::add(w.x, w.z, 0.5f); }   // into the water: a ring where it went in

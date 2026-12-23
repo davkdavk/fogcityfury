@@ -168,7 +168,7 @@ static void drawHUD() {
             if (!radio::status.empty()) { snprintf(b, sizeof b, "RADIO: %s", radio::status.c_str()); ui.text(Wd / 2, 560, 2, dim, b, 1); }
             if (!touchOn) ui.text(Wd / 2, 640, 2.2f, white, P("UP / DOWN: SETTING    LEFT / RIGHT: CHANGE    TAB: CONTROLS    ESC: BACK", "{DPAD} PICK AND CHANGE    {LB} {RB} OTHER PAGES    {B} BACK"), 1);
         } else if (optPage == 2) {   // 2.9.5 the sticks: a pad's, and the touch screen's steering
-            static const char* nm[NSTICKROWS] = { "STEERING SENSITIVITY", "AIM STICK (ON FOOT)", "TOUCH STEERING", "TOUCH STICK WIDTH", "AI DRIVERS", "ON FOOT, YOU STAND" };
+            static const char* nm[NSTICKROWS] = { "STEERING SENSITIVITY", "AIM STICK (ON FOOT)", "TOUCH STEERING", "TOUCH STICK WIDTH", "AI DRIVERS", "HANDEDNESS (ON FOOT)" };
             static const char* help[NSTICKROWS] = { "HIGHER: MORE TURN FOR A SMALL PUSH. LOWER: FINER IN THE MIDDLE. FULL PUSH: FULL LOCK",
                     "HOW FAST THE RIGHT STICK TURNS YOU ON FOOT", "STICK: SLIDE YOUR LEFT THUMB WHERE IT LANDS. BUTTONS: THE OLD < AND >", "HOW FAR YOUR THUMB SLIDES FOR FULL LOCK",
                     "HOW FAST THE COMPUTER CARS DRIVE: EASY, MEDIUM OR HARD", "WHERE YOU ARE ON THE SCREEN ON FOOT: THE CAMERA OVER YOUR RIGHT SHOULDER, OR YOUR LEFT" };
@@ -695,7 +695,7 @@ static void render(int fbw, int fbh) {
           fov = base + clampf(sp / 75, 0, 1) * rush + (fovKick + fabsf(camSlide) * 5 + camAir * 6) * base / 64; }
         float amp = shake * 0.25f + smooth(0.8f, 1.0f, sp / S.top) * 0.018f + (player.offroad && player.grounded ? clampf(sp / 40, 0, 1) * 0.03f : 0);
         eye = camPos + V3(camRng.r(-1, 1), camRng.r(-1, 1), camRng.r(-1, 1)) * amp + V3(0, camDip, 0); upv = norm(V3(0, 1, 0) + cs * camRoll); chase = true;
-        if (footView()) { footCamera(camPos, camTgt, upv, fov, dt); eye = camPos + V3(camRng.r(-1, 1), camRng.r(-1, 1), camRng.r(-1, 1)) * (shake * 0.25f); }   // on foot: over the shoulder
+        if (footView()) { footCamera(camPos, camTgt, upv, fov, dt); eye = camPos + V3(camRng.r(-1, 1), camRng.r(-1, 1), camRng.r(-1, 1)) * (shake * 0.25f); joltCam(eye, camTgt, upv, 1 - 0.55f * scopeK()); }   // on foot: over the shoulder
         { eye.y += camThud; camTgt.y += camThud * 0.6f; upv = norm(upv + cs * camThudR); }
         if (crashCam > 0 && !footView()) {   // 3.6.10.60 a wreck near you: a beat from its side, low, then back to the chase
             crashCam -= dt; float k = smooth(0.0f, 0.25f, crashCam) * smooth(1.0f, 0.8f, crashCam);   // (in fast, held, out over the last quarter second)

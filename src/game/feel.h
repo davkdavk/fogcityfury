@@ -16,6 +16,18 @@ static_assert(net::TRACKS == NTRACKS, "server and client disagree on the number 
 #endif
 // feel: camera springs, screen effects, gear-shift cut, skid marks
 static float frameDt = 1 / 60.f, slowT = 0, flashT = 0, caT = 0, fovKick = 0, shiftCut = 0, camRoll = 0, camLag = 0, camDip = 0, camDipV = 0, gasHold = 0, whooshCD[NAI] = {};
+// 6.2.2 (the user: "explosions need to rumble the camera a bit, as well as bullet impacts need slight camera shake and a hint of
+// disorientation"). quake: a blast's low rumble, about a second of it, less the further off. daze: being hit rolls the view, then
+// it swims a little for a second or so. Only the picture moves: where you aim does not. Its own clock, no dice
+static float quakeK = 0, dazeK = 0, dazeRoll = 0, joltT = 0;
+static void quake(float k) { quakeK = std::max(quakeK, std::min(1.0f, k)); }
+static void daze(float k, float side) { dazeK = std::min(1.0f, dazeK + k); dazeRoll = clampf(dazeRoll + side * k, -1, 1); }
+static void stepJolt(float dt) { joltT += dt; quakeK *= expf(-2.4f * dt); dazeK *= expf(-1.7f * dt); dazeRoll *= expf(-5 * dt); if (dazeK > 0.02f) caT = std::max(caT, 0.35f * dazeK); }
+static void joltCam(V3& eye, V3& tgt, V3& up, float k) {   // k: how much of it (less down a scope)
+    if (quakeK < 0.004f && dazeK < 0.004f && fabsf(dazeRoll) < 0.004f) return; const V3 f = tgt - eye; const float L = len(f); if (L < 0.01f) return; const V3 r = norm(cross(up, f)); const float t = joltT, q = quakeK * k, z = dazeK * k;
+    const float qx = sinf(t * 61) * 0.6f + sinf(t * 97 + 1) * 0.4f, qy = sinf(t * 73 + 2) * 0.6f + sinf(t * 113) * 0.4f; eye = eye + r * (0.055f * q * qx) + up * (0.075f * q * qy);
+    tgt = tgt + r * (L * (0.007f * q * qy + 0.020f * z * sinf(t * 5.1f))) + up * (L * (0.009f * q * qx + 0.014f * z * sinf(t * 6.7f + 1))); up = norm(up + r * (0.012f * q * qx + 0.045f * z * sinf(t * 3.9f) + 0.09f * dazeRoll * k));
+}
 // 3.6.10.52 the landing thud (the user: a very subtle shake when a car or a jetski hits the surface): a stiff spring the
 // camera rides, about 9 Hz, so a landing knocks it down a few cm and rolls it a fraction of a degree, two or three
 // bounces gone in a third of a second (update.h steps it, hud.h adds it to the chase view and the rider's)
