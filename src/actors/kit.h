@@ -111,6 +111,14 @@ static float irK = 0; static V3 irApex, irDir(0, 0, 1); static int irFrames = 0,
 static float faceT = -9;
 static void face(V3 d, float dt) { if (len(d) < 0.01f) return; d = norm(d); d.y = clampf(d.y, -0.7f, 0.6f); if (dot(d, irDir) < -0.9f) irDir = norm(irDir + yawRight(atan2f(d.x, d.z)) * 0.3f); irDir = norm(irDir + (norm(d) - irDir) * (1 - expf(-16 * dt))); }
 static void faceAt(V3 at, V3 d) { const float dt = clampf(T - faceT, 0, 0.1f); if (T == faceT) return; irApex = at; face(d, faceT < 0 ? 1.0f : dt); faceT = T; }
+// 6.2.2 (the user: "the glasses need to have a little pivot in directions when you move the mouse around so you can point where you
+// are looking in the dark just enough so its directional"): with them on your head turns after the mouse, as far as a neck does,
+// and the beam with it. Looking right behind you it comes back to the front
+static float lookYaw = 0, lookPitch = 0;
+static void stepLook(bool on, float dt) {
+    const float d = wrapPi(footYaw - me.yaw), back = 1 - smooth(2.1f, 2.8f, fabsf(d)), k = 1 - expf(-11 * dt);
+    lookYaw += ((on ? clampf(d, -0.65f, 0.65f) * back : 0.0f) - lookYaw) * k; lookPitch += ((on ? clampf(-footPitch + 0.08f, -0.42f, 0.35f) : 0.0f) - lookPitch) * k;
+}
 static bool gogglesOn(const Fighter& f) { return f.on && f.alive && (f.bag & 8) && f.goggles && !f.headOff; }
 // 5.8.1 (the user: "Should the effect be light dependant?"): the heat views read temperatures, not light. While one is on
 // (heatOut), every solid thing drawn into the scene writes its own (FS_COMMON finish, into the alpha) and FS_POST shades
@@ -123,13 +131,13 @@ static float wreckTemp(float age) { return ambT + (0.97f - ambT) * expf(-age / 4
 static float ambient() { return ambT; }
 static void temp(Prog& p, float t) { if (heatOut && p.has("uTemp")) p.f1("uTemp", t); }
 static void stepIR(float dt) {
-    if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; if (me.optic == 0) me.optic = 2; }
+    if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; }
     const bool night = W.def && W.def->night; for (auto& f : fighters) if (&f != &me && (f.bag & 8)) f.goggles = night;   // (bots: on at night)
-    irK += ((gogglesOn(me) ? 1.0f : 0.0f) - irK) * std::min(1.0f, dt * 5); if (irK > 0.3f) irFrames++;
+    stepLook(gogglesOn(me), dt); irK += ((gogglesOn(me) ? 1.0f : 0.0f) - irK) * std::min(1.0f, dt * 5); if (irK > 0.3f) irFrames++;
     for (auto& f : fighters) { static bool was[64]; if (was[f.id & 63] && !f.alive) diedAt[f.id & 63] = T; was[f.id & 63] = f.alive; }   // (5.8.1 when each fell: their body cools)
     ambT = W.def && W.def->night ? 0.2f : 0.3f; heatOut = irK > 0.01f || thermalView;
     if (T - faceT > 0.12f || T < faceT) {   // 6.2.1 no head drawn (down a scope, or no picture): by the way the body faces, and how far up or down you aim
-        const float e = clampf(-footPitch, -0.6f, 0.6f) * (footAdsK > 0.5f ? 1.0f : 0.35f); irApex = me.pos + V3(0, headY(me), 0) + yawDir(me.yaw) * 0.12f; face(yawDir(me.yaw) * cosf(e) + V3(0, sinf(e) - 0.05f, 0), dt); }   // (5.8.3 nearly level, as headlights: the camera looks down over your shoulder, and a beam that steep ended in its own straight top edge)
+        const V3 f = yawDir(me.yaw + lookYaw); irApex = me.pos + V3(0, headY(me), 0) + f * 0.12f; face(f * cosf(lookPitch) + V3(0, sinf(lookPitch), 0), dt); }   // (5.8.3 nearly level, as headlights: the camera looks down over your shoulder, and a beam that steep ended in its own straight top edge)
 }
 static void step(float dt) {
     stepIR(dt);
@@ -150,3 +158,24 @@ static void draw(Prog& p, bool lit) {
         if (lit) { p.v3("uPaint", V3(0.32f, 0.34f, 0.36f)); p.f1("uChrome", 0.3f); } p.m4("uModel", mul(translate(at), mul(rotY(atan2f(s.dir.x, s.dir.z)), scale(0.7f, 0.5f, 0.9f)))); jetMesh->draw(); if (lit) p.f1("uChrome", 0); }
 }
 }   // namespace kit
+// 6.2.2 (the user: "pressing the weapon number again turns IR on and off for that weapon if it has a scope"; "H is ... Goggles on and
+// off"). Each gun keeps its own setting. A pad: D-pad left the scope, right the goggles; by touch the gun picked again in its menu
+static void tapGun() {
+    if (!me.on || !me.alive || me.gun == G_FISTS || me.gun == G_LAUNCHER) return;
+    if (!gunIR(me)) { if ((me.bag & 8) || hasScope(me, me.gun)) say((me.bag & 8) ? "NO SCOPE ON THIS GUN" : "SCOPE HEAT VISION NEEDS IR GOGGLES", SAY_INFO, 1.2f); return; }
+    me.irOff ^= (uint8_t)(1 << me.gun); kit::swaps++; const bool on = opticOn(me) == 2; tone(on ? 1250 : 700, 0.06f, 0.25f, 2, on ? 300 : -200); char b[48]; snprintf(b, sizeof b, "%s SCOPE: IR %s", GUNS[me.gun].name, on ? "ON" : "OFF"); say(b, V3(1.0f, 0.35f, 0.25f), 1.2f);
+}
+static void tapGoggles() {
+    if (!me.on || !me.alive) return; if (!(me.bag & 8)) { if (br::on) say("NO IR GOGGLES", SAY_INFO, 0.9f); return; }
+    me.goggles = !me.goggles; kit::swaps++; if (me.goggles) placedSfx(gsfx::S_CHARGE, me.pos + V3(0, 1.6f, 0), 0.6f); say(me.goggles ? "IR GOGGLES ON" : "IR GOGGLES OFF", V3(1.0f, 0.35f, 0.25f), 1.2f);
+}
+// 6.2.2 (the user: "need to be able to collect medkits"): up to MEDS of them go in your bag when you are not badly hurt, and 7 (D-pad
+// down, HEAL by touch) uses one. Badly hurt, one you pick up is used at once, as before. A bot keeps one, for a quiet moment
+static int medsKept = 0, medsUsed = 0;
+static bool useMed(Fighter& f) {
+    if (!f.on || !f.alive || f.meds <= 0 || f.hp >= 100) return false; f.meds--; f.hp = std::min(100.0f, f.hp + 50); medsUsed++; placedSfx(gsfx::S_HEAL, f.pos + V3(0, 1, 0), &f == &me ? 0.8f : 0.5f);
+    for (int k = 0; k < 10; k++) spawn(f.pos + V3(gore::rr(-0.4f, 0.4f), gore::rr(0.3f, 1.6f), gore::rr(-0.4f, 0.4f)), V3(0, gore::rr(0.5f, 1.4f), 0), 0.6f, 0.07f, 0, V3(1, 4, 1.4f), 0.9f, 1, 0); return true;
+}
+static void tapMed() { if (!me.on || !me.alive) return; if (me.meds <= 0) { say("NO MEDKITS", SAY_INFO, 0.9f); return; } if (me.hp >= 100) { say("HEALTH FULL", SAY_INFO, 0.9f); return; } if (useMed(me)) { char b[40]; snprintf(b, sizeof b, "+50  (%d LEFT)", me.meds); say(b, SAY_GOOD, 1.0f); } }
+static void stepMeds() { static bool done = false; if (const char* e = done ? nullptr : getenv("FCF_MEDTEST")) if (me.on && me.alive && T > 0.6f) { done = true; me.hp = (float)atof(e); me.meds = 2; }   // (tests: that much health and two medkits)
+    for (Fighter& f : fighters) if (&f != &me && f.on && f.alive && !f.remote && f.meds > 0 && f.hp < 50 && f.hitByT > 2.5f) useMed(f); }

@@ -54,7 +54,11 @@ can be changed in **Options** (F1).
 | Back on the road | R, or Backspace | Back |
 | Change camera | C | Y |
 | Get out of the car / back in | G | |
-| Change weapon (on foot) | Q | |
+| Change weapon (on foot) | Q, or 1 to 6 | RB, or Y for the last one |
+| Scope heat vision on / off (needs IR goggles) | The number of the gun in hand, again | D-pad left |
+| IR goggles on / off | H | D-pad right |
+| Use a medkit you carry | 7 | D-pad down |
+| Grenade (on foot) | G, away from cars | D-pad up |
 | Aim down the sights (on foot) | Right mouse button (hold) | Left trigger (hold) |
 | Music on / off | M | |
 | Pause | Esc | Start |
@@ -139,6 +143,11 @@ and the usual lock-on aiming is back.
 **Pick-ups in town:** boxes of rounds (olive, with a brass band) and medkits lie on the paths between the
 buildings, away from the road, about 30 on each track. Each box of rounds tops up every gun you have, and
 a medkit gives back 50 health. Each comes back 40 seconds after it is taken.
+
+**Medkits** go in your bag, up to three, unless you are at half health or below: then one is used at once. Press
+**7** to use one you carry.
+
+**Which side you stand on** (handedness) is under Options, Sticks.
 
 **Hits:** a shot to the head does double damage (a yellow marker and a bright tink), and numbers rise off
 whatever you hit (white body, yellow head, blue armour). The crosshair opens as you fire fast, so short

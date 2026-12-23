@@ -70,4 +70,3 @@ static void throwGrenade() {
     nade::throwFrom(me, norm(D + V3(0, 0.12f, 0))); nade::cd = 0.7f;
 }
 // H / the D-pad's right, on foot: stand on the other side of the screen (saved, as the controls page's setting)
-static void swapShoulder() { optShoulder = optShoulder ? 0 : 1; saveCfg(); say(optShoulder ? "RIGHT OF SCREEN" : "LEFT OF SCREEN", SAY_COOL, 0.8f); }

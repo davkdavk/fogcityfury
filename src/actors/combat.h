@@ -491,6 +491,7 @@ static bool otherWorld(V3 p) { return (p.y < -1500) != (earPos().y < -1500); }  
 static void placedSfx(int s, V3 at, float vol);   // (foot.h)
 static void blast(V3 p, V3 vel, float k) {
     physBlast(p, 4 + 6 * k); fireball(p, vel); if (otherWorld(p)) return; if (p.y < 2.5f && W.HW(p.x, p.z) < -0.03f) waterSplash(p, 1.0f); placedSfx(k > 0.75f ? gsfx::S_BOOM_BIG : ((int)(p.x * 7 + p.z * 3) & 1) ? gsfx::S_BOOM : gsfx::S_BOOM2, p, 1.5f); tone(70, 0.6f, 0.45f * k, 0, -40);   // (5.8.3 a recorded explosion, the big one up close; under it the old rumble, softer)
+    { const float n = clampf(1.15f - len(p - camPos) / 85, 0, 1); quake((0.35f + 0.65f * std::min(1.0f, k)) * n * n); }   // (6.2.2)
     shake = std::max(shake, k); flashT = std::max(flashT, 0.7f * k * k); flashCol = V3(1, 0.8f, 0.5f); caT = std::max(caT, k); rumble(k, (int)(600 * k));
 }
 static float nearK(V3 p) { return clampf(1.3f - len(p - player.pos) / 80, 0.12f, 1); }

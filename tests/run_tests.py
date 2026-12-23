@@ -4978,17 +4978,16 @@ def gunfire_on_the_map_a_compass_scopes_and_an_airstrike():
     and an IR scope (closer again, and the world in heat: the bodies white hot); a suppressor (quiet, and no mark); every
     fifth kill in a row an airstrike (B): red smoke where you aim, then a jet and seven bombs along the line."""
     d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--strike", 125, seconds=134); k = d["kit"]
-    check(k[0] == 2 and k[1] == 1, "--optic 2 --supp: the IR scope and the suppressor on you", k)
+    check(k[10] == 6, "--optic 2 --supp: the IR scope and the suppressor on you", k)
     check(k[2] == 1 and k[3] == 7, "an airstrike called: seven bombs", k)
     check(k[4] >= 5, "gunfire marked on the map", k)
     check(k[8] + k[9] >= 5 and k[9] > 0, "only gunfire within 60 m of you shows (some was further off, and left off)", k)
     ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "game", "showdown.h")).read()
     check("suppressed(f) ||" in ft and "% 5 == 0" in ft and "PING_HEARD = 60" in ft and br.count("!pingHeard(q.p)") == 2, "a suppressed gun leaves no mark; every fifth kill in a row earns a strike")
     check("n % 25 == 12 ? D_HOLO : n % 10 == 9" in br and "u < 0.79f" in br, "the holo rare on the ground and in one crate in twenty (5.8.3 the suppressor and IR scope come on better guns instead)")
-    # 5.7.1 (the user: "needs to be able to be attached and removed"): what you pick up goes in your bag; U swaps the sight (the
-    # next you carry, then none), J the suppressor; the bag stays, and the fallen drop all of it
-    d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", "--press", "60:U", "--press", "61:J", seconds=70); k = d["kit"]
-    check(k[0] == 0 and k[1] == 0 and k[10] == 6 and k[11] == 2, "U took the IR scope off, J the suppressor; both still in the bag", k)
+    # 5.7.1 (the user: "needs to be able to be attached and removed"): what you pick up goes in your bag; (6.2.2 U and J are gone); the bag stays, and the fallen drop all of it
+    d = sim("--br", "--brplayers", 25, "--optic", 2, "--supp", seconds=70); k = d["kit"]
+    check(k[10] == 6, "both in the bag (6.2.2 no keys for them: a suppressor is simply on)", k)
     check("5.7.0 (the user: \"there needs to be a compass\")" in br, "the compass strip")
     sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read()
     check(sh.index("// @scope-end") < sh.index("if(uThermal > 0.001)"), "5.7.1 the heat last, after the scope (which took the picture afresh and lost it)")
@@ -5044,8 +5043,8 @@ def ir_goggles_throw_a_cone_of_heat_and_glow():
     like the headlights in midnight ... but it's IR ... All in third person view. The glasses glow when used"). IR goggles
     (loot, bag 8, L on and off): a cone from your eyes the way you look, the world in heat inside it (FS_POST from the
     depth), the fighters in it white hot; worn on the head, the lenses glowing red while on; bots wear theirs on at night."""
-    d = sim("--br", "--brplayers", 25, "--goggles", "--press", "60:L", seconds=70); g = d["goggles"]
-    check(g[0] == 1 and g[1] == 0, "--goggles worn, L took them off (still carried)", g)
+    d = sim("--br", "--brplayers", 25, "--goggles", "--press", "60:H", seconds=70); g = d["goggles"]
+    check(g[0] == 1 and g[1] == 0, "--goggles worn, H took them off (still carried)", g)
     br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); sd = open(os.path.join(ROOT, "src", "game", "showdown.h")).read(); kt = open(os.path.join(ROOT, "src", "actors", "kit.h")).read()
     check("n % 10 == 9 || (night && n % 50 == 31) ? D_GOGGLES" in br and "if (f.bag & 8) kinds.push_back(D_GOGGLES);" in br, "ten goggles on the ground (6.1 dark buildings), more at night; the fallen drop theirs")
     check("D_GOGGLES ? !(f.bag & 8)" in sd and "f.goggles = night;" in kt, "taken once; bots wear theirs on at night")
@@ -5106,7 +5105,7 @@ def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds(
     a squelch, sparks, a charge and a heal."""
     ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); gt = open(os.path.join(ROOT, "src", "game", "gauntlet.h")).read()
     sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); nv = open(os.path.join(ROOT, "src", "actors", "nav.h")).read()
-    check("f.rar[f.gun] >= R_RARE" in ft and "(f.bag & 8) && f.gun != G_FISTS" in ft and "R_LEGEND && me.optic" not in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, heat in the scopes only with the goggles (6.2.1), neither lying about")
+    check("f.rar[f.gun] >= R_RARE" in ft and "(f.bag & 8) && hasScope(f, f.gun)" in ft and "R_LEGEND && me.optic" not in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, heat in the scopes only with the goggles (6.2.1), neither lying about")
     check("if (f.cheer > 0.02f) { in = FootIn();" in ft, "no moving while the winner dances")
     check("h % 4 != 0" in br and "u < 0.15f ? W_CLEAR" in br and "{ 210, 80, 560, 1 }" in br, "night three in four, clear one in seven, the rings longer")
     check("reach = uIRApex.w*(0.22 + 0.78*(1.0 - rel*rel))" in sh, "the goggles' cone rounded at its end")
@@ -6208,6 +6207,24 @@ def loot_boxes_hum():
         subprocess.run([BIN, "--wav", f, "3"], env=dict(os.environ, FCF_HUM=h), capture_output=True, timeout=60)
         with wave.open(f) as w: n = w.getnframes(); a = struct.unpack("<%dh" % (n * 2), w.readframes(n))[n:]; lv.append(math.sqrt(sum(v * v for v in a) / len(a)) / 32768)
     check(lv[1] > lv[0] + 0.02 and lv[1] < 0.4, "heard, and not loud", lv)
+
+
+
+@test
+def the_simple_keys_on_foot():
+    """6.2.2 (the user: "need to simplify the controls. H is ... Goggles on and off. pressing the weapon number again turns IR on
+    and off for that weapon if it has a scope"; "also need to be able to collect medkits"; the goggles' beam from the goggles, and
+    turning a little after the mouse; a hit dazes the view)."""
+    B = ("--track", 1, "--state", 3, "--mode", 1, "--press", "0.05:G", "--gun", 6)
+    a = sim(*B, "--goggles", seconds=3); b = sim(*B, "--goggles", "--press", "1.5:6", seconds=3); c = sim(*B, "--goggles", "--press", "1.5:6", "--press", "2.2:6", seconds=3); n = sim(*B, "--press", "1.5:6", seconds=3)
+    check([a["kit"][0], b["kit"][0], c["kit"][0], n["kit"][0]] == [2, 0, 2, 0], "the scope sees heat with the goggles, 6 again off, again on; never without them", [x["kit"] for x in (a, b, c, n)])
+    h = sim(*B, "--goggles", "--press", "1.5:H", seconds=3); check(h["goggles"][1] == 0 and a["goggles"][1] == 1, "H the goggles", (a["goggles"], h["goggles"]))
+    r, l = (sim(*B, "--goggles", "--hold", "0.4:" + k, seconds=2)["look"] for k in "DA"); check(0.5 < r[0] < 0.7 and -0.7 < l[0] < -0.5 and 1.4 < a["look"][5] < 1.9, "the head after the mouse, a little; the beam from the height of the eyes", (r, l, a["look"]))
+    os.environ["FCF_MEDTEST"] = "30"
+    try: m = sim(*B, "--press", "1.5:7", seconds=3)
+    finally: del os.environ["FCF_MEDTEST"]
+    check(m["meds"][0] == 1 and m["meds"][2] == 1 and m["meHp"] == 80, "7 uses a medkit from your bag", (m["meds"], m["meHp"]))
+    src = "".join(open(os.path.join(ROOT, "src", d, f)).read() for d, f in (("game", "input.h"), ("game", "showdown.h"))); check(not re.search(r"SDLK_[uj]\b[^;]{0,80}(suppressor|optic)", src) and "[U]" not in src and "[J]" not in src and "[L]" not in src, "U, J and L are gone")
 
 
 if __name__ == "__main__":

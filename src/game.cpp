@@ -488,7 +488,7 @@ int main(int argc, char** argv) { interior::init();
         if (wxSet) { weatherOf[selTrack] = selWeather; writeSave(); } else if (cliCampD < 0) { selWeather = weatherOf[selTrack]; weather = selWeather; }   // (5.0 a campaign event keeps its own)   // remember the weather chosen for each track
         if (cliCareer >= 0) { if (cliQual > 0) career::qual[selTrack] = cliQual; career::enter(selTrack); if (cliCareer > 0) career::startRace_(std::min(cliCareer, 5) - 1); }
         if (lesson::cliAt >= 0) { lesson::begin(); const int at = std::min(lesson::cliAt, (int)lesson::END); if (at == lesson::SHOOT || at == lesson::BACKIN) { footLeaveCar(); me.ammo[G_RIFLE] = 240; fillMags(me); selectGun(me, G_RIFLE); } if (at > 0) lesson::enterStep(at); }
-        if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else br::start(cliBrTrack); }
+        if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else br::start(cliBrTrack, getenv("FCF_BRWX") ? atoi(getenv("FCF_BRWX")) : -1); }   // (FCF_BRWX: tests, its weather)
         if (netWanted) { nc.skipMenus = true; player.type = selCar; player.paint = selPaint; state = NETJOIN; netConnect(); }   // --connect: straight to the server's lobby
         if (brn::wanted) { char h[96]; snprintf(h, sizeof h, "%s", brn::host); state = NETJOIN; brn::connect(h); }   // --brconnect: the battle royale server
     };
@@ -816,8 +816,8 @@ int main(int argc, char** argv) { interior::init();
                 case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: if (state == OPTS) onKey(SDLK_PAGEUP); else if (!me.on) fireRocket(); break;   // (2.7.1 on foot LB is held to aim down the sights: foot.h; RB and Y change guns)
                 case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: if (state == OPTS) onKey(SDLK_TAB); else if (state == RACE && me.on && !jet::isRiding()) cycleGunDir(1); else if (state == PAUSED || state == TITLE) onKey(SDLK_m); break;   // (2.9.9.8 RB paused or on the title: the music, as M)
                 case SDL_CONTROLLER_BUTTON_X: if (state == TITLE || state == PAUSED) handleKey(SDLK_F1, SDL_SCANCODE_F1); else if (state == NETJOIN) onKey(SDLK_r); else if (state == RACE && me.on) { if (!interior::myLiftGo()) reloadMe(); } break;   // (on foot X reloads)
-                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (state == RACE && lessonOn) lesson::skip(); else if (state == RACE && !me.on) switchItem(); else onKey(SDLK_LEFT); break;   // (2.9.8.3 in the car the D-pad: left / right switch shield and ghost, up uses it)
-                case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (state == RACE && !me.on) switchItem(); else if (state == RACE && jet::isRiding()) cycleGunDir(1); else if (state == RACE && me.on) swapShoulder(); else onKey(SDLK_RIGHT); break;   // (2.9.9.29 on foot: the other shoulder)
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (state == RACE && lessonOn) lesson::skip(); else if (state == RACE && !me.on) switchItem(); else if (state == RACE && me.on && !jet::isRiding()) tapGun(); else onKey(SDLK_LEFT); break;   // (2.9.8.3 in the car the D-pad: left / right switch shield and ghost, up uses it)
+                case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (state == RACE && !me.on) switchItem(); else if (state == RACE && jet::isRiding()) cycleGunDir(1); else if (state == RACE && me.on) tapGoggles(); else onKey(SDLK_RIGHT); break;   // (6.2.2 on foot: left the scope's heat, right the goggles)
                 case SDL_CONTROLLER_BUTTON_DPAD_UP:
                     if (liftPick(1)) break;   // (6.2 in a lift: the floor)
                     if (state == RACE && !me.on) useItem();
@@ -826,7 +826,7 @@ int main(int argc, char** argv) { interior::init();
                     break;
                 case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
                     if (liftPick(-1) || liftUse()) break;
-                    if (state == RACE) footToggle();
+                    if (state == RACE) { const bool was = me.on; br::vehActed = false; footToggle(); if (was && me.on && br::on && !br::vehActed) tapMed(); }   // (6.2.2 nothing here to get into: a medkit)
                     else onKey(SDLK_DOWN);
                     break;
                 }
