@@ -88,18 +88,16 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.2.2
+## What's new in 6.3
 
-- **Simpler keys on foot.** H puts the IR goggles on and off. Press the number of the gun in your hand again to turn its
-  scope's heat vision on or off; each gun remembers. On a gamepad: D-pad right and left. The U, J and L keys are gone, and a
-  gun with a suppressor always uses it. Handedness is under Options, Sticks.
-- **Medkits you can carry.** Up to three, used with 7 (D-pad down). At half health or below, one you pick up is used at once.
-- **IR goggles point where you look.** Your head and the beam turn a little with the mouse, and the beam starts at the
-  goggles, not at your feet.
-- **You feel it.** Explosions rumble the camera, less from further off. Being hit tilts and sways the view for a moment, but
-  never moves your aim. Shots that land close shake it slightly.
-- **Rain fills the sky** from the plane, not only a circle round it.
-- **Online:** plays with 6.2.1.
+- **LAN games, hosted from the game itself.** Pick LAN GAME on the title screen (or press L). One player hosts a race, free
+  roam, the battle royale or domination; everyone else on the same Wi-Fi or cable sees it in a list and joins. No server to
+  run and no address to type.
+  - It starts when everyone is ready, and lasts as long as the host is in it.
+  - If it isn't in the list, the host's lobby shows an address the others can add under ONLINE.
+  - Windows may ask the host to let the game through the firewall: allow it on private networks.
+- **Put right:** when you watched a showdown, your hidden car's headlights stayed on in the road.
+- **Online:** plays with 6.2.1 and 6.2.2. LAN GAME needs 6.3 to host, and to find a game by itself.
 
 ## For developers and AI models
 
