@@ -6238,5 +6238,27 @@ def a_hidden_car_shines_no_lights():
     check(sim("--track", 1, "--state", 3, seconds=3)["carLights"] == [1, 0], "in a race")
 
 
+
+@test
+def net_lan_game_is_hosted_and_found():
+    """6.3 (the user: "I want a LAN lobby with host and join option"): one game hosts from the LAN page (the server's own code on a
+    thread of it), another finds it on the network by itself and joins: a race, free roam, the battle royale. Left, it closes; and
+    it can be hosted again, another mode, by the menu's keys. The battle royale's lobby waits till everyone is ready."""
+    def go(*a): return subprocess.Popen([BIN, "--sim", "--nosave", "--ready", "--brready"] + [str(x) for x in a], stdout=subprocess.PIPE, text=True)
+    def rep(p): return json.loads(p.communicate(timeout=150)[0].strip().splitlines()[-1])
+    for m, phase in ((0, 2), (1, 5)):
+        h = go("--name", "dave", "--lanhost", m, "--auto", "--seconds", 17); time.sleep(1); j = go("--name", "kate", "--lanjoin", "--seconds", 13); h, j = rep(h), rep(j)
+        check(h["lan"][1] == 1 and 27015 <= h["lan"][2] < 27023 and j["lan"][1] == 0, "one hosts, one does not", (h["lan"], j["lan"]))
+        check(h["netPhase"] == phase and j["netPhase"] == phase and h["netId"] != j["netId"] and j["netRemoteMoved"] > 20, "both in it, and the host seen to move (mode %d)" % m, (h["netPhase"], j["netPhase"], j["netRemoteMoved"]))
+    h = go("--name", "dave", "--lanhost", 2, "--seconds", 22); time.sleep(1); j = go("--name", "kate", "--lanjoin", "--seconds", 18); h, j = rep(h)["lanBr"], rep(j)["lanBr"]
+    check(h[0] == j[0] != 0 and j[1] == 2 and h[2] == j[2] == 1, "the battle royale: one match, both in it", (h, j))
+    K = lambda *q: sum((["--press", "%s:%s" % x] for x in q), [])
+    host = [(.5, "L"), (1, "RETURN"), (1.3, "UP"), (1.6, "RETURN")]
+    d = sim("--nosave", *K(*host), seconds=4); check(d["lan"][1] == 1 and d["net"] == 1, "hosted by the menu's keys", (d["lan"], d["net"]))
+    out = [(3, "ESCAPE"), (3.4, "ESCAPE")]
+    d = sim("--nosave", *K(*host, *out), seconds=6); check(d["lan"][1] == 0 and d["net"] == 0 and d["state"] == 0, "left: closed, and back at the title", (d["lan"], d["net"], d["state"]))
+    d = sim("--nosave", *K(*host, *out, (4.4, "L"), (4.8, "RETURN"), (5, "RIGHT"), (5.3, "UP"), (5.6, "RETURN")), seconds=9); check(d["lan"][1] == 1 and d["netPhase"] == 5, "hosted again, free roam this time", (d["lan"], d["netPhase"], d["netError"]))
+
+
 if __name__ == "__main__":
     sys.exit(main())

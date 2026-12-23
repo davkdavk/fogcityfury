@@ -33,6 +33,7 @@ static void update(float dt) {
     if (pendingTrack >= 0 && (pendingT -= dt) <= 0) { if (bgbuild::usable()) { bgbuild::want(pendingTrack, true); pendingTrack = -1; } else flushPendingTrack(); }
     netPump(dt, state == NETLOBBY); netTrackPieces(); netEventPieces(); netShareFrame(dt); netVoteFrame(dt); if (!brn::on) netReact(); netRoamFrame(dt);   // (5.1.6 not while on a battle royale server: its lobby is NETLOBBY too, and netReact took the racing side being off for a dropped connection and sent you to the title)
     brn::pump(dt);   // (Pub Dick's BG online)
+    lan::frame(dt);   // (6.3)
     if (state == NETJOIN && !nc.on && !brn::on) srvPump(dt);
     if (wxMixK < 1) { wxMixK = std::min(1.0f, wxMixK + dt / wxTurn); if (wxMixK >= 1) wxFrom = weather; }   // (weather turning mid-race)
     if (nc.on && (netRace || state == NETLOBBY)) {   // online: the server picks; 2.9.9.3: in a race it can turn it (the track's file), over wxOver s

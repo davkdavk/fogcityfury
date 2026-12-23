@@ -11,6 +11,14 @@ Up to 10 players race over UDP through a dedicated server. The code is in three 
 `netStartRace`, `netReact` and `netLeave` in `game.cpp` connect the client to the game's state
 machine; the lobby/join screens are in `drawHUD` and `onKey`.
 
+## A LAN game, from the game itself (6.3)
+
+`src/game/lan.h`: HOST runs this same server (`server.cpp` and `brserver.cpp`, compiled into the game as `net::server`)
+on a thread, on the first free port from 27015 to 27022, and joins it at 127.0.0.1. JOIN sends the server list's
+`C_QUERY` to every network's broadcast address on those ports every 1.2 s, so a separately started server shows up too.
+The game closes when its host leaves. `--lanhost 0..3` and `--lanjoin` do both from the command line (tests).
+A new global in either server needs a line in its `fresh()`: a game can host more than once in one run.
+
 ## Running it
 
     make all                                   # builds fogcityfury and fogcityfury-server

@@ -15,7 +15,7 @@ dev:
 # RT=0 leaves it out
 RT ?= $(shell test -f /usr/include/vulkan/vulkan_core.h && echo 1)
 RT_FLAGS := $(if $(filter 1,$(RT)),-DFCF_RT)
-fogcityfury: src/game.cpp $(wildcard src/*.h src/*/*.h) $(wildcard src/rt/*.comp)
+fogcityfury: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h) $(wildcard src/rt/*.comp)
 	$(CXX) $(CXXFLAGS) $(RT_FLAGS) $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
 
 # the ray tracer's compute shaders to SPIR-V, into src/data/rt_spirv.h (checked in; needs glslangValidator)
@@ -35,7 +35,7 @@ rt-shaders: src/rt/trace.comp src/rt/denoise.comp src/rt/spatial.comp src/rt/emb
 # to SPIR-V, into src/data/vk_shaders.h (checked in; needs Xvfb and glslangValidator). The GL build is made with the ray tracer
 # always (-DFCF_RT, whatever RT says), as the Vulkan build is: FS_COMMON, and so the programs' keys, differ with FCF_RT. Its
 # G-buffer program is made in a dump (FCF_DUMP_PROGS) even where this machine cannot trace
-fogcityfury-glrt: src/game.cpp $(wildcard src/*.h src/*/*.h) $(wildcard src/rt/*.comp)
+fogcityfury-glrt: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h) $(wildcard src/rt/*.comp)
 	$(CXX) $(CXXFLAGS) -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
 vk-shaders: fogcityfury-glrt tools/vk/gen_shaders.py
 	python3 -I tools/vk/gen_shaders.py src/data/vk_shaders.h --bin fogcityfury-glrt
@@ -44,14 +44,14 @@ vk-shaders: fogcityfury-glrt tools/vk/gen_shaders.py
 # beside web/index.html; copy those three to the site. See docs/WEB.md
 EMXX ?= em++
 web: web/fcf.js
-web/fcf.js: src/game.cpp $(wildcard src/*.h src/*/*.h)
+web/fcf.js: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h)
 	$(EMXX) -O2 -std=c++17 -Wno-unused-function -Wno-switch -DFCF_GLES src/game.cpp -o web/fcf.js \
 	  -sUSE_SDL=2 -sUSE_WEBGL2=1 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 \
 	  -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sTOTAL_STACK=5242880 -lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS
 
 # the same game on OpenGL ES 3.0 (what the Android build uses), for testing that code path on Linux with Mesa
 gles: fogcityfury-gles
-fogcityfury-gles: src/game.cpp $(wildcard src/*.h src/*/*.h)
+fogcityfury-gles: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h)
 	$(CXX) $(CXXFLAGS) -DFCF_GLES -DFCF_MOBILE $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGLESv2 -lm
 
 # dedicated multiplayer server: no SDL or OpenGL needed
@@ -63,7 +63,7 @@ fogcityfury-server: src/server.cpp src/brserver.cpp src/engine/net.h
 # (-DFCF_RT: it runs on the renderer's own device where the GPU has ray queries; the shaders' keys need it).
 # Only the Vulkan headers (libvulkan-dev): the loader is opened at run time through SDL (vk_loader.h), so no -lvulkan
 vulkan: fogcityfury-vk
-fogcityfury-vk: src/game.cpp $(wildcard src/*.h src/*/*.h) $(wildcard src/rt/*.comp)
+fogcityfury-vk: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h) $(wildcard src/rt/*.comp)
 	$(CXX) $(CXXFLAGS) -DFCF_GFX_VK -DFCF_RT $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lm
 
 # 6.0 a whole small game on the engine alone (examples/island), to copy from
@@ -71,7 +71,7 @@ island: examples/island/island.cpp $(wildcard src/*/*.h)
 	$(CXX) $(CXXFLAGS) -w -Isrc $(SDL_CFLAGS) -o $@ examples/island/island.cpp $(SDL_LIBS) -lGL -lm
 
 # the event editor: the same engine, opening straight into the event editor (src/tools/evedit.h)
-fcfedit: src/game.cpp $(wildcard src/*.h src/*/*.h)
+fcfedit: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h)
 	$(CXX) $(CXXFLAGS) -DFCF_EVEDIT_APP $(SDL_CFLAGS) -o $@ src/game.cpp $(SDL_LIBS) -lGL -lm
 
 all: fogcityfury fogcityfury-server fcfedit fogcityfury-wsbridge
@@ -101,17 +101,17 @@ WIN_VK_DEP := $(if $(WIN_VK),$(WIN_VK)/vulkan)
 /tmp/fcf_vkinc/vulkan:
 	mkdir -p /tmp/fcf_vkinc && ln -sfn /usr/include/vulkan /tmp/fcf_vkinc/vulkan && if [ -d /usr/include/vk_video ]; then ln -sfn /usr/include/vk_video /tmp/fcf_vkinc/vk_video; fi
 
-fogcityfury.exe: src/game.cpp $(wildcard src/*.h src/*/*.h) $(wildcard src/rt/*.comp) | $(WIN_VK_DEP)
+fogcityfury.exe: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h) $(wildcard src/rt/*.comp) | $(WIN_VK_DEP)
 	$(MINGW_CXX) $(WIN_FLAGS) $(WIN_RT) -I$(SDL2_MINGW)/include -o $@ src/game.cpp -L$(SDL2_MINGW)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
 	  -lopengl32 -lws2_32 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
 
-fcfedit.exe: src/game.cpp $(wildcard src/*.h src/*/*.h) | $(WIN_VK_DEP)
+fcfedit.exe: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h) | $(WIN_VK_DEP)
 	$(MINGW_CXX) $(WIN_FLAGS) $(WIN_RT) -I$(SDL2_MINGW)/include -DFCF_EVEDIT_APP -o $@ src/game.cpp -L$(SDL2_MINGW)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
 	  -lopengl32 -lws2_32 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
 
 # 5.1 the Vulkan renderer on Windows (make windows-vk): vulkan-1.dll is opened at run time (vk_loader.h), as on Linux,
 # so MinGW needs no import library for it; only the headers, from the same folder as the ray tracer's. -DFCF_RT as on Linux
-fogcityfury-vk.exe: src/game.cpp $(wildcard src/*.h src/*/*.h) $(wildcard src/rt/*.comp) | /tmp/fcf_vkinc/vulkan
+fogcityfury-vk.exe: src/game.cpp $(wildcard src/*.h src/*server.cpp src/*/*.h) $(wildcard src/rt/*.comp) | /tmp/fcf_vkinc/vulkan
 	$(MINGW_CXX) $(WIN_FLAGS) -DFCF_GFX_VK -DFCF_RT -isystem /tmp/fcf_vkinc -I$(SDL2_MINGW)/include -o $@ src/game.cpp -L$(SDL2_MINGW)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
 	  -lws2_32 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
 windows-vk: fogcityfury-vk.exe

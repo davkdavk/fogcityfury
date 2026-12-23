@@ -95,8 +95,9 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
             break;
         }
-        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { static int above = 0; if (k == SDLK_DOWN || k == SDLK_UP) { if (titleSel == 2) titleSel = above; else { above = titleSel; titleSel = 2; } } else titleSel = titleSel == 0 ? 1 : 0; blip(); } }   // (5.0 RACING or BATTLE ROYALE; 6.1 HOW TO PLAY below them)
+        if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { static int above = 0; if (k == SDLK_DOWN || k == SDLK_UP) { if (titleSel >= 2) titleSel = above; else { above = titleSel; titleSel = 2 + above; } } else titleSel ^= 1; blip(); } }   // (5.0 RACING or BATTLE ROYALE; 6.1 HOW TO PLAY below them)
         if ((k == SDLK_h || ((k == SDLK_RETURN || k == SDLK_SPACE) && titleSel == 2)) && !WEBGAME) { ok(); lesson::openPage(); break; }
+        if ((k == SDLK_l || ((k == SDLK_RETURN || k == SDLK_SPACE) && titleSel == 3)) && !WEBGAME) { ok(); lan::open(); break; }   // (6.3 LAN GAME beside HOW TO PLAY)
         if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (titleSel == 1 && !WEBGAME) { titlePage = 1; brRow = 0; gnt::looked = false; break; } if (WEBGAME) { selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); } else camp::open(true); /* 3.6.10.40 the campaign's map (FREE PLAY there: the old menus); the web game is online only */ } if (k == SDLK_ESCAPE) {
 #ifndef __EMSCRIPTEN__
             quit = true;   // (in the browser there is nothing to quit to: the page stays)
@@ -211,6 +212,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         }
         break;
     case NETJOIN:
+        if (lan::key(k)) break;   // (6.3 the LAN pages)
         if (brn::on) { if (k == SDLK_ESCAPE) brn::close(""); break; }   // (5.0 joining a battle royale server)
         if (nc.on) { if (k == SDLK_ESCAPE) netClose(""); break; }                       // connecting: Esc gives up
         if (srvMode != 0 && padUI && !touchOn) {                                        // with a controller: the letter grid
@@ -1037,6 +1039,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"netPlaceFull\":%d,", (int)nc.placeFull);
     fprintf(o, "\"netRace\":%d,", (int)netRace);
     fprintf(o, "\"netRemoteMoved\":%.1f,", remoteMoved);
+    lan::json(o);   // 6.3
     fprintf(o, "\"netError\":\"%s\",", nc.error);
     fprintf(o, "\"champOn\":%d,", (int)champOn);
     fprintf(o, "\"champRound\":%d,", champRound);
@@ -1135,7 +1138,8 @@ static void touchDown(SDL_FingerID id, float x, float y) {
         else if (me.on && state == RACE && !taim.on && x >= uiW * 0.5f && y > 110) { taim.on = true; taim.id = id; taim.x = x; taim.y = y; }   // 2.9.1 the crosshair and the trigger
         // lists: tap a row to pick it, tap the picked one again to choose it
         const float mx = x, Wd = uiW;   // (the menus are drawn in the same units)
-        if (state == NETJOIN && !nc.on && srvMode == 0 && y >= 145 && y < 145 + 40 * (float)servers.size() && fabsf(mx - Wd / 2) < 580) {
+        if (lan::tap(x, y)) return;   // (6.3)
+        if (state == NETJOIN && lan::page == 0 && !nc.on && srvMode == 0 && y >= 145 && y < 145 + 40 * (float)servers.size() && fabsf(mx - Wd / 2) < 580) {
             int r = (int)((y - 145) / 40); if (r == srvSel) handleKey(SDLK_RETURN, SDL_SCANCODE_RETURN); else { srvSel = r; tone(700, 0.08f, 0.3f, 2); } }
         if (state == NETLOBBY && shareOpen) {
             std::vector<int> mine = shareList(); int ns = (int)mine.size(), first = std::max(0, std::min(shareSel - 3, ns - 7)), shown = std::min(ns, 7);

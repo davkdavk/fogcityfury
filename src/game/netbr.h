@@ -306,7 +306,7 @@ static void lobbyScreen() {
     ui.text(vx, 486, 1.8f, dim, "DOWNED ONCE IN THE BATTLE ROYALE:"); ui.text(vx, 508, 1.8f, dim, "THE GAUNTLET, A 1 V 1 FOR A WAY BACK");
     if (got && st.stage != net::BR_LOBBY) { snprintf(b, sizeof b, "%s ON %s  -  YOU WATCH, THEN DROP IN NEXT", st.mode == 1 ? "DOMINATION" : "A MATCH", st.track < NTRACKS ? TRACKS[st.track].name : "AN ISLAND"); ui.text(Wd / 2 - 210, 566, 2.4f, white, b, 1); }
     else if (got && st.lobbyT >= 0) { snprintf(b, sizeof b, "THE DROP IN %d", (int)ceilf(st.lobbyT)); ui.text(Wd / 2 - 210, 556, 4.5f, yel, b, 1, 1, 0.12f); }
-    else ui.text(Wd / 2 - 210, 562, 3.0f, white, "WAITING FOR PLAYERS", 1);
+    else ui.text(Wd / 2 - 210, 562, 2.6f, white, ppl && rdy < ppl ? "WAITING FOR EVERYONE TO BE READY" : "WAITING FOR PLAYERS", 1);
     if (!touchOn) ui.text(Wd / 2, 632, 2.4f, white, P(ready ? "ENTER: NOT READY     ARROWS: VOTE     ESC: LEAVE" : "ENTER: READY     ARROWS: VOTE     ESC: LEAVE", ready ? "{A} NOT READY     {DPAD} VOTE     {B} LEAVE" : "{A} READY     {DPAD} VOTE     {B} LEAVE"), 1);
 }
 // over the match's HUD: whom we are watching
