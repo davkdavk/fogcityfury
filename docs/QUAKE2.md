@@ -45,3 +45,9 @@ the floor's baked light under them and drawn between frames at ten a second.
 - Report: `"q2mon"`: monsters, alive, after you, killed; items, taken; barrels; shots at you, hits; models and skins
   read; triangles drawn; single player.
 - Test data: `tools/make_q2_test.py` writes `maps/fight.bsp` with box models in the same formats.
+
+## Water that moves (6.2)
+
+`src/engine/q2pool.h` finds each pool and runs a grid of ripples on it, on the processor (the sea's sum, from the author's
+Quake3-Watermod, GPL-2). `src/game/q2water.h` is what disturbs it, what slime and lava do to people, and how bots keep out of
+deep water and climb out of it. A pool nobody has touched sleeps. Tests: `FCF_POOLTEST`, `FCF_POOLPUT`.

@@ -72,7 +72,7 @@ static V3 domGoal(const Fighter& f); static void domStep(float dt); static bool 
 static bool ally(int a, int b) { return on && mode == 1 && a >= 0 && b >= 0 && a < NSLOT && b < NSLOT && a != b && team(a) == team(b); }
 struct Phase { float wait, shrink, r, dmg; };   // seconds before the fog moves, seconds it takes, the radius it closes to, health lost each half second in it
 // (1.1: the waits and closes four fifths of 1.0's, for Fog City Fury 3.6's automatic AK, grenades and quicker feet: fights end sooner, so the fog moves sooner)
-static const Phase PHASES[] = { { 210, 80, 560, 1 }, { 100, 60, 330, 2 }, { 78, 50, 190, 3 }, { 54, 38, 105, 5 }, { 34, 28, 50, 8 }, { 24, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (6.2 the user: "the rounds are too short and theres not enough exploration time": 14 minutes to the last ring, not 9; most of it before the first)   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
+static const Phase PHASES[] = { { 210, 80, 560, 1 }, { 100, 60, 330, 2 }, { 58, 44, 190, 3 }, { 36, 32, 105, 5 }, { 26, 25, 50, 8 }, { 24, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (6.2 the user: "the rounds are too short and theres not enough exploration time": 12 minutes to the last ring, not 9; the time is before the first two)   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
 static const int NPHASE = sizeof(PHASES) / sizeof(PHASES[0]);
 
 static int stage = S_OFF, phase = 0, track = 0, winner = -1, supplies = 0, cratesOpened = 0, fogDeaths = 0, landedN = 0, waterSaves = 0;
@@ -176,7 +176,7 @@ static void findRooms() {
     auto add = [&](V3 door, V3 in, bool tower) { Room r; r.door = door; r.in = in; r.tower = tower; const V3 q = door + in * 1.6f + V3(0, 1, 0); for (size_t z = 0; z + 10 < W.zones.size(); z += 11) if (fabsf(W.zones[z] - q.x) < 40 && fabsf(W.zones[z + 2] - q.z) < 40 && inZone(&W.zones[z], q, 0)) { r.zone = (int)(z / 11); break; } if (r.zone >= 0) rooms.push_back(r); };
     for (size_t i = 0; i + 5 < W.walkIns.size(); i += 6) { const float* w = &W.walkIns[i]; add(V3(w[0], w[1], w[2]), V3(w[3], 0, w[4]), false); }
     for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* w = &W.walkUps[i]; add(V3(w[0], w[2], w[1]), V3(w[3], 0, w[4]), true); }
-    for (size_t i = 0; i < rooms.size(); i++) if (grng.f() < (rooms[i].tower ? 0.2f : 0.33f)) { rooms[i].dark = true; g_zoneDark[rooms[i].zone] = 1; darkRooms++; }
+    for (size_t i = 0; i < rooms.size(); i++) if (grng.f() < (rooms[i].tower ? 0.2f : 0.33f) || getenv("FCF_ALLDARK")) {   /* (FCF_ALLDARK: tests) */ rooms[i].dark = true; g_zoneDark[rooms[i].zone] = 1; darkRooms++; }
 }
 static void layCrates() {
     reseed(1); crates.clear(); roofStash = 0; stashFloat = 0; roomCrates = towerCrates = 0; findRooms();

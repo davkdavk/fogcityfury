@@ -52,6 +52,7 @@ static void ignite(Fighter& t, int by) {
 static void boom(Fighter& t) {
     const V3 c = heart(t), k = COL[t.burnC]; booms++; const V3 from = c + V3(gore::rr(-0.3f, 0.3f), -0.4f, gore::rr(-0.3f, 0.3f)); gibFighter(t, from); explodeShell(c, t.burnBy, t.remote);
     for (int i = 0; i < 60; i++) { const V3 d = norm(V3(gore::rr(-1, 1), gore::rr(-0.3f, 1), gore::rr(-1, 1))); spawn(c, d * gore::rr(4, 17), gore::rr(0.4f, 1.0f), 0.07f, 0, k * 4.5f, 1, 1, -5); }
+    if (mine(t)) say("YOU ARE DOWN", SAY_WARN, 2.0f);   // (not over the sight of it)
     spawn(c, V3(), 0.30f, 0.8f, 9.0f, k * 5.0f, 1, 1, 0); if (t.id == camWho) { camBoom = true; camAt = c; camT = 0; }
 }
 static void step(float dt) {

@@ -39,7 +39,9 @@ static void push(int k, V3 dv, V3 dp) {   // a knock: its speed changed, and mov
     if (v.rider > 0 && v.rider < NSLOT) { if (fighters[v.rider].remote) return; const V3 f = yawDir(v.yaw); const float a = dot(dv, f); br::brain[v.rider].carSpd += a; v.vel = v.vel + (dv - f * a); } else v.vel = v.vel + dv;
     V3 q = v.p + dp, vv; float imp = 0; W.collide(q, vv, 1.3f, imp); v.p = V3(q.x, W.ground(q.x, q.z, v.p.y + 1.5f), q.z);
 }
+static float cliAt = -1, cliBy = 0;   // (tests: --carhurt S:D: S seconds into the match D of damage to the car you are in)
 static void step(float dt) {
+    if (cliAt >= 0 && br::matchT >= cliAt && br::myVeh >= 0) { cliAt = -1; hurt(br::myVeh, cliBy, -1); }
     std::vector<br::Veh>& vs = br::vehs; const int N = (int)vs.size(); if (!br::on || br::over()) return; for (float& c : runCD) c = std::max(0.0f, c - dt);
     for (int k = 0; k < N; k++) { br::Veh& v = vs[k]; if (!isCar(v)) continue; v.hurtT = std::max(0.0f, v.hurtT - dt); const bool remote = v.rider > 0 && v.rider < NSLOT && fighters[v.rider].remote;
         if (k != br::myVeh && !remote && len(v.vel) > 0.05f) {   // shoved: it slides, slows, and stops at walls

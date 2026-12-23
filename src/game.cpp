@@ -374,6 +374,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--nossr") g_noSSR = true;   // (3.6.10.22 reflections of the sky only, to compare)
         else if (a == "--nowalltex") g_noWallTex = true; else if (a == "--nowallphoto") walltex::off = true; else if (a == "--wallphoto" && i + 1 < argc) walltex::every = atoi(argv[++i]);   // (5.5.1 the drawn walls, to compare)   // (3.8.3 the walls' patterns from the shader, to compare)
         else if (a == "--noglass") ualb::glassOff = true;   // 5.6.0 the fighters' chests solid, as they were
+        else if (a == "--carhurt" && i + 1 < argc) sscanf(argv[++i], "%f:%f", &brc::cliAt, &brc::cliBy);
         else if ((a == "--killchest" || a == "--chestme") && i + 1 < argc) { lz::cliMe = a == "--chestme"; lz::cliAt = (float)atof(argv[++i]); }   // 6.2 tests: a chest lit, S seconds in
         else if (a == "--killhead" && i + 1 < argc) cliKillHead = (float)atof(argv[++i]);   // 5.6.0 tests: a headshot kill, S seconds in
         else if (a == "--gear") cliGear = true;

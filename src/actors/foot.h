@@ -232,7 +232,7 @@ static void colProbe() {
 // 6.1 (the user: "BR needs balancing") the guns against each other in the battle royale, from tests/br_balance.py's matches: the
 // starter pistol had a third of all the kills, the SMG and the shotgun next to none. A share of each gun's usual damage
 static const float BR_BOT[NGUNS] = { 1, 2.9f, 2.3f, 1.5f, 1.05f, 2.3f, 2.3f };   // (how much worse than the gun a bot shoots: one number for all had a bot's SMG and shotgun hit nothing)
-static float brGun(int g) { static const float K[NGUNS] = { 1, 0.86f, 0.92f, 1.28f, 1.15f, 1, 1.0f }; return br::on && g >= 0 && g < NGUNS ? K[g] : 1.0f; }
+static float brGun(int g) { static const float K[NGUNS] = { 1, 0.86f, 0.84f, 1.36f, 1.15f, 1, 1.0f }; return br::on && g >= 0 && g < NGUNS ? K[g] : 1.0f; }
 static float headY(const Fighter& t) { return t.mini ? 1.62f : 1.74f - 0.46f * t.crouchK - 0.30f * t.slideK; }   // the head's centre above the feet (the headshot)
 static float bodyK(const Fighter& t) { return t.mini ? 1.0f : 1 - 0.30f * t.crouchK - 0.18f * t.slideK; }        // how tall the body is (the body shots' heights scale by it)
 static float footEyeY(const Fighter& t) { return 1.55f - 0.45f * t.crouchK - 0.28f * t.slideK - 0.10f * t.landK; } // the camera's pivot above the feet
@@ -461,7 +461,7 @@ static void killFighter(Fighter& t, int by) {
     t.streak = 0; if (by >= 0 && by < NSLOT && by != t.id && ++fighters[by].streak % 5 == 0) { fighters[by].strikes++; if (by == 0) say("AIRSTRIKE READY  [B]", SAY_GOOD, 2.0f); }   // 5.7.0 five kills in a life: an airstrike
     if (showdownOn) t.place = shdAlive() + 1;
     sfx(t.pos, 110, 0.5f, 0.6f, 0, -40);
-    if (br::on) { br::killed(t.id, by); if (mine(t)) say("YOU ARE DOWN", SAY_WARN, 2.5f); return; }   // (Pub Dick's BG: the kill feed, br.h)
+    if (br::on) { br::killed(t.id, by); if (mine(t) && !lz::burnt(t)) say("YOU ARE DOWN", SAY_WARN, 2.5f); return; }   // (Pub Dick's BG: the kill feed, br.h)
     char b[64]; if (mine(t)) snprintf(b, sizeof b, showdownOn ? "YOU ARE DOWN" : "WASTED"); else snprintf(b, sizeof b, "%s IS DOWN", t.name);
     say(b, mine(t) ? SAY_WARN : SAY_GOOD, 2.5f);
 }
