@@ -5,6 +5,7 @@
 // ------------------------------------------------------------------ rendering
 static bool envPass = false;
 static bool showAI();
+static bool yourLights() { return !player.dead && !carHidden; }   // 6.2.3 (the user: "there is random headlights from an invisible car on track"): a car that is not there shines none. Watching a showdown, yours is hidden, and its beams stayed on in the ring
 namespace city { static void drawRival(Prog& p, bool lit); }
 // 3.6.10.22 wet roads mirror the world: last frame's picture and depth (the copy the sea's refraction uses), and the
 // view it was taken with. ssrHave: there is one from the frame before; ssrPass: this pass is the main picture
@@ -35,7 +36,7 @@ static void rtFeed(V3 cam) {
         int idx[NAI]; int n = 0; for (int k = 0; k < NAI; k++) if (!ai[k].dead && !ai[k].sunk) idx[n++] = k;
         for (int s = 0; s < n && showAI(); s++) { const Car& c = ai[idx[s]]; V3 f(sinf(c.yaw), 0, cosf(c.yaw));
             add(c.pos + V3(0, 0.75f, 0) + f * 2.4f, 80, V3(1.0f, 0.93f, 0.78f), 1, norm(f + V3(0, -0.07f, 0)), 0.80f, 4); }   // (2.4 m ahead: out of the car's own body)
-        if (!player.dead) { V3 hf(sinf(player.yaw), 0, cosf(player.yaw));
+        if (yourLights()) { V3 hf(sinf(player.yaw), 0, cosf(player.yaw));
             add(player.pos + V3(0, 0.75f, 0) + hf * 2.4f, 80, V3(1.0f, 0.93f, 0.78f) * night, 1, norm(hf + V3(0, -0.07f + sinf(player.pitch), 0)), 0.78f, 20); }
     }
     for (const Fighter& f : fighters) if (f.on && lz::burning(f)) { const float u = f.burnT / lz::BURN; add(lz::heart(f), 6 + 16 * u, lz::COL[f.burnC] * (0.6f + 2.4f * u), 0, V3(0, -1, 0), 0, 30); }   // (6.2 a chest alight, on what is round it)
@@ -243,7 +244,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
             else p.v4(nm, 0, 0, 0, 0);
         }
     }
-    p.f1("uNight", d.night); V3 hf(sinf(player.yaw), 0, cosf(player.yaw)); p.v3("uHeadPos", player.pos + V3(0, 0.75f, 0) + hf * 1.6f); p.v3("uHeadDir", norm(hf + V3(0, -0.07f + sinf(player.pitch), 0))); p.f1("uHeadOn", player.dead ? 0.0f : 1.0f);
+    p.f1("uNight", d.night); V3 hf(sinf(player.yaw), 0, cosf(player.yaw)); p.v3("uHeadPos", player.pos + V3(0, 0.75f, 0) + hf * 1.6f); p.v3("uHeadDir", norm(hf + V3(0, -0.07f + sinf(player.pitch), 0))); p.f1("uHeadOn", yourLights() ? 1.0f : 0.0f);
 }
 // the nitro jets: glowing cones from both exhaust tips, flickering in length, added onto what is behind them.
 // Drawn with the car shader's glow (mat 3), which every platform draws, the 360 included (where the flame particles

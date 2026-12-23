@@ -2,6 +2,19 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.2.2
+
+- **Simpler keys on foot.** H puts the IR goggles on and off. Press the number of the gun in your hand again to turn its
+  scope's heat vision on or off; each gun remembers. On a gamepad: D-pad right and left. The U, J and L keys are gone, and a
+  gun with a suppressor always uses it. Handedness is under Options, Sticks.
+- **Medkits you can carry.** Up to three, used with 7 (D-pad down). At half health or below, one you pick up is used at once.
+- **IR goggles point where you look.** Your head and the beam turn a little with the mouse, and the beam starts at the
+  goggles, not at your feet.
+- **You feel it.** Explosions rumble the camera, less from further off. Being hit tilts and sways the view for a moment, but
+  never moves your aim. Shots that land close shake it slightly.
+- **Rain fills the sky** from the plane, not only a circle round it.
+- **Online:** plays with 6.2.1.
+
 ## What's new in 6.2.1
 
 - **Longer battle royale rounds.** A match takes about eleven and a half minutes, up from eight. Most of the extra comes

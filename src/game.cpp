@@ -115,6 +115,25 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/netshd.h"
 #include "game/netroam.h"
 #include "game/netbr.h"   // 5.0 the battle royale online (from Pub Dick's BG)
+#if !defined(__EMSCRIPTEN__) && !defined(FCF_GFX_XSDK)
+#define FCF_LAN   // 6.3 a LAN game hosted from the game: the servers' own code, built in (lan.h runs it)
+#include <chrono>
+#include <csignal>
+#include <cstdarg>
+#include <unordered_map>
+#ifndef _WIN32
+#include <dirent.h>
+#include <sys/ioctl.h>
+#include <net/if.h>
+#endif
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
+#define FCF_IN_GAME
+#include "server.cpp"
+#undef FCF_IN_GAME
+#endif
+#include "game/lan.h"   // 6.3 LAN GAME: host, join
 #include "game/ufo.h"   // the golden UFO and the space race
 #include "game/champ.h"
 #include "game/career.h"   // 2.9.8.3 the career: a track's five races, and where you start
@@ -292,6 +311,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--dump") dump = true;
         else if (a == "--connect") { snprintf(nc.host, sizeof nc.host, "%s", argv[++i]); netWanted = true; } else if (a == "--name") { snprintf(nc.name, sizeof nc.name, "%.16s", argv[++i]); for (char* c = nc.name; *c; c++) *c = (char)toupper((unsigned char)*c); }
         else if (a == "--ready") nc.autoReady = true;
+        else if (a == "--lanhost" && i + 1 < argc) lan::cliHost = atoi(argv[++i]); else if (a == "--lanjoin") lan::cliJoin = true;   // (6.3 tests: host a LAN game, 0 a race .. 3 domination; join the first one found)
         else if (a == "--minisnow") mini::now = true;
         else if (a == "--roofnow") mini::roofNow = true;   // (2.9.9.28 tests: a free-roam roof sniper straight away)
         else if (a == "--minigroup") {

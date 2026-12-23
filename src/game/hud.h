@@ -213,10 +213,10 @@ static void drawHUD() {
             snprintf(b, sizeof b, "DRAWING AT %d X %d", lastRW, lastRH); ui.text(Wd / 2, 574, 2, dim, b, 1);
             if (!touchOn) ui.text(Wd / 2, 640, 2.2f, white, P("UP / DOWN: SETTING    LEFT / RIGHT: CHANGE (APPLIED AT ONCE)    TAB: STICKS    ESC: BACK", "{DPAD} PICK AND CHANGE (APPLIED AT ONCE)    {LB} {RB} OTHER PAGES    {B} BACK"), 1);
         }
-    } else if (state == NETLOBBY && brn::on) { brn::lobbyScreen();   // (5.0 the battle royale online: its lobby)
+    } else if (state == NETLOBBY && brn::on) { brn::lobbyScreen(); lan::banner(604);   // (5.0 the battle royale online: its lobby)
     } else if (state == NETLOBBY) {
         // the ready-up screen: who is on the server and who has pressed READY (the server sends each player's flag)
-        ui.text(Wd / 2, 30, 6, yel, "READY UP", 1, 1, 0.12f);
+        ui.text(Wd / 2, 30, 6, yel, "READY UP", 1, 1, 0.12f); lan::banner(600);
         int n = std::min((int)nc.snap.count, (int)net::MAXP); int rows = std::max(n, 1);
         panel(Wd / 2 - 360, 110, 720, 150 + 40 * rows, 0.72f);
         int readyN = 0;
@@ -266,12 +266,13 @@ static void drawHUD() {
         else if (nc.phase == net::LOBBY && nc.phaseT > 0) { snprintf(b, sizeof b, "AUTO START IN %d", (int)ceilf(nc.phaseT)); ui.text(Wd / 2, yy + 40, 3, yel, b, 1); }
         else if (nc.phase == net::RESULTS) ui.text(Wd / 2, yy + 40, 3, V3(0.75f, 0.8f, 0.9f), "RACE OVER - NEXT TRACK COMING UP", 1);
         if (!touchOn && !(voteOpen() && !voteMine())) ui.text(Wd / 2, 640, 2.2f, white, nc.ready ? P("YOU ARE READY   ENTER: NOT READY    ESC: BACK", "YOU ARE READY   {A} NOT READY    {B} BACK") : P("ENTER: READY    ESC: BACK", "{A} READY    {B} BACK"), 1);
+    } else if (state == NETJOIN && lan::page && srvMode == 0) { lan::draw();   // (6.3 LAN GAME)
     } else if (state == NETJOIN) {
-        ui.text(Wd / 2, 30, 6, yel, "ONLINE RACE", 1, 1, 0.12f); V3 dim(0.55f, 0.58f, 0.65f), hi(0.10f, 0.32f, 0.55f), good(0.4f, 1, 0.6f), bad(1, 0.4f, 0.3f); bool blink = fmodf(T, 0.8f) < 0.5f;
+        ui.text(Wd / 2, 30, 6, yel, lan::page ? "LAN GAME" : "ONLINE RACE", 1, 1, 0.12f); V3 dim(0.55f, 0.58f, 0.65f), hi(0.10f, 0.32f, 0.55f), good(0.4f, 1, 0.6f), bad(1, 0.4f, 0.3f); bool blink = fmodf(T, 0.8f) < 0.5f;
         panel(Wd / 2 - 580, 110, 1160, 430, 0.72f); float x0 = Wd / 2 - 560;
         ui.text(x0, 124, 2, dim, "SERVER"); ui.text(x0 + 330, 124, 2, dim, "NAME"); ui.text(x0 + 640, 124, 2, dim, "TRACK"); ui.text(x0 + 900, 124, 2, dim, "PLAYERS"); ui.text(x0 + 1120, 124, 2, dim, "PING", 2);
         static const char* PH[6] = { "LOBBY", "STARTING", "RACING", "RESULTS", "SHOWDOWN", "ROAM" };
-        for (size_t i = 0; i < servers.size() && !(srvMode != 0 && (touchOn || padUI)); i++) {
+        for (size_t i = 0; i < servers.size() && !lan::page && !(srvMode != 0 && (touchOn || padUI)); i++) {
             const ServerEntry& e = servers[i]; float y = 150 + i * 40.0f; bool sel = (int)i == srvSel && srvMode == 0;
             ui.rect(x0 - 10, y - 5, 1140, 36, sel ? hi : V3(0.06f, 0.07f, 0.10f), sel ? 0.95f : 0.5f);
             char hs[32]; snprintf(hs, sizeof hs, "%.26s", e.host.c_str()); for (char* c = hs; *c; c++) *c = (char)toupper((unsigned char)*c); ui.text(x0, y + 5, 2.4f, sel ? white : V3(0.8f, 0.85f, 0.95f), hs);
@@ -284,7 +285,7 @@ static void drawHUD() {
                 snprintf(b, sizeof b, "%d MS", (int)e.ping); ui.text(x0 + 1120, y + 5, 2.2f, e.ping < 80 ? good : e.ping < 180 ? yel : bad, b, 2);
             } else ui.text(x0 + 330, y + 5, 2.4f, e.st == 3 || e.st == 4 ? bad : dim, e.st == 0 ? "LOOKING UP THE ADDRESS..." : e.st == 1 ? "ASKING..." : e.st == 3 ? "NO REPLY (OFFLINE, OR AN OLDER SERVER)" : "ADDRESS NOT FOUND (ARE YOU ONLINE?)");
         }
-        if (servers.empty()) ui.text(Wd / 2, 300, 3, dim, P("NO SERVERS YET - PRESS A TO ADD ONE", "NO SERVERS YET"), 1);
+        if (servers.empty() && !lan::page) ui.text(Wd / 2, 300, 3, dim, P("NO SERVERS YET - PRESS A TO ADD ONE", "NO SERVERS YET"), 1);
         const bool typeTop = srvMode != 0 && (touchOn || (padUI && !touchOn));   // touch: above the phone's keyboard; pad: above the letter grid
         if (typeTop) {
             panel(Wd / 2 - 560, 110, 1120, 110, 0.97f);
@@ -316,7 +317,7 @@ static void drawHUD() {
                                    : P("UP/DOWN: PICK   ENTER: JOIN   A: ADD   DEL: REMOVE   N: YOUR NAME   R: REFRESH   ESC: BACK",
                                              "{DPAD} PICK   {A} JOIN   {X} REFRESH   {B} BACK"),
                     1);
-        if (!touchOn && !typeTop) ui.text(Wd / 2, 676, 2, V3(0.75f, 0.8f, 0.9f), "HOST A GAME WITH:  FOGCITYFURY-SERVER  (IT LISTENS ON UDP PORT 27015)", 1);
+        if (!touchOn && !typeTop) ui.text(Wd / 2, 676, 2, V3(0.75f, 0.8f, 0.9f), "TO HOST OR JOIN ON YOUR OWN NETWORK: LAN GAME, ON THE TITLE SCREEN", 1);
     } else if (state == TITLE) {
         ui.text(Wd / 2, 110, 14, yel, "FOG CITY", 1, 1, 0.12f); ui.text(Wd / 2, 225, 22, org, "FURY", 1, 1, 0.12f);
         if (titlePage == 0 || WEBGAME) ui.text(Wd / 2, 420, 3, white, "ARCADE HILL-JUMP STREET RACING", 1);
@@ -328,8 +329,9 @@ static void drawHUD() {
                 ui.rect(x, y, w, 150, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.6f); if (on) ui.rect(x, y + 146, w, 4, org, 1);
                 ui.text(x + w / 2, y + 22, 4.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), tt[c], 1); ui.text(x + w / 2, y + 82, 2.1f, on ? white : V3(0.55f, 0.57f, 0.62f), s1[c], 1); ui.text(x + w / 2, y + 110, 2.1f, on ? (c ? V3(0.6f, 0.9f, 1) : V3(1, 0.85f, 0.3f)) : V3(0.5f, 0.52f, 0.56f), s2[c], 1); }
             if (!touchOn) {   // 6.1 below them both: HOW TO PLAY, glowing until the lesson has been done once
-                const bool on = titleSel == 2; const float glow = optLesson || on ? 0 : 0.5f + 0.5f * sinf(T * 3.5f); ui.rect(Wd / 2 - 490, 610, 980, 36, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f + 0.10f * glow, 0.04f + 0.16f * glow, 0.07f), on ? 0.9f : 0.65f); if (on) ui.rect(Wd / 2 - 490, 643, 980, 3, org, 1);
-                ui.text(Wd / 2, 619, 2.6f, on ? yel : optLesson ? V3(0.6f, 0.62f, 0.68f) : white, optLesson ? "HOW TO PLAY" : "NEW HERE?  HOW TO PLAY, IN THREE MINUTES AT THE WHEEL", 1); }
+                const bool on = titleSel == 2; const float glow = optLesson || on ? 0 : 0.5f + 0.5f * sinf(T * 3.5f); ui.rect(Wd / 2 - 490, 610, 480, 36, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f + 0.10f * glow, 0.04f + 0.16f * glow, 0.07f), on ? 0.9f : 0.65f); if (on) ui.rect(Wd / 2 - 490, 643, 480, 3, org, 1);
+                { const bool on = titleSel == 3; ui.rect(Wd / 2 + 10, 610, 480, 36, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.65f); if (on) ui.rect(Wd / 2 + 10, 643, 480, 3, org, 1); ui.text(Wd / 2 + 250, 619, 2.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), "LAN GAME:  HOST OR JOIN", 1); }   // (6.3)
+                ui.text(Wd / 2 - 250, 619, 2.6f, on ? yel : optLesson ? V3(0.6f, 0.62f, 0.68f) : white, optLesson ? "HOW TO PLAY" : "NEW HERE?  HOW TO PLAY", 1); }
             if (!touchOn) ui.text(Wd / 2, 658, 2.4f, white, P("ARROWS: CHOOSE     ENTER: GO", "{DPAD} CHOOSE     {A} GO"), 1);
         } else if (!WEBGAME && titlePage == 3) { lesson::drawPage(Wd);   // 6.1 HOW TO PLAY
         } else if (!WEBGAME && titlePage == 2) { gnt::drawList(Wd);   // 6.0 every gauntlet map
@@ -341,7 +343,7 @@ static void drawHUD() {
         }
         if (WEBGAME) { if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE"), 1); }
         if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, titlePage ? 660 : 676, titlePage ? 2.5f : 2.0f, V3(1, 0.4f, 0.3f), nc.error, 1);
-        if (!touchOn) ui.text(Wd / 2, 696, 2, V3(0.8f, 0.8f, 0.8f), P(WEBGAME ? "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN" : "O: ONLINE      F1: OPTIONS      M: MUSIC      F11: FULL SCREEN      ESC: QUIT", WEBGAME ? "{X} CONTROLS AND VIDEO SETTINGS" : "{X} CONTROLS AND VIDEO SETTINGS      {B} QUIT"), 1);
+        if (!touchOn) ui.text(Wd / 2, 696, 2, V3(0.8f, 0.8f, 0.8f), P(WEBGAME ? "F1: CONTROLS AND VIDEO SETTINGS      M: MUSIC      F11: FULL SCREEN" : "L: LAN GAME      O: ONLINE      F1: OPTIONS      M: MUSIC      F11: FULL SCREEN      ESC: QUIT", WEBGAME ? "{X} CONTROLS AND VIDEO SETTINGS" : "{X} CONTROLS AND VIDEO SETTINGS      {B} QUIT"), 1);
     } else if (state == CARSEL) {
         const CarSpec& S = SPECS[selCar]; ui.text(Wd / 2, 40, 6, yel, "CHOOSE YOUR CAR", 1, 1, 0.12f);
         panel(60, 440, 470, 230); ui.text(84, 462, 5, white, S.name); ui.text(84, 506, 2.5f, V3(0.75f, 0.8f, 0.9f), S.blurb);

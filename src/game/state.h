@@ -52,6 +52,7 @@ static float T = 0, raceT = 0, countdown = 0, timeLeft = 0, lapStart = 0, bestLa
 static char msg[96] = ""; static V3 msgCol(1, 1, 1);
 static int selLaps = LAPS;   // laps for an offline race (1..9), chosen on the track screen
 static int selWeather = W_CLEAR, selRow = 0, weatherOf[MAXT] = {};
+namespace lan { static int page = 0, row = 0, hostRow = 0;   /* page: 0 none, 1 the games found, 2 setting one up */ static void open(); static bool key(SDL_Keycode k); static bool tap(float x, float y); static void draw(); static void banner(float y); }   // (6.3 lan.h)
 static int titleSel = 0, titlePage = 0, brRow = 0;   // 5.0 the front menu: 0 RACING, 1 BATTLE ROYALE; page 1: the battle royale's menu (brRow: its row)
 static bool lessonOn = false;   // 6.1 the HOW TO PLAY lesson is on (lesson.h)
 static int selCourse = 0;   // 5.0 the course raced on the track: 0 the road, 1 gravel, 2 the rally circuit (World::setCourse)

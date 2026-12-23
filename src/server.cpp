@@ -11,6 +11,7 @@
 // After the race the top three finishers fight it out on foot (the showdown): the server picks them and where the ring
 // goes, starts the countdown once their cars are all in it, closes the ring, hands out the pick-ups (and puts them
 // back after a while) and records who went down in what order.
+// 6.3 also part of the game itself (FCF_IN_GAME, src/game/lan.h): HOST on the LAN page runs it on a thread, as net::server.
 #include "engine/net.h"
 #include <cmath>
 #include <ctime>
@@ -23,6 +24,10 @@
 #include <unordered_map>
 #ifndef _WIN32
 #include <dirent.h>
+#endif
+#ifdef FCF_IN_GAME
+namespace net { namespace server {   // (inside net: its names come before the game's of the same spelling, TRACKS among them)
+static void (*inGameUp)(int ok) = nullptr;   // (told once its port is open, or is not)
 #endif
 using namespace net;
 
@@ -457,7 +462,17 @@ static void sendSnapshots(uint32_t tick) {
 #include "brserver.cpp"   // 5.0 the battle royale and domination: --royale or --domination runs that server instead
 #undef FCF_ONE_SERVER
 
+#ifdef FCF_IN_GAME
+static void fresh() {   // a server started again in the same program: everything as it was at the start
+    for (Player& p : P) p = Player(); track = 0; laps = 3; weather = wxMode = finishCount = 0; phase = LOBBY; phaseT = -1; raceT = 0; firstFinish = readySince = -1; cfgCountdown = 5; cfgResults = 12; cfgLobby = 0; cfgFinish = 45; cfgTimeout = 5; cfgSite = -1; cfgBots = BOTS; sdHost = -1; quiet = fixedTrack = false; cfgShowdown = true;
+    CT.clear(); EV.clear(); for (Upload& u : UP) u = Upload(); cfgUploads = true; vote.open = vote.passed = false; vote.track = vote.by = -1; vote.left = 0; vote.closedT = -9; memset(vote.ans, 0, sizeof vote.ans); vote.byName[0] = 0; pendTrack = pendBy = returnTrack = -1; spaceT = -1; spaceEnd = -99; spaceRace = false;
+    cfgRoam = false; cfgRoamMinutes = roamT = 0; nMinis = 0; hitSeq = 0; memset(M, 0, sizeof M); memset(H, 0, sizeof H); for (Slot& s : S) s = Slot(); sdStage = SD_DRIVE; sdT = 0; sdRing = SD_RING0; memset(Dback, 0, sizeof Dback); memset(sdSite, 0, sizeof sdSite); sdSiteKind = SITE_UNKNOWN; sdFighters = sdDrops = 0; sdWinner = -1; memset(D, 0, sizeof D);
+    wxLines.clear(); wxEvs.clear(); wxTrack = -1; cfgWeather = 0; wxOver = 0; wxScripted = false; for (bool& b : wxPOk) b = false; cfgRate = 150; cfgShareGap = 120; cfgMinLap = 12; cfgPerIp = 4; cfgSharedMax = 200; perIpLoopback = false; dropped = 0; rateAddr.clear(); rateIp.clear(); lastShare.clear();
+}
+static int run(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     for (int i = 1; i < argc; i++) { std::string a = argv[i]; if (a == "--royale" || a == "--domination") return brs::run(argc, argv); }   // (5.0 one server for every mode)
     int port = DEFPORT, trackArg = 0; const char* tracksDir = nullptr; const char* eventsDir = nullptr; bool customOnly = false;
     for (int i = 1; i < argc; i++) {
@@ -520,9 +535,16 @@ int main(int argc, char** argv) {
     if (customOnly && CT.empty()) { fprintf(stderr, "--custom-only: no custom tracks\n"); return 2; }
     track = ((trackArg % nTracks()) + nTracks()) % nTracks(); if (customOnly && track < TRACKS) track = TRACKS;   // (no shared tracks yet: all of these are in the rotation)
     sock = openUdp(port); if (sock < 0) { fprintf(stderr, "cannot bind UDP port %d\n", port); return 1; }
+#ifdef FCF_IN_GAME
+    if (inGameUp) inGameUp(1);
+#else
     signal(SIGINT, [](int) { running = false; }); signal(SIGTERM, [](int) { running = false; });
+#endif
     say("Fog City Fury server: UDP port %d, protocol %d, %d laps, up to %d players", port, PROTO, laps, MAXP);
-    srand((unsigned)time(nullptr)); setPhase(cfgRoam ? ROAM : LOBBY, -1);
+#ifndef FCF_IN_GAME
+    srand((unsigned)time(nullptr));   // (in the game the dice are the game's)
+#endif
+    setPhase(cfgRoam ? ROAM : LOBBY, -1);
     double last = now(), lastSnap = 0; uint32_t tick = 0;
     while (running) {
         double t = now(), dt = t - last; last = t;
@@ -577,3 +599,9 @@ int main(int argc, char** argv) {
     }
     say("shutting down"); closeSock(sock); return 0;
 }
+#ifdef FCF_IN_GAME
+static int runInGame(int argc, char** argv, void (*up)(int)) { fresh(); brs::fresh(); inGameUp = up; return run(argc, argv); }   // (on the thread; back when stopped)
+static void stopInGame() { running = false; brs::running = false; }
+static void readyInGame() { running = true; brs::running = true; }   // (before the thread starts)
+}}   // namespace net::server
+#endif

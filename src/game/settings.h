@@ -105,7 +105,7 @@ namespace camp { static bool inStory(); }   // (5.0 campaign.h)
 static int liftTouch(); static const char* liftGoLabel();   // (6.2 interior_play.h)
 static void touchLayout() {
     { static int liftWas = 0; const int l = state == RACE ? liftTouch() : 0; if (l != liftWas) { liftWas = l; touchLaid = -1; } if (l == 2) liftGoLabel(); }
-    long long sig = (camp::inStory() ? 7000000000LL : 0) + (titlePage * 3 + titleSel) * 9000000000LL + (lessonOn ? 4000000000LL : 0) + (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
+    long long sig = (camp::inStory() ? 7000000000LL : 0) + (titlePage * 4 + titleSel) * 9000000000LL + (long long)lan::page * 2000000000LL + (lan::page ? lan::hostRow * 100000000LL : 0) + (lessonOn ? 4000000000LL : 0) + (long long)state * 100 + srvMode * 10 + optPage + (me.on ? (jet::isRiding() ? (jet::gunOut() ? 8 : 7) : 2) : 0) + (showdownOn ? 4 : 0) + (nc.on ? 5000 : 0) + (long long)uiW * 10000
                   + ((long long)touchHasAmmo() << 32) + ((long long)touchItems() << 59) + ((long long)careerToGrid() << 62) + ((long long)edTesting() << 36) + ((long long)edToolNow() << 37) + ((long long)selIsCustom() << 41) + ((long long)(voteOpen() && !voteMine()) << 33) + ((long long)shareOpen << 34) + ((long long)!shareList().empty() << 35)
                   + ((long long)optTouchSteer << 58) + ((long long)touchGunMenu << 42) + ((long long)(me.on ? me.gun : 0) << 43) + ((long long)[] { int m = 0; for (int g = 0; g < NGUNS; g++) if (haveGun(me, g)) m |= 1 << g; return m; }() << 47);
     static long long laidSig = -1; if (sig == laidSig && touchLaid >= 0) return;
@@ -188,7 +188,7 @@ static void touchLayout() {
         { int it = touchItems(); if (it & 3) { cAct((it & 4) ? "GHOST" : "SHIELD", W - 650, H - 250, 50, TA_ITEM, IC_NONE, TS_NITRO); if ((it & 3) == 3) cAct("SWAP", W - 650, H - 350, 34, TA_ITEMSEL); } }   // 2.9.8.3 the item you hold: tap to use; SWAP when you hold both
         break;
     case TITLE: if (titlePage == 3) { dpad(true, false); okBack("OK", "BACK"); break; } if (titlePage == 2) { dpad(true, false); okBack("SET", "BACK"); break; } if (titlePage == 1) { dpad(true, brRow == 3); okBack("GO", "BACK"); break; }   // (5.0 the battle royale's menu)
-        pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey(titleSel ? "RACING" : "ROYALE", W - 490, H - 110, 220, SDLK_RIGHT, TS_PLAIN, 84); pKey("ONLINE", W - 730, H - 110, 220, SDLK_o, TS_PLAIN, 84); if (!WEBGAME) pKey("HOW TO PLAY", W - 250, 24, 220, SDLK_h, optLesson ? TS_PLAIN : TS_GO, 64); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
+        pKey("PLAY", W - 250, H - 110, 220, SDLK_RETURN, TS_GO, 84); pKey(titleSel ? "RACING" : "ROYALE", W - 490, H - 110, 220, SDLK_RIGHT, TS_PLAIN, 84); pKey("ONLINE", W - 730, H - 110, 220, SDLK_o, TS_PLAIN, 84); if (!WEBGAME) pKey("LAN GAME", W - 490, 24, 220, SDLK_l, TS_PLAIN, 64); if (!WEBGAME) pKey("HOW TO PLAY", W - 250, 24, 220, SDLK_h, optLesson ? TS_PLAIN : TS_GO, 64); pKey("OPTIONS", 30, H - 110, 200, SDLK_F1); break;
     case CARSEL: dpad(true, true); okBack("OK", "BACK"); break;
     case GARAGE: dpad(true, false); okBack("DRIVE OUT", "TRACKS"); break;   // 2.9.8.3
     case CAMPMAP: if (camp::inStory()) okBack("ON", "SKIP"); else { dpad(true, true); okBack("GO", "TITLE"); } break;   // 3.6.10.40
@@ -214,6 +214,8 @@ static void touchLayout() {
         if (srvMode != 0) {   // typing: the phone's keyboard covers the bottom half, so these sit at the top
             pKey("OK", W / 2 + 20, 236, 220, SDLK_RETURN, TS_GO); pKey("CANCEL", W / 2 - 240, 236, 220, SDLK_ESCAPE); break;   // (under the field)
         }
+        if (lan::page) {   // (6.3 the LAN pages: rows are tapped)
+            pKey(lan::page == 2 ? "OPEN" : "GO", W - 250, H - 100, 220, SDLK_RETURN, TS_GO, 80); pKey("BACK", 30, H - 100, 170, SDLK_ESCAPE, TS_PLAIN, 80); pKey("NAME", 220, H - 100, 160, SDLK_n, TS_PLAIN, 80); break; }
         // the list fills the width: its rows are tapped (once to pick, again to join: see touchDown); the buttons go underneath
         pKey("JOIN", W - 250, H - 100, 220, SDLK_RETURN, TS_GO, 80); pKey("BACK", 30, H - 100, 170, SDLK_ESCAPE, TS_PLAIN, 80);
         pKey("ADD", 220, H - 100, 160, SDLK_a, TS_PLAIN, 80); pKey("NAME", 400, H - 100, 160, SDLK_n, TS_PLAIN, 80); pKey("REMOVE", 580, H - 100, 190, SDLK_DELETE, TS_STOP, 80);

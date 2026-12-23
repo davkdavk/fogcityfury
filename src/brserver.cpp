@@ -24,7 +24,7 @@ using namespace net;
 namespace brs {
 #endif
 static int cfgMode = 0; static bool cfgGauntlet = true; static uint16_t domScore[2] = {}; static uint8_t domWinner = NOBODY, duelNo = 0;   // (5.0 --nogauntlet: downed is out, as Pub Dick's BG was)
-static const int DOM_WIN = 300;
+static const int DOM_WIN = 300; static bool cfgWhenReady = false;   // (6.3 --whenready: no clock till everyone here is ready, a LAN game's lobby)
 static int cfgBase = 0; static bool cfgFixedMode = false;   // (5.0 the mode when nobody votes; --fixedmode: no mode votes)   // (5.0 0 the battle royale, 1 domination: told to the games in BrState::mode and the list in Info::laps, 100 + it)
 
 struct Person {
@@ -191,8 +191,9 @@ static void step(double dt) {
     if (stage == BR_LOBBY) {
         if (ppl < cfgMin) lobbyT = -1;
         else {
-            if (lobbyT < 0) { lobbyT = cfgLobby; say("the drop in %.0f seconds", cfgLobby); }
             bool all = true; for (auto& p : P) if (p.used && !p.ready) all = false;
+            if (cfgWhenReady && !all) { lobbyT = -1; return; }
+            if (lobbyT < 0) { lobbyT = cfgLobby; say("the drop in %.0f seconds", cfgLobby); }
             if (all && lobbyT > cfgReady) lobbyT = cfgReady;
             lobbyT -= dt; if (lobbyT <= 0) { startMatch(); sendNames(); }
         }
@@ -227,6 +228,7 @@ static void usage() {
            "  --nobots       no bots: only the people here\n"
            "  --min N        people needed before the drop counts down (default 1)\n"
            "  --lobby S      seconds from enough people to the drop (default 45; 5 once everyone is ready: --ready S)\n"
+           "  --whenready    no clock in the lobby: the drop is when everyone there is ready\n"
            "  --over S       seconds the winner is shown before the lobby (default 12)\n"
            "  --track N      always this island (0 Hilltop Heights, 1 Bayside Breaker, 5 Lagoon Loop, 4 Harbour Deep)\n"
            "  --rate N       state packets a second (default 15)\n"
@@ -234,7 +236,14 @@ static void usage() {
            "  --seed N       the matches' seeds from N (tests)\n"
            "  --quiet        no log\n", BR_PORT, BR_MAX);
 }
+#ifdef FCF_IN_GAME
+static void fresh() {   // (server.cpp's fresh)
+    cfgMode = cfgBase = 0; cfgGauntlet = true; domScore[0] = domScore[1] = 0; domWinner = NOBODY; duelNo = 0; cfgWhenReady = cfgFixedMode = false; for (Person& p : P) p = Person(); for (Slot& s : S) s = Slot(); players = 0; winner = host = -1; track = weather = 0; cfgPlayers = BR_MAX; cfgMin = 1; cfgTrack = -1; seed = cfgSeed = tick = 0; stage = BR_LOBBY; matchT = 0; lobbyT = -1; overT = 0;
+    cfgLobby = 45; cfgReady = 5; cfgOver = 12; cfgTimeout = 6; cfgRate = 15; cfgMaxMatch = 1200; quiet = false; cfgBots = true; memset(opened, 0, sizeof opened); memset(grants, 0, sizeof grants); ngrants = 0; matches = 0; snprintf(srvName, sizeof srvName, "BATTLE ROYALE");
+}
+#else
 static void onSignal(int) { running = false; }
+#endif
 
 #ifdef FCF_ONE_SERVER
 int run(int argc, char** argv) {
@@ -247,7 +256,7 @@ int main(int argc, char** argv) {
         if (a == "--port" && more) port = atoi(argv[++i]);
         else if (a == "--name" && more) snprintf(srvName, sizeof srvName, "%s", argv[++i]);
         else if (a == "--players" && more) cfgPlayers = std::max(2, std::min(BR_MAX, atoi(argv[++i])));
-        else if (a == "--nobots") cfgBots = false;
+        else if (a == "--nobots") cfgBots = false; else if (a == "--whenready") cfgWhenReady = true;
         else if (a == "--min" && more) cfgMin = std::max(1, std::min(BR_MAX, atoi(argv[++i])));
         else if (a == "--lobby" && more) cfgLobby = std::max(0.0, atof(argv[++i]));
         else if (a == "--ready" && more) cfgReady = std::max(0.0, atof(argv[++i]));
@@ -266,7 +275,11 @@ int main(int argc, char** argv) {
     }
     for (char* c = srvName; *c; c++) *c = (char)toupper((unsigned char)*c);
     net::init(); sock = openUdp(port); if (sock < 0) { printf("cannot open UDP port %d\n", port); return 1; }
+#ifdef FCF_IN_GAME
+    if (inGameUp) inGameUp(1);
+#else
     signal(SIGINT, onSignal); signal(SIGTERM, onSignal);
+#endif
     say("fogcityfury-server (%s) \"%s\" on UDP %d: %d places a match%s, the drop %.0f s after %d %s in", cfgMode ? "domination" : "battle royale", srvName, port, cfgPlayers, cfgBots ? " (bots fill the rest)" : "", cfgLobby, cfgMin, cfgMin == 1 ? "player is" : "players are");
     double last = now(), sendAcc = 0, namesAcc = 0; uint8_t buf[2048]; sockaddr_in from;
     while (running) {

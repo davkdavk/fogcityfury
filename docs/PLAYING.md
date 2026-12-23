@@ -69,6 +69,17 @@ can be changed in **Options** (F1).
 
 Up / Down / Left / Right move around, **Enter** (pad A) chooses, **Esc** (pad B) goes back.
 
+### A game on your own network
+
+**LAN GAME** on the title screen (L), for players on the same Wi-Fi or cable. Nobody needs an internet server.
+
+- One player picks **HOST A GAME**: a race, free roam, the battle royale or domination, then OPEN THE LOBBY.
+- The others open LAN GAME too. The host's game shows up in the list by itself; pick it and press Enter.
+- It starts when everyone is ready. The game lasts as long as the host is in it. Everyone needs the same version.
+- Windows may ask the host whether to let the game through the firewall: allow it on private networks.
+- Not in the list? The host's lobby shows its address. The others add it under ONLINE (O, then A). Some guest Wi-Fi
+  keeps devices apart, and then neither way works.
+
 ### Touch screens
 
 On Android the buttons are always on screen; on a Windows or Linux touch screen they appear the moment
