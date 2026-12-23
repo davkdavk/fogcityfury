@@ -508,7 +508,7 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
             M4 G10[2][10]; for (int h = 0; h < 2; h++) for (int i = 0; i < skin::GPU_NB; i++) G10[h][i] = S[HALF[h][i]];
             if (!lit) drawGear(p, gearOn(f), G10); else { memcpy(gearS[slot], G10, sizeof G10); gearHas[slot] = gearOn(f); gearAt[slot] = T; } }
         if ((f.bag & 8) && !f.headOff && len(f.pos - camPos) < 120) {   // 5.8.0 the IR goggles worn, their lenses glowing while on
-            buildGoggles(); const bool on = f.goggles && f.alive; p.m4("uModel", S[6]); gogFrame.draw();
+            buildGoggles(); const bool on = f.goggles && f.alive; p.m4("uModel", S[6]); gogFrame.draw(); if (lit && &f == &me) { const V3 fw = norm(skin::xfD(S[6], V3(0, 0, 1))); kit::faceAt(xfP(S[6], headC) + fw * 0.11f, fw); }   /* (6.2.1 the cone is the face's) */
             if (lit && on) p.f1("uBrake", 0.85f); (on ? gogLensOn : gogLensOff).draw(); if (lit && on) p.f1("uBrake", 0); stats.goggles++; }
         if (glassTris && len(f.pos - camPos) < 70) {   // 5.6.0 inside the glass: the spine, the vessels, the heart beating at the fight's pace, two cogs turning with it
             buildInner();

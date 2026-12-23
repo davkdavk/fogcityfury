@@ -334,10 +334,12 @@ namespace kit { static void step(float dt); static void call(Fighter& f, V3 at);
 static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, you shoot the nearest one standing in the head with the sniper)
 static bool cliGear = false;   // (5.6.1 tests: --gear, everyone in all four pieces of armour, once they are on their feet)
 // 5.8.3 (the user: "make the suppressor and ir sight come on the higher grade weapons you find rather than a pickup"):
-// a rare gun or better comes suppressed, a legendary one with an IR scope too; they go with the gun (bag 4 and 2 now
+// a rare gun or better comes suppressed (6.2.1 the IR is the goggles'); it goes with the gun (bag 4 and 2 now
 // only --supp and --optic 2). J the suppressor on or off, U the sight (the holo you found, the gun's IR, or none)
 static bool gunSupp(const Fighter& f) { return (f.bag & 4) || (f.gun != G_FISTS && f.gun != G_LAUNCHER && f.rar[f.gun] >= R_RARE); }   // (bag 4: --supp, whatever's in hand)
-static bool gunIR(const Fighter& f) { return (f.bag & 2) || (f.gun != G_FISTS && f.gun != G_LAUNCHER && f.rar[f.gun] >= R_LEGEND); }   // (bag 2: --optic 2)
+// 6.2.1 (the user: "if you have IR goggles, it only makes sense that scopes have IR. make IR goggles the only source of IR"): the
+// goggles do it, on whatever sight is on the gun; no gun brings its own any more
+static bool gunIR(const Fighter& f) { return (f.bag & 2) || ((f.bag & 8) && f.gun != G_FISTS && f.gun != G_LAUNCHER); }   // (bag 2: --optic 2)
 static int opticOn(const Fighter& f) { return f.optic == 2 ? (gunIR(f) ? 2 : (f.bag & 1) ? 1 : 0) : f.optic == 1 && !(f.bag & 1) ? 0 : f.optic; }   // (the sight in use: an IR the gun in hand hasn't falls back to your holo)
 static bool suppressed(const Fighter& f) { return f.gun != G_FISTS && f.gun != G_LAUNCHER && gunSupp(f) && (f.bot || f.suppressor); }   // (bots keep theirs on)
 static int cliOptic = -1; static bool cliSupp = false; static float cliStrike = -1;   // (5.7.0 tests: --optic N and --supp on you; --strike S: S seconds in, an airstrike on the nearest one standing)

@@ -136,6 +136,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 5.8.7 | The gauntlet map set on the menu; curved corners and lined-up textures in the painter | gauntlet.h, hud.h, input.h, settings.h, fcf_texpaint.cpp | done |
 | 6.0 | Quicker loading; the engine in layers, standing without the game; a second small game; a new website | src/, engine/a12.h, examples/island, tools/dev.py, site/ | done |
 | 6.1 | Buildings you can walk into, every floor; loot indoors, bots upstairs; the battle royale balanced; a how to play | towers.h, br.h, foot.h, scene.h, lesson.h, editor.h, tests/br_balance.py | done |
+| 6.2.1 | Longer rounds, lasers, sniper Wardens, cars that wreck, smashing glass, lift buttons, humming loot, reactive gauntlet water | laser.h, brwardens.h, brcars.h, glass.h, interior_play.h, q2pool.h, q2water.h, br.h | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

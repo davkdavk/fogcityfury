@@ -5098,7 +5098,7 @@ def the_gauntlet_closes_at_the_second_to_last_phase():
 @test
 def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds():
     """5.8.3. The suppressor and IR scope come on the better guns you find, not as pickups (the user: "make the supressor
-    and ir sight come on the higher grade weapons"): rare and better suppressed, legendary with an IR scope too. The
+    and ir sight come on the higher grade weapons"): rare and better suppressed, heat in a scope from the goggles alone (6.2.1). The
     gauntlet's bots take ways down off ledges, hop kerbs, get guns they can walk to, and give up a goal they can't reach
     (the user: "allow bots to jump from ledges in gauntlet"; on their own map they "dont know where to go"). Night three
     matches in four, mostly wet weather, the rings a fifth longer. The goggles' cone rounded at its end. The winner's feet
@@ -5106,7 +5106,7 @@ def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds(
     a squelch, sparks, a charge and a heal."""
     ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); gt = open(os.path.join(ROOT, "src", "game", "gauntlet.h")).read()
     sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); nv = open(os.path.join(ROOT, "src", "actors", "nav.h")).read()
-    check("f.rar[f.gun] >= R_RARE" in ft and "f.rar[f.gun] >= R_LEGEND" in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, the IR scope on legendary ones, neither lying about")
+    check("f.rar[f.gun] >= R_RARE" in ft and "(f.bag & 8) && f.gun != G_FISTS" in ft and "R_LEGEND && me.optic" not in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, heat in the scopes only with the goggles (6.2.1), neither lying about")
     check("if (f.cheer > 0.02f) { in = FootIn();" in ft, "no moving while the winner dances")
     check("h % 4 != 0" in br and "u < 0.15f ? W_CLEAR" in br and "{ 210, 80, 560, 1 }" in br, "night three in four, clear one in seven, the rings longer")
     check("reach = uIRApex.w*(0.22 + 0.78*(1.0 - rel*rel))" in sh, "the goggles' cone rounded at its end")
@@ -6194,6 +6194,20 @@ def battle_royale_cars_blow_up_with_you_in_them():
 def rain_falls_where_you_are():
     """6.2 (the user: "rain needs to actually have raindrops coming down"): on foot, far from the car."""
     d = sim("--track", 1, "--state", 3, "--weather", 1, "--press", "0.05:G", "--footat", 300, 300, 0, seconds=2); check(d["rainDrops"] > 1000, "streaks round you", d["rainDrops"])
+
+
+
+@test
+def loot_boxes_hum():
+    """6.2.1 (the user: "boxes need to have an audible hum when you are near the building they are in"): heard near one in a
+    match, silent up in the plane; and it is a sound, not a number."""
+    d = sim("--br", "--brnearveh", 0, seconds=100); check(d["hum"][0] > 0.01 and d["hum"][4] >= 0, "a box near by hums", d["hum"])
+    d = sim("--br", seconds=10); check(d["hum"][0] == 0, "none heard from the plane", d["hum"])
+    f = os.path.join(tempfile.gettempdir(), "fcf_hum.wav"); lv = []
+    for h in ("0", "0.5"):
+        subprocess.run([BIN, "--wav", f, "3"], env=dict(os.environ, FCF_HUM=h), capture_output=True, timeout=60)
+        with wave.open(f) as w: n = w.getnframes(); a = struct.unpack("<%dh" % (n * 2), w.readframes(n))[n:]; lv.append(math.sqrt(sum(v * v for v in a) / len(a)) / 32768)
+    check(lv[1] > lv[0] + 0.02 and lv[1] < 0.4, "heard, and not loud", lv)
 
 
 if __name__ == "__main__":

@@ -398,6 +398,7 @@ static void update(float dt) {
         }
     }
     acoustics(dt);   // (4.4 the place you're in, for the reverb)
+    snd.hum = 0; if (state == RACE && br::on) br::hum();   // (6.2 the loot boxes)
     // --- weather: rain around the car, spray off the road, lightning ---
     // 6.2 (the user: "rain needs to actually have raindrops coming down") round whoever you are: on foot it still fell round the car,
     // wherever that had been left, so a whole battle royale had wet roads and no rain. And it stops at what it lands on: a roof keeps you dry
