@@ -12,7 +12,7 @@ namespace q2 {
 namespace pool {
 static const bool LITE = World::LITE;   // (phones and the web: squares twice as wide, half the steps, no look at the picture behind)
 static const float CELL = LITE ? 0.5f : 0.25f, DT = LITE ? 1 / 30.0f : 1 / 60.0f; static const int MAXN = LITE ? 64 : 128;
-static const float NEAR = 45, SPEED = 2.2f, HMAX = 0.30f, STILL = 0.0006f;   // (m: further than this from the camera a pool is left alone; a ripple's speed, m/s; the most a surface moves; under this it is still)
+static const float CLOSE_BY = 45, SPEED = 2.2f, HMAX = 0.30f, STILL = 0.0006f;   // (m: further than this from the camera a pool is left alone; a ripple's speed, m/s; the most a surface moves; under this it is still)
 struct Exit { V3 in, out; };   // a way out for a swimmer: in the water at its edge, and the floor beside it
 struct Pool {
     uint32_t ct = C_WATER; float y = 0, x0 = 0, z0 = 0, x1 = 0, z1 = 0, c = CELL, layer = 0; int nx = 0, nz = 0, cells = 0;
@@ -84,7 +84,7 @@ static void ensure() { if (loaded && gen != mapGen) build(); }
 // the pools near `cam` stepped (none disturbed: nothing done)
 static void step(float dt, V3 cam) {
     ensure(); if (!loaded) return;
-    for (Pool& P : pools) { if (!P.awake) continue; if (away(P, cam) > NEAR) { still(P); continue; }
+    for (Pool& P : pools) { if (!P.awake) continue; if (away(P, cam) > CLOSE_BY) { still(P); continue; }
         P.acc = std::min(P.acc + dt, 4 * DT); while (P.acc >= DT - 1e-5f && P.awake) { P.acc -= DT; tick(P); } }
 }
 // ---- drawn: after everything solid (scene.h), so whoever is in it is seen through it
