@@ -523,7 +523,8 @@ vec3 indoorAmb(vec3 a, vec3 n){   // (inside: the sky only through the windows, 
 #endif
 float shadow(vec3 wp, vec3 n){
 #ifdef FCF_GLAPI
-  gWP = wp; gIn = uZones > 0 ? indoorK(wp) : 0.0;
+  gWP = wp; gIn = uZones > 0 ? indoorK(wp + n*0.22) : 0.0;   // (6.2 from just off the surface: a building's outside wall is outdoors, however near the room. The user: "dark buildings dont need to be black on the outside")
+ 
   if(gIn > 0.5 && gDay < 0.5){ gSun = 0.0; return 0.0; }   // (4.4 well inside a room: no sun, and not the ray tracer's speckled guess at it; the probes and lamps light it)
 #endif
 )" FCF_GLSL_RT_SHADOW R"(
@@ -714,7 +715,7 @@ void main(){ vec3 d = normalize(uCamF + uCamR*vNdc.x*uTan.x + uCamU*vNdc.y*uTan.
 
 // terrain, road, buildings and props. vMat: 0 terrain 1 road 2 building wall 3 flat 4 checker 5 hazard stripes
 static const char* FS_WORLD = R"(
-in vec3 vP, vN, vC; in vec2 vUV; in float vMat;
+in vec3 vP, vN, vC; in vec2 vUV; in float vMat; uniform float uFade;   // (6.2 a building's far shell fading off its real one, scene.h tws)
 uniform sampler2DArray uFacade; uniform float uFacadeOn, uWallTex, uIntBase;   // (3.8.3 uWallTex: the walls' textures are in it, layers 12 on: a PC)   // 3.6.10.57 the façades' layers (facades.h): 1 where they're made (not the 360)
 uniform vec4 uKeySt;         // the backstreet to the key warehouse: x0, z0, x1, z1 (all zero if there is none)
 #ifdef FCF_HIGH
@@ -1191,7 +1192,7 @@ void main(){
   if(uCarFeet > 0 && n.y > 0.6) col *= 1.0 - 0.62*carContact(vP);   // (4.5.2 the car's contact shadow on the ground under it)
   if(uCamIn > 3.5 && uCamIn < 4.5) col = amb; else if(uCamIn > 4.5 && uCamIn < 5.5) col = alb; else if(uCamIn > 5.5 && uCamIn < 6.5) col = refl + emis; else if(uCamIn > 6.5 && uCamIn < 7.5) col = alb*(uSunCol*ndl*sh + headlights(vP, n));   // (FCF_DEBUG_INDOOR=4 ambient, 5 albedo, 6 reflections, 7 sun and headlights)
 #endif
-  finish(applyFog(col, vP), alpha);
+  finish(applyFog(col, vP), alpha*(1.0 - uFade));
 }
 )";
 

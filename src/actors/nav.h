@@ -4,7 +4,7 @@
 // way from where they are to any spot: the next corner to make for, round buildings, walls, parked cars' lots and
 // water. Paths are kept per walker and looked up again a few times a second.
 #pragma once
-namespace q2 { static bool ladderBox(int i, V3* lo, V3* hi); static bool liftBox(int i, V3* lo, V3* hi, V3* move); }   // (5.0.5 q2level.h)
+namespace q2 { static bool ladderBox(int i, V3* lo, V3* hi); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static bool badFloor(V3 fl); }   // (5.0.5 q2level.h; 6.2 q2pool.h: a floor under deep water, slime or lava)
 namespace nav {
 static const float CS = 0.6f, CH = 0.2f, HALF_SIZE = 132.0f, AGENT_R = 0.45f, AGENT_H = 1.9f, CLIMB = 0.8f;
 static dtNavMesh* mesh = nullptr; static dtNavMeshQuery* query = nullptr; static V3 site(1e9f, 0, 1e9f); static bool ok = false;
@@ -100,7 +100,10 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
             rcMarkWalkableTriangles(&ctx, 46.0f, g.v.data(), (int)g.v.size() / 3, mine.data(), (int)areas.size(), areas.data());
             if (!rcRasterizeTriangles(&ctx, g.v.data(), (int)g.v.size() / 3, mine.data(), areas.data(), (int)areas.size(), *hf, wc)) break;
             rcFilterLowHangingWalkableObstacles(&ctx, wc, *hf); rcFilterLedgeSpans(&ctx, wh, wc, *hf); rcFilterWalkableLowHeightSpans(&ctx, wh, *hf);
-            if (!rcBuildCompactHeightfield(&ctx, wh, wc, *hf, *chf) || !rcErodeWalkableArea(&ctx, wr, *chf) || !rcBuildDistanceField(&ctx, *chf)) break;
+            if (!rcBuildCompactHeightfield(&ctx, wh, wc, *hf, *chf) || !rcErodeWalkableArea(&ctx, wr, *chf)) break;
+            if (q2) for (int z = 0; z < chf->height; z++) for (int x = 0; x < chf->width; x++) { const rcCompactCell& cc = chf->cells[x + z * chf->width]; for (unsigned s = cc.index; s < cc.index + cc.count; s++)   // 6.2 no way for a walker over the bottom of a pool, nor through slime or lava
+                if (chf->areas[s] != RC_NULL_AREA && q2::badFloor(V3(chf->bmin[0] + (x + 0.5f) * cS, chf->bmin[1] + chf->spans[s].y * cH, chf->bmin[2] + (z + 0.5f) * cS))) chf->areas[s] = RC_NULL_AREA; }
+            if (!rcBuildDistanceField(&ctx, *chf)) break;
             if (!rcBuildRegions(&ctx, *chf, B, 12, 40) || !rcBuildContours(&ctx, *chf, 1.3f, (int)(14.0f / cS), *cs) || !rcBuildPolyMesh(&ctx, *cs, 6, *pm)) break;
             out.fail = false; if (pm->npolys == 0) break;   // (nothing to stand on in this tile: fine)
             for (int i = 0; i < pm->npolys; i++) pm->flags[i] = 1;
@@ -121,7 +124,7 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
                         V3 e = Bv - A; e.y = 0; const float L = len(e); if (L < 0.6f) continue; V3 n = norm(V3(e.z, 0, -e.x)); const V3 mid = (A + Bv) * 0.5f; if (dot(n, mid - cen) < 0) n = n * -1.0f;
                         for (float s = std::min(1.0f, L * 0.5f); s < L; s += 2.0f) { const V3 m = A + (Bv - A) * (s / L); bool near = false; for (const V3& t : took) if (flatDist(t, m) < 2.5f && fabsf(t.y - m.y) < 1.0f) near = true; if (near) continue;
                             if (W.ctRay(V3(m.x, m.y + 0.9f, m.z), n, 1.7f) < 1.65f) continue;   // (a wall: no way off here)
-                            const V3 o = m + n * 1.3f; const float fl = W.ctFloor(o.x, o.z, m.y - 1.2f); const float drop = m.y - fl; if (drop < 1.3f || drop > 9.0f) continue;
+                            const V3 o = m + n * 1.3f; const float fl = W.ctFloor(o.x, o.z, m.y - 1.2f); const float drop = m.y - fl; if (drop < 1.3f || drop > 9.0f || q2::badFloor(V3(o.x, fl, o.z))) continue;
                             const float a[6] = { m.x - n.x * 0.25f, m.y, m.z - n.z * 0.25f, o.x, fl, o.z }; for (float f : a) ov.push_back(f); orad.push_back(0.9f); odir.push_back(0); oarea.push_back(0); ofl.push_back(2); oid.push_back((unsigned)(Q2_DROP + out.drops)); out.drops++; took.push_back(m); } } } }
             dtNavMeshCreateParams p; memset(&p, 0, sizeof p);
             p.verts = pm->verts; p.vertCount = pm->nverts; p.polys = pm->polys; p.polyAreas = pm->areas; p.polyFlags = pm->flags; p.polyCount = pm->npolys; p.nvp = pm->nvp;

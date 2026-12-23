@@ -13,6 +13,7 @@ static void rippleWakes() {
     V3 a = avatarPos(); if (me.on && a.y < 0.6f && !jet::isRiding() && (!me.swim || me.vel.x * me.vel.x + me.vel.z * me.vel.z > 0.5f)) ripple::add(a.x, a.z, me.swim ? 0.12f : 0.3f);   // (5.4.1 swimming: a smaller ring, none floating still, where it pushed the same spot down)   // (3.6.10.34 not sat on the jetski: its wake is wake::)
 }
 static float fullSayT = 0; static int ghostPasses = 0, carTouches = 0;   // (2.9.8.3 "ROCKETS FULL" now and then, not every frame)
+static int rainDrops = 0;   // (6.2 tests: streaks let fall)
 static void update(float dt) {
     PROF("update (all)");
     secret::step(dt);
@@ -61,7 +62,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt); physStep(dt); interiorStep(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2step(dt); q2w::step(dt); physStep(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time
@@ -397,21 +398,27 @@ static void update(float dt) {
         }
     }
     acoustics(dt);   // (4.4 the place you're in, for the reverb)
+    snd.hum = 0; if (state == RACE && br::on) br::hum();   // (6.2 the loot boxes)
     // --- weather: rain around the car, spray off the road, lightning ---
-    bool covered = W.dry(player.pos.x, player.pos.z);   // in the undersea tunnel: no rain
-    if (covered) snd.rain *= 0.15f;
-    if (driving && wx().rain > 0 && !covered) {
-        V3 wind(wx().wind * 13, 0, wx().wind * 5); float rn = wx().rain, dim = W.def->night > 0.5f ? 0.55f : 1.5f; rainRel = player.vel * 0.75f;
-        int n = (int)(1500 * rn * dt + grng.f());                                // many thin streaks, not a few fat ones
+    // 6.2 (the user: "rain needs to actually have raindrops coming down") round whoever you are: on foot it still fell round the car,
+    // wherever that had been left, so a whole battle royale had wet roads and no rain. And it stops at what it lands on: a roof keeps you dry
+    const bool rainFoot = footView(); const V3 rainC = rainFoot ? (shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0) : player.pos, rainV = rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
+    const bool rainIn = rainFoot && (otherWorld(rainC) || interior::zoneOf(rainC) >= 0);
+    bool covered = W.dry(rainC.x, rainC.z) || rainIn;   // in the undersea tunnel: no rain   (nor, 6.2, heard as loud indoors)
+    if (covered) snd.rain *= rainIn ? 0.35f : 0.15f;
+    if (driving && wx().rain > 0 && !(covered && !rainIn) && !(rainFoot && otherWorld(rainC))) {
+        V3 wind(wx().wind * 13, 0, wx().wind * 5); float rn = wx().rain, dim = W.def->night > 0.5f ? (rainFoot ? 1.7f : 0.7f) : rainFoot ? 2.3f : 1.7f; rainRel = rainV * 0.75f;
+        const float R = rainFoot ? 17.0f : 24.0f; int n = (int)((rainFoot ? 2500 : 1700) * rn * dt + grng.f());                                // many thin streaks, not a few fat ones
         for (int i = 0; i < n; i++) {
-            V3 c = player.pos + player.vel * 0.45f + V3(grng.r(-24, 24), grng.r(1.5f, 16), grng.r(-24, 24));
+            V3 c = rainC + rainV * 0.45f + V3(grng.r(-R, R), grng.r(1.5f, rainFoot ? 12.0f : 16.0f), grng.r(-R, R));
             float vy = -27 - grng.f() * 8; if (W.dry(c.x, c.z)) continue;   // (none falling inside the tunnel)
-            spawn(c, V3(wind.x, vy, wind.z), 0.42f, 0.2f, 0, V3(0.20f, 0.24f, 0.31f) * dim, 0.5f, 1, 0, 4.5f);
+            const V3 land = c + V3(wind.x, vy, wind.z) * 0.2f; const float top = std::max(0.0f, W.ground(land.x, land.z, rainC.y + 220)); if (c.y < top + 0.5f) continue;   // (under a roof: dry)
+            spawn(c, V3(wind.x, vy, wind.z), std::min(0.42f, (c.y - top) / -vy), 0.2f, 0, V3(0.20f, 0.24f, 0.31f) * dim, 0.5f, 1, 0, 4.5f); rainDrops++;
         }
         n = (int)(230 * rn * dt + grng.f());                                     // drops bursting on the ground
         for (int i = 0; i < n; i++) {
-            float x = player.pos.x + player.vel.x * 0.5f + grng.r(-17, 17), z = player.pos.z + player.vel.z * 0.5f + grng.r(-17, 17), g = W.ground(x, z, player.pos.y + 1); if (g < 0) g = 0;
-            if (W.dry(x, z)) continue;   // (no splashes on the tunnel's road)
+            float x = rainC.x + rainV.x * 0.5f + grng.r(-14, 14), z = rainC.z + rainV.z * 0.5f + grng.r(-14, 14), g = W.ground(x, z, rainC.y + 220); if (g < 0) g = 0;
+            if (W.dry(x, z) || g > rainC.y + 3) continue;   // (no splashes on the tunnel's road, nor on roofs over your head)
             spawn(V3(x, g + 0.04f, z), V3(0, 1.1f, 0), 0.17f, 0.045f, 0.9f, V3(0.75f, 0.80f, 0.90f), 0.32f, 0, 0);
         }
     }

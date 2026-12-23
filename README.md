@@ -88,23 +88,27 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.1
+## What's new in 6.2.1
 
-- **You can go into the buildings.** The painted-on windows are gone from the blocks, flats, painted houses, neon and glass
-  towers: behind the glass are real rooms, on every floor, with stairs, a lift and a way onto the roof. Hundreds of them on
-  each of the big islands, many with a shop at street level. Shops, sheds, cabins and container yards are as they were.
-  - Rooms are lit by the day through their windows. Crates and drums inside can be knocked about.
-  - Only the buildings near you are drawn in full, so the towns take less memory than before, not more.
-- **The battle royale's loot is indoors.** One or two crates in a building. About a third have no power: pitch black inside,
-  unless you have the IR goggles. On the biggest islands there are more buildings than crates, so some are empty.
-- **Bots use the buildings.** They go in by the door, climb for loot, and come back out. A bot with a sniper rifle sometimes
-  picks a hidden spot or a roof, waits there, and moves on when it's found.
-- **A fairer battle royale.** Measured over 12 matches between bots:
-  - The fog and falls take 3 people a match, down from 9.
-  - 18% fall without ever having a gun, down from 27%.
-  - The SMG and shotgun make 16% of the kills, up from 9%. The rocket launcher and sniper rifle make fewer.
-- **How to play.** On the front menu, press Down or H: a lesson at the wheel, one thing at a time, and a page on each mode.
-- **The editor shows which buildings can be used.** Press B for a colour over each plot.
+- **Longer battle royale rounds.** A match takes about eleven and a half minutes, up from eight. Most of the extra comes
+  before the first two rings, so there is time to explore, and few people fall without finding a gun.
+- **Loot boxes hum.** You hear one from outside its building. The hum gets louder and quicker as you get nearer, and a better
+  box has a higher note.
+- **The sniper rifle fires a laser,** each player's in their own colour. A shot to a chest with no armour on it can set it
+  alight, and then the body blows up like a rocket. If it's you, you see it all, now and then in slow motion.
+- **IR goggles are the only way to see heat.** With them, every scope and sight you use can see it too: U switches it.
+  Legendary guns no longer bring their own. Their beam comes from your face now, and goes where it points.
+- **Sniper Wardens.** One or two jet down onto the rooftops every minute or two and shoot at anyone they can see. Bring one
+  down for its rifle. (Offline matches only.)
+- **Cars you can wreck.** They bump and shove each other, run people over, take damage, catch fire and blow up. Get out in
+  time, or you go with it.
+- **Windows smash** in the walk-in buildings when shot, blasted or run through, and stay broken.
+- **Lifts have buttons.** Press G to call one. Inside, choose the floor with the mouse wheel or Page Up and Page Down, then G.
+- **The gauntlet's water moves.** Each pool ripples off its own walls when people, shots or blasts disturb it. Lava and
+  slime hurt. Any water in your own maps does the same.
+- **Put right:** rain falls where you are, not only round your car. Buildings no longer change with a jump as you drop in.
+  Buildings with no power are dark inside only. Rails no longer cross the doorways of sheds.
+- **Online:** everyone needs 6.2.1, servers too. It does not play with 6.1.
 
 ## For developers and AI models
 

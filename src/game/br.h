@@ -14,6 +14,8 @@
 //
 // Everything that decides how a match goes uses grng and fixed steps, so a --sim run is the same every time.
 #pragma once
+namespace brc { static void step(float dt); static void reset(); static void json(FILE* o); static void hud(float Wd, float Hb); }   // (6.2 brcars.h)
+namespace brw { static void botShoot(Fighter& f, FootIn& in); static void step(float dt); static void reset(); static void json(FILE* o); static bool killing = false; }   // (6.2 brwardens.h)
 static void drawMap(float cx, float cy, float sc, bool cars);   // (hud.h)
 namespace br {
 static bool night = false;   // (5.7.2 this match is at night: start)
@@ -70,7 +72,7 @@ static V3 domGoal(const Fighter& f); static void domStep(float dt); static bool 
 static bool ally(int a, int b) { return on && mode == 1 && a >= 0 && b >= 0 && a < NSLOT && b < NSLOT && a != b && team(a) == team(b); }
 struct Phase { float wait, shrink, r, dmg; };   // seconds before the fog moves, seconds it takes, the radius it closes to, health lost each half second in it
 // (1.1: the waits and closes four fifths of 1.0's, for Fog City Fury 3.6's automatic AK, grenades and quicker feet: fights end sooner, so the fog moves sooner)
-static const Phase PHASES[] = { { 96, 58, 560, 1 }, { 53, 43, 330, 2 }, { 43, 38, 190, 3 }, { 34, 31, 105, 5 }, { 26, 25, 50, 8 }, { 22, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
+static const Phase PHASES[] = { { 210, 80, 560, 1 }, { 100, 60, 330, 2 }, { 58, 44, 190, 3 }, { 36, 32, 105, 5 }, { 26, 25, 50, 8 }, { 24, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (6.2 the user: "the rounds are too short and theres not enough exploration time": 12 minutes to the last ring, not 9; the time is before the first two)   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
 static const int NPHASE = sizeof(PHASES) / sizeof(PHASES[0]);
 
 static int stage = S_OFF, phase = 0, track = 0, winner = -1, supplies = 0, cratesOpened = 0, fogDeaths = 0, landedN = 0, waterSaves = 0;
@@ -122,10 +124,11 @@ static void killed(int v, int by) {
     if (!on) return; freeCar(v); dropBody(fighters[v]); const Fighter& t = fighters[v]; char b[64]; static const char* GN[NGUNS] = { "FISTS", "PISTOL", "AK", "SMG", "SHOTGUN", "ROCKET", "SNIPER" };   // (5.0 freeCar: downed at the wheel, out, and the car stops)
     if (by >= 0 && by != v && fighters[by].gun == G_FISTS) fistDowns++; if (firstLandT >= 0 && matchT - firstLandT < 90) earlyDowns++;
     if (by >= 0 && by != v) snprintf(b, sizeof b, "%s  (%s)  %s", fighters[by].name, GN[fighters[by].gun % NGUNS], t.name);
+    else if (brw::killing) snprintf(b, sizeof b, "SNIPER WARDEN  %s", t.name);
     else { snprintf(b, sizeof b, "%s WAS TAKEN BY THE FOG", t.name); fogDeaths++; if (getenv("FCF_BRSTATS")) { const Brain& b = brain[v]; fprintf(stderr, "FOG %.0f id %d gun %d to edge %.0f phase %d shrinking %d room %d tower %d up %.0f sp %.1f anchor %.1f goal %.0f veh %d tg %d hp0 %d swim %d wedge %.1f at %.0f %.0f\n", T, v, bestGun(t), flatDist(t.pos, zoneC) - zoneR, phase, (int)shrinking, roomAt(t.pos, 0), towerAt(t.pos), t.pos.y - W.H(t.pos.x, t.pos.z), len(t.vel), b.anchorT, flatDist(t.pos, b.goal), b.veh, b.tg, (int)gnt::in(v), (int)t.swim, b.pinT, t.pos.x, t.pos.z); } }
     addFeed(b, v == 0 || by == 0);
     if (by == 0 && v != 0) { char k[48]; snprintf(k, sizeof k, "YOU DOWNED %s", t.name); say(k, SAY_GOOD, 1.6f); }
-    if (mode == 0 && !net && gnt::canTake(v)) { takeAt[v] = matchT + FALL_SHOW; return; }   // (5.0 downed once: the gauntlet; 5.6.0 once it has fallen: step)
+    if (mode == 0 && !net && gnt::canTake(v)) { takeAt[v] = matchT + FALL_SHOW + lz::extra(fighters[v]); return; }   // (5.0 downed once: the gauntlet; 5.6.0 once it has fallen: step)
     if (mode == 1) backAt[v] = matchT + DOM_BACK;   // (domination: back in a moment)
     if (v == 0) { myPlaceT = T; tone(160, 0.6f, 0.5f, 2, -60); }
 }
@@ -173,7 +176,7 @@ static void findRooms() {
     auto add = [&](V3 door, V3 in, bool tower) { Room r; r.door = door; r.in = in; r.tower = tower; const V3 q = door + in * 1.6f + V3(0, 1, 0); for (size_t z = 0; z + 10 < W.zones.size(); z += 11) if (fabsf(W.zones[z] - q.x) < 40 && fabsf(W.zones[z + 2] - q.z) < 40 && inZone(&W.zones[z], q, 0)) { r.zone = (int)(z / 11); break; } if (r.zone >= 0) rooms.push_back(r); };
     for (size_t i = 0; i + 5 < W.walkIns.size(); i += 6) { const float* w = &W.walkIns[i]; add(V3(w[0], w[1], w[2]), V3(w[3], 0, w[4]), false); }
     for (size_t i = 0; i + 7 < W.walkUps.size(); i += 8) { const float* w = &W.walkUps[i]; add(V3(w[0], w[2], w[1]), V3(w[3], 0, w[4]), true); }
-    for (size_t i = 0; i < rooms.size(); i++) if (grng.f() < (rooms[i].tower ? 0.2f : 0.33f)) { rooms[i].dark = true; g_zoneDark[rooms[i].zone] = 1; darkRooms++; }
+    for (size_t i = 0; i < rooms.size(); i++) if (grng.f() < (rooms[i].tower ? 0.2f : 0.33f) || getenv("FCF_ALLDARK")) {   /* (FCF_ALLDARK: tests) */ rooms[i].dark = true; g_zoneDark[rooms[i].zone] = 1; darkRooms++; }
 }
 static void layCrates() {
     reseed(1); crates.clear(); roofStash = 0; stashFloat = 0; roomCrates = towerCrates = 0; findRooms();
@@ -231,7 +234,7 @@ static void layLoot() {
 // Get out and it stays where you left it. In a car you can still be shot (through it); on a jetski you can shoot back.
 // Online each game says which one it is in (BrFoot::veh) and every game draws it with them
 enum VehKind { V_CAR, V_SKI };
-struct Veh { int kind = V_CAR, type = 0, paint = 0; V3 p; float yaw = 0; int rider = -1; bool wrecked = false; };   // rider: the fighter in it, -1 none
+struct Veh { int kind = V_CAR, type = 0, paint = 0; V3 p; float yaw = 0; int rider = -1; bool wrecked = false; static constexpr float HP = 300; float hp = HP, spin = 0, hurtT = 0; V3 vel; int hitBy = -1; };   // (6.2 hp: brcars.h; vel, spin: shoved)   // rider: the fighter in it, -1 none
 static std::vector<Veh> vehs; static int myVeh = -1;   // myVeh: the one we are in (ours, fighters[0])
 static int vehRides = 0, vehCars = 0, vehSkis = 0;      // test metrics
 static int cliNearVeh = -1;   // --brnearveh K (tests): once you have landed, set down beside vehicle K
@@ -580,6 +583,16 @@ static int gunFor(const Fighter& f, float d) {
         if (g == f.gun) s += 0.12f; if (s > bs) { bs = s; best = g; } }
     return best;
 }
+// 6.2 (the user: "boxes need to have an audible hum when you are near the building they are in") the nearest unopened box, heard
+// through walls and floors from about 38 m (one upstairs counts a little further): louder, and its throb quicker, the nearer;
+// a better box a higher note. Not up in the air, nor in the gauntlet; faint from a car
+static int humFrom = -1;
+static void hum() {
+    humFrom = -1; const int w = shdSpectate ? shdWatch : 0; if (!on || over() || stage == S_PLANE || w < 0 || w >= NSLOT || !fighters[w].alive || air(w) || gnt::in(w)) return; const V3 ear = earPos(); float bd = 38;
+    for (size_t i = 0; i < crates.size(); i++) { const Crate& c = crates[i]; if (c.openT >= 0 || c.falling) continue; const float dx = c.p.x - ear.x, dz = c.p.z - ear.z; if (dx * dx + dz * dz > bd * bd) continue; const float d = sqrtf(dx * dx + dz * dz) + 0.8f * fabsf(c.p.y - ear.y); if (d < bd) { bd = d; humFrom = (int)i; } }
+    if (humFrom < 0) return; const Crate& c = crates[humFrom]; const float k = 1 - bd / 38; snd.hum = (0.10f + 0.90f * k * k) * std::min(1.0f, k * 6) * (driving(w) ? 0.4f : 1.0f);
+    snd.humF = c.tier == 2 ? 196.0f : c.tier || c.supply ? 165.0f : 131.0f; snd.humB = 0.9f + 3.2f * k * k; V3 d(c.p.x - ear.x, 0, c.p.z - ear.z); const float L = len(d); const float yw = me.on || shdSpectate ? footYaw : player.yaw; snd.humP = L > 1.5f ? clampf(dot(d * (1 / L), V3(-cosf(yw), 0, sinf(yw))), -1, 1) : 0.0f;
+}
 static float lootValue(const Fighter& f, const Drop& d) {
     if (d.back > 0 || !canTake(f, d)) return 0;
     if (d.kind == D_MED) return f.hp < 35 ? 5.0f : f.hp < 60 ? 3.0f : f.hp < 90 ? 0.8f : 0.0f;
@@ -610,6 +623,7 @@ static float carClearAlong(V3 p, V3 dir, float look) {
     float gy = p.y;
     for (float d = 1.5f; d <= look; d += 1.5f) { const V3 c = p + dir * d; const float g = W.ground(c.x, c.z, gy + 1.6f);
         if (!overMap(c) || W.HW(c.x, c.z) < 0.4f || fabsf(g - gy) > 1.3f) return d - 1.5f;
+        for (const Veh& o : vehs) if (o.kind == V_CAR && fabsf(o.p.x - c.x) < 3 && fabsf(o.p.z - c.z) < 3 && flatDist(o.p, p) > 1.0f && flatDist(o.p, c) < 2.9f && fabsf(o.p.y - g) < 2) return d - 1.5f;   // (6.2 another car)
         { V3 q(c.x, g, c.z), vv; float imp = 0; if (W.collide(q, vv, 1.65f, imp) || solidAt(V3(c.x, g + 1.0f, c.z), false)) return d - 1.5f; }   // (what the car itself would hit: the same test, a little wider)
         gy = g; }
     return look;
@@ -622,7 +636,7 @@ static FootIn botCar(Fighter& f, float dt) {   // the step of a bot that is driv
     b.goalT = T; b.driveT += dt;
     if (dg < b.carBest - 8) { b.carBest = dg; b.carProgT = 0; } else b.carProgT += dt;
     const bool stuck = b.carRevN >= 4 || b.carProgT > 14;
-    if (!f.alive || v.wrecked || threat || dg < 28 || stuck || b.driveT > 75) { if (dg < 28) carArrived++; else if (stuck || b.driveT > 75) carBails++; botCarOut(f); return in; }
+    if (!f.alive || v.wrecked || (threat && (v.hp < 190 || fabsf(b.carSpd) < 6)) || dg < 28 || stuck || b.driveT > 75) { if (dg < 28) carArrived++; else if (stuck || b.driveT > 75) carBails++; botCarOut(f); return in; }
     carDriveT += dt;
     const V3 fw(sinf(v.yaw), 0, cosf(v.yaw)); const float spd = b.carSpd;
     // a few times a second it picks a heading: the way to the goal, as clear as it can see ahead, on the road if there is
@@ -765,7 +779,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     // who to fight: whoever is shooting at it, else the nearest in sight (looked for a few times a second, not every step)
     b.scanT -= dt;
     if (b.scanT <= 0) {
-        b.scanT = 0.22f + 0.03f * (f.id % 5); int best = -1; const bool nested = b.campT > 0 && b.nestIn; float bd = nested ? 115.0f : SIGHT;   // (6.1 in its nest it watches further out)
+        b.scanT = 0.22f + 0.03f * (f.id % 5); int best = -1; const bool nested = b.campT > 0 && b.nestIn; float bd = nested ? 115.0f : SIGHT * (mode == 0 ? 0.5f + 0.5f * clampf((matchT - 90) / 200, 0, 1) : 1.0f);   /* 6.2 early on they are looting, not hunting: they start on someone only close by */   // (6.1 in its nest it watches further out)
         for (int i = 0; i < players; i++) {
             const Fighter& o = fighters[i]; if (i == f.id || (!o.on && !driving(i)) || !o.alive || air(i) || ally(f.id, i)) continue; float d = flatDist(f.pos, o.pos);
             if (d > 7 && d < bd && !(f.bag & 8) && darkRooms) { const int r = roomAt(o.pos); if (r >= 0 && rooms[r].dark) continue; }   // (6.1 nobody sees far into a dark room without goggles)
@@ -856,6 +870,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     if (b.sideT > 0) mv = mv + V3(mv.z, 0, -mv.x) * (f.strafe * 1.3f);
     float L = len(mv); f.wantMove = L > 0.1f; if (L > 1) mv = mv * (1 / L); in.mx = mv.x; in.mz = mv.z;
     if (see && td < GUNS[f.gun].range * 0.9f && (f.gun != G_FISTS || td < 2.2f) && q3CheckAttack(f, q) && !(camping && (!b.nestIn || f.aimT < 0.5f || (T - q.sightT < 1.6f - 0.8f * q.skill && td > 30)))) in.fire = f.gun == G_SMG ? fmodf(T + f.id * 0.37f, 1.2f) < 0.7f : true;
+    if (!see && armed) brw::botShoot(f, in);   // (6.2 a sniper Warden on a roof)
     if (see && td < 1.7f && f.gun != G_FISTS) in.melee = fmodf(T + f.id * 0.29f, 1.1f) < 0.08f;   // 5.2.1 right on them with a gun: a punch now and then
     if (f.hurtT > 0 && !f.flinched) { f.flinched = true; if (f.rollCD <= 0 && grng.f() < 0.35f) in.roll = true; }
     if (f.hurtT <= 0) f.flinched = false;
@@ -906,7 +921,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     for (auto& a : ai) { a.dead = true; a.deadT = 1e9f; }   // (no racers: an island of people)
     player.pos = V3(HALF + 400, -50, HALF + 400); player.vel = V3(); carHidden = true;   // (your car is out of the way, out of sight)
     showdownOn = true; shdCut = true; shdPhase = SH_FIGHT; shdResult = false; shdSpectate = false; drops.clear(); rockets.clear(); shells.clear();
-    q3Reset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
+    brw::reset(); brc::reset(); q3Reset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
     for (float& t : takeAt) t = 0; shotPings.clear(); pingsNear = pingsFar = 0; for (float& t : pingAt) t = -9; on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; fistDowns = earlyDowns = fled = 0; firstLandT = -1; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
     layCrates(); layLoot(); bodyDrops = 0; vehCars = vehSkis = 0; layVehicles(); jet::leave();
     for (int i = 0; i < NSLOT; i++) {
@@ -1006,7 +1021,7 @@ static void domStep(float dt) {
         say(t == team(0) ? "YOUR SIDE WINS!" : "RED WINS", t == team(0) ? SAY_GOOD : SAY_WARN, 6); break; }
 }
 static void finish() { if (state != RACE) return; finished = true; shdResult = true; state = RESULTS; resultsT = 0; footMouseFire = false; }
-static void skip() { if ((stage == S_OVER && overT > 1.5f) || (!me.alive && me.deadT > 1.5f && takeAt[0] <= 0)) finish(); }
+static void skip() { if ((stage == S_OVER && overT > 1.5f) || (!me.alive && me.deadT > 1.5f + lz::extra(me) && takeAt[0] <= 0)) finish(); }
 static void step(float dt) {
     extraCars.clear();   // 5.1.7 (the user: "stop the ability to clip into the cars in BR") its cars are solid to walk into and stand on, as the race's are
     for (CutChute& c : cutChutes) { c.t += dt; c.v.y += (1.2f - c.v.y) * (1 - expf(-2.0f * dt)); c.v.x *= expf(-0.5f * dt); c.v.z *= expf(-0.5f * dt); c.p = c.p + c.v * dt; }   // 5.2.2 a cut canopy: no weight under it, it lifts and drifts
@@ -1020,7 +1035,7 @@ static void step(float dt) {
     for (int i = 0; i < players; i++) { Fighter& f = fighters[i]; const Brain& b = brain[i];   // 5.0.5 a bot at the wheel drives: the foot loop (showdown.h) passes over anyone not on foot, so its car never moved and it never got out
         if (f.bot && !f.remote && !f.on && b.veh >= 0 && b.veh < (int)vehs.size() && vehs[b.veh].rider == i && vehs[b.veh].kind == V_CAR) { const int k = b.veh; const V3 p0 = vehs[k].p; botCar(f, dt); botDriven += flatDist(p0, vehs[k].p); } }
     if (stage == S_PLANE) { bool any = false; for (int i = 0; i < players; i++) if (air_[i].ph == P_PLANE) any = true; if (!any) stage = S_FIGHT; }
-    stepVehicles(); gnt::step(dt); gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
+    brw::step(dt); stepVehicles(); brc::step(dt); gnt::step(dt); gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
     for (Crate& c : crates) {
         if (c.falling) { float g = W.ground(c.p.x, c.p.z, c.p.y); c.p.y -= 11 * dt; if (c.p.y <= g) { c.p.y = g; c.falling = false; sfx(c.p, 80, 0.3f, 0.6f, 1); } continue; }
@@ -1193,6 +1208,7 @@ static void hud(float Hb) {
     const Air& my = air_[0]; const Phase& PH = PHASES[std::min(phase, NPHASE - 1)];
     bool inFog = me.alive && !hidden(0) && !gnt::in(0) && flatDist(me.pos, zoneC) > zoneR;
     if (inFog) { float a = 0.22f + 0.06f * sinf(T * 5); ui.rect(0, 0, Wd, Hd, V3(0.55f, 0.62f, 0.75f), a); if (fmodf(T, 0.7f) < 0.45f) ui.text(Wd / 2, 300, 4.5f, fog, "YOU ARE IN THE FOG", 1, 1, 0.12f); }
+    brc::hud(Wd, Hb);
     // name tags: only on those you can see, close by
     for (int i = 1; i < players; i++) {
         const Fighter& f = fighters[i]; if (!f.on || !f.alive || hidden(i) || !project(f.pos + V3(0, 2.1f, 0), sx, sy, cw) || cw > 45) continue;
@@ -1303,6 +1319,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
     fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); fprintf(o, ",\"botDrive\":[%d,%d,%d,%d,%.0f]", carHits, carReverses, carBails, carArrived, carDriveT); { int off = 0, skew = 0; for (const Veh& v : vehs) if (v.kind == V_CAR) { if (W.RD(v.p.x, v.p.z) > 30) off++; float best = 9; for (int k = 0; k < W.n; k += 8) if (flatDist(V3(W.ts[k].x, 0, W.ts[k].z), v.p) < 40) { const V3 d(W.ts[(k + 1) % W.n].x - W.ts[k].x, 0, W.ts[(k + 1) % W.n].z - W.ts[k].z); best = std::min(best, fabsf(sinf(v.yaw - atan2f(d.x, d.z)))); } if (best > 0.25f) skew++; }   // 5.4.2 tests: cars more than 30 m from a road; cars not in line with the road by them
         fprintf(o, ",\"vehSpread\":[%d,%d]", off, skew); } if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
+      brw::json(o); brc::json(o); fprintf(o, ",\"hum\":[%.3f,%.2f,%.0f,%.2f,%d]", snd.hum, snd.humP, snd.humF, snd.humB, humFrom); fprintf(o, ",\"laser\":[%d,%d,%d,%d,%d,%.2f]", lz::fired, lz::lit, lz::booms, lz::slows, lz::cuts, lz::scaleNow);   // (6.2 beams, chests lit, bodies blown, slow ones, times the camera went, time's speed)
       fprintf(o, ",\"botSpread\":[%.0f,%d,%d,%d],\"botAim\":[%d,%d],\"camBlk\":[%d,%d],\"feet\":[%d,%d,%d,%.3f,%d,%d,%d],\"radio\":\"%s\",\"roofStash\":[%d,%d,%d],\"chute\":[%d,%d,%d,%d,%d],\"smarts\":[%d,%d,%d,%d],\"camps\":[%d,%d,%d,%.0f],\"rooms\":[%d,%d,%d,%d,%d,%d]", n ? nn / n : 0.0f, fistDowns, earlyDowns, fled, botGunHits, botHeads, camFrames, camBlocked, feetN, feetDeepB, feetDeepA, feetMaxA, q2LiftCarried, ualb::feetLifted, ualb::feetDrops, radio::status.c_str(), roofStash, roofOpened, stashFloat, chuteCuts, chuteRedeploys, airShots, (int)cutChutes.size(), roofEscapes, coverRuns, domRoles[0], domRoles[1], domRoles[2], camps, campShots, campMoves, campSecs, (int)rooms.size(), roomCrates, darkRooms, roomOpened, doorWays > 0 ? 1 : 0, (int)crates.size()); fprintf(o, ",\"botStairs\":[%d,%d,%d]", towerClimbs, towerLoot, towerNests); { const Crate* k = nullptr; for (const Crate& c : crates) if (!k && c.room >= 0 && rooms[c.room].dark) k = &c; const Crate* l = nullptr; for (const Crate& c : crates) if (!l && c.room >= 0 && !rooms[c.room].dark) l = &c; for (const Crate* c : { k, l }) { if (!c) continue; const Room& r = rooms[c->room]; fprintf(o, ",\"%s\":[%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f]", c == k ? "darkCrate" : "litCrate", c->p.x, c->p.y, c->p.z, r.door.x, r.door.y, r.door.z, r.in.x, r.in.z); } } } fprintf(o, ",\"kit\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", me.optic, me.suppressor ? 1 : 0, kit::called, kit::bombs, (int)shotPings.size(), me.streak, me.strikes, kit::thermalFrames, pingsNear, pingsFar, me.bag, kit::swaps);   /* (5.7.0 your optic and suppressor; airstrikes called, bombs dropped; gunfire marks; your streak, strikes in hand) */ fprintf(o, ",\"armour\":[%.0f,%.0f,%.0f,%d,%d,%d]", me.armour, me.helmet, me.pants, me.boots ? 1 : 0, helmetHits, helmetsOff);   /* (5.6.1 yours, and helmets hit and knocked off) */ fprintf(o, ",\"gore\":[%d,%d,%d,%d,%d,%d,%.1f,%.1f,%.1f]", gore::bursts, gore::meatThrown, gore::cogsThrown, gore::sparksThrown, headsOff, (int)gibs.size(), lastHeadAt.x, lastHeadAt.y, lastHeadAt.z);   /* (5.6.0 bursts, meat, cogs, sparks, heads blown off, gibs about) */ fprintf(o, ",\"swim\":[%d,%d,%d,%d,%d,%d,%d]", swimStrokes, swimDives, swimDrowned, swimClimbs, swimBots, swimSplash, swimRescues); fprintf(o, ",\"swimTest\":[%.0f,%.1f,%.0f,%.0f,%.2f,%.0f]", swimTest[0], swimTest[1], swimTest[2], swimTest[3], swimTest[4], swimTest[5]);   /* (5.4.0 as the general dump's first six; bots put ashore) */ fprintf(o, ",\"botWedged\":[%d,%d,%d,%d,%.0f,%d", wedged, steered, fielded, bfBuilds, bfMs, unpinned); for (const V3& p : wedgedAt) fprintf(o, ",%.0f,%.0f,%.0f", p.x, p.y, p.z); fprintf(o, "]");   // (5.0.5 times bots were wedged 8 s, times they turned off their line round something, steps by the circle field, its builds and the last one's ms, bots let out of something they were caught in, and where they were wedged)   // (5.0.2 the bots' landings: mean distance to the nearest other; downed by fists; downed early)
       fprintf(o, ",\"brSky\":[%d,%d,%d]", night ? 1 : 0, weather, wxTurns);
       fprintf(o, ",\"goggles\":[%d,%d,%d,%d,%.2f,%.2f,%.2f]", (me.bag & 8) ? 1 : 0, me.goggles ? 1 : 0, kit::irFrames, ualb::stats.goggles, me.pos.x, me.pos.y, me.pos.z);   // 5.8.0 (as input.h's)   // 5.7.2 at night, the weather now, how often it turned

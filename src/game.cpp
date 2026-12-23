@@ -105,6 +105,9 @@ static void racePoints();     // 5.5.0 points for a campaign or career race (cam
 #include "game/marine.h"   // 3.6.10.36 a race on the water: ten racers on jetskis (Marine Mayhem)
 namespace gnt { static void setCli(int n); static bool in(int i); static bool take(int v); static bool canTake(int v); static void begin(); static void end(); static void step(float dt); static FootIn think(Fighter& f, float dt); static void hud(float Wd, float Hd); static void spectate(); static void json(FILE* o); }   // (5.0 gauntlet.h, below)
 #include "game/br.h"      // 5.0 THE BATTLE ROYALE, from Pub Dick's BG: the plane, the drop, the loot, the fog, the bots
+#include "game/brcars.h"      // 6.2 its cars: solid, damaged, blown up
+namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg, by); } static void blastCars(V3 p, int by) { brc::blast(p, by); } static void carKnock(float d) { brc::knock(d); } }
+#include "game/brwardens.h"   // 6.2 its sniper Wardens, down onto the roofs
 #include "game/ice.h"   // 2.9.9.19 the ice: snow, polar bears and their ice cubes
 #include "game/elemental.h"   // 2.9.9.20 the Sand Elemental
 #include "game/eyeball.h"   // 2.9.9.24 Eyeball Nate, up out of the sand in free roam
@@ -120,10 +123,13 @@ namespace gnt { static void setCli(int n); static bool in(int i); static bool ta
 #include "game/portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
 #include "game/lesson.h"   // 6.1 HOW TO PLAY: a lesson at the wheel, and a page a mode
 #include "engine/q2level.h"   // 3.9.9 a Quake 2 level from your own Quake 2, through a portal in a shop
+#include "engine/q2pool.h"    // 6.2 its water, slime and lava: ripples of their own, and how they look
 #include "game/q2walk.h"   // you in it: the portals, its doors, lifts and light
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
+#include "game/q2water.h"   // 6.2 what moves its water, and what its water, slime and lava do to people and bots
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
+#include "game/glass.h"   // 6.2 the towers' glass, that smashes
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)
 #include "tools/editors.h"   // the editors, where they are built in (fcfedit), and by touch and controller; what stands in for them in the game itself
@@ -181,7 +187,7 @@ int main(int argc, char** argv) { interior::init();
     bool netWanted = false, wxSet = false;
     int keyrun = -1;
     const char* shot = nullptr;
-    int shotEvery = 0;
+    int shotEvery = 0; V3 cliCamVel;
     bool sim = false, dump = false, speedSet = false; bool cliBr = false, cliDom = false; int cliBrTrack = -1;   // (5.0 --br [--brtrack N] [--brplayers N]: straight into a battle royale match (tests, shots))
     float speed0 = 0;
     int profFrames = 0;   // 3.6.10.3 --prof N: time N frames and print where the CPU time went
@@ -240,6 +246,7 @@ int main(int argc, char** argv) { interior::init();
             pz = F(2);
             pyaw = F(3);
             i += 3;
+        } else if (a == "--camvel" && i + 3 < argc) { cliCamVel = V3(F(1), F(2), F(3)); i += 3;   // (6.2 shots: the fixed camera moving, metres a second)
         } else if (a == "--cam") {
             fixedCam = true;
             camPos = V3(F(1), F(2), F(3));
@@ -367,6 +374,8 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--nossr") g_noSSR = true;   // (3.6.10.22 reflections of the sky only, to compare)
         else if (a == "--nowalltex") g_noWallTex = true; else if (a == "--nowallphoto") walltex::off = true; else if (a == "--wallphoto" && i + 1 < argc) walltex::every = atoi(argv[++i]);   // (5.5.1 the drawn walls, to compare)   // (3.8.3 the walls' patterns from the shader, to compare)
         else if (a == "--noglass") ualb::glassOff = true;   // 5.6.0 the fighters' chests solid, as they were
+        else if (a == "--carhurt" && i + 1 < argc) sscanf(argv[++i], "%f:%f", &brc::cliAt, &brc::cliBy);
+        else if ((a == "--killchest" || a == "--chestme") && i + 1 < argc) { lz::cliMe = a == "--chestme"; lz::cliAt = (float)atof(argv[++i]); }   // 6.2 tests: a chest lit, S seconds in
         else if (a == "--killhead" && i + 1 < argc) cliKillHead = (float)atof(argv[++i]);   // 5.6.0 tests: a headshot kill, S seconds in
         else if (a == "--gear") cliGear = true;
         else if (a == "--optic" && i + 1 < argc) cliOptic = atoi(argv[++i]); else if (a == "--supp") cliSupp = true; else if (a == "--heat") kit::cliHeat = true; else if (a == "--goggles") kit::cliGoggles = 1; else if (a == "--heatring" && i + 1 < argc) { kit::cliHeat = true; kit::cliHeatR = (float)atof(argv[++i]); } else if (a == "--strike" && i + 1 < argc) cliStrike = (float)atof(argv[++i]);   // 5.7.0 tests   // 5.6.1 tests: everyone in all four pieces of armour
@@ -721,7 +730,7 @@ int main(int argc, char** argv) { interior::init();
         for (int i = 0; i < skip; i++) { stepFixed(); if (netWanted || nc.on || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }
         if (posSet && skip > 0) { player.pos = V3(px, W.H(px, pz) + 0.2f, pz); player.yaw = pyaw; player.vel = V3(); player.vf = 0; for (int i = 0; i < 30; i++) stepFixed(); }   // (2.9.9.16 shots: --pos again once the race is set up, and the camera let settle behind)
         int fw, fh;
-        for (int i = 0; i < frames; i++) { stepFixed(); plat::beginFrame(display, fw, fh); render(fw, fh);
+        for (int i = 0; i < frames; i++) { stepFixed(); if (fixedCam) { camPos = camPos + cliCamVel * (1 / 60.f); camTgt = camTgt + cliCamVel * (1 / 60.f); } plat::beginFrame(display, fw, fh); render(fw, fh);
             if (shotEvery > 0 && i % shotEvery == 0) { gfx::finish(); char nm[512]; snprintf(nm, sizeof nm, "%s.%03d", shot, i / shotEvery); writeBMP(nm, fw, fh); }
             plat::endFrame(display); }
         plat::beginFrame(display, fw, fh);
@@ -806,15 +815,17 @@ int main(int argc, char** argv) { interior::init();
                     break;
                 case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: if (state == OPTS) onKey(SDLK_PAGEUP); else if (!me.on) fireRocket(); break;   // (2.7.1 on foot LB is held to aim down the sights: foot.h; RB and Y change guns)
                 case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: if (state == OPTS) onKey(SDLK_TAB); else if (state == RACE && me.on && !jet::isRiding()) cycleGunDir(1); else if (state == PAUSED || state == TITLE) onKey(SDLK_m); break;   // (2.9.9.8 RB paused or on the title: the music, as M)
-                case SDL_CONTROLLER_BUTTON_X: if (state == TITLE || state == PAUSED) handleKey(SDLK_F1, SDL_SCANCODE_F1); else if (state == NETJOIN) onKey(SDLK_r); else if (state == RACE && me.on) reloadMe(); break;   // (on foot X reloads)
+                case SDL_CONTROLLER_BUTTON_X: if (state == TITLE || state == PAUSED) handleKey(SDLK_F1, SDL_SCANCODE_F1); else if (state == NETJOIN) onKey(SDLK_r); else if (state == RACE && me.on) { if (!interior::myLiftGo()) reloadMe(); } break;   // (on foot X reloads)
                 case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (state == RACE && lessonOn) lesson::skip(); else if (state == RACE && !me.on) switchItem(); else onKey(SDLK_LEFT); break;   // (2.9.8.3 in the car the D-pad: left / right switch shield and ghost, up uses it)
                 case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (state == RACE && !me.on) switchItem(); else if (state == RACE && jet::isRiding()) cycleGunDir(1); else if (state == RACE && me.on) swapShoulder(); else onKey(SDLK_RIGHT); break;   // (2.9.9.29 on foot: the other shoulder)
                 case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                    if (liftPick(1)) break;   // (6.2 in a lift: the floor)
                     if (state == RACE && !me.on) useItem();
                     else if (state == RACE && me.on) throwGrenade();   // (2.9.9.29 on foot: a grenade; RB still changes guns)
                     else onKey(SDLK_UP);
                     break;
                 case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                    if (liftPick(-1) || liftUse()) break;
                     if (state == RACE) footToggle();
                     else onKey(SDLK_DOWN);
                     break;
@@ -851,7 +862,7 @@ int main(int argc, char** argv) { interior::init();
                 if (e.type == plat::EV_MOUSE_MOVE && e.which != plat::touchMouseId()) { footMouseX += e.xrel; footMouseY += e.yrel; if (e.xrel != 0 || e.yrel != 0) footLookMouse = true; }
                 if ((e.type == plat::EV_MOUSE_DOWN || e.type == plat::EV_MOUSE_UP) && e.which != plat::touchMouseId() && e.button == SDL_BUTTON_LEFT) footMouseFire = e.type == plat::EV_MOUSE_DOWN;
                 if ((e.type == plat::EV_MOUSE_DOWN || e.type == plat::EV_MOUSE_UP) && e.which != plat::touchMouseId() && e.button == SDL_BUTTON_RIGHT) footMouseAds = e.type == plat::EV_MOUSE_DOWN;   // (held: aim down the sights)
-                if (e.type == plat::EV_MOUSE_WHEEL && e.yrel != 0) cycleGunDir(e.yrel > 0 ? -1 : 1);   // (2.7 the wheel: up the previous gun, down the next)
+                if (e.type == plat::EV_MOUSE_WHEEL && e.yrel != 0 && !liftPick(e.yrel > 0 ? 1 : -1)) cycleGunDir(e.yrel > 0 ? -1 : 1);   // (2.7 the wheel: up the previous gun, down the next)
             }
             if (e.type == plat::EV_BG_ENTER) { if (state == RACE && !netRace) state = PAUSED; if (adev) plat::audioPause(adev, true); }   // phone call, home button
             if (e.type == plat::EV_FG_ENTER && adev) plat::audioPause(adev, false);
@@ -868,6 +879,7 @@ int main(int argc, char** argv) { interior::init();
         bool onTape = false;
 #endif
         if (!onTape && slowT > 0) { slowT -= dt; dt *= 0.3f; }   // slow motion on a wreck
+        if (!onTape) dt *= lz::clock(dt);   // (6.2 bullet time)
 #ifdef FCF_GFX_XSDK
         uint64_t updateBegin = plat::ticks();
 #endif

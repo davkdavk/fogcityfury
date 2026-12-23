@@ -508,7 +508,8 @@ static void drawHUD() {
         for (int k = 0; k < (int)W.keys.size(); k++) keyIcon(Wd - 284 + k * 44, 84, 3.6f, (keysGot[W.id] >> k & 1) ? yel : V3(0.35f, 0.35f, 0.4f), (keysGot[W.id] >> k & 1) ? 1 : 0.7f);
         }
         }
-        drawFootHUD(Hb); drawShdDriveHUD();
+        drawFootHUD(Hb); drawShdDriveHUD(); if (state == RACE) interior::hud(Wd, Hd);   // (6.2 a lift's buttons)
+
         if (state == RACE && introT > 0) { float a = clampf(introT * 2, 0, 1) * clampf((INTRO_LEN - introT) * 3, 0, 1); ui.text(Wd / 2, 150, 8, yel, W.def->name, 1, a, 0.12f); ui.text(Wd / 2, 232, 3, white, WX[weather].name, 1, a); }
         if (state == RACE && introT <= 0 && countdown > 0 && countdown < 3.4f) { snprintf(b, sizeof b, "%d", (int)ceilf(countdown - 0.4f)); if (countdown > 0.4f) ui.text(Wd / 2, 200, 26, yel, b, 1, 1, 0.12f); }
         if (msgT > 0 && state != RESULTS) { float sc = 6, tw = ui.textW(msg, sc); if (tw > Wd - 80) sc *= (Wd - 80) / tw; ui.text(Wd / 2, 210 + (6 - sc) * 4, sc, msgCol, msg, 1, clampf(msgT * 2, 0, 1), 0.2f); }   // (5.0 a long one made to fit the screen)

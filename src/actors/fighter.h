@@ -102,6 +102,7 @@ struct Fighter {
     // online: remote if somebody else's game simulates this fighter. Health belongs to the victim's game: ours only reports what it dealt
     bool remote = false; float dealtTo[NSLOT] = {}; uint16_t claim = 0; size_t pathI = 0;   // dealtTo[i]: the damage this (locally run) fighter has done to remote fighter i so far; claim: the pick-ups it stands on
     // the showdown, before the fight: the car has reached the ring; where along the track a bot's car is to stop
+    float burnT = -1; int burnBy = -1; uint8_t burnC = 0;   // 6.2 laser.h: its chest alight, for how long (-1: not); who lit it; the colour
     bool gibbed = false;   // blown apart by a grenade: there is no body left to draw
     bool arrived = false, leftRoad = false; V3 park, drvAim; float stopS = 0, lockT = 0, drvT = 0;   // (a bot: leftRoad once it has turned off the road for the ring; park: where its car is to stop)   // lockT: seconds until "you cannot use that yet" may be said again
 };
@@ -111,6 +112,7 @@ static Fighter fighters[NSLOT]; static Fighter& me = fighters[0];   // fighters[
 namespace br { static bool on = false; static bool hidden(int i); static bool air(int i); static void killed(int victim, int by); static bool over(); static FootIn think(Fighter& f, float dt);
                static void stepAir(Fighter& f, const FootIn& in, float dt); static bool maybeChute(Fighter& f, const FootIn& in); static bool net = false; static void netStepRemote(Fighter& f, float dt); static void netClaim(int i, int crate);
                static bool driving(int i); static bool inVehicle(int i); static bool vehToggle(); static bool vehActed = false;
+               static void shotCar(V3 at, float dmg, int by); static void blastCars(V3 p, int by); static void carKnock(float d);   /* (6.2 brcars.h) */
                static bool ally(int a, int b); }   // (5.0 domination: the same side)   // (driving: in a car; inVehicle: a car or a jetski)
 // your attributes, from the levels earned in free roam (minis.h sets them every frame; online they stay at these)
 static float footMaxHp = 100, footLungs = 4.5f, footAimMul = 1, footStartArmour = 0, footDmgMul = 1, carArmourMul = 1, nitroMul = 1;

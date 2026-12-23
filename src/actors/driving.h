@@ -108,6 +108,7 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
             if (hitW) { np.x += q.x - q0.x; np.z += q.z - q0.z;
                 if (k) { V3 dv = c.vel - v0; c.yawRate += clampf((dv.x * f2.z - dv.z * f2.x) * off * 0.08f, -1.5f, 1.5f); } } } }
     if (impact > EXPLODE_SPEED && c.shield > 0) { shieldPop(c); impact = 12; }   // the shield takes it: a hard knock instead
+    if (br::on && &c == &player && impact > 7) { br::carKnock(impact > EXPLODE_SPEED ? 60 + impact * 3 : (impact - 7) * 5); impact = std::min(impact, EXPLODE_SPEED); }   // (6.2 a battle royale car has its own health, brcars.h)
     if (impact > EXPLODE_SPEED) { c.pos = np; explode(c); return; }
     if (&c == &player && impact > 7) { dmgKindNow = 1; damageCar((impact - 7) * 1.5f); dmgKindNow = 0; if (c.dead) { c.pos = np; return; } }   // 2.6.3: a knock hurts the car (combat.h)
     if (impact > 5) {

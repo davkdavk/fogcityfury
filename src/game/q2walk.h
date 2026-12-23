@@ -11,7 +11,7 @@ static bool shopHas() { return W.shopDoors > 0 && (W.shopDoor[3] != 0 || W.shopD
 // the light where you stand: the floor under you, its light there (as the faces show it: twice), eased
 static void stepLight(float dt) {
     V3 p = me.pos; float best = -1e9f; V3 col(1, 1, 1); bool got = false; const int LW = 1024;
-    for (const LTri& t : lfloor) {
+    for (const LTri& t : lfloor) { if (t.turned) continue;
         float d = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (fabsf(d) < 1e-9f) continue;
         float u = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.z - t.a.z)) / d, v = ((t.b.x - t.a.x) * (p.z - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / d;
         if (u < 0 || v < 0 || u + v > 1) continue; float y = t.a.y + (t.b.y - t.a.y) * u + (t.c.y - t.a.y) * v; if (y > p.y + 0.5f || y < best) continue;

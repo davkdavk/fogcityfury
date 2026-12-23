@@ -14,6 +14,7 @@ struct Tone { float f, slide, dur, t, vol; int type; int grp; };   // (grp: 0 an
 // the menus), vWx the weather (rain, wind, thunder); master over all, music over the music
 static struct Snd { float engF = 60, engV = 0, skid = 0, wind = 0, nitro = 0, rain = 0, master = 0.5f, music = 0.6f, musicDuck = 1; bool musicOn = true;
     float tyreV = 0, squeal = 0, squealF = 700; int tyreS = 0; Tone tones[12] = {};   // 3.6.10.66 tyreV how loud the tyres roll, tyreS on what (0 road, 1 gravel, 2 grass, 3 sand or snow, 4 water), squeal how hard and squealF its pitch
+    float hum = 0, humP = 0, humF = 132, humB = 1.2f;   // 6.2 a loot box's hum: how loud, where across you (-1 left .. 1), its note, its throb a second
     float vEng = 1, vFx = 1, vWx = 1; } snd;
 static float tyreSnd[3] = {};   // (3.6.10.66 tests: the last surface, the loudest roll, the hardest squeal)
 static uint32_t adev = 0;   // the platform's audio device (0: none)
@@ -335,6 +336,11 @@ static void audioCB(void*, uint8_t* stream, int bytes) {
             float env = expf(-t.t / t.dur * 4) * (t.grp ? snd.vWx : snd.vFx); float fr = std::max(20.0f, t.f + t.slide * t.t);
             if (t.type == 1) { nl += (nz - nl) * clampf(fr / 8000, 0.01f, 1); out += nl * env * t.vol * 3; }
             else { tp[k] += fr / SR; if (tp[k] > 1) tp[k] -= 1; out += (t.type == 2 ? (tp[k] < 0.5 ? 0.5f : -0.5f) : sinf((float)tp[k] * 6.2832f)) * env * t.vol; } }
+        // 6.2 (the user: "boxes need to have an audible hum when you are near the building they are in") a low electric note, two
+        // strings of it a little apart so that it beats, its overtones for small speakers, and a slow throb that quickens as you near
+        static float hv = 0, hp = 0, hf = 132, hb = 1.2f; static double h1 = 0, h2 = 0, h3 = 0; float hL = 0, hR = 0; hv += (snd.hum - hv) * 0.00012f; hp += (snd.humP - hp) * 0.0003f; hf += (snd.humF - hf) * 0.0002f; hb += (snd.humB - hb) * 0.0002f;
+        if (hv > 0.0005f) { h1 += hf / SR; if (h1 > 1) h1 -= 1; h2 += hf * 1.006f / SR; if (h2 > 1) h2 -= 1; h3 += hb / SR; if (h3 > 1) h3 -= 1; const float a = (float)h1 * 6.2832f, b = (float)h2 * 6.2832f, th = 0.72f + 0.28f * sinf((float)h3 * 6.2832f);
+            const float w = (sinf(a) * 0.45f + sinf(b) * 0.35f + sinf(2 * a) * 0.30f + sinf(3 * b) * 0.17f + sinf(5 * a) * 0.05f) * th * hv * 0.34f * snd.vFx; hL = w * (1 - 0.65f * std::max(0.0f, hp)); hR = w * (1 + 0.65f * std::min(0.0f, hp)); }
         float gL = 0, gR = 0; gsfx::render(gL, gR); gL *= snd.vFx; gR *= snd.vFx;   // (2.9.9.30 the guns)
         float mL = 0, mR = 0;
         if (mv > 0.001f) {   // 2.9.9.5 the track's mp3 if it has one, cross-faded with the built-in song
@@ -346,7 +352,7 @@ static void audioCB(void*, uint8_t* stream, int bytes) {
         float fx = fabsf(out) + fabsf(gL) + fabsf(gR); fxEnv = fx > fxEnv ? fxEnv + (fx - fxEnv) * 0.02f : fxEnv * 0.99995f;   // (4.4 the mix)
         float duck = 1 - 0.45f * clampf(fxEnv * 1.8f - 0.15f, 0, 1);
         float vL, vR; verb::render(out + gL + 0.45f * eL, out + gR + 0.45f * eR, vL, vR);   // (the effects and guns into the room, the engines less)
-        float sL = (out + eL + gL + vL + mL * mv * duck) * snd.master * 1.6f, sR = (out + eR + gR + vR + mR * mv * duck) * snd.master * 1.6f;
+        float sL = (out + hL + eL + gL + vL + mL * mv * duck) * snd.master * 1.6f, sR = (out + hR + eR + gR + vR + mR * mv * duck) * snd.master * 1.6f;
         float pk = std::max(fabsf(sL), fabsf(sR)); mixEnv = pk > mixEnv ? mixEnv + (pk - mixEnv) * 0.01f : mixEnv * 0.99997f;
         float lev = mixEnv > 0.8f ? powf(0.8f / mixEnv, 0.6f) : 1.0f;   // (over 0.8: brought down, gently)
         o[i * 2] = tanhf(sL * lev); o[i * 2 + 1] = tanhf(sR * lev);
@@ -363,6 +369,7 @@ static void renderWav(const char* path, float secs) {
     int n = (int)(secs * SR); std::vector<float> buf(n * 2); snd.engV = 0; snd.master = 0.5f;
     bool engOn = getenv("FCF_ENG") != nullptr;
     if (const char* e = getenv("FCF_TYRE")) { snd.tyreS = atoi(e); snd.tyreV = 0.8f; mus::want = 0; snd.musicOn = false; }   // (3.6.10.66 the tests: a surface rolling at speed)
+    if (const char* e = getenv("FCF_HUM")) { snd.hum = (float)atof(e); mus::want = 0; snd.musicOn = false; }   // (6.2 the tests: a loot box's hum)
     if (getenv("FCF_SQUEAL")) { snd.squeal = 0.8f; snd.squealF = 820; mus::want = 0; snd.musicOn = false; }
     if (const char* e = getenv("FCF_ROOM")) { acou.kind = atoi(e); acou.wet = acou.kind == 3 ? 0.5f : acou.kind == 2 ? 0.35f : 0.04f; acou.t60 = acou.kind == 3 ? 2.4f : acou.kind == 2 ? 0.5f : 0.4f;   // (4.4 the tests: a click in a place)
         verb::wet = acou.wet; verb::t60 = acou.t60; mus::want = 0; snd.musicOn = false; snd.engV = 0; snd.tones[0] = { 1800, 0, 0.02f, -0.5f, 0.9f, 1, 0 }; }

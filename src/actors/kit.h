@@ -106,6 +106,11 @@ static V3 holoEyePt(int g) { return V3(0, gunTopY[g] - 0.004f + 0.0285f, gunMidZ
 // and the fighters white hot; the goggles' lenses glow red while on (ualbody.h). Bots wear theirs on at night
 static const float IR_RANGE = 32, IR_COS = 0.848f;   // (5.8.3 32 m: at 45 the end was so far off that perspective flattened any curve)
 static float irK = 0; static V3 irApex, irDir(0, 0, 1); static int irFrames = 0, cliGoggles = 0;   // (irFrames, tests; cliGoggles: --goggles, on from the start)
+// 6.2.1 (the user: "the IR goggles need to cast from where the face is pointing"): it went the camera's way, over your shoulder. The
+// head as it is drawn says where from and which way (ualbody.h, faceAt), eased so that a step's nod does not shake it
+static float faceT = -9;
+static void face(V3 d, float dt) { if (len(d) < 0.01f) return; d = norm(d); d.y = clampf(d.y, -0.7f, 0.6f); if (dot(d, irDir) < -0.9f) irDir = norm(irDir + yawRight(atan2f(d.x, d.z)) * 0.3f); irDir = norm(irDir + (norm(d) - irDir) * (1 - expf(-16 * dt))); }
+static void faceAt(V3 at, V3 d) { const float dt = clampf(T - faceT, 0, 0.1f); if (T == faceT) return; irApex = at; face(d, faceT < 0 ? 1.0f : dt); faceT = T; }
 static bool gogglesOn(const Fighter& f) { return f.on && f.alive && (f.bag & 8) && f.goggles && !f.headOff; }
 // 5.8.1 (the user: "Should the effect be light dependant?"): the heat views read temperatures, not light. While one is on
 // (heatOut), every solid thing drawn into the scene writes its own (FS_COMMON finish, into the alpha) and FS_POST shades
@@ -118,12 +123,13 @@ static float wreckTemp(float age) { return ambT + (0.97f - ambT) * expf(-age / 4
 static float ambient() { return ambT; }
 static void temp(Prog& p, float t) { if (heatOut && p.has("uTemp")) p.f1("uTemp", t); }
 static void stepIR(float dt) {
-    if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; }
+    if (cliGoggles && me.on && me.alive && !(me.bag & 8)) { me.bag |= 8; me.goggles = true; if (me.optic == 0) me.optic = 2; }
     const bool night = W.def && W.def->night; for (auto& f : fighters) if (&f != &me && (f.bag & 8)) f.goggles = night;   // (bots: on at night)
     irK += ((gogglesOn(me) ? 1.0f : 0.0f) - irK) * std::min(1.0f, dt * 5); if (irK > 0.3f) irFrames++;
     for (auto& f : fighters) { static bool was[64]; if (was[f.id & 63] && !f.alive) diedAt[f.id & 63] = T; was[f.id & 63] = f.alive; }   // (5.8.1 when each fell: their body cools)
     ambT = W.def && W.def->night ? 0.2f : 0.3f; heatOut = irK > 0.01f || thermalView;
-    irApex = me.pos + V3(0, 1.62f, 0); V3 d = vmTgt - vmEye; if (len(d) > 0.01f) { d = norm(d); irDir = norm(V3(d.x, clampf(d.y, -0.6f, 0.3f) * 0.35f - 0.06f, d.z)); }   // (5.8.3 nearly level, as headlights: the camera looks down over your shoulder, and a beam that steep ended in its own straight top edge)
+    if (T - faceT > 0.12f || T < faceT) {   // 6.2.1 no head drawn (down a scope, or no picture): by the way the body faces, and how far up or down you aim
+        const float e = clampf(-footPitch, -0.6f, 0.6f) * (footAdsK > 0.5f ? 1.0f : 0.35f); irApex = me.pos + V3(0, headY(me), 0) + yawDir(me.yaw) * 0.12f; face(yawDir(me.yaw) * cosf(e) + V3(0, sinf(e) - 0.05f, 0), dt); }   // (5.8.3 nearly level, as headlights: the camera looks down over your shoulder, and a beam that steep ended in its own straight top edge)
 }
 static void step(float dt) {
     stepIR(dt);

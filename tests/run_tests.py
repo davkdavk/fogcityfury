@@ -604,7 +604,7 @@ def handling_low_speed_and_reverse():
 # ----------------------------------------------------------------------------- multiplayer
 # Wire format, mirrored from src/engine/net.h. If these tests fail after a protocol change, update both and bump PROTO.
 SERVER = os.path.join(ROOT, "fogcityfury-server")
-NET_MAGIC, NET_PROTO = 0x59464346, 13   # (13: 6.1 the walk-in buildings)
+NET_MAGIC, NET_PROTO = 0x59464346, 14   # (14: 6.2 longer rounds; 13: 6.1 the walk-in buildings)
 HDR, CARSTATE, PSNAP = "<IHBB", "<10fBBBBHffBB", "<BB16s"
 CS_SIZE, PS_SIZE = 56, 74   # CarState, PlayerSnap (bytes)
 C_JOIN, C_STATE, C_LEAVE, C_FOOT, C_SDSETUP, S_WELCOME, S_SNAPSHOT, S_REJECT, S_SHOWDOWN = 1, 2, 3, 5, 6, 16, 17, 18, 20
@@ -5088,7 +5088,7 @@ def the_gauntlet_closes_at_the_second_to_last_phase():
     """5.8.1 (the user: "gauntlet has to close on second to last phase"). When the zone's second-to-last phase begins, the
     gauntlet shuts: nobody new goes in (downed after that, out), those still waiting their turn are out, and a duel already
     on finishes, its winner still dropped back."""
-    d = sim("--br", "--brplayers", 51, "--seed", 4, seconds=500); g = d["gauntletShut"]
+    d = sim("--br", "--brplayers", 51, "--seed", 5, seconds=760); g = d["gauntletShut"]
     check(g[0] == 1 and g[1] == 5, "closed when the phase before the last began", g)
     check(d["gauntletQ"][0] == 0, "nobody left waiting a turn", d["gauntletQ"])
     gt = open(os.path.join(ROOT, "src", "game", "gauntlet.h")).read()
@@ -5098,7 +5098,7 @@ def the_gauntlet_closes_at_the_second_to_last_phase():
 @test
 def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds():
     """5.8.3. The suppressor and IR scope come on the better guns you find, not as pickups (the user: "make the supressor
-    and ir sight come on the higher grade weapons"): rare and better suppressed, legendary with an IR scope too. The
+    and ir sight come on the higher grade weapons"): rare and better suppressed, heat in a scope from the goggles alone (6.2.1). The
     gauntlet's bots take ways down off ledges, hop kerbs, get guns they can walk to, and give up a goal they can't reach
     (the user: "allow bots to jump from ledges in gauntlet"; on their own map they "dont know where to go"). Night three
     matches in four, mostly wet weather, the rings a fifth longer. The goggles' cone rounded at its end. The winner's feet
@@ -5106,9 +5106,9 @@ def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds(
     a squelch, sparks, a charge and a heal."""
     ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); br = open(os.path.join(ROOT, "src", "game", "br.h")).read(); gt = open(os.path.join(ROOT, "src", "game", "gauntlet.h")).read()
     sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); nv = open(os.path.join(ROOT, "src", "actors", "nav.h")).read()
-    check("f.rar[f.gun] >= R_RARE" in ft and "f.rar[f.gun] >= R_LEGEND" in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, the IR scope on legendary ones, neither lying about")
+    check("f.rar[f.gun] >= R_RARE" in ft and "(f.bag & 8) && f.gun != G_FISTS" in ft and "R_LEGEND && me.optic" not in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, heat in the scopes only with the goggles (6.2.1), neither lying about")
     check("if (f.cheer > 0.02f) { in = FootIn();" in ft, "no moving while the winner dances")
-    check("h % 4 != 0" in br and "u < 0.15f ? W_CLEAR" in br and "{ 96, 58, 560, 1 }" in br, "night three in four, clear one in seven, the rings longer")
+    check("h % 4 != 0" in br and "u < 0.15f ? W_CLEAR" in br and "{ 210, 80, 560, 1 }" in br, "night three in four, clear one in seven, the rings longer")
     check("reach = uIRApex.w*(0.22 + 0.78*(1.0 - rel*rel))" in sh, "the goggles' cone rounded at its end")
     check("Q2_DROP + out.drops" in nv and "kerbHops++" in gt and "givenUp++" in gt and "nav::reachQ2(spawns[s0], spots[i])" in gt, "ways down off ledges, kerbs hopped, guns where they can be got to, goals given up")
     d = sim("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", 0, "--seed", 5, seconds=120); n = d["gauntletNav"]
@@ -5528,7 +5528,7 @@ def the_battle_royale_plays_out():
     d = _br("--br", "--brtrack", 0, seconds=30)
     check(d["players"] == 51 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50 and d["vehCars"] == 20, "51 places (5.4.2: 50 bots), loot laid, rounds in the shops, twenty cars about", (d["players"], d["shopAmmo"], d["lootLaid"]))
     d = _br("--br", "--brtrack", 0, seconds=505)   # (5.8.3 the rings a fifth longer: the seven minutes this was, a fifth more)
-    check(d["jumped"] == 51 and d["alive"] <= 6, "everyone out of the plane; most of them down by eight and a half minutes (5.4.2 the gauntlet queue capped at six bots; 5.8.3 the rings a fifth longer)", (d["jumped"], d["alive"]))
+    check(d["jumped"] == 51 and d["alive"] <= 10, "everyone out of the plane; five in six down by eight and a half minutes (6.2 longer rounds; 5.4.2 the gauntlet queue capped at six bots; 5.8.3 the rings a fifth longer)", (d["jumped"], d["alive"]))
     check(d["botDrives"] >= 1, "bots took cars", d["botDrives"])
     check(d["botDriven"] > 100, "5.0.5 (the user: \"Bots just sit in cars and don't drive\"): and drove them, metres driven", d["botDriven"])
 
@@ -6107,9 +6107,107 @@ def towers_have_floors_stairs_a_lift_and_a_roof():
     r = at(0, c0 - 1.0, y + F, out, *W, seconds=3); check(r[0] < c0 - 4.0 and abs(r[1] - F) < 0.1, "a floor of flats: through the door in its glass front", r)
     r = at(2.0, c0 - 1.0, y + F, out, *W, seconds=3); check(c0 - 3.5 < r[0], "and not through the glass beside it", r)
     r = at(-3.9, c0 - 3, y + 2 * F, out, *W, seconds=3); check(r[0] < c0 - 2.6 and abs(r[1] - 2 * F) < 0.1, "the next is open: past where the glass was", r)
-    r = at(1.5, c0 + 1.6, y, out, seconds=10); check(r[1] > 2 * F - 0.3 and r[2][1] >= 2, "the lift: up, a stop at a time, with you in it", r)
-    r = at(1.5, c0 + 1.6, y, out, seconds=20); check(r[1] > 4.5 * F, "and on up", r)
+    # 6.2 (the user: "elevators need a button system") in the cab: Page Up chooses the floor, G goes there, and it stays there
+    r = at(1.5, c0 + 1.6, y, out, "--press", "1:PAGEUP", "--press", "1.2:PAGEUP", "--press", "1.4:G", seconds=16); check(abs(r[1] - 3 * F) < 0.15 and r[2][1] == 1, "the lift: to the third floor in one go, with you in it", r)
+    r = at(1.5, c0 + 1.6, y, out, seconds=10); check(abs(r[1]) < 0.15 and r[2][1] == 0, "and nowhere unless you ask", r)
     r = at(3 - A, 3, y + N * F, into, seconds=2); check(abs(r[1] - N * F) < 0.1, "the roof holds you", r)
+
+
+
+@test
+def lifts_come_when_called():
+    """6.2 lifts have buttons: called from another floor the cab comes there and opens; asked for from two floors it stops at
+    both; its doors wait for whoever stands in them; a bot shut in is let out at the street; an empty one stays where it is."""
+    base = ("--track", 0, "--state", 3, "--mode", 1)
+    def run(mode, seconds):
+        r = subprocess.run([BIN, "--sim", "--nosave", *map(str, base), "--onfoot", "--seconds", str(seconds)], capture_output=True, text=True, env=dict(os.environ, FCF_LIFTTEST=mode)); return json.loads(r.stdout.strip().splitlines()[-1])
+    al = json.loads(subprocess.run([BIN, "--sim", "--track", "0", "--state", "3", "--mode", "1", "--seconds", "0.1"], capture_output=True, text=True, env=dict(os.environ, FCF_TOWERS_ALL="1")).stdout.strip().splitlines()[-1])["towersAll"]
+    x, y, z, ix, iz, N, A, D = [t for t in al if t[5] >= 7 and t[6] >= 8.6 and t[7] >= 17 and t[10] > 90][0][:8]; F = 4.0; c0 = D - 5.8
+    def at(s, dd, yy, *a, seconds=10):
+        return sim(*base, "--onfoot", "--footat", "%.2f" % (x + iz * s + ix * dd), "%.2f" % (z - ix * s + iz * dd), "0", "--footy", "%.2f" % yy, *a, seconds=seconds)
+    best = None
+    for s in (0.2, 2.8):
+        r = at(s, c0 - 0.7, y + 2 * F, "--press", "1:G")["liftNear"]
+        if r and r[5] == 1 or (r and r[9] > 0): best = r
+    check(best and abs(best[0] - 2 * F) < 0.05 and best[1] == 2 and best[2] == 0, "called at the second floor it comes there", best)
+    r = at(1.5, c0 - 2.5, y + 2 * F)["liftNear"]; check(r and r[0] < 0.05, "nobody calls: it stays at the street", r)
+    k = [i for i, t in enumerate(al) if t[5] >= 9][0]
+    d = run("4:%d" % k, 30); check(d["lift"][0] == len(al), "a lift in every one", d["lift"])
+
+
+@test
+def glass_smashes():
+    """6.2 (the user: "and glass smashing") a tower's window shot at breaks and throws shards, its solid gone; it is still
+    broken once the tower has been streamed out and in again, with a dark hole from afar; a whole one stops people as before."""
+    base = ("--track", 0, "--state", 3, "--mode", 1)
+    al = json.loads(subprocess.run([BIN, "--sim", "--track", "0", "--state", "3", "--mode", "1", "--seconds", "0.1"], capture_output=True, text=True, env=dict(os.environ, FCF_TOWERS_ALL="1")).stdout.strip().splitlines()[-1])["towersAll"]
+    k, t = [(i, t) for i, t in enumerate(al) if t[5] >= 5 and t[6] >= 8.6][0]; x, y, z, ix, iz, N, A, D = t[:8]; got = None
+    for s in (-5.0, 5.0, -3.4, 3.4):
+        a = ["--footat", "%.2f" % (x + iz * s - ix * 7), "%.2f" % (z - ix * s - iz * 7), "%.3f" % math.atan2(ix, iz), "--onfoot", "--keys", "6", "--ads", "--aimat", "%.2f" % (x + iz * s + ix), "%.2f" % (y + 1.6), "%.2f" % (z - ix * s + iz)]
+        r = subprocess.run([BIN, "--sim", "--nosave", *map(str, base), *a, "--seconds", "7"], capture_output=True, text=True, env=dict(os.environ, FCF_GLASSTEST=str(k))); d = json.loads(r.stdout.strip().splitlines()[-1])
+        if d["glass"][1] > 0: got = d; break
+    check(got, "a shot breaks a pane", d["glass"]); g, st = got["glass"], got["glassStream"]
+    check(g[0] > 1000 and g[2] >= 1 and g[5] > 5 and g[7] == 0, "shards, a sound, and the pane is no longer solid", g)
+    check(st[3] == 1 and st[4] < st[0] and st[5] > 0 and st[6] >= 1, "still broken when the tower comes back, a hole in it from afar", st)
+
+
+@test
+def gauntlet_water_moves():
+    """6.2 (the user: "the water physics in gauntlet needs doing"): a pool of amap3's: a drop in it spreads, comes back off the
+    walls and dies away; hammered, it stays finite; somebody dropped in makes waves and gets out again."""
+    env = dict(os.environ, FCF_POOLTEST="1"); r = subprocess.run([BIN, "--sim", "--nosave", "--br", "--brplayers", "10", "--gauntletmap", "1", "--seconds", "20"], capture_output=True, text=True, env=env)
+    d = json.loads(r.stdout.strip().splitlines()[-1]); w, p = d["q2water"], d["q2pool"]
+    check(w[0] >= 1 and w[1] > 500 and w[2] > 4, "its pools, and the ways out of them", w)
+    check(p[0] > 0.03 and p[3] > 0.002 and p[2] > p[1] * 0.5, "a ripple goes out, reaches the wall and comes back", p)
+    check(0 < p[4] < 60 and p[5] == 1 and p[6] < 0.31 and p[7] > 0, "it dies away, and nothing sends it wild", p)
+    q = d["q2pools"][0]; r = subprocess.run([BIN, "--sim", "--nosave", "--br", "--brplayers", "10", "--gauntlet", "1", "--gauntletmap", "1", "--seconds", "8"], capture_output=True, text=True, env=dict(os.environ, FCF_POOLPUT="0 %.1f %.1f" % (q[1], q[3]))); w = json.loads(r.stdout.strip().splitlines()[-1])["q2water"]
+    check(w[3] > 100 and w[4] >= 2 and w[5] == 1 and w[11] > 0.1, "you drop into the real pool: it is hit, and waves run on it", w)
+
+
+@test
+def a_chest_shot_lights_and_blows():
+    """6.2 (the user: "a chance of it illuminating the chest area then causing the body to explode like a rocket ... time to see
+    yourself play through this"): the chest lit, the body blown apart 1.8 s later, the camera on it, slow motion; then the gauntlet."""
+    def run(flag, secs):
+        r = subprocess.run([BIN, "--sim", "--nosave", "--br", "--brplayers", "25", flag, "125", "--seconds", str(secs)], capture_output=True, text=True, env=dict(os.environ, FCF_BURN="2")); return json.loads(r.stdout.strip().splitlines()[-1])
+    a = run("--chestme", 128); check(a["laser"][1] >= 1 and a["laser"][3] >= 1 and a["laser"][5] < 0.6, "yours: lit, time slowed", a["laser"])
+    b = run("--chestme", 140); check(b["laser"][2] >= 1 and b["laser"][5] == 1 and b["gore"][0] >= 1, "then blown up, and time runs again", (b["laser"], b["gore"]))
+    c = run("--killchest", 140); check(c["laser"][2] >= 1 and c["laser"][4] >= 1, "and one you light", c["laser"])
+
+
+@test
+def sniper_wardens_come_for_everyone():
+    """6.2 (the user: "have sniper wardens come down as well occasionally to attack all")."""
+    r = subprocess.run([BIN, "--sim", "--nosave", "--br", "--brtrack", "1", "--seconds", "300"], capture_output=True, text=True, env=dict(os.environ, FCF_BRWARDENS="1")); w = json.loads(r.stdout.strip().splitlines()[-1])["brWardens"]
+    check(w[0] >= 4 and w[1] >= 8 and w[2] >= 1 and w[5] >= 5, "they come down, shoot, hit, and at bots too", w)
+
+
+@test
+def battle_royale_cars_blow_up_with_you_in_them():
+    """6.2 (the user: "blowing up a car with someone in needs to eliminate them"): shot at, a car burns and goes up; you in it
+    are down. Driven into another it pushes it, and both are hurt."""
+    r = sim("--br", "--brplayers", 10, "--brnearveh", 0, "--press", "75:G", "--carhurt", "78:1000", seconds=82); check(r["brCars"][1] == 1 and r["brCars"][2] == 1, "it blew up with you in it", r["brCars"])
+    r = sim("--br", "--brplayers", 10, "--brnearveh", 0, "--press", "75:G", "--carhurt", "78:250", seconds=80); check(r["brCars"][1] == 0 and r["myVeh"] == 0, "on fire, there is time to get out", (r["brCars"], r["myVeh"]))
+
+
+@test
+def rain_falls_where_you_are():
+    """6.2 (the user: "rain needs to actually have raindrops coming down"): on foot, far from the car."""
+    d = sim("--track", 1, "--state", 3, "--weather", 1, "--press", "0.05:G", "--footat", 300, 300, 0, seconds=2); check(d["rainDrops"] > 1000, "streaks round you", d["rainDrops"])
+
+
+
+@test
+def loot_boxes_hum():
+    """6.2.1 (the user: "boxes need to have an audible hum when you are near the building they are in"): heard near one in a
+    match, silent up in the plane; and it is a sound, not a number."""
+    d = sim("--br", "--brnearveh", 0, seconds=100); check(d["hum"][0] > 0.01 and d["hum"][4] >= 0, "a box near by hums", d["hum"])
+    d = sim("--br", seconds=10); check(d["hum"][0] == 0, "none heard from the plane", d["hum"])
+    f = os.path.join(tempfile.gettempdir(), "fcf_hum.wav"); lv = []
+    for h in ("0", "0.5"):
+        subprocess.run([BIN, "--wav", f, "3"], env=dict(os.environ, FCF_HUM=h), capture_output=True, timeout=60)
+        with wave.open(f) as w: n = w.getnframes(); a = struct.unpack("<%dh" % (n * 2), w.readframes(n))[n:]; lv.append(math.sqrt(sum(v * v for v in a) / len(a)) / 32768)
+    check(lv[1] > lv[0] + 0.02 and lv[1] < 0.4, "heard, and not loud", lv)
 
 
 if __name__ == "__main__":

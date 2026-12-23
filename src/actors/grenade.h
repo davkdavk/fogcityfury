@@ -16,7 +16,7 @@ static float cd = 0;
 
 static void build() { MB m; gtex::nade.on = false; if (detailHigh()) { gunTexMB(gun_models_tex::grenade, m); gtex::load(gtex::nade, gun_models_tex::grenade); } else gunModelMB(gun_models::grenade, m); mesh.upload(m); }   // (3.4 HIGH: its real textures)
 static void reset() { live.clear(); cd = 0; }
-static bool solidAt(V3 p) { int bi = director::boxAt(p.x, p.z); return bi >= 0 && p.y < W.boxes[bi].top; }   // (inside a building)
+static bool solidAt(V3 p) { int bi = director::boxAt(p.x, p.z); if (bi >= 0 && W.hullOf(bi) >= 0) return ::solidAt(p, false); return bi >= 0 && p.y < W.boxes[bi].top; }   // (6.2 a tower: its own walls, or one thrown in one hung in the air)   // (inside a building)
 static void throwFrom(Fighter& f, V3 dir) {
     V3 o = f.pos + V3(0, 1.45f, 0) + yawRight(f.yaw) * 0.22f + dir * 0.35f;
     N n; n.p = o; n.v = dir * 15.0f + V3(0, 3.5f, 0) + V3(f.vel.x, 0, f.vel.z) * 0.6f; n.by = f.id; n.spin = 0; live.push_back(n);
@@ -26,6 +26,12 @@ static void step(float dt) {
     cd = std::max(0.0f, cd - dt);
     for (size_t i = 0; i < live.size();) {
         N& n = live[i]; n.fuse -= dt; n.v.y -= G_ACC * dt; V3 np = n.p + n.v * dt; float sp = len(n.v); n.spin += dt * std::min(sp, 12.0f) * 1.3f;
+        if (q2Deep(n.p)) {   // 6.2 in a Quake 2 level: off its own walls and floors (the island's ground, 2 km up, had taken them away)
+            const float L = len(np - n.p); if (L > 1e-5f) { const V3 u = (np - n.p) * (1 / L); if (W.ctRay(n.p, u, L + 0.06f) < L + 0.06f) { V3 hit(0, 0, 0);
+                for (int a = 0; a < 3; a++) { const float va = a == 0 ? n.v.x : a == 1 ? n.v.y : n.v.z; if (fabsf(va) < 1e-4f) continue; const V3 ax(a == 0 ? (va > 0 ? 1.0f : -1.0f) : 0.0f, a == 1 ? (va > 0 ? 1.0f : -1.0f) : 0.0f, a == 2 ? (va > 0 ? 1.0f : -1.0f) : 0.0f); if (W.ctRay(n.p, ax, fabsf(va) * dt + 0.12f) < fabsf(va) * dt + 0.12f) { (a == 0 ? hit.x : a == 1 ? hit.y : hit.z) = 1; } }
+                if (hit.x + hit.y + hit.z == 0) hit = V3(1, 1, 1); const bool fast = fabsf(n.v.y) > 1.5f || hit.y == 0; if (hit.x > 0) n.v.x *= -0.4f; if (hit.z > 0) n.v.z *= -0.4f; if (hit.y > 0) { n.v.y *= -0.32f; n.v.x *= 0.55f; n.v.z *= 0.55f; if (fabsf(n.v.y) < 0.6f) n.v.y = 0; }
+                np = n.p; if (fast) { bounces++; sfx(np, 700, 0.05f, 0.25f, 2, -250); } } }
+            n.p = np; if (n.fuse <= 0) { explodeShell(n.p + V3(0, 0.1f, 0), n.by, false); booms++; live.erase(live.begin() + i); continue; } i++; continue; }
         if (solidAt(np)) {   // a wall: back out, the side it came in through bounces it
             V3 tx(np.x, n.p.y, n.p.z), tz(n.p.x, n.p.y, np.z);
             if (solidAt(tx)) n.v.x = -n.v.x * 0.4f; if (solidAt(tz)) n.v.z = -n.v.z * 0.4f; if (!solidAt(tx) && !solidAt(tz)) { n.v.x = -n.v.x * 0.4f; n.v.z = -n.v.z * 0.4f; }

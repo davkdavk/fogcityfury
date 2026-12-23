@@ -7,10 +7,14 @@ namespace interior {
 // on (scene.h leaves them out of the room's light); their stock is placed by physobj.h. Built again for each world
 struct Door { V3 hinge, along; float w = 0.9f, h = 2.1f, t = 0.05f, ang = 0, target = 0, held = 0; V3 col; int dyn = -1; };
 struct Switch { V3 p, face; bool armed = true; int zone = -1; };
-// 6.1 a tower's lift (engine/towers.h): it goes from stop to stop, waits with its doors open, and turns round at the top and at the
-// bottom: get in, get out where you like. Empty, it comes to whoever stands before a door, or stays where it is
-struct Lift { V3 c, out; float h = 1; std::vector<float> at; float y = 0, wait = 0, door = 1; int stop = 0, dir = 1, cab = -1; bool moving = false; std::vector<int> gate; };
-static std::vector<Lift> lifts; static int liftRides = 0; static Mesh cabMesh, gateMesh;   // (liftRides: tests, stops reached with someone aboard)
+// 6.2 a tower's lift (engine/towers.h), with buttons (the user: "elevators need a button system"; before, it went from floor to
+// floor by itself). A call button by the doors on every floor, a panel inside to choose the floor. It takes the stops ahead of
+// it first, then turns round; the doors wait for whoever stands in them; empty and not called, it stays where it is and shuts
+struct Lift { V3 c, out; float h = 1; std::vector<float> at; float y = 0, v = 0, wait = 99, door = 0; int stop = 0, dir = 0, cab = -1; bool moving = false; std::vector<int> gate;   // (stop: the floor it stands at, or is going to. wait: since it got there. door: 0 shut, 1 open)
+    uint32_t calls = 0, goes = 0; std::vector<int> stops; float botT = 0, offT = 0, stillT = 0, gy = 0; int follow = -1; uint64_t with = 0; };   // (calls, goes: the floors asked for, from the landings and from inside, a bit each. stops: tests, the floors stopped at, in order. follow, offT, stillT, gy, with: somebody else's game's rider, liftFollow)
+static std::vector<Lift> lifts; static int liftRides = 0, liftChimes = 0; static Mesh cabMesh, gateMesh;   // (liftRides: tests, stops reached with someone aboard)
+static int myLift = -1, mySel = 0, callLift = -1, callK = 0, pressed = 0;   // (the lift you are in, the floor chosen; the one whose call button is in reach, on which floor; buttons pressed)
+static const float LIFT_HOLD = 2.6f, LIFT_V = 5.0f, LIFT_A = 4.0f;   // (s the doors stay open at a stop, m/s, m/s2)
 static std::vector<Door> doors; static std::vector<Switch> switches; static int worldGen = -1, opened = 0, toggles = 0; static Mesh slab, plate; static bool meshes = false;
 static World::CTri ctri(V3 a, V3 b, V3 c) { V3 n = norm(cross(b - a, c - a)); World::CTri q; q.a = a; q.b = b; q.c = c; q.n = n; q.y0 = std::min(a.y, std::min(b.y, c.y)); q.y1 = std::max(a.y, std::max(b.y, c.y)); return q; }
 static int zoneOf(V3 p) { const std::vector<float>& Z = W.zones; for (size_t i = 0; i + 10 < Z.size(); i += 11) { float dx = p.x - Z[i], dz = p.z - Z[i + 2], lx = dx * Z[i + 7] + dz * Z[i + 8], lz = dx * Z[i + 9] + dz * Z[i + 10];
@@ -24,7 +28,7 @@ static void rebuild() {
         cd.off = V3(); cd.lo = V3(std::min(std::min(a.x, b.x), std::min(a.x + e.x, b.x + e.x)), d.hinge.y, std::min(std::min(a.z, b.z), std::min(a.z + e.z, b.z + e.z))) - V3(0.05f, 0, 0.05f);
         cd.hi = V3(std::max(std::max(a.x, b.x), std::max(a.x + e.x, b.x + e.x)), d.hinge.y + d.h, std::max(std::max(a.z, b.z), std::max(a.z + e.z, b.z + e.z))) + V3(0.05f, 0, 0.05f);
         d.dyn = (int)W.ctDyn.size(); cd.fixed = true; W.ctDyn.push_back(cd); doors.push_back(d); }
-    lifts.clear(); liftRides = 0;
+    lifts.clear(); liftRides = liftChimes = pressed = 0; myLift = callLift = -1;
     for (size_t i = 0; i + 6 < W.lifts.size(); i += 7) { const float* L = &W.lifts[i]; Lift l; l.c = V3(L[0], 0, L[1]); l.out = V3(L[2], 0, L[3]); l.h = L[4]; for (int k = 0; k < (int)L[5]; k++) l.at.push_back(L[6] + k * World::TW_F); if (l.at.size() < 2) continue; l.y = l.at[0];
         const V3 u(-l.out.z, 0, l.out.x), o = l.out; auto Q = [&](float s, float d, float y) { return V3(l.c.x + u.x * s + o.x * d, y, l.c.z + u.z * s + o.z * d); };
         auto add = [&](std::vector<World::CTri> tr) { World::CDyn cd; cd.tris = tr; cd.lo = V3(1e9f, 1e9f, 1e9f); cd.hi = V3(-1e9f, -1e9f, -1e9f); for (auto& t : tr) for (V3 p : { t.a, t.b, t.c }) { cd.lo = V3(std::min(cd.lo.x, p.x), std::min(cd.lo.y, p.y), std::min(cd.lo.z, p.z)); cd.hi = V3(std::max(cd.hi.x, p.x), std::max(cd.hi.y, p.y), std::max(cd.hi.z, p.z)); }
@@ -36,6 +40,70 @@ static void rebuild() {
     const std::vector<float>& S = W.iswitches;
     for (size_t i = 0; i + 4 < S.size(); i += 5) { Switch w; w.p = V3(S[i], S[i + 1], S[i + 2]); w.face = norm(V3(S[i + 3], 0, S[i + 4])); w.zone = zoneOf(w.p); switches.push_back(w); }
 }
+// ---- the lifts
+static V3 liftU(const Lift& l) { return V3(-l.out.z, 0, l.out.x); }   // (across the doors)
+static void liftName(const Lift& l, int k, char* b) { if (k == 0) strcpy(b, "G"); else if (k == (int)l.at.size() - 1) strcpy(b, "R"); else snprintf(b, 4, "%d", k); }   // (G the street, R the roof)
+static int liftFloor(const Lift& l) { int b = 0; for (int k = 1; k < (int)l.at.size(); k++) if (fabsf(l.at[k] - l.y) < fabsf(l.at[b] - l.y)) b = k; return b; }
+static bool liftIn(const Lift& l, V3 p, float pad) { const V3 d = p - l.c, u = liftU(l); return fabsf(d.x * u.x + d.z * u.z) < l.h + pad && fabsf(d.x * l.out.x + d.z * l.out.z) < l.h + 0.1f + pad && p.y > l.y - 0.5f && p.y < l.y + 2.0f; }
+static V3 liftButton(const Lift& l, int k) { return l.c + l.out * (l.h + 0.15f) - liftU(l) * 1.3f + V3(0, l.at[k] + 1.15f, 0); }   // (on the steel beside the doors)
+static bool liftDoorway(const Lift& l, V3 p) { const V3 d = p - l.c, u = liftU(l); const float q = d.x * l.out.x + d.z * l.out.z; return fabsf(d.x * u.x + d.z * u.z) < 1.4f && q > l.h - 0.35f && q < l.h + 0.55f && p.y > l.y - 0.5f && p.y < l.y + 2.0f; }
+static void liftMove(Lift& l, float dy) { for (int i = 0; i < NSLOT; i++) { Fighter& f = fighters[i]; if (f.on && f.alive && !f.remote && liftIn(l, f.pos, 0.05f)) { f.pos.y += dy; f.lastPos.y += dy; } } l.y += dy; }   // (it, and whoever this game moves in it)
+static int liftNext(Lift& l) {   // the stop to make next: the nearest ahead, else the nearest behind
+    const uint32_t w = l.calls | l.goes; int best[2] = { -1, -1 }; for (int k = 0; k < (int)l.at.size(); k++) if (w >> k & 1) { const float d = l.at[k] - l.y; int& b = best[d < 0]; if (b < 0 || fabsf(d) < fabsf(l.at[b] - l.y)) b = k; }
+    const int up = best[0], dn = best[1]; int to = l.dir > 0 ? (up >= 0 ? up : dn) : l.dir < 0 ? (dn >= 0 ? dn : up) : up < 0 ? dn : dn < 0 ? up : l.at[up] - l.y <= l.y - l.at[dn] ? up : dn;
+    if (to >= 0) l.dir = l.at[to] > l.y ? 1 : -1; return to; }
+// Online each game runs its lifts for itself. Somebody else's rider goes up their shaft in their game: here the cab goes
+// with them, so they do not float in it. Never with one of ours in its doors, nor away with one of ours aboard, unless
+// they got in together and ours has asked for nothing (ours are then carried, the doors shut). True: it has the cab
+static bool liftFollow(Lift& l, float dt, bool ours, bool oursInDoor) {
+    int who = -1; const float top = l.at.back() + 1.5f; const V3 u = liftU(l);
+    for (int i = 0; i < NSLOT && who < 0; i++) { const Fighter& f = fighters[i]; if (!f.remote || !f.on || !f.alive) continue; const V3 d = f.pos - l.c; if (fabsf(d.x * u.x + d.z * u.z) > l.h || fabsf(d.x * l.out.x + d.z * l.out.z) > l.h || f.pos.y < l.at[0] - 0.5f || f.pos.y > top) continue; if (l.follow >= 0 ? i == l.follow : fabsf(f.pos.y - l.y) > 0.35f) who = i; }
+    if (oursInDoor || (ours && (l.goes || who < 0 || !(l.with >> (who & 63) & 1)))) who = -1;
+    if (who < 0) { if (l.follow >= 0) { l.follow = -1; l.moving = true; l.v = 0; l.stop = liftFloor(l); } l.offT = 0; return false; }   // (they got out or are gone: on to the nearest floor, as ever)
+    const float py = fighters[who].pos.y;
+    if (l.follow < 0) { l.offT += dt; if (l.offT < 0.9f && py - l.y < 1.7f && py - l.y > -0.45f) return false; l.follow = who; l.moving = true; l.door = 0; l.gy = py; l.stillT = 0; }   // (0.9 s: longer than a jump)
+    l.stillT = fabsf(py - l.gy) < 0.4f * dt ? l.stillT + dt : 0; l.gy = py; liftMove(l, clampf(py - l.y, -9 * dt, 9 * dt)); l.stop = liftFloor(l);
+    if (l.stillT > 0.25f && fabsf(l.y - l.at[l.stop]) < 0.15f) { liftMove(l, l.at[l.stop] - l.y); l.moving = false; l.follow = -1; l.offT = 0; l.wait = 0; l.dir = 0; }
+    return true;
+}
+static void stepLift(Lift& l, float dt) {
+    bool aboard = false, ours = false, you = false, bot = false, doorway = false, oursInDoor = false; uint64_t with = 0;
+    for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || fabsf(f.pos.x - l.c.x) > 5 || fabsf(f.pos.z - l.c.z) > 5) continue;
+        if (liftIn(l, f.pos, 0)) { aboard = true; if (f.remote) with |= 1ull << (i & 63); else { ours = true; (f.bot ? bot : you) = true; } } if (liftDoorway(l, f.pos)) { doorway = true; if (!f.remote) oursInDoor = true; } }
+    if (!l.moving) l.with = with;
+    if (bot && !you && !l.moving && !(l.calls | l.goes) && l.stop != 0) { if ((l.botT += dt) > 3) { l.goes |= 1; l.botT = 0; } } else l.botT = 0;   // (a bot that has wandered in: down to the street, where it can walk out)
+    if (liftFollow(l, dt, ours, oursInDoor)) { }
+    else if (l.moving) {
+        const float brake = l.v * l.v / (2 * LIFT_A) + 0.1f; const uint32_t w = l.calls | l.goes;   // (one asked for on the way, if it can still stop there)
+        for (int k = 0; k < (int)l.at.size(); k++) if ((w >> k & 1) && (l.at[k] - l.y) * l.dir > brake && (l.at[k] - l.at[l.stop]) * l.dir < 0) l.stop = k;
+        const float to = l.at[l.stop] - l.y, d = fabsf(to); l.v = std::min(std::min(LIFT_V, l.v + LIFT_A * dt), sqrtf(2 * LIFT_A * d) + 0.1f); liftMove(l, clampf(to, -l.v * dt, l.v * dt));
+        if (fabsf(l.at[l.stop] - l.y) < 0.004f) { liftMove(l, l.at[l.stop] - l.y); l.moving = false; l.v = 0; l.wait = 0; l.door = 0; if (l.stops.size() < 16) l.stops.push_back(l.stop); if (aboard) liftRides++; liftChimes++;
+            const V3 at(l.c.x, l.y + 1.8f, l.c.z); if (len(at - earPos()) < 25) { sfx(at, 1175, 0.35f, 0.28f, 2); sfx(at, 880, 0.5f, 0.28f, 2, 0, 0.28f); } } }   // (ding, dong)
+    else {
+        const uint32_t here = 1u << l.stop; if ((l.calls | l.goes) & here) { l.calls &= ~here; l.goes &= ~here; l.wait = std::min(l.wait, 0.0f); }
+        if (doorway && l.wait > LIFT_HOLD - 0.7f) l.wait = LIFT_HOLD - 0.7f; else l.wait += dt;   // (they stay open for someone in them, and open again)
+        const uint32_t w = l.calls | l.goes; if (!w) l.dir = 0; const bool leave = w && l.wait > LIFT_HOLD, shut = leave || (!aboard && l.wait > 6);
+        if (shut && l.door == 1) sfx(V3(l.c.x, l.y + 1, l.c.z), 300, 0.25f, 0.10f, 1, -80);
+        l.door = clampf(l.door + (shut ? -1.8f : 1.6f) * dt, 0, 1);
+        if (leave && l.door <= 0) { l.stop = liftNext(l); l.moving = true; l.v = 0; sfx(V3(l.c.x, l.y + 1, l.c.z), 110, 0.5f, 0.2f, 0, 40); } }
+    W.ctDyn[l.cab].off = V3(0, l.y, 0); for (int k = 0; k < (int)l.gate.size(); k++) W.ctDyn[l.gate[k]].off = k == l.stop && !l.moving && l.door > 0.6f ? V3(0, -900, 0) : V3();
+}
+static void liftYou() {   // which lift you are in, or whose button you stand at
+    const int was = myLift; myLift = callLift = -1; if (!me.on || !me.alive || me.riding || me.remote || shdSpectate || state != RACE) return; float bd = 1.35f;
+    for (int i = 0; i < (int)lifts.size(); i++) { const Lift& l = lifts[i]; if (fabsf(me.pos.x - l.c.x) > 5 || fabsf(me.pos.z - l.c.z) > 5) continue;
+        if (liftIn(l, me.pos, 0)) { myLift = i; if (was != i) mySel = (!l.moving && l.stop == 0) ? 1 : 0; return; }   // (chosen to start with: up from the street, else down to it)
+        for (int k = 0; k < (int)l.at.size(); k++) { if (fabsf(me.pos.y - l.at[k]) > 1.0f) continue; const float d = flatDist(me.pos, liftButton(l, k)); if (d < bd) { bd = d; callLift = i; callK = k; } } }
+}
+static bool use() {   // the key that gets you in and out of cars: the button in reach. False: none is
+    liftYou(); if (myLift < 0 && callLift < 0) return false; pressed++; tone(1500, 0.05f, 0.3f, 2);
+    Lift& l = lifts[myLift >= 0 ? myLift : callLift]; const int k = myLift >= 0 ? mySel : callK;
+    if (!l.moving && k == l.stop) { l.wait = 0; return true; }   // (it is here: the doors open)
+    if (myLift >= 0) { l.goes |= 1u << k; if (!l.moving) l.wait = std::max(l.wait, LIFT_HOLD - 0.7f); } else l.calls |= 1u << k; return true;
+}
+static bool pick(int d) {   // the wheel, page up and down, a pad's D-pad, the touch buttons: another floor. False: you are in no lift
+    liftYou(); if (myLift < 0) return false; const int n = (int)lifts[myLift].at.size(), s = std::max(0, std::min(n - 1, mySel + d)); if (s != mySel) tone(900 + 30.0f * s, 0.03f, 0.2f, 2); mySel = s; return true; }
+static bool myLiftGo() { return myLift >= 0 && use(); }   // (a pad's X, in the cab)
+static void resetLifts() { if (W.gen != worldGen) return; for (Lift& l : lifts) { l.y = l.at[0]; l.v = 0; l.wait = 99; l.door = l.botT = l.offT = 0; l.stop = l.dir = 0; l.stops.clear(); l.moving = false; l.calls = l.goes = 0; l.follow = -1; l.with = 0; } liftRides = liftChimes = pressed = 0; myLift = callLift = -1; }   // (a new match in the same town)
 static void step(float dt) {
     if (W.gen != worldGen) { worldGen = W.gen; rebuild(); }
     for (Door& d : doors) {
@@ -46,22 +114,46 @@ static void step(float dt) {
         float sp = 3.2f * dt; d.ang += clampf(d.target - d.ang, -sp, sp);
         if (d.dyn >= 0 && d.dyn < (int)W.ctDyn.size()) W.ctDyn[d.dyn].off = fabsf(d.ang) < 0.3f ? V3() : V3(0, -900, 0);   // (solid while shut)
     }
-    for (Lift& l : lifts) {
-        const V3 u(-l.out.z, 0, l.out.x); auto in = [&](const Fighter& f, float pad) { const V3 d = f.pos - l.c; return fabsf(d.x * u.x + d.z * u.z) < l.h + pad && fabsf(d.x * l.out.x + d.z * l.out.z) < l.h + 0.1f + pad && f.pos.y > l.y - 0.5f && f.pos.y < l.y + 2.0f; };
-        bool aboard = false, doorway = false; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive) continue; if (in(f, 0)) { aboard = true; const V3 d = f.pos - l.c; if (d.x * l.out.x + d.z * l.out.z > l.h - 0.3f) doorway = true; } }
-        if (!l.moving) {
-            l.door = std::min(1.0f, l.door + dt * 1.6f); l.wait += dt; int want = -1;
-            if (aboard) { if (l.wait > 1.7f && !doorway) want = l.stop + l.dir; }
-            else { float bd = 2.6f; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive) continue; const V3 g = l.c + l.out * (l.h + 0.9f); const float d = flatDist(f.pos, g); if (d < bd) for (int k = 0; k < (int)l.at.size(); k++) if (fabsf(f.pos.y - l.at[k]) < 1.0f && k != l.stop) { bd = d; want = k; } else if (fabsf(f.pos.y - l.at[k]) < 1.0f) { bd = d; want = -1; } } if (want >= 0 && l.wait < 1.0f) want = -1; }
-            if (want >= 0) { if (want >= (int)l.at.size()) { l.dir = -1; want = l.stop - 1; } else if (want < 0) want = 1; l.stop = want; l.moving = true; sfx(V3(l.c.x, l.y + 1, l.c.z), 220, 0.12f, 0.2f, 0, -40); }
-        } else if (l.door > 0) l.door = std::max(0.0f, l.door - dt * 1.8f);
-        else { const float to = l.at[l.stop], dy = clampf(to - l.y, -4.5f * dt, 4.5f * dt); for (int i = 0; i < NSLOT; i++) { Fighter& f = fighters[i]; if (f.on && f.alive && in(f, 0.05f)) { f.pos.y += dy; f.lastPos.y += dy; } } l.y += dy;
-            if (fabsf(to - l.y) < 0.004f) { l.y = to; l.moving = false; l.wait = 0; if (l.stop == 0) l.dir = 1; else if (l.stop == (int)l.at.size() - 1) l.dir = -1; if (aboard) liftRides++; if (flatDist(me.on ? me.pos : player.pos, l.c) < 12) { sfx(V3(l.c.x, l.y + 1, l.c.z), 990, 0.25f, 0.25f, 2); } } }
-        W.ctDyn[l.cab].off = V3(0, l.y, 0); for (int k = 0; k < (int)l.gate.size(); k++) W.ctDyn[l.gate[k]].off = k == l.stop && !l.moving && l.door > 0.6f ? V3(0, -900, 0) : V3();
-    }
+    for (Lift& l : lifts) stepLift(l, dt); liftYou();
     for (Switch& w : switches) { if (!me.on || !me.alive) continue; float dd = len(me.pos + V3(0, 1.0f, 0) - w.p);
         if (w.armed && dd < 0.75f) { w.armed = false; toggles++; if (w.zone >= 0 && w.zone < (int)g_zoneOff.size()) { g_zoneOff[w.zone] ^= 1; g_zoneEpoch++; } sfx(w.p, 1800, 0.04f, 0.2f, 2, -400); }
         else if (dd > 1.3f) w.armed = true; }
+}
+// ---- their buttons, the panel in the cab, the floor over the doors: little letters of blocks, lamps that light (FS_CAR 4: uBrake)
+static const uint16_t GLYPH[12] = { 075557, 026227, 071747, 071717, 055711, 074717, 074757, 071122, 075757, 075717, 074557, 065655 };   // (0 to 9, G, R: five rows of three; after them two triangles, up and down)
+static Mesh glyph[14], lensAmber, lensGreen, lensDark, ringMesh, panelMesh;
+static void liftMeshes() {
+    auto box = [&](MB& b, V3 lo, V3 hi, V3 c, float mat) { V3 q[8]; for (int i = 0; i < 8; i++) q[i] = V3(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z);
+        b.quad(q[4], q[5], q[7], q[6], c, mat); b.quad(q[2], q[6], q[7], q[3], c, mat); b.quad(q[0], q[1], q[5], q[4], c * 0.7f, mat); b.quad(q[0], q[4], q[6], q[2], c * 0.85f, mat); b.quad(q[1], q[3], q[7], q[5], c * 0.85f, mat); };   // (no back: it is on a wall)
+    for (int g = 0; g < 14; g++) { MB m; if (g > 11) { const float s = g == 12 ? 1.0f : -1.0f; const V3 a(-0.38f, -0.32f * s, 0), b(0.38f, -0.32f * s, 0), t(0, 0.36f * s, 0); m.tri(a, b, t, V3(1, 0.97f, 0.9f), 4); } else for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++) if (GLYPH[g] >> ((4 - r) * 3 + 2 - c) & 1) { const float x = -0.3f + c * 0.2f, y = 0.5f - (r + 1) * 0.2f; m.quad(V3(x, y, 0), V3(x + 0.2f, y, 0), V3(x + 0.2f, y + 0.2f, 0), V3(x, y + 0.2f, 0), V3(1, 0.97f, 0.9f), 4); } glyph[g].upload(m, "lift letter"); }
+    const V3 lo(-0.5f, -0.5f, 0), hi(0.5f, 0.5f, 1); { MB m; box(m, lo, hi, V3(1.0f, 0.42f, 0.05f), 4); lensAmber.upload(m, "lift lamp"); } { MB m; box(m, lo, hi, V3(0.08f, 0.75f, 0.2f), 4); lensGreen.upload(m, "lift lamp"); } { MB m; box(m, lo, hi, V3(0.16f, 0.16f, 0.18f), 5); lensDark.upload(m, "lift button"); }
+    { MB m; const float t = 0.12f; for (int k = 0; k < 4; k++) { const V3 a = k < 2 ? V3(-0.62f, k ? 0.62f - t : -0.62f, 0) : V3(k == 2 ? -0.62f : 0.62f - t, -0.62f, 0), b = k < 2 ? V3(0.62f, a.y + t, 1.3f) : V3(a.x + t, 0.62f, 1.3f); box(m, a, b, V3(0.95f, 0.95f, 1.0f), 4); } ringMesh.upload(m, "lift choice"); }
+    { MB m; box(m, lo, hi, V3(0.38f, 0.39f, 0.42f), 5); panelMesh.upload(m, "lift panel"); }
+}
+static void drawLiftParts(const Lift& l, Prog& p) {   // (lit only: too small for a shadow)
+    const V3 u = liftU(l); const int here = liftFloor(l), n = (int)l.at.size(); char b[4];
+    auto put = [&](const Mesh& m, V3 at, V3 N, float sx, float sy, float sz, float on) { M4 q = ident(); q.m[0] = N.z * sx; q.m[2] = -N.x * sx; q.m[5] = sy; q.m[8] = N.x * sz; q.m[10] = N.z * sz; q.m[12] = at.x; q.m[13] = at.y; q.m[14] = at.z; p.f1("uBrake", on); p.m4("uModel", q); const_cast<Mesh&>(m).draw(); };
+    auto word = [&](const char* s, int extra, V3 at, V3 N, float h, float on) { const V3 X(N.z, 0, -N.x); int g[4], c = 0; for (; *s && c < 3; s++) g[c++] = *s == 'G' ? 10 : *s == 'R' ? 11 : *s - '0'; if (extra) g[c++] = extra; const float w = 0.8f * h; for (int i = 0; i < c; i++) put(glyph[g[i]], at + X * ((i - 0.5f * (c - 1)) * w), N, h, h, 1, on); };
+    const int arrow = l.moving ? (l.at[l.stop] > l.y ? 12 : 13) : 0; liftName(l, here, b);
+    for (int k = 0; k < n; k++) { if (fabsf(l.at[k] - camPos.y + 1.5f) > 5.5f) continue;   // on the landing: the button, and over the doors where the lift is
+        const V3 q = liftButton(l, k); const bool lit = l.calls >> k & 1; put(panelMesh, q, l.out, 0.15f, 0.26f, 0.012f, 0); put(lit ? lensAmber : lensDark, q + l.out * 0.012f, l.out, 0.085f, 0.085f, 0.012f, lit ? 1.0f : 0); put(glyph[k == n - 1 ? 13 : 12], q + l.out * 0.026f, l.out, 0.08f, 0.08f, 1, 0.5f);
+        const V3 s = l.c + l.out * (l.h + 0.15f) + V3(0, l.at[k] + 2.62f, 0); put(panelMesh, s, l.out, 0.62f, 0.3f, 0.02f, 0); put(lensDark, s + l.out * 0.02f, l.out, 0.56f, 0.24f, 0.004f, 0); word(b, arrow, s + l.out * 0.027f, l.out, 0.17f, 1); }
+    if (flatDist(l.c, camPos) < 6 && fabsf(l.y + 1.3f - camPos.y) < 4) {   // in the cab: the panel by the doors, a button a floor, G at the foot; where it is over the doors
+        const V3 in = l.out * -1.0f, s = l.c + l.out * (l.h - 0.02f) + V3(0, l.y + 2.55f, 0); put(lensDark, s, in, 0.5f, 0.24f, 0.01f, 0); word(b, arrow, s + in * 0.013f, in, 0.17f, 1);
+        const int cols = n <= 8 ? 1 : n <= 18 ? 2 : 3, rows = (n + cols - 1) / cols; const float sz = std::min(0.17f, 1.5f / rows); const V3 X(u.z, 0, -u.x), mid = l.c - u * (l.h - 0.045f) + l.out * 0.55f + V3(0, l.y + 1.4f, 0);
+        put(panelMesh, mid, u, cols * sz + 0.08f, rows * sz + 0.08f, 0.012f, 0); const bool mine = myLift >= 0 && &lifts[myLift] == &l;
+        for (int k = 0; k < n; k++) { const V3 q = mid + X * ((k % cols - 0.5f * (cols - 1)) * sz) + V3(0, (k / cols - 0.5f * (rows - 1)) * sz, 0) + u * 0.012f; const bool at = k == here, asked = l.goes >> k & 1;
+            put(asked ? lensAmber : at ? lensGreen : lensDark, q, u, sz * 0.76f, sz * 0.76f, 0.012f, asked ? 0.8f : at ? 0.6f : 0); if (mine && k == mySel) put(ringMesh, q, u, sz * 0.78f, sz * 0.78f, 0.012f, 1); char c[4]; liftName(l, k, c); word(c, 0, q + u * 0.014f, u, sz * 0.42f, 1); } }
+    p.f1("uBrake", 0);
+}
+static void hud(float Wd, float Hd) {   // what the button in reach does, by its key; in the cab the floors
+    if (myLift < 0 && callLift < 0) return; const V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), dim(0.6f, 0.63f, 0.7f), amber(1, 0.55f, 0.15f), green(0.35f, 1, 0.5f); char b[96], a[4]; const char* key = padUI ? "{DPAD} DOWN" : keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1]);
+    if (myLift < 0) { const Lift& l = lifts[callLift]; const bool coming = l.calls >> callK & 1, open = !l.moving && l.stop == callK && l.door > 0.6f; liftName(l, liftFloor(l), a);
+        if (open) return; if (coming) snprintf(b, sizeof b, "THE LIFT IS COMING  -  NOW AT %s", a); else if (touchOn) return; else snprintf(b, sizeof b, "%s: CALL THE LIFT", key); ui.text(Wd / 2, Hd - 230, 3, coming ? white : yel, b, 1, 1, 0.12f); return; }
+    const Lift& l = lifts[myLift]; const int n = (int)l.at.size(), here = liftFloor(l), show = std::min(n, 9), k0 = std::max(0, std::min(n - show, mySel - show / 2)); const float w = 46, x = Wd / 2 - show * w / 2, y = Hd - 262;
+    ui.rect(x - 8, y - 6, show * w + 16, 48, V3(0.02f, 0.03f, 0.06f), 0.6f);
+    for (int i = 0; i < show; i++) { const int k = k0 + i; liftName(l, k, a); const bool sel = k == mySel, asked = l.goes >> k & 1; if (sel) ui.rect(x + i * w + 2, y - 2, w - 4, 40, V3(0.9f, 0.92f, 1.0f), 0.28f); ui.text(x + (i + 0.5f) * w, y + 6, sel ? 3.6f : 2.8f, asked ? amber : k == here ? green : sel ? white : dim, a, 1); }
+    if (touchOn) return; if (padUI) snprintf(b, sizeof b, "{DPAD} UP / DOWN: FLOOR    {X}: GO"); else snprintf(b, sizeof b, "WHEEL OR PAGE UP / DOWN: FLOOR    %s: GO", key); ui.text(Wd / 2, Hd - 206, 2.2f, yel, b, 1, 1, 0.12f);
 }
 static void draw(Prog& p, bool lit) {
     if (doors.empty() && switches.empty() && lifts.empty()) return;
@@ -71,11 +163,11 @@ static void draw(Prog& p, bool lit) {
         for (float zz : { -0.5f, 0.5f }) box(m, V3(0.86f, 0.47f, zz * 1.6f - 0.25f), V3(0.92f, 0.5f, zz * 1.6f + 0.25f), V3(0.25f, 0.25f, 0.27f));   // (its handles, one each side)
         slab.upload(m, "interior door"); MB s; box(s, V3(-0.04f, -0.06f, 0), V3(0.04f, 0.06f, 0.015f), V3(0.92f, 0.92f, 0.9f)); box(s, V3(-0.012f, -0.022f, 0.012f), V3(0.012f, 0.022f, 0.025f), V3(0.6f, 0.6f, 0.6f)); plate.upload(s, "light switch"); meshes = true;
         { MB c; const V3 st(0.62f, 0.64f, 0.67f); box(c, V3(-1, 0, -1), V3(1, 0.02f, 1.1f), V3(0.25f, 0.25f, 0.27f)); box(c, V3(-1, 0, -1), V3(1, 2.7f, -0.96f), st); box(c, V3(-1, 0, -1), V3(-0.96f, 2.7f, 1), st); box(c, V3(0.96f, 0, -1), V3(1, 2.7f, 1), st); box(c, V3(-1, 2.7f, -1), V3(1, 2.74f, 1), V3(1.3f, 1.25f, 1.15f)); box(c, V3(-0.9f, 0.95f, -0.93f), V3(0.9f, 1.0f, -0.9f), V3(0.2f, 0.2f, 0.22f)); cabMesh.upload(c, "lift"); }
-        { MB g; box(g, V3(0, 0, -0.03f), V3(1, 2.4f, 0.03f), V3(0.50f, 0.52f, 0.55f)); gateMesh.upload(g, "lift door"); } }
+        { MB g; box(g, V3(0, 0, -0.03f), V3(1, 2.4f, 0.03f), V3(0.50f, 0.52f, 0.55f)); gateMesh.upload(g, "lift door"); } liftMeshes(); }
     for (const Lift& l : lifts) { if (flatDist(l.c, camPos) > (lit ? 70.0f : 25.0f)) continue; const V3 u(-l.out.z, 0, l.out.x);
         auto place = [&](V3 at, float sx, float sz) { M4 m = ident(); m.m[0] = u.x * sx; m.m[1] = 0; m.m[2] = u.z * sx; m.m[8] = l.out.x * sz; m.m[9] = 0; m.m[10] = l.out.z * sz; m.m[12] = at.x; m.m[13] = at.y; m.m[14] = at.z; p.m4("uModel", m); };
         if (lit) p.v3("uPaint", V3(1, 1, 1)); place(V3(l.c.x, l.y, l.c.z), l.h, l.h); cabMesh.draw();
-        for (int k = 0; k < (int)l.at.size(); k++) { const float o = k == l.stop && fabsf(l.y - l.at[k]) < 0.05f ? l.door : 0, half = l.h - 0.4f; for (int sd = -1; sd <= 1; sd += 2) { place(V3(l.c.x, l.at[k], l.c.z) + l.out * (l.h + 0.1f) + u * (sd * half * o * 0.92f), sd * half, 1); gateMesh.draw(); } } }
+        for (int k = 0; k < (int)l.at.size(); k++) { const float o = k == l.stop && fabsf(l.y - l.at[k]) < 0.05f ? l.door : 0, half = l.h - 0.4f; for (int sd = -1; sd <= 1; sd += 2) { place(V3(l.c.x, l.at[k], l.c.z) + l.out * (l.h + 0.1f) + u * (sd * half * o * 0.92f), sd * half, 1); gateMesh.draw(); } } if (lit && flatDist(l.c, camPos) < 25) { p.v3("uPaint", V3(1, 1, 1)); drawLiftParts(l, p); } }
     for (const Door& d : doors) { if (flatDist(d.hinge, camPos) > (lit ? 60.0f : 30.0f)) continue;
         float c = cosf(d.ang), sn = sinf(d.ang); V3 al(d.along.x * c - d.along.z * sn, 0, d.along.x * sn + d.along.z * c), n(-al.z, 0, al.x);
         M4 m = ident(); V3 X = al * d.w, Y(0, d.h, 0), Z = n * d.t; m.m[0] = X.x; m.m[1] = X.y; m.m[2] = X.z; m.m[4] = Y.x; m.m[5] = Y.y; m.m[6] = Y.z; m.m[8] = Z.x; m.m[9] = Z.y; m.m[10] = Z.z; m.m[12] = d.hinge.x; m.m[13] = d.hinge.y; m.m[14] = d.hinge.z;
@@ -86,3 +178,18 @@ static void draw(Prog& p, bool lit) {
 }   // namespace interior
 static void interiorStep(float dt) { interior::step(dt); }
 static void interiorDraw(Prog& p, bool lit) { interior::draw(p, lit); }
+// tests (FCF_LIFTTEST=MODE:LIFT): 1 a bot shut in at the fourth floor. 2 another game's rider goes up to the sixth. 3 the same,
+// with you in the cab beside them. 4 called from the seventh and the third at 2.5 s. 5 somebody stands in its doors, 2 to 6 s
+static void stepLiftTest(float dt) {
+    static const char* e = getenv("FCF_LIFTTEST"); if (!e || !g_noGL || state != RACE) return; const char* c = strchr(e, ':'); const int mode = atoi(e), li = c ? atoi(c + 1) : 0; if (li >= (int)interior::lifts.size()) return;
+    interior::Lift& l = interior::lifts[li]; Fighter& f = fighters[4]; static float t = 0, y = 0; const float t0 = t; t += dt; auto now = [&](float a) { return t0 < a && t >= a; };
+    if (mode == 4) { if (now(2.5f)) l.calls |= 1u << 7 | 1u << 3; return; }
+    if (now(1)) { f.on = f.alive = true; f.hp = 100; f.bot = mode == 1; f.remote = mode == 2 || mode == 3; f.vel = V3(); y = l.at[mode == 1 ? 4 : 0]; f.pos = l.c + V3(0, y, 0) - interior::liftU(l) * 0.7f; if (mode == 1) { l.y = y; l.stop = 4; l.wait = 0; } }
+    if (mode == 5) { f.on = f.alive = t > 2 && t < 6; f.pos = l.c + l.out * (l.h + 0.1f) + V3(0, l.at[0], 0); }
+    if ((mode == 2 || mode == 3) && t > 1) { f.on = f.alive = f.remote = true; f.pos.x = l.c.x - interior::liftU(l).x * 0.7f; f.pos.z = l.c.z - interior::liftU(l).z * 0.7f; f.pos.y = y; }
+    if (f.remote && t > 3) { y = std::min(l.at[6], y + 3 * dt); f.pos.y = y; }
+}
+static bool liftUse() { return state == RACE && interior::use(); }   // (input.h, game.cpp: before footToggle)
+static bool liftPick(int d) { return state == RACE && interior::pick(d); }
+static int liftTouch() { return interior::myLift >= 0 ? 2 : interior::callLift >= 0 && !(interior::lifts[interior::callLift].calls >> interior::callK & 1) ? 1 : 0; }   // (settings.h: which touch buttons to show)
+static const char* liftGoLabel() { static char b[12] = "GO"; if (interior::myLift >= 0) { char a[4]; interior::liftName(interior::lifts[interior::myLift], interior::mySel, a); snprintf(b, sizeof b, "GO %s", a); } return b; }

@@ -78,3 +78,7 @@ stairs (always there), `TW_NEAR` its picture in full, `TW_FAR` a shell. The look
 - **Streaming:** `namespace tws` in `src/game/scene.h` keeps those within 95 m in full (14, or 4 on phones), one made a
   frame. `FCF_TOWERLOG=1` logs what is drawn.
 - **To test:** `FCF_NO_TOWERS=1` leaves them out, `FCF_TOWERS=n` limits them, `FCF_TOWERS_ALL=1` lists them in the report.
+
+**Lifts and glass (6.2).** A lift comes when its button is pressed and goes to the floor chosen in the cab
+(`interior_play.h`, `stepLift`; tests: `FCF_LIFTTEST`). Panes break (`glass.h`): shot, blasted or run through, and they stay
+broken for the match (tests: `FCF_GLASSTEST`). A building's far shell fades off its real one over 0.9 s (`tws::FADE`).
