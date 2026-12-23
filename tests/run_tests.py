@@ -5528,7 +5528,7 @@ def the_battle_royale_plays_out():
     d = _br("--br", "--brtrack", 0, seconds=30)
     check(d["players"] == 51 and d["shopAmmo"] >= 1 and d["lootLaid"] > 50 and d["vehCars"] == 20, "51 places (5.4.2: 50 bots), loot laid, rounds in the shops, twenty cars about", (d["players"], d["shopAmmo"], d["lootLaid"]))
     d = _br("--br", "--brtrack", 0, seconds=505)   # (5.8.3 the rings a fifth longer: the seven minutes this was, a fifth more)
-    check(d["jumped"] == 51 and d["alive"] <= 6, "everyone out of the plane; most of them down by eight and a half minutes (5.4.2 the gauntlet queue capped at six bots; 5.8.3 the rings a fifth longer)", (d["jumped"], d["alive"]))
+    check(d["jumped"] == 51 and d["alive"] <= 10, "everyone out of the plane; five in six down by eight and a half minutes (6.2 longer rounds; 5.4.2 the gauntlet queue capped at six bots; 5.8.3 the rings a fifth longer)", (d["jumped"], d["alive"]))
     check(d["botDrives"] >= 1, "bots took cars", d["botDrives"])
     check(d["botDriven"] > 100, "5.0.5 (the user: \"Bots just sit in cars and don't drive\"): and drove them, metres driven", d["botDriven"])
 
