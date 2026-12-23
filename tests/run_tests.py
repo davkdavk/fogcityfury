@@ -6160,6 +6160,8 @@ def gauntlet_water_moves():
     check(w[0] >= 1 and w[1] > 500 and w[2] > 4, "its pools, and the ways out of them", w)
     check(p[0] > 0.03 and p[3] > 0.002 and p[2] > p[1] * 0.5, "a ripple goes out, reaches the wall and comes back", p)
     check(0 < p[4] < 60 and p[5] == 1 and p[6] < 0.31 and p[7] > 0, "it dies away, and nothing sends it wild", p)
+    q = d["q2pools"][0]; r = subprocess.run([BIN, "--sim", "--nosave", "--br", "--brplayers", "10", "--gauntlet", "1", "--gauntletmap", "1", "--seconds", "8"], capture_output=True, text=True, env=dict(os.environ, FCF_POOLPUT="0 %.1f %.1f" % (q[1], q[3]))); w = json.loads(r.stdout.strip().splitlines()[-1])["q2water"]
+    check(w[3] > 100 and w[4] >= 2 and w[5] == 1 and w[11] > 0.1, "you drop into the real pool: it is hit, and waves run on it", w)
 
 
 @test
