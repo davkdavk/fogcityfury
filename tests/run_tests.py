@@ -6227,5 +6227,16 @@ def the_simple_keys_on_foot():
     src = "".join(open(os.path.join(ROOT, "src", d, f)).read() for d, f in (("game", "input.h"), ("game", "showdown.h"))); check(not re.search(r"SDLK_[uj]\b[^;]{0,80}(suppressor|optic)", src) and "[U]" not in src and "[J]" not in src and "[L]" not in src, "U, J and L are gone")
 
 
+
+@test
+def a_hidden_car_shines_no_lights():
+    """6.2.3 (the user: "there is random headlights from an invisible car on track"): watching a showdown, your car is off the road
+    and its headlights with it; in the fight, and in a race, they are on."""
+    S = ("--track", 1, "--state", 3, "--mode", 2, "--sdnow", "--auto")
+    check(sim(*S, "--sdplace", 7, seconds=4)["carLights"] == [0, 1], "watching: hidden, no lights")
+    check(sim(*S, "--sdplace", 1, seconds=4)["carLights"] == [1, 0], "in the fight: your car there, lit")
+    check(sim("--track", 1, "--state", 3, seconds=3)["carLights"] == [1, 0], "in a race")
+
+
 if __name__ == "__main__":
     sys.exit(main())

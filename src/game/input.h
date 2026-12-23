@@ -447,6 +447,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"tapeErr\":%.4f,", evx::tape::cliErr);
 #endif
     fprintf(o, "\"fallen\":%d,", fall::fallenTotal);
+    fprintf(o, "\"carLights\":[%d,%d],", yourLights() ? 1 : 0, carHidden ? 1 : 0);   // 6.2.3 your headlights; your car off the road
     { int li = -1; float bd = 1e9f; for (int i = 0; i < (int)W.lots.size(); i++) { float d = hypotf(W.lots[i].x - player.pos.x, W.lots[i].z - player.pos.z); if (d < bd && !fall::fallen(i)) { bd = d; li = i; } } if (li >= 0) { const World::Lot& l = W.lots[li]; fprintf(o, "\"lotNear\":[%.1f,%.1f,%.1f,%.1f,%.2f,%.1f],", l.x, l.z, l.hx, l.hz, l.ang, l.top); } else fprintf(o, "\"lotNear\":[],"); }   // (5.0 the building nearest you: x, z, half sizes, turn, roof)
     fprintf(o, "\"lots\":%d,", (int)W.lots.size());
     fprintf(o, "\"frontRow\":%d,", W.frontN);   // 3.6.10.70 buildings in the rows that face the road
