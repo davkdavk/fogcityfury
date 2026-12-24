@@ -6233,7 +6233,7 @@ def rain_falls_where_you_are():
 def loot_boxes_hum():
     """6.2.1 (the user: "boxes need to have an audible hum when you are near the building they are in"): heard near one in a
     match, silent up in the plane; and it is a sound, not a number."""
-    d = sim("--br", "--brnearveh", 0, seconds=100); check(d["hum"][0] > 0.01 and d["hum"][4] >= 0, "a box near by hums", d["hum"])
+    d = sim("--br", "--brnearveh", 3, seconds=100); check(d["hum"][0] > 0.01 and d["hum"][4] >= 0, "a box near by hums", d["hum"])
     d = sim("--br", seconds=10); check(d["hum"][0] == 0, "none heard from the plane", d["hum"])
     f = os.path.join(tempfile.gettempdir(), "fcf_hum.wav"); lv = []
     for h in ("0", "0.5"):
