@@ -16,6 +16,8 @@ static const char* BUILTIN_AMAP3 = "(built in) amap3.bsp";   // (5.8.4 the secon
 static const float S = 1.0f / 32;            // Quake units to metres (a player, 56 units, is 1.75 m)
 static const V3 AT(0, -2000, 0);              // where the level is placed: far under the town
 static std::vector<std::string> texNames; static std::vector<V3> lampAt; static void (*hillDraw)(const M4&, V3) = nullptr;   // 6.5 the place under the hills is drawn with deepart.h's materials: the level's texture names in order, where its light fittings are, the drawing
+struct HillDoor { float yaw; V3 at; bool ok; float sill = 0; }; static std::vector<HillDoor> hillDoors; static int doorSpots = 0;   // 6.5 where a passage from a hillside comes through a wall of the level (complex.h asks, by which way it faces; load() finds the walls and cuts them): the middle of its sill
+static const float HD_X = 1.2f, HD_Y = 2.5f;   // (half the opening, its height)
 static bool mapGiven = false; static std::string dir, mapName = "base1";   // baseq2's folder (--q2 DIR, or FCF_Q2), the map (--q2map NAME)
 static bool tried = false, loaded = false, inside = false; static std::string why = "NOT LOOKED FOR YET";
 static int faces = 0, tris = 0, texs = 0, entered = 0, left = 0;   // (tests)
@@ -165,7 +167,7 @@ static bool load() {
         q2tex::standIn(t.name, dst, TW);   // (5.0 missing, no Quake 2 here: a stand-in made from its name, not a grey check)
     }
     texs = (int)tx.size(); texNames.clear(); lampAt.clear(); for (const Tex& t : tx) texNames.push_back(t.name);
-    struct Wall { unsigned i0, k; V3 mid, n; }; std::vector<Wall> walls; std::vector<std::array<V3, 3>> flats;   // 6.5 the hill's: each wall face learns how high it stands over its floor and how tall the room is, so the walls can be built up from the floor (kick plate, panels, beam)
+    struct Wall { unsigned i0, k; V3 mid, n; }; std::vector<Wall> walls; std::vector<std::array<V3, 3>> flats; std::vector<std::vector<V3>> hard;   // 6.5 the hill's: each wall face learns how high it stands over its floor and how tall the room is, so the walls can be built up from the floor (kick plate, panels, beam)
     // the faces of the world (model 0): each a fan of its edges' corners; its light from the light lump, packed into an atlas
     const uint32_t nV = L[2].len / 12, nE = L[11].len / 4, nSE = L[12].len / 4, nF = L[6].len / 20;
     // its models: 0 the world; the rest doors, lifts and the like (drawn where they stand, not solid: nothing opens them yet)
@@ -253,6 +255,7 @@ static bool load() {
         if (!(fl & (0x8 | 0x10 | 0x20))) {   // (solid: not water, nor see-through)
             if (moverOf[mi] >= 0) { Mover& mv = movers[moverOf[mi]]; if (mv.dyn < 0) { mv.dyn = (int)W.ctDyn.size(); W.ctDyn.push_back({ {}, V3(), mv.lo - V3(0.1f, 0.1f, 0.1f), mv.hi + V3(0.1f, 0.1f, 0.1f) }); }
                 for (size_t k = 1; k + 1 < q.size(); k++) { V3 n = cross(q[k] - q[0], q[k + 1] - q[0]); float l = len(n); if (l > 1e-6f) W.ctDyn[mv.dyn].tris.push_back({ q[0], q[k], q[k + 1], n * (1 / l) }); } }
+            else if (solidM && q2tex::hill) hard.push_back(q);   // (the doorways cut first)
             else if (solidM) for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
         faces++;
     }
@@ -264,10 +267,28 @@ static bool load() {
           size_t q = e.find("\"origin\""); if (q != std::string::npos) sscanf(e.c_str() + e.find('"', q + 8) + 1, "%f %f %f", &o[0], &o[1], &o[2]);
           q = e.find("\"angle\""); if (q != std::string::npos) sscanf(e.c_str() + e.find('"', q + 7) + 1, "%f", &ang);
           start = toWorld(o) + V3(0, -24 * S, 0); float a2 = ang * 3.14159265f / 180; V3 d(cosf(a2), 0, -sinf(a2)); startYaw = atan2f(d.x, d.z); } }   // (the origin is the player's middle, 24 units over his feet)
-    if (!g_noGL) for (const Wall& w : walls) { const V3 p = w.mid + w.n * 0.25f; float lo = p.y - 1.6f, hi = p.y + 1.6f; bool a = false, b = false;
+    std::vector<float> wallLo; for (const Wall& w : walls) { const V3 p = w.mid + w.n * 0.25f; float lo = p.y - 1.6f, hi = p.y + 1.6f; bool a = false, b = false;
         for (const auto& t : flats) { const float d = (t[1].z - t[2].z) * (t[0].x - t[2].x) + (t[2].x - t[1].x) * (t[0].z - t[2].z); if (fabsf(d) < 1e-6f) continue; const float u = ((t[1].z - t[2].z) * (p.x - t[2].x) + (t[2].x - t[1].x) * (p.z - t[2].z)) / d, v = ((t[2].z - t[0].z) * (p.x - t[2].x) + (t[0].x - t[2].x) * (p.z - t[2].z)) / d; if (u < 0 || v < 0 || u + v > 1) continue;
             const float y = u * t[0].y + v * t[1].y + (1 - u - v) * t[2].y; if (y <= p.y && (!a || y > lo)) { lo = y; a = true; } if (y > p.y && (!b || y < hi)) { hi = y; b = true; } }
-        for (unsigned k = 0; k < w.k; k++) { Vtx& v = m.v[w.i0 + k]; v.u = hi - lo; v.v = v.py - lo; } }
+        for (unsigned k = 0; k < w.k; k++) { Vtx& v = m.v[w.i0 + k]; v.u = hi - lo; v.v = v.py - lo; } wallLo.push_back(a ? lo : 1e9f); }
+    if (q2tex::hill) {   // the doorways: a flat stretch of wall with floor and room before it and nothing at all behind it, that a passage can come through
+        auto full = [&](V3 w) { const V3 r = (w - AT) * (1 / S); const float q[3] = { r.x, -r.z, r.y }; int32_t n = (int32_t)le32(B + L[13].off + 36); for (int g = 0; n >= 0 && g < 4096; g++) { const size_t o = L[4].off + (size_t)n * 28; if (o + 28 > b.size()) return true; const size_t po = L[1].off + (size_t)le32(B + o) * 20; const float d = F(po) * q[0] + F(po + 4) * q[1] + F(po + 8) * q[2] - F(po + 12); int32_t c; memcpy(&c, B + o + (d >= 0 ? 4 : 8), 4); n = c; }
+            const size_t lo = L[8].off + (size_t)(-1 - n) * 28; return lo + 4 > b.size() || (le32(B + lo) & 1) != 0; };
+        std::vector<V3> had; doorSpots = 0;
+        for (HillDoor& h : hillDoors) { h.ok = false; const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), u(f.z, 0, -f.x); float bs = -1; for (size_t i = 0; i < walls.size(); i++) { const Wall& w = walls[i]; if (dot(w.n, f) > -0.99f || wallLo[i] > 1e8f) continue;
+                for (float s = -4.8f; s < 4.81f; s += 0.4f) { V3 p = w.mid + u * s; p.y = wallLo[i]; bool ok = true, kerb = false;   // (kerb: a low ledge along the foot of the wall, stepped over: only if there is nowhere without)
+                    for (float d : { 0.1f, 0.8f, 1.6f, 2.4f }) for (float x : { -1.5f, -0.75f, 0.0f, 0.75f, 1.5f }) for (float y : { 0.12f, 0.45f, 1.2f, 2.45f }) if (ok && full(p - f * d + u * x + V3(0, y, 0))) { if (y < 0.2f && d < 1) kerb = true; else ok = false; }
+                    for (float d = 0.3f; ok && d < 7; d += 1.1f) if (contentsAt(p - f * d + V3(0, 0.3f, 0))) ok = false;   // (not into a pool)
+                    for (float d : { 0.3f, 1.5f }) for (float x : { -1.1f, 1.1f }) if (ok && !full(p - f * d + u * x - V3(0, 0.12f, 0))) ok = false;
+                    for (float z = 0.12f; ok && z < 7.0f; z += 0.62f) for (float x = -1.9f; ok && x < 1.95f; x += 0.63f) for (float y : { -0.25f, 0.9f, 2.0f, 3.0f }) if (!full(p + f * z + u * x + V3(0, y, 0))) { ok = false; break; }
+                    if (!ok) continue; doorSpots++; float view = 0; while (view < 24 && !full(p - f * (view + 0.5f) + V3(0, 1.5f, 0))) view += 0.5f; float sc = view; if (!had.empty()) { float nr = 1e9f; for (const V3& q : had) nr = std::min(nr, len(q - p)); if (nr < 6) continue; sc = nr + 0.5f * view; } if (kerb) sc *= 0.3f; if (sc > bs) { bs = sc; h.at = p; h.ok = true; h.sill = 0; if (kerb) while (h.sill < 0.44f && full(p - f * 0.05f + V3(0, h.sill + 0.02f, 0))) h.sill += 0.02f; } } }
+            if (h.ok) had.push_back(h.at); }
+        for (std::vector<V3> q : hard) { for (const HillDoor& h : hillDoors) { if (!h.ok || q.size() < 3) continue; const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), u(f.z, 0, -f.x); bool on = true; for (const V3& p : q) on = on && fabsf(dot(p - h.at, f)) < 0.03f; if (!on) continue;
+                auto cut = [&](const std::vector<V3>& a, V3 n, float k) { std::vector<V3> o; for (size_t i = 0; i < a.size(); i++) { const V3 p = a[i], r = a[(i + 1) % a.size()]; const float d0 = dot(p - h.at, n) - k, d1 = dot(r - h.at, n) - k; if (d0 >= 0) o.push_back(p); if ((d0 > 0 && d1 < 0) || (d0 < 0 && d1 > 0)) o.push_back(p + (r - p) * (d0 / (d0 - d1))); } return o; };
+                auto add = [&](const std::vector<V3>& a) { for (size_t k = 1; k + 1 < a.size(); k++) W.addColTri(a[0], a[k], a[k + 1]); };
+                add(cut(q, u, HD_X)); add(cut(q, u * -1.0f, HD_X)); q = cut(cut(q, u, -HD_X), u * -1.0f, -HD_X); if (q.size() > 2) q = cut(q, V3(0, 1, 0), HD_Y); }   // (left of it, right of it, over it)
+            for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
+    }
     if (!g_noGL) {
         mesh.upload(m, "quake 2 level"); if (!wm.idx.empty()) glassMesh.upload(wm, "quake 2 water");
         for (int k = 1; k < (int)models.size(); k++) if (moverOf[k] >= 0 && !mm[k].idx.empty()) { movers[moverOf[k]].mesh.upload(mm[k], "quake 2 mover"); movers[moverOf[k]].drawn = true; }

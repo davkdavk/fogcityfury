@@ -54,11 +54,12 @@ uniform mat4 uVP; uniform vec3 uOff; out vec3 vP, vQ, vN; out vec2 vLM, vH; out 
 void main(){ vQ = aP; vP = aP + uOff; vN = aN; vLM = aC.xy; vL = aC.z; vB = aM; vH = aUV; gl_Position = uVP*vec4(vP, 1.0); }
 )";
 static const char* LFS = R"(
-precision highp sampler2DArray; uniform sampler2DArray uArt; uniform sampler2D uLm; uniform vec4 uKind[8]; uniform vec4 uLampAt[8];   // uKind: each of the map's textures' material (8 the vault where the map has sky, 9 a light)
+precision highp sampler2DArray; uniform sampler2DArray uArt; uniform sampler2D uLm; uniform vec4 uKind[8]; uniform vec4 uLampAt[8]; uniform vec4 uHole[4];   // uHole: the doorways cut in its walls, two each (the middle of the sill; which way the passage goes, x and z, half its width, its height). uKind: each of the map's textures' material (8 the vault where the map has sky, 9 a light)
 in vec3 vP, vQ, vN; in vec2 vLM, vH; in float vL, vB;
 float h1(float x){ return fract(sin(x*127.1 + 3.7)*43758.5); }
 void main(){
   int id = int(vL + 0.5); float k = uKind[id/4][id%4]; vec3 g = normalize(vN), V = normalize(uCamPos - vP); if(dot(g, V) < 0.0) g = -g;
+  for(int i = 0; i < 2; i++){ vec4 hb2 = uHole[i*2 + 1]; if(hb2.z <= 0.0) continue; vec3 hd = vQ - uHole[i*2].xyz; if(abs(dot(hd.xz, hb2.xy)) < 0.03 && abs(dot(hd.xz, vec2(hb2.y, -hb2.x))) < hb2.z && hd.y < hb2.w && hd.y > -0.01) discard; }
   vec3 l = texture(uLm, vLM).rgb*2.0; bool wall = abs(g.y) < 0.7; vec3 r = wall ? normalize(vec3(g.z, 0.0, -g.x)) : vec3(1.0, 0.0, 0.0), up = wall ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   vec2 uv = wall ? vec2(dot(vQ, r), -vQ.y) : vQ.xz; float emis = 0.0, bump = 0.0, tone = 1.0; vec3 lampC = vec3(1.0, 0.50, 0.20);
   float bay = floor(uv.x/4.0), bx = uv.x - bay*4.0, hb = h1(bay + floor(dot(vQ, g)*0.5 + 0.0731)*17.0);
@@ -91,8 +92,21 @@ static void levelDraw(const M4& VP, V3 cam) {
     setCommon(lev, VP, cam, levHdr); gfx::bind(10, tex); lev.i1("uArt", 10); gfx::bind(14, lmTex); lev.i1("uLm", 14); lev.v4n("uKind", 8, kd);
     std::vector<std::pair<float, int>> near8; for (int i = 0; i < (int)lampAt.size(); i++) near8.push_back({ len(lampAt[i] - cam), i }); std::sort(near8.begin(), near8.end()); float l[32] = {}; const float far8 = near8.size() > 8 ? near8[8].first : 1e9f;
     for (int i = 0; i < 8 && i < (int)near8.size(); i++) { const V3 p = lampAt[near8[i].second]; l[i * 4] = p.x; l[i * 4 + 1] = p.y; l[i * 4 + 2] = p.z; l[i * 4 + 3] = clampf((far8 - near8[i].first) / 2, 0, 1); } lev.v4n("uLampAt", 8, l);   // (the eighth fades out before the ninth takes its place)
+    { float ho[16] = {}; for (size_t i = 0; i < hillDoors.size() && i < 2; i++) if (hillDoors[i].ok) { const HillDoor& h = hillDoors[i]; float* o = ho + i * 8; o[0] = h.at.x; o[1] = h.at.y; o[2] = h.at.z; o[4] = sinf(h.yaw); o[5] = cosf(h.yaw); o[6] = HD_X; o[7] = HD_Y; } lev.v4n("uHole", 4, ho); }
     lev.v3("uOff", V3()); mesh.draw(); for (auto& mv : movers) if (mv.drawn) { lev.v3("uOff", mv.move * mv.pos); mv.mesh.draw(); }
 }
+// ---- what is seen through a doorway: the other place, drawn first into a picture of its own from where you would be standing there
+static const char* DVS = R"(#version 330 core
+layout(location=0) in vec3 aP; uniform mat4 uVP; void main(){ gl_Position = uVP*vec4(aP, 1.0); }
+)";
+static const char* DFS = R"(#version 330 core
+precision highp float; uniform sampler2D uView; uniform vec2 uPx; out vec4 o; void main(){ o = vec4(texture(uView, gl_FragCoord.xy*uPx).rgb, 1.0); }
+)";
+static Prog doorP;
+// a projection whose near plane is the plane through p facing n (away from the eye): what stands between the eye and the doorway is not drawn
+static M4 cutAt(M4 P, const M4& V, V3 p, V3 n) {
+    const float* v = V.m; const float a = v[0] * n.x + v[4] * n.y + v[8] * n.z, b = v[1] * n.x + v[5] * n.y + v[9] * n.z, c = v[2] * n.x + v[6] * n.y + v[10] * n.z; const V3 q(v[0] * p.x + v[4] * p.y + v[8] * p.z + v[12], v[1] * p.x + v[5] * p.y + v[9] * p.z + v[13], v[2] * p.x + v[6] * p.y + v[10] * p.z + v[14]); const float d = -(a * q.x + b * q.y + c * q.z); if (d > -0.35f) return P;
+    float* m = P.m; const float qx = ((a > 0) - (a < 0) + m[8]) / m[0], qy = ((b > 0) - (b < 0) + m[9]) / m[5], qw = (1 + m[10]) / m[14], k = 2 / (a * qx + b * qy - c + d * qw); m[2] = a * k; m[6] = b * k; m[10] = c * k + 1; m[14] = d * k; return P; }
 static void ready() { if (made) return; made = true; textures(); prog = makeProg("deep", VS, FS_COMMON, FS); }
 // ---- shapes: everything takes its texture in metres
 static void face(MB& m, V3 a, V3 b, V3 c, V3 d, V3 col, int layer) { const V3 n = norm(cross(b - a, d - a)); V3 r = fabsf(n.y) > 0.8f ? V3(1, 0, 0) : norm(cross(V3(0, 1, 0), n)); const V3 up = cross(n, r); const unsigned k = (unsigned)m.v.size(); for (const V3& p : { a, b, c, d }) { Vtx v; v.px = p.x; v.py = p.y; v.pz = p.z; v.nx = n.x; v.ny = n.y; v.nz = n.z; v.r = col.x; v.g = col.y; v.b = col.z; v.u = dot(p, r); v.v = -dot(p, up); v.mat = (float)layer; m.v.push_back(v); } for (unsigned e : { 0u, 1u, 2u, 0u, 2u, 3u }) m.idx.push_back(k + e); }

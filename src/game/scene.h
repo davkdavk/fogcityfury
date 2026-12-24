@@ -75,7 +75,7 @@ static void bakeProbes() {
                     float alb = face == 5 ? 0.35f : face == 4 ? 0.7f : 0.55f; { V3 e = lit(h + n * 0.05f, n) * alb; sum = sum + V3(e.x, e.y * 0.95f, e.z * 0.88f); } }
                 float* o = &g_probe[((z * 4 + q) * 6 + k) * 4]; o[0] = sum.x / NR; o[1] = sum.y / NR; o[2] = sum.z / NR; o[3] = sky / NR; } } }
 }
-static V3 g_zoneEye(0, 0, 0); static bool g_zoneEyeSet = false;
+
 static bool heatCone() {   // (6.1 is the IR goggles' cone drawn here? Not on phones)
 #ifdef FCF_GLES
     return false;
@@ -142,9 +142,9 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
     V3 grey(lum * 0.85f, lum * 0.88f, lum * 0.95f), sunC = d.sunCol * w.sun + V3(1.0f, 1.0f, 1.1f) * bolt * 3.5f;
     V3 skyT = d.skyTop * (1 - w.grey) + grey * (w.grey * 0.85f), skyH = d.skyHor * (1 - w.grey) + grey * w.grey;
     p.v3("uSunDir", d.sun); p.v3("uSunCol", sunC * (1 - 0.35f * w.grey)); p.v3("uSkyTop", skyT + V3(0.25f, 0.25f, 0.32f) * bolt); p.v3("uSkyHor", skyH + V3(0.25f, 0.25f, 0.32f) * bolt);
-    { V3 lc; const bool lv = q2light(lc); if (lv) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); }
+    { V3 lc; const bool lv = !deep::outPass && q2light(lc); if (lv) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); }
 #ifndef FCF_GFX_XSDK
-      V3 rc; if (const float k = deep::light(rc); k > 0) { const V3 s0 = lv ? lc * 0.55f : sunC * (1 - 0.35f * w.grey), a0 = lv ? lc * 0.45f : skyT, h0 = lv ? lc * 0.45f : skyH; p.v3("uSunDir", norm((lv ? norm(V3(0.3f, 1, 0.2f)) : d.sun) * (1 - k) + norm(V3(0.3f, 1, 0.2f)) * k)); p.v3("uSunCol", s0 * (1 - k) + rc * (0.22f * k)); p.v3("uSkyTop", a0 * (1 - k) + rc * (0.34f * k)); p.v3("uSkyHor", h0 * (1 - k) + rc * (0.34f * k)); }   // (6.5 the lift under the hill)
+      V3 rc; if (const float k = &p == &pCar && !deep::outPass ? deep::light(rc) : 0.0f; k > 0) { const V3 s0 = lv ? lc * 0.55f : sunC * (1 - 0.35f * w.grey), a0 = lv ? lc * 0.45f : skyT, h0 = lv ? lc * 0.45f : skyH; p.v3("uSunDir", norm((lv ? norm(V3(0.3f, 1, 0.2f)) : d.sun) * (1 - k) + norm(V3(0.3f, 1, 0.2f)) * k)); p.v3("uSunCol", s0 * (1 - k) + rc * (0.22f * k)); p.v3("uSkyTop", a0 * (1 - k) + rc * (0.34f * k)); p.v3("uSkyHor", h0 * (1 - k) + rc * (0.34f * k)); }   // (6.5 the lift under the hill)
 #endif
     }   // (3.9.10 in a Quake 2 level: lit by its light where you stand, not the town's sun and sky)
     p.f1("uWet", w.wet); p.f1("uRain", w.rain); p.f1("uOvercast", w.grey); p.f1("uFogNoise", weather == W_FOG ? 1.0f : w.rain > 0 ? 0.4f : 0.0f); p.f1("uBoltI", bolt); p.v3("uBoltDir", boltDir);
@@ -744,7 +744,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             if (W.shopGlass.n && !getenv("FCF_NOGLASS")) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); } }
 #ifdef FCF_VK_CULL
         // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
-        if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
 #endif
 #endif
 #ifdef FCF_GFX_XSDK   // the cull log (once a second): the 360 only
@@ -779,14 +779,14 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if(DRAW_MASK & DM_TERRAIN) W.terrain.draw();
         if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
 #ifndef FCF_XENOS_CULL
-        if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
         if (DRAW_MASK & DM_PROPS) { setCommon(pWorld, VP, cam, hdr); tws::glass(cam, &VP); }
         if ((DRAW_MASK & DM_PROPS) && W.shopGlass.n && !getenv("FCF_NOGLASS")) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.7.3 their glass, over them)   // (3.7.1 the grass: the traced light of the ground it grows from)
 #endif
 #endif
     }
-    if (DRAW_MASK & DM_PROPS) trees::scene(cam, VP, hdr, mainPass);   // (6.4)
-    if (mainPass && (DRAW_MASK & DM_PROPS)) { deep::draw(VP, cam, hdr); setCommon(pWorld, VP, cam, hdr); }   // (6.5)
+    if (DRAW_MASK & DM_PROPS) trees::scene(cam, VP, hdr, mainPass || deep::outPass);   // (6.4)
+    if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS)) { deep::draw(VP, cam, hdr); setCommon(pWorld, VP, cam, hdr); }   // (6.5)
     if ((DRAW_MASK & DM_PROPS) && fall::n) {   // fallen buildings (collapse.h): the block sinking into its dust, then the rubble
         traceDraw("fallen buildings"); gfx::depthWrite(true);
 #ifdef FCF_XENOS_LEAN
