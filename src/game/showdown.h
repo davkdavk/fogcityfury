@@ -811,7 +811,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     V3 D(sinf(yaw) * cosf(pitch), -sinf(pitch), cosf(yaw) * cosf(pitch)), pivot = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0) + yawRight(yaw) * (shoulder * (optShoulder ? -1.0f : 1.0f));   // (2.9.9.26 the Options page can put the camera over your left shoulder: you on the right of the screen)
     // 3.6.10.64 the point the camera follows trails the body a touch (more running, less aiming), rides over a kerb instead of
     // jumping it (stepOff), and bobs a little with each footfall; the view still turns straight with the mouse or stick
-    { static V3 pv; static float pvT = -1; float run = clampf(s->run / FOOT_RUN, 0, 1.3f), aimK = std::max(s->aim, footAdsK);
+    { static V3 pv; static float pvT = -1; pv = camHop.at(pv); float run = clampf(s->run / FOOT_RUN, 0, 1.3f), aimK = std::max(s->aim, footAdsK);
       pivot.y += s->stepOff * 0.8f - 0.022f * std::min(run, 1.0f) * (0.5f + 0.5f * cosf(2 * s->stride)) * (1 - aimK) - (footOldMove ? 0.0f : 0.14f * s->landK);   // (3.9.0 a dip as you land)
       if (pvT < 0 || T - pvT > 0.25f || len(pivot - pv) > 3) pv = pivot; pvT = T;
       float kh = (footOldMove ? 16.0f : 30.0f) + 26 * aimK, kv = (footOldMove ? 10.0f : 16.0f) + 20 * aimK; pv.x += (pivot.x - pv.x) * (1 - expf(-kh * dt)); pv.z += (pivot.z - pv.z) * (1 - expf(-kh * dt)); pv.y += (pivot.y - pv.y) * (1 - expf(-kv * dt));   // (3.9.0 it keeps up with you)
@@ -839,6 +839,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
       if (dist < dS) { dS += std::max(dist - dS, -std::max(9.0f, (dS - dist) * 14) * gone); if (dist < dS - 0.6f) dS = dist + 0.6f; room = 0; } else { room += gone; if (room > 0.25f) dS = std::min(dist, dS + 2.2f * gone); }
       dist = dS; }
     V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
+    eyeS = camHop.at(eyeS); camHop.on = false;   // (6.4)
     if (!init || T - lastT > 0.25f || len(want - eyeS) > 8) { eyeS = want; init = true; } lastT = T;
     eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt));
     { V3 v = eyeS - pivot; const float L = len(v); if (L > 0.05f) { const float t = camRay(pivot, v * (1 / L), L + 0.3f) - 0.3f; if (t < L) eyeS = pivot + v * (std::max(t, std::min(minD, L)) / L); }
@@ -874,12 +875,18 @@ static void buildShowdownMeshes() {
       for (int i = 0; i < 5; i++) m.abox(V3(-0.16f + i * 0.08f, 0.17f, 0.06f), V3(0.018f, 0.04f, 0.018f), brass, 3); ammoMesh.upload(m); }
 }
 namespace br { static void draw(Prog& p, bool lit); static bool near(V3 p, float r); }
+static void drawDrops(Prog& p, bool lit, int only = -1);
+static void dropBeams(const M4& VP, V3 cam, float hdr, int only = -1);
 static void drawShowdown(Prog& p, bool lit) {
     drawFighters(p, lit); br::draw(p, lit);
     if (lit) { p.f1("uChrome", 0); p.f1("uBrake", 0); p.f1("uGone", 0); p.v3("uPaint", V3(0.5f, 0.5f, 0.5f)); }
+    drawDrops(p, lit);
+}
+// what lies about to be picked up. only: 6.4 what is seen through a hillside's door, 1 the BSP's, 0 the island's; -1 all
+static void drawDrops(Prog& p, bool lit, int only) {
     if (br::on) kit::temp(p, 0.55f);   // (6.1 found in the dark with the goggles, as the crates are)
     for (size_t i = 0; i < drops.size(); i++) {
-        const Drop& d = drops[i]; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
+        const Drop& d = drops[i]; if (only >= 0 && (d.p.y < -1500) != (only == 1)) continue; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
         if (lit) { p.m4("uModel", translate(d.p)); padMesh.draw(); }
         if (d.back > 0) continue;   // taken: only its pad is left until it comes back
         if (d.kind == D_MED) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); medMesh.draw(); }
@@ -892,16 +899,19 @@ static void drawShowdown(Prog& p, bool lit) {
     if (br::on) kit::temp(p, kit::ambient());
 }
 // the ring: a wall of light standing on the ground all the way round
-static void drawRing(const M4& VP, V3 cam, float hdr) {
+static void dropBeams(const M4& VP, V3 cam, float hdr, int only) {
     static std::vector<float> rv; rv.clear();
     {   // 2.7 a beam of light in its rarity's colour over every gun lying about: taller and brighter the better it is
         for (const Drop& d : drops) {
-            if (d.back > 0 || d.kind >= NGUNS || flatDist(d.p, cam) > 180) continue; V3 c = RAR[d.rar].col * (1.2f + 0.5f * d.rar); float h = 2.2f + 1.6f * d.rar, r = 0.30f + 0.06f * d.rar, al = 0.35f + 0.13f * d.rar;
+            if (d.back > 0 || d.kind >= NGUNS || flatDist(d.p, cam) > 180 || (only >= 0 && (d.p.y < -1500) != (only == 1))) continue; V3 c = RAR[d.rar].col * (1.2f + 0.5f * d.rar); float h = 2.2f + 1.6f * d.rar, r = 0.30f + 0.06f * d.rar, al = 0.35f + 0.13f * d.rar;
             auto bv = [&](float a, float v) { V3 q = d.p + V3(cosf(a) * r, v * h, sinf(a) * r); float e[11] = { q.x, q.y, q.z, a * 3.0f, v, c.x, c.y, c.z, al, r, 0 }; rv.insert(rv.end(), e, e + 11); };
             for (int i = 0; i < 10; i++) { float a0 = 0.6283f * i, a1 = a0 + 0.6283f; bv(a0, 0); bv(a1, 0); bv(a1, 1); bv(a0, 0); bv(a1, 1); bv(a0, 1); }
         }
         if (!rv.empty()) { setCommon(pRing, VP, cam, hdr); gfx::blend(gfx::B_PREMUL); gfx::depthWrite(false); gfx::data(partBuf, rv.data(), rv.size() * 4, true); gfx::draw(partBuf, 0, (int)(rv.size() / 11)); gfx::depthWrite(true); rv.clear(); }
     }
+}
+static void drawRing(const M4& VP, V3 cam, float hdr) {
+    static std::vector<float> rv; rv.clear(); dropBeams(VP, cam, hdr);
     if (!showdownOn || shdResult) return; const int N = br::on ? 160 : 120; const float H = br::on ? 320 : 11; bool closing = shdPhase == SH_FIGHT && shdRingTgt < shdRing - 0.4f;
     V3 col = br::on ? (closing ? V3(0.9f, 1.05f, 1.5f) : V3(0.65f, 0.8f, 1.2f)) : closing ? V3(1.7f, 0.22f, 0.08f) : V3(1.5f, 0.55f, 0.12f); float alpha = shdPhase == SH_FIGHT ? 1.0f : 0.5f;   // (Pub Dick's BG: the fog's edge, a pale blue wall)
     auto vert = [&](float a, float v) { V3 q(shdSite.x + cosf(a) * shdRing, 0, shdSite.z + sinf(a) * shdRing); q.y = std::max(W.H(q.x, q.z), 0.0f) + 0.03f + v * H;

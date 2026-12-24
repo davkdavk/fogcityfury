@@ -146,6 +146,8 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/q2walk.h"   // you in it: the portals, its doors, lifts and light
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
 #include "game/q2water.h"   // 6.2 what moves its water, and what its water, slime and lava do to people and bots
+#include "engine/deepart.h"   // 6.4 its materials and shapes
+#include "game/complex.h"   // 6.4 the places under the hills: bunkers, their lifts, the way between
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
 #include "game/glass.h"   // 6.2 the towers' glass, that smashes
@@ -590,6 +592,10 @@ int main(int argc, char** argv) { interior::init();
 #ifndef FCF_GFX_XSDK
     FCF_MAKE_PROG(pGrass, "grass", VS_GRASS, FS_COMMON, FS_WORLD);
 #endif
+#ifdef FCF_TREES
+    static const std::string FS_TREE = std::string("#define FCF_TREE 1\n") + FS_WORLD;   // (6.4)
+    pTree = makeProg("tree", VS_TREE, FS_COMMON, FS_TREE.c_str());   // (not FCF_MAKE_PROG: the PC alone)
+#endif
 #if defined(FCF_TEX_LEAN) && !defined(FCF_GFX_VK)   // 5.8.5 (the user: "5.8.4 has shader missing android") Vulkan on a phone: the desktop's text, which vk_shaders.h has (its cars' colours are in their vertices, so the textures' branch is never taken)
     FCF_MAKE_PROG(pCar, "car", VS_MESH, FS_COMMON, FS_CAR);
 #else
@@ -620,7 +626,8 @@ int main(int argc, char** argv) { interior::init();
     // 3.6.10.73 ray-traced lighting: Vulkan opened now (the GL context exists, no mesh is uploaded yet); any failure leaves
     // the shadow map, with the reason in the log and the options' help line
     if (!g_noGL && rt::init()) { rt::setPreset(cliRt >= 0 ? cliRt : rtWant >= 0 ? rtWant : rt::autoPreset()); pGbuf = makeProg("gbuf", VS_MESH, "", FS_GBUF); }
-    else if (!g_noGL && getenv("FCF_DUMP_PROGS")) pGbuf = makeProg("gbuf", VS_MESH, "", FS_GBUF);   // (5.1 dumped for the Vulkan build's shaders even where this machine cannot trace: make vk-shaders)
+    if (!g_noGL && getenv("FCF_DUMP_PROGS")) deepart::allProgs();   // (6.4 made only when you first stand by a hillside's door: dumped all the same)
+    if (!pGbuf.id && !g_noGL && getenv("FCF_DUMP_PROGS")) pGbuf = makeProg("gbuf", VS_MESH, "", FS_GBUF);   // (5.1 dumped for the Vulkan build's shaders even where this machine cannot trace: make vk-shaders)
 #endif
     FCF_MAKE_PROG(pUI, "ui", VS_UI, "", FS_UI_FULL);
     FCF_MAKE_PROG(pMark, "mark", VS_PART, FS_COMMON, FS_MARK);

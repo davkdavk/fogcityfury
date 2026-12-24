@@ -510,7 +510,7 @@ static void drawHUD() {
         for (int k = 0; k < (int)W.keys.size(); k++) keyIcon(Wd - 284 + k * 44, 84, 3.6f, (keysGot[W.id] >> k & 1) ? yel : V3(0.35f, 0.35f, 0.4f), (keysGot[W.id] >> k & 1) ? 1 : 0.7f);
         }
         }
-        drawFootHUD(Hb); drawShdDriveHUD(); if (state == RACE) interior::hud(Wd, Hd);   // (6.2 a lift's buttons)
+        drawFootHUD(Hb); drawShdDriveHUD(); if (state == RACE) { interior::hud(Wd, Hd); deep::hud(); }   // (6.2 a lift's buttons)
 
         if (state == RACE && introT > 0) { float a = clampf(introT * 2, 0, 1) * clampf((INTRO_LEN - introT) * 3, 0, 1); ui.text(Wd / 2, 150, 8, yel, W.def->name, 1, a, 0.12f); ui.text(Wd / 2, 232, 3, white, WX[weather].name, 1, a); }
         if (state == RACE && introT <= 0 && countdown > 0 && countdown < 3.4f) { snprintf(b, sizeof b, "%d", (int)ceilf(countdown - 0.4f)); if (countdown > 0.4f) ui.text(Wd / 2, 200, 26, yel, b, 1, 1, 0.12f); }
@@ -637,7 +637,7 @@ static bool rtTracePass(const M4& P, const M4& V, V3 eye, int rw, int rh) {
 #else
         W.terrain.draw(); W.props.draw();
 #endif
-        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
+        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); trees::draw(pGbuf, eye, &VPg, trees::SHADOW); deep::shadow(pGbuf, eye); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
         drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
         { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
         rtFeed(eye); rt::trace(VPg, eye, W.def->sun); on = rt::active(); rtScrW = (float)rw; rtScrH = (float)rh; if (on) rtFrames++;
@@ -744,10 +744,11 @@ static void render(int fbw, int fbh) {
 #else
             W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f); tws::draw(1, focus, 2000.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
 #endif
+            trees::draw(pDepth, focus, nullptr, trees::SHADOW); deep::shadow(pDepth, focus);   // (6.4, 6.4)
             if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);   // (the cars' and the UFO's shadows keep their shape)
             drawCars(pDepth, false, true); drawWreckage(pDepth, false);
     };
-    V3 focusS = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; float RS = debugTop ? 520 : footView() ? 46 : 105;
+    V3 focusS = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; focusS = deep::outside(eye, focusS); float RS = debugTop ? 520 : footView() ? 46 : 105;
     bool rtEarly = false, rtNow = false;
 #if defined(FCF_RT) && defined(FCF_GFX_VK)
     // 5.2.0 (the user: "Run ray tracing alongside the rest of the frame") with a compute queue for it, the ray tracing goes
@@ -776,7 +777,7 @@ static void render(int fbw, int fbh) {
         farOn = farFBO && !debugTop && !g_noFar && detailHigh();
         if (farOn) { PROF("far shadow map"); gfx::gpuMark("far shadow");
             V3 fl = camTgt - eye; fl.y = 0; float fll = len(fl); fl = fll > 1e-3f ? fl * (1 / fll) : V3(0, 0, 1);
-            V3 fc = eye + fl * (FAR_R * 0.55f); fc.y = 0;
+            V3 fc = deep::outside(eye, eye + fl * (FAR_R * 0.55f)); fc.y = 0;
             lightVPFar = mul(ortho(-FAR_R, FAR_R, -FAR_R, FAR_R, 1, 1700), lookAt(fc + W.def->sun * 800, fc, V3(0, 1, 0)));
             gfx::use(farFBO, 2048, 2048); gfx::clear(false, true); gfx::offset(2.0f, 4.0f);
             pDepth.use(); pDepth.m4("uVP", lightVPFar); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
@@ -785,6 +786,7 @@ static void render(int fbw, int fbh) {
 #else
             W.terrain.draw(); W.props.draw();
 #endif
+            trees::draw(pDepth, eye, nullptr, trees::FAR_ONLY); deep::shadow(pDepth, eye);   // (6.4)
             if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);
             gfx::offset(0, 0); gfx::bind(3, farTex);
         }
@@ -840,6 +842,9 @@ static void render(int fbw, int fbh) {
     if (!rtEarly) rtNow = rtTracePass(P, V, eye, rw, rh);   // (3.6.10.73 here, between the reflections and the main pass, unless 5.2.0's split frame traced first)
 #endif
     rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
+#ifndef FCF_GFX_XSDK
+    deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
+#endif
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
     gfx::keepAlpha(kit::heatOut);   // (5.8.1 the scene's alpha holds temperatures: blended things leave it)

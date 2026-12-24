@@ -75,7 +75,7 @@ static void bakeProbes() {
                     float alb = face == 5 ? 0.35f : face == 4 ? 0.7f : 0.55f; { V3 e = lit(h + n * 0.05f, n) * alb; sum = sum + V3(e.x, e.y * 0.95f, e.z * 0.88f); } }
                 float* o = &g_probe[((z * 4 + q) * 6 + k) * 4]; o[0] = sum.x / NR; o[1] = sum.y / NR; o[2] = sum.z / NR; o[3] = sky / NR; } } }
 }
-static V3 g_zoneEye(0, 0, 0); static bool g_zoneEyeSet = false;
+
 static bool heatCone() {   // (6.1 is the IR goggles' cone drawn here? Not on phones)
 #ifdef FCF_GLES
     return false;
@@ -142,7 +142,11 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
     V3 grey(lum * 0.85f, lum * 0.88f, lum * 0.95f), sunC = d.sunCol * w.sun + V3(1.0f, 1.0f, 1.1f) * bolt * 3.5f;
     V3 skyT = d.skyTop * (1 - w.grey) + grey * (w.grey * 0.85f), skyH = d.skyHor * (1 - w.grey) + grey * w.grey;
     p.v3("uSunDir", d.sun); p.v3("uSunCol", sunC * (1 - 0.35f * w.grey)); p.v3("uSkyTop", skyT + V3(0.25f, 0.25f, 0.32f) * bolt); p.v3("uSkyHor", skyH + V3(0.25f, 0.25f, 0.32f) * bolt);
-    { V3 lc; if (q2light(lc)) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); } }   // (3.9.10 in a Quake 2 level: lit by its light where you stand, not the town's sun and sky)
+    { V3 lc; const bool lv = !deep::outPass && (deep::inPass ? (lc = V3(0.95f, 0.80f, 0.62f), true) : q2light(lc)); if (lv) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); }
+#ifndef FCF_GFX_XSDK
+      V3 rc; if (const float k = &p == &pCar && !deep::outPass && !deep::inPass ? deep::light(rc) : 0.0f; k > 0) { const V3 s0 = lv ? lc * 0.55f : sunC * (1 - 0.35f * w.grey), a0 = lv ? lc * 0.45f : skyT, h0 = lv ? lc * 0.45f : skyH; p.v3("uSunDir", norm((lv ? norm(V3(0.3f, 1, 0.2f)) : d.sun) * (1 - k) + norm(V3(0.3f, 1, 0.2f)) * k)); p.v3("uSunCol", s0 * (1 - k) + rc * (0.22f * k)); p.v3("uSkyTop", a0 * (1 - k) + rc * (0.34f * k)); p.v3("uSkyHor", h0 * (1 - k) + rc * (0.34f * k)); }   // (6.4 the lift under the hill)
+#endif
+    }   // (3.9.10 in a Quake 2 level: lit by its light where you stand, not the town's sun and sky)
     p.f1("uWet", w.wet); p.f1("uRain", w.rain); p.f1("uOvercast", w.grey); p.f1("uFogNoise", weather == W_FOG ? 1.0f : w.rain > 0 ? 0.4f : 0.0f); p.f1("uBoltI", bolt); p.v3("uBoltDir", boltDir);
     p.i1("uDetail", 6); if (p.has("uCarTex")) p.i1("uCarTex", 9);
     if (p.has("uBase")) { p.i1("uBase", 11); p.i1("uNrm", 12); p.i1("uMR", 13); }   // (3.4 a HIGH-detail model's textures)
@@ -199,6 +203,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
             for (const Box& b : W.boxes) {
                 if (b.top - b.y0 < 2.5f || b.hx < 1.0f || b.hz < 1.0f) continue;   // (buildings and walls, not posts or kerbs)
                 if (b.y0 > W.H(b.cx, b.cz) + 3.0f) continue;   // (3.9.5 nor a rooftop boardwalk)
+                if (W.nearShaft(b.cx, b.cz)) continue;   // (6.4 nor a bunker: the hill's own grass runs up to it)
                 {   float r = sqrtf(b.hx * b.hx + b.hz * b.hz) + APRON + 9.0f;
                     int i0 = std::max(0, (int)((b.cx - r + HALF) / 2)), i1 = std::min(N - 1, (int)((b.cx + r + HALF) / 2)), j0 = std::max(0, (int)((b.cz - r + HALF) / 2)), j1 = std::min(N - 1, (int)((b.cz + r + HALF) / 2));
                     for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
@@ -621,6 +626,43 @@ static void draw(V3 cam) {
 }
 }
 #endif
+// ---- 6.4 the PC's trees (engine/trees.h grows them; World::treeList says where). The near ones whole, further off with fewer,
+// bigger leaves, far off as clumps, all those in one mesh, each tree its own part of it. Between two levels both are drawn,
+// the finer dissolving away (uTreeK), so none is seen to change
+namespace trees {
+static int drawn[3] = {}, tris = 0;   // (tests)
+#ifdef FCF_TREES
+static Mesh kinds[treegen::KINDS][treegen::VARS][treegen::LODS]; static int triN[treegen::LODS] = {}; static Mesh far_; static std::vector<gfx::Range> part; static std::vector<uint8_t> level; static int gen = -1, snowy = -1;
+static V3 tintOf(const World::TreeSpot& t) { return V3(0.5f + 0.5f * t.tint, 0.75f + 0.25f * t.tint, 1.0f) * (0.80f + 0.2f * t.tint); }
+static M4 place(const World::TreeSpot& t) { return mul(translate(V3(t.x, t.y, t.z)), mul(rotY(t.yaw), scale(t.s * t.wide, t.s, t.s * t.wide))); }
+static void ready() {
+    if (gen == W.gen) return; gen = W.gen; const int snow = W.icy() ? 1 : 0; using namespace treegen; static MB lump[KINDS][VARS];
+    if (snowy != snow) { snowy = snow; std::vector<MB> all(KINDS * VARS * LODS); jobs::parallelFor((int)all.size(), 1, [&](int a, int b) { for (int i = a; i < b; i++) grow(i / (VARS * LODS), i / LODS % VARS, i % LODS, snow != 0, all[i]); });
+        for (int& n : triN) n = 0; for (int i = 0; i < (int)all.size(); i++) { triN[i % LODS] = std::max(triN[i % LODS], (int)all[i].idx.size() / 3); kinds[i / (VARS * LODS)][i / LODS % VARS][i % LODS].upload(all[i]); if (i % LODS == 2) lump[i / (VARS * LODS)][i / LODS % VARS] = all[i]; } }
+    const size_t N = W.treeList.size(); part.assign(N, gfx::Range{ 0, 0 }); level.assign(N, 2); std::vector<size_t> v0(N + 1, 0), i0(N + 1, 0); for (size_t k = 0; k < N; k++) { const World::TreeSpot& t = W.treeList[k]; v0[k + 1] = v0[k] + lump[t.kind][t.var].v.size(); i0[k + 1] = i0[k] + lump[t.kind][t.var].idx.size(); part[k] = { (int)i0[k], (int)(i0[k + 1] - i0[k]) }; }
+    MB m; m.v.resize(v0[N]); m.idx.resize(i0[N]); jobs::parallelFor((int)N, 64, [&](int a, int b) { for (int k = a; k < b; k++) { const World::TreeSpot& t = W.treeList[k]; const MB& l = lump[t.kind][t.var]; const float c = cosf(t.yaw), s = sinf(t.yaw), w = t.s * t.wide; const V3 tn = tintOf(t);
+        for (size_t i = 0; i < l.v.size(); i++) { Vtx q = l.v[i]; const float x = q.px * w, z = q.pz * w, nx = q.nx, nz = q.nz; q.px = t.x + c * x + s * z; q.pz = t.z - s * x + c * z; q.py = t.y + q.py * t.s; q.nx = c * nx + s * nz; q.nz = -s * nx + c * nz; if (q.mat < 3.01f) { q.r *= tn.x; q.g *= tn.y; q.b *= tn.z; } m.v[v0[k] + i] = q; }
+        for (size_t i = 0; i < l.idx.size(); i++) m.idx[i0[k] + i] = l.idx[i] + (unsigned)v0[k]; } });
+    far_.n = 0; if (N) { auto* up = g_rtUpload; g_rtUpload = nullptr; far_.upload(m); g_rtUpload = up; }   // (the rays get each tree on its own, below)
+}
+static bool seen(const M4& VP, V3 c, float r) { const float* m = VP.m; const float x = m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12], y = m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13], w = m[3] * c.x + m[7] * c.y + m[11] * c.z + m[15]; const float kx = sqrtf(m[0] * m[0] + m[4] * m[4] + m[8] * m[8]) + 1, ky = sqrtf(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]) + 1; return w > -r && fabsf(x) < w + r * kx && fabsf(y) < w + r * ky; }
+enum { MAIN, SHADOW, FAR_ONLY };   // (the picture; what casts a shadow near you, and the rays' trees; clumps alone: the cube map, the far shadows)
+static void draw(Prog& p, V3 cam, const M4* VP, int pass) {
+    if (g_noGL || W.space || getenv("FCF_NOTREES")) return; ready(); if (W.treeList.empty()) return; const bool main = pass == MAIN, lit = p.has("uTreeK"), fine = detailHigh();
+    const float A = fine ? 34.0f : 16.0f, B = fine ? 120.0f : 62.0f, band = 0.22f, R = pass == SHADOW ? (g_rtRec ? 260.0f : 150.0f) : 1e9f; static std::vector<gfx::Range> run; run.clear(); if (main) { drawn[0] = drawn[1] = drawn[2] = tris = 0; }
+    if (lit) { p.f1("uTreeK", 1); p.f1("uWind", 0.75f + 0.9f * wx().wet); p.v3("uTint", V3(1, 1, 1)); }
+    for (size_t k = 0; k < W.treeList.size(); k++) { const World::TreeSpot& t = W.treeList[k]; const float dx = t.x - cam.x, dz = t.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; if (VP && !seen(*VP, V3(t.x, t.y + 3.4f * t.s, t.z), 4.4f * t.s)) continue; const float d = sqrtf(d2) / (0.6f + 0.4f * t.s);
+        float k0 = main ? clampf((A * (1 + band) - d) / (A * band), 0, 1) : 0, k1 = pass == FAR_ONLY ? 0 : clampf((B * (1 + band) - d) / (B * band), 0, 1); if (!main) k1 = k1 > 0.5f ? 1.0f : 0.0f;
+        const auto one = [&](int l, float f) { if (lit) { p.f1("uTreeK", f); p.v3("uTint", tintOf(t)); } p.m4("uModel", place(t)); kinds[t.kind][t.var][l].draw(); if (main) { drawn[l]++; tris += kinds[t.kind][t.var][l].n / 3; } };
+        if (k0 > 0) one(0, k0); if (k1 > 0 && k0 < 1) one(1, k1);
+        if (k1 < 1) { if (g_rtRec) { one(2, 1); continue; } if (main) { drawn[2]++; tris += part[k].count / 3; } if (!run.empty() && run.back().first + run.back().count == part[k].first) run.back().count += part[k].count; else run.push_back(part[k]); } }
+    if (lit) { p.f1("uTreeK", 1); p.v3("uTint", V3(1, 1, 1)); } p.m4("uModel", ident()); if (!run.empty()) gfx::drawMeshRanges(far_.buf, run.data(), (int)run.size());
+}
+static void scene(V3 cam, const M4& VP, float hdr, bool mainPass) { setCommon(pTree, VP, cam, hdr); draw(pTree, cam, &VP, mainPass ? MAIN : FAR_ONLY); }
+#else
+enum { MAIN, SHADOW, FAR_ONLY }; static void draw(Prog&, V3, const M4*, int) {} static void scene(V3, const M4&, float, bool) {}
+#endif
+}   // namespace trees
 #if !defined(FCF_XENOS_CULL) || defined(FCF_VK_CULL)
 static int grassTufts() { return grass::tufts; }
 #else
@@ -655,6 +697,9 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         sky.v3("uCamR", V3(V.m[0], V.m[4], V.m[8])); sky.v3("uCamU", V3(V.m[1], V.m[5], V.m[9])); sky.v3("uCamF", V3(-V.m[2], -V.m[6], -V.m[10])); sky.f2("uTan", 1 / P.m[0], 1 / P.m[5]);
         gfx::drawFull(); gfx::depthTest(true); gfx::depthWrite(true);
     }
+#ifndef FCF_GFX_XSDK
+    deepart::levHdr = hdr;
+#endif
     if (mainPass) q2draw(VP, cam);   // 3.9.9 a Quake 2 level, if you are in it (q2level.h): drawn its own way
     if (DRAW_MASK & (DM_TERRAIN|DM_PROPS)) {
         traceDraw("terrain+props");
@@ -699,7 +744,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             if (W.shopGlass.n && !getenv("FCF_NOGLASS")) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); } }
 #ifdef FCF_VK_CULL
         // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
-        if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
 #endif
 #endif
 #ifdef FCF_GFX_XSDK   // the cull log (once a second): the 360 only
@@ -734,12 +779,14 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if(DRAW_MASK & DM_TERRAIN) W.terrain.draw();
         if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
 #ifndef FCF_XENOS_CULL
-        if (mainPass && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
         if (DRAW_MASK & DM_PROPS) { setCommon(pWorld, VP, cam, hdr); tws::glass(cam, &VP); }
         if ((DRAW_MASK & DM_PROPS) && W.shopGlass.n && !getenv("FCF_NOGLASS")) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.7.3 their glass, over them)   // (3.7.1 the grass: the traced light of the ground it grows from)
 #endif
 #endif
     }
+    if (DRAW_MASK & DM_PROPS) trees::scene(cam, VP, hdr, mainPass || deep::outPass);   // (6.4)
+    if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS)) { deep::draw(VP, cam, hdr); setCommon(pWorld, VP, cam, hdr); }   // (6.4)
     if ((DRAW_MASK & DM_PROPS) && fall::n) {   // fallen buildings (collapse.h): the block sinking into its dust, then the rubble
         traceDraw("fallen buildings"); gfx::depthWrite(true);
 #ifdef FCF_XENOS_LEAN

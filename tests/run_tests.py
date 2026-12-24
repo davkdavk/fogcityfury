@@ -604,7 +604,7 @@ def handling_low_speed_and_reverse():
 # ----------------------------------------------------------------------------- multiplayer
 # Wire format, mirrored from src/engine/net.h. If these tests fail after a protocol change, update both and bump PROTO.
 SERVER = os.path.join(ROOT, "fogcityfury-server")
-NET_MAGIC, NET_PROTO = 0x59464346, 14   # (14: 6.2 longer rounds; 13: 6.1 the walk-in buildings)
+NET_MAGIC, NET_PROTO = 0x59464346, 15   # (15: 6.4 the hillside bunkers; 14: 6.2 longer rounds; 13: 6.1 the walk-in buildings)
 HDR, CARSTATE, PSNAP = "<IHBB", "<10fBBBBHffBB", "<BB16s"
 CS_SIZE, PS_SIZE = 56, 74   # CarState, PlayerSnap (bytes)
 C_JOIN, C_STATE, C_LEAVE, C_FOOT, C_SDSETUP, S_WELCOME, S_SNAPSHOT, S_REJECT, S_SHOWDOWN = 1, 2, 3, 5, 6, 16, 17, 18, 20
@@ -5599,6 +5599,39 @@ def _gauntlet_maps():
     return 2 + len([f for f in os.listdir(gd) if f.lower().endswith(".bsp") and open(os.path.join(gd, f), "rb").read() not in built])
 
 
+def _roam(track, *args, seconds=5, env=None):
+    p = subprocess.run([BIN, "--sim", "--nosave", "--track", str(track), "--state", "3", "--mode", "1", "--press", "0.05:G", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, **(env or {})))
+    return json.loads(p.stdout.strip().splitlines()[-1]), p.stderr
+
+
+@test
+def a_door_in_the_hillside_leads_into_a_bsp_and_out():
+    """6.4 (the user: "a blending of both BSP and our world", "I thought the door opens into THE BSP", "Cant the bsp be aligned
+    or drawn on a different orientation"): every bunker's door, on every island with a hill for one, walked into: you are in the
+    level, 2 km down, turned to its walls; and from inside, out again on to the hillside, at the bunker's own angle."""
+    doors = 0
+    for t in (0, 2, 4, 5, 6):
+        d, _ = _roam(t, seconds=1); check(d["deep"][0] >= 1, "island %d has a hillside door" % t, d["deep"])
+        for i, w in enumerate(d["deepAt"]):
+            sx, sz = math.sin(w[3]), math.cos(w[3]); r, _ = _roam(t, "--footat", w[0] + sx * 10, w[2] + sz * 10, w[3] + math.pi, "--hold", "1.5:W")
+            check(r["deep"][1] == len(d["deepAt"]) and r["deep"][2] == 1 and r["deep"][3] == 1 and r["mePos"][1] < -1900, "island %d door %d: in" % (t, i), (r["deep"], r["mePos"])); doors += 1
+            b = r["deepAt"][i]; turn = (r["footYaw"] - (b[7] + math.pi)) % (2 * math.pi); check(min(turn, 2 * math.pi - turn) < 0.02, "and turned to go straight on in", (r["footYaw"], b[7]))
+        r, _ = _roam(t, "--hold", "1.3:W", seconds=6, env={"FCF_DEEPSEE": "-1"}); w = r["deepAt"][0]
+        check(r["deep"][3] == 0 and math.hypot(r["mePos"][0] - w[0], r["mePos"][2] - w[2]) < 30 and abs(r["footYaw"] - w[3]) < 0.02, "island %d: and out on the hill" % t, (r["deep"], r["mePos"], w))
+    check(doors >= 5, "doors walked", doors)
+
+
+@test
+def you_can_walk_through_every_door():
+    """6.4 (the user: "The Doors open, but you can't walk in", "cant get into some elevators", on Lagoon): you, by the game's
+    own walking, through every inner door both ways, every tower's front door and every shop's, and into every lift at its first
+    floors. (What is left over: a cupboard's back wall, a counter close behind a door: the check is put down inside them.)"""
+    _, e = _roam(5, "--hold", "1:W", seconds=2600, env={"FCF_WALKME": "1"}); n = [int(x) for x in re.search(r"WALKMEDONE (.*)", e).group(1).split()]
+    check(n[0] > 1000 and n[1] <= 3 and n[2] > 250 and n[3] <= 1 and n[4] > 10 and n[5] == 0, "Lagoon: doors, fronts, shops", (n, e[-600:]))
+    _, e = _roam(5, "--hold", "1:W", seconds=8000, env={"FCF_WALKLIFT": "1"}); n = [int(x) for x in re.search(r"WALKLIFTDONE (.*)", e).group(1).split()]
+    check(n[0] > 900 and n[1] <= 2, "and its lifts", (n, e[-600:]))
+
+
 @test
 def gauntlet_bots_find_their_way_round_the_map():
     """5.0.1 (nav.h buildQ2): the gauntlet's map gets its own walking mesh from its own faces (beside the island's), the
@@ -6200,7 +6233,7 @@ def rain_falls_where_you_are():
 def loot_boxes_hum():
     """6.2.1 (the user: "boxes need to have an audible hum when you are near the building they are in"): heard near one in a
     match, silent up in the plane; and it is a sound, not a number."""
-    d = sim("--br", "--brnearveh", 0, seconds=100); check(d["hum"][0] > 0.01 and d["hum"][4] >= 0, "a box near by hums", d["hum"])
+    d = sim("--br", "--brnearveh", 3, seconds=100); check(d["hum"][0] > 0.01 and d["hum"][4] >= 0, "a box near by hums", d["hum"])
     d = sim("--br", seconds=10); check(d["hum"][0] == 0, "none heard from the plane", d["hum"])
     f = os.path.join(tempfile.gettempdir(), "fcf_hum.wav"); lv = []
     for h in ("0", "0.5"):

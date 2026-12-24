@@ -11,7 +11,7 @@ struct Switch { V3 p, face; bool armed = true; int zone = -1; };
 // floor by itself). A call button by the doors on every floor, a panel inside to choose the floor. It takes the stops ahead of
 // it first, then turns round; the doors wait for whoever stands in them; empty and not called, it stays where it is and shuts
 struct Lift { V3 c, out; float h = 1; std::vector<float> at; float y = 0, v = 0, wait = 99, door = 0; int stop = 0, dir = 0, cab = -1; bool moving = false; std::vector<int> gate;   // (stop: the floor it stands at, or is going to. wait: since it got there. door: 0 shut, 1 open)
-    uint32_t calls = 0, goes = 0; std::vector<int> stops; float botT = 0, offT = 0, stillT = 0, gy = 0; int follow = -1; uint64_t with = 0; };   // (calls, goes: the floors asked for, from the landings and from inside, a bit each. stops: tests, the floors stopped at, in order. follow, offT, stillT, gy, with: somebody else's game's rider, liftFollow)
+    uint32_t calls = 0, goes = 0; std::vector<int> stops; float botT = 0, offT = 0, stillT = 0, gy = 0; int follow = -1; uint64_t with = 0; float frontT = 0; };   // (calls, goes: the floors asked for, from the landings and from inside, a bit each. stops: tests, the floors stopped at, in order. follow, offT, stillT, gy, with: somebody else's game's rider, liftFollow)
 static std::vector<Lift> lifts; static int liftRides = 0, liftChimes = 0; static Mesh cabMesh, gateMesh;   // (liftRides: tests, stops reached with someone aboard)
 static int myLift = -1, mySel = 0, callLift = -1, callK = 0, pressed = 0;   // (the lift you are in, the floor chosen; the one whose call button is in reach, on which floor; buttons pressed)
 static const float LIFT_HOLD = 2.6f, LIFT_V = 5.0f, LIFT_A = 4.0f;   // (s the doors stay open at a stop, m/s, m/s2)
@@ -70,6 +70,10 @@ static void stepLift(Lift& l, float dt) {
     bool aboard = false, ours = false, you = false, bot = false, doorway = false, oursInDoor = false; uint64_t with = 0;
     for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || fabsf(f.pos.x - l.c.x) > 5 || fabsf(f.pos.z - l.c.z) > 5) continue;
         if (liftIn(l, f.pos, 0)) { aboard = true; if (f.remote) with |= 1ull << (i & 63); else { ours = true; (f.bot ? bot : you) = true; } } if (liftDoorway(l, f.pos)) { doorway = true; if (!f.remote) oursInDoor = true; } }
+    // 6.4 (the user: "cant get into some elevators") the button was the only way to have one, off to one side: whoever stops in front
+    // of the doors has it too. Here, they open; elsewhere, it comes
+    { int at = -1; const V3 u = liftU(l); for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || f.bot || f.remote || f.riding) continue; const V3 d = f.pos - l.c; const float q = d.x * l.out.x + d.z * l.out.z; if (fabsf(d.x * u.x + d.z * u.z) > 1.5f || q < l.h || q > l.h + 1.7f) continue; for (int k = 0; k < (int)l.at.size(); k++) if (fabsf(f.pos.y - l.at[k]) < 1.0f) at = k; }
+      if (at < 0) l.frontT = 0; else if ((l.frontT += dt) > 0.3f) { if (!l.moving && l.stop == at) { if (!(l.calls | l.goes)) l.wait = std::min(l.wait, 0.5f); } else l.calls |= 1u << at; } }
     if (!l.moving) l.with = with;
     if (bot && !you && !l.moving && !(l.calls | l.goes) && l.stop != 0) { if ((l.botT += dt) > 3) { l.goes |= 1; l.botT = 0; } } else l.botT = 0;   // (a bot that has wandered in: down to the street, where it can walk out)
     if (liftFollow(l, dt, ours, oursInDoor)) { }
@@ -86,7 +90,7 @@ static void stepLift(Lift& l, float dt) {
         if (shut && l.door == 1) sfx(V3(l.c.x, l.y + 1, l.c.z), 300, 0.25f, 0.10f, 1, -80);
         l.door = clampf(l.door + (shut ? -1.8f : 1.6f) * dt, 0, 1);
         if (leave && l.door <= 0) { l.stop = liftNext(l); l.moving = true; l.v = 0; sfx(V3(l.c.x, l.y + 1, l.c.z), 110, 0.5f, 0.2f, 0, 40); } }
-    W.ctDyn[l.cab].off = V3(0, l.y, 0); for (int k = 0; k < (int)l.gate.size(); k++) W.ctDyn[l.gate[k]].off = k == l.stop && !l.moving && l.door > 0.6f ? V3(0, -900, 0) : V3();
+    W.ctDyn[l.cab].off = V3(0, l.y, 0); for (int k = 0; k < (int)l.gate.size(); k++) W.ctDyn[l.gate[k]].off = k == l.stop && !l.moving && l.door > 0.4f ? V3(0, -900, 0) : V3();
 }
 static void liftYou() {   // which lift you are in, or whose button you stand at
     const int was = myLift; myLift = callLift = -1; if (!me.on || !me.alive || me.riding || me.remote || shdSpectate || state != RACE) return; float bd = 1.35f;
@@ -112,7 +116,7 @@ static void step(float dt) {
         if (near < 1.5f) { if (d.target == 0) { d.target = side > 0 ? -1.75f : 1.75f; opened++; if (flatDist(me.pos, mid) < 3) sfx(mid, 180, 0.2f, 0.18f, 0, -60); } d.held = 1.2f; }   // (away from whoever comes)
         else if ((d.held -= dt) <= 0) d.target = 0;
         float sp = 3.2f * dt; d.ang += clampf(d.target - d.ang, -sp, sp);
-        if (d.dyn >= 0 && d.dyn < (int)W.ctDyn.size()) W.ctDyn[d.dyn].off = fabsf(d.ang) < 0.3f ? V3() : V3(0, -900, 0);   // (solid while shut)
+        if (d.dyn >= 0 && d.dyn < (int)W.ctDyn.size()) W.ctDyn[d.dyn].off = d.target == 0 && fabsf(d.ang) < 0.3f ? V3() : V3(0, -900, 0);   // (solid while shut. 6.4 (the user: "The Doors open, but you can't walk in") and out of your way from the moment it starts to open: it had stood solid for the first of its swing)
     }
     for (Lift& l : lifts) stepLift(l, dt); liftYou();
     for (Switch& w : switches) { if (!me.on || !me.alive) continue; float dd = len(me.pos + V3(0, 1.0f, 0) - w.p);
@@ -176,7 +180,8 @@ static void draw(Prog& p, bool lit) {
         M4 m = ident(); m.m[0] = X.x; m.m[2] = X.z; m.m[8] = Z.x; m.m[10] = Z.z; m.m[12] = w.p.x; m.m[13] = w.p.y; m.m[14] = w.p.z; if (lit) p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", m); plate.draw(); }
 }
 }   // namespace interior
-static void interiorStep(float dt) { interior::step(dt); }
+static void stepWalkAudit(); static void stepWalkMe(float dt); static void stepWalkLift(float dt); static void stepWalkBack(float dt);
+static void interiorStep(float dt) { interior::step(dt); stepWalkAudit(); stepWalkMe(dt); stepWalkLift(dt); stepWalkBack(dt); }
 static void interiorDraw(Prog& p, bool lit) { interior::draw(p, lit); }
 // tests (FCF_LIFTTEST=MODE:LIFT): 1 a bot shut in at the fourth floor. 2 another game's rider goes up to the sixth. 3 the same,
 // with you in the cab beside them. 4 called from the seventh and the third at 2.5 s. 5 somebody stands in its doors, 2 to 6 s
@@ -188,6 +193,62 @@ static void stepLiftTest(float dt) {
     if (mode == 5) { f.on = f.alive = t > 2 && t < 6; f.pos = l.c + l.out * (l.h + 0.1f) + V3(0, l.at[0], 0); }
     if ((mode == 2 || mode == 3) && t > 1) { f.on = f.alive = f.remote = true; f.pos.x = l.c.x - interior::liftU(l).x * 0.7f; f.pos.z = l.c.z - interior::liftU(l).z * 0.7f; f.pos.y = y; }
     if (f.remote && t > 3) { y = std::min(l.at[6], y + 3 * dt); f.pos.y = y; }
+}
+// 6.4 tests (FCF_WALKAUDIT): a body walked through every inner door, both ways, and into every lift at every floor and out again; the
+// ones it is stopped at are listed. (the user: "cant get into some elevators", "some doors in glass walls dont work")
+static int walkAudit[10] = {};   // and then: towers' front doors, blocked; shops' doorways, blocked; doors that did not open for someone walking up, lifts that did not let someone in
+//   // doors, doors blocked, lift stops, lift stops blocked
+static bool auditWalk(V3 p, V3 to, V3* where, float rise = 0.5f) {
+    V3 v; float imp = 0; const float y0 = p.y; for (int i = 0; i < 160; i++) { V3 d = to - p; d.y = 0; if (len(d) < 0.25f) return fabsf(p.y - y0) < rise; const V3 was = p; p = p + norm(d) * 0.06f; v = norm(d) * 4.0f; W.collide(p, v, FOOT_R, imp); W.ctPush(p, FOOT_R, v); p.y = footGround(p, p.y + 0.3f); if (i > 40 && flatDist(p, was) < 0.004f) break; } *where = p;
+    if (getenv("FCF_WALKWHY")) { V3 a = p, b = p, n = norm(V3(to.x - p.x, 0, to.z - p.z)) * 0.1f; a = a + n; b = b + n; const V3 a0 = a; V3 q = v; const bool ha = W.collide(a, q, FOOT_R, imp), hb = W.ctPush(b, FOOT_R, q); fprintf(stderr, "  why: boxes %d by %.2f, triangles %d by %.2f;", ha, flatDist(a, a0), hb, flatDist(b, a0)); int k = 0;
+        W.ctNear(a0.x - 0.4f, a0.z - 0.4f, a0.x + 0.4f, a0.z + 0.4f, [&](const World::CTri& t) { const V3 c = a0 + V3(0, 1, 0), w = World::ctClosest(t, c); if (len(w - c) < 0.75f && w.y > a0.y + 0.6f && k++ < 3) fprintf(stderr, " tri (%.2f %.2f %.2f)(%.2f %.2f %.2f)(%.2f %.2f %.2f)", t.a.x - to.x, t.a.y - p.y, t.a.z - to.z, t.b.x - to.x, t.b.y - p.y, t.b.z - to.z, t.c.x - to.x, t.c.y - p.y, t.c.z - to.z); });
+        for (int bi : W.cell(a0.x, a0.z)) { const Box& B = W.boxes[bi]; if (W.hullOf(bi) >= 0 || B.top < a0.y + 0.9f || B.y0 > a0.y + 1.7f) continue; const float dx = a0.x - B.cx, dz = a0.z - B.cz; if (fabsf(dx * B.ca - dz * B.sa) < B.hx + 0.4f && fabsf(dx * B.sa + dz * B.ca) < B.hz + 0.4f) fprintf(stderr, " box %.2f x %.2f, %.1f to %.1f", B.hx, B.hz, B.y0 - a0.y, B.top - a0.y); } fprintf(stderr, "\n"); }
+    return false; }
+static void stepWalkAudit() {
+    static bool done = false; if (done || !g_noGL || state != RACE || !getenv("FCF_WALKAUDIT") || W.gen != interior::worldGen) return;
+    if (const char* e = getenv("FCF_WALKTWICE")) { static int stage = 0; static int home = W.id; if (stage < 2) { W.build(stage++ ? home : atoi(e)); return; } }   // (another town in this one's place first, and back)
+    done = true; using namespace interior; V3 at; const bool say = atoi(getenv("FCF_WALKAUDIT")) > 1;
+    for (Door& d : doors) { if (d.dyn < 0) continue; const V3 n(-d.along.z, 0, d.along.x), m = d.hinge + d.along * (d.w * 0.5f); W.ctDyn[d.dyn].off = V3(0, -900, 0); walkAudit[0]++; bool bad = false; for (int s = -1; s <= 1; s += 2) if (!auditWalk(m + n * (1.2f * s), m - n * (1.2f * s), &at)) { bad = true; if (say) fprintf(stderr, "AUDIT door at %.1f %.1f %.1f side %d w %.2f: stopped at %.2f along, %.2f through, %.2f up\n", m.x, m.y, m.z, s, d.w, dot(at - m, d.along), dot(at - m, n) * s, at.y - m.y); } walkAudit[1] += bad; W.ctDyn[d.dyn].off = V3(); }
+    for (size_t i = 0; i < lifts.size(); i++) { Lift& l = lifts[i]; for (int k = 0; k < (int)l.at.size(); k++) { W.ctDyn[l.cab].off = V3(0, l.at[k], 0); for (int g : l.gate) W.ctDyn[g].off = V3(0, -900, 0); walkAudit[2]++; const V3 in = l.c + V3(0, l.at[k] + 0.02f, 0), out = l.c + l.out * (l.h + 1.3f) + V3(0, l.at[k] + 0.02f, 0); bool bad = false;
+            for (int s = 0; s < 2; s++) if (!auditWalk(s ? in : out, s ? out : in, &at)) { bad = true; if (say) fprintf(stderr, "AUDIT lift %zu floor %d of %zu (tower %.1f %.1f) %s: stopped %.2f across, %.2f out, %.2f up\n", i, k, l.at.size() - 1, l.c.x, l.c.z, s ? "out" : "in", dot(at - l.c, liftU(l)), dot(at - l.c, l.out), at.y - l.at[k]); } walkAudit[3] += bad; }
+        W.ctDyn[l.cab].off = V3(0, l.y, 0); for (int g : l.gate) W.ctDyn[g].off = V3(); }
+    for (const World::Tower& t : W.twrs) { const V3 in = t.O - t.n * 1.6f + V3(0, t.fy, 0); const int ns = std::max(0, (int)ceilf((t.fy - t.front) / 0.19f)); const V3 o0 = t.O + t.n * (ns * 0.3f + 1.6f); const V3 out(o0.x, footGround(V3(o0.x, 0, o0.z), t.fy + 1.0f), o0.z); walkAudit[4]++; bool bad = false; for (int s = 0; s < 2; s++) { const V3 a = s ? in : out, b = s ? out : in; if (!auditWalk(a, b, &at, 9)) { bad = true; if (say) fprintf(stderr, "AUDIT front of tower %.1f %.1f look %d %s: stopped %.2f across, %.2f out, %.2f up (the street %.2f)\n", t.O.x, t.O.z, t.look, s ? "out" : "in", dot(at - t.O, t.a), dot(at - t.O, t.n), at.y - t.fy, out.y - t.fy); } } walkAudit[5] += bad; }
+    for (size_t i = 0; i + 4 < W.shopWays.size(); i += 5) { const float* q = &W.shopWays[i]; const V3 c(q[0], q[1], q[2]), n(q[3], 0, q[4]); const V3 o0 = c - n * 1.6f; const V3 out(o0.x, footGround(o0, c.y + 1.0f), o0.z), in = c + n * 1.3f; walkAudit[6]++; bool bad = false; for (int s = 0; s < 2; s++) if (!auditWalk(s ? in : out, s ? out : in, &at, 9)) { bad = true; if (say) fprintf(stderr, "AUDIT shop %.1f %.1f %.1f %s: stopped %.2f in, %.2f along, %.2f up (the street %.2f)\n", c.x, c.y, c.z, s ? "out" : "in", dot(at - c, n), dot(at - c, V3(-n.z, 0, n.x)), at.y - c.y, out.y - c.y); } walkAudit[7] += bad; }
+    // and live: somebody walks up to every other door, and to every lift at its first three stops, the doors and lifts running
+    Fighter& f = fighters[4]; const Fighter keep = f; const V3 meP = me.pos; me.pos = V3(0, -500, 0); f.on = f.alive = true; f.bot = f.remote = false; f.hp = 100; f.riding = false;
+    auto walkTo = [&](V3 to) { V3 d = to - f.pos; d.y = 0; if (len(d) < 0.1f) return true; f.pos = f.pos + norm(d) * std::min(len(d), 0.05f); V3 v = norm(d) * 3.0f; float imp; W.collide(f.pos, v, FOOT_R, imp); W.ctPush(f.pos, FOOT_R, v); f.pos.y = footGround(f.pos, f.pos.y + 0.3f); return false; };
+    for (size_t i = 0; i < doors.size(); i += 2) { const Door d = doors[i]; const V3 n(-d.along.z, 0, d.along.x), m = d.hinge + d.along * (d.w * 0.5f); f.pos = m + n * 1.8f; bool ok = false; for (int k = 0; k < 150 && !ok; k++) { step(1 / 60.0f); walkTo(m - n * 1.2f); ok = dot(f.pos - m, n) < -0.8f; } if (!ok) { walkAudit[8]++; if (say) fprintf(stderr, "AUDIT live door %.1f %.1f %.1f w %.2f: %.2f through\n", m.x, m.y, m.z, d.w, -dot(f.pos - m, n)); } }
+    for (size_t i = 0; i < lifts.size(); i++) for (int k = 0; k < std::min(3, (int)lifts[i].at.size()); k++) { const V3 c = lifts[i].c + V3(0, lifts[i].at[k], 0), o = lifts[i].out; f.pos = c + o * (lifts[i].h + 1.6f); bool ok = false; for (int q = 0; q < 1500 && !ok; q++) { step(1 / 60.0f); walkTo(c); ok = flatDist(f.pos, c) < 0.4f; } if (!ok) { walkAudit[9]++; if (say) fprintf(stderr, "AUDIT live lift %zu floor %d: never in\n", i, k); } }
+    f = keep; me.pos = meP; resetLifts();
+}
+// 6.4 tests (FCF_WALKME, with --hold 1:W): you yourself, by the game's own walking, through every inner door both ways, every tower's front
+// door and every shop's: put down before each, 1.4 s to be through it
+static int walkMe[6] = {};   // doors tried, not got through; fronts; shops
+static void stepWalkMe(float dt) {
+    static int at = -1; static float t = 0; static V3 from, dir, base; static int kind = 0; if (!g_noGL || !getenv("FCF_WALKME") || state != RACE || !me.on || W.gen != interior::worldGen || T < 1.2f || br::air(0)) return; const int every = std::max(1, atoi(getenv("FCF_WALKME")));
+    me.hp = 100; if (at >= (1 << 28)) return; if (at >= 0) { t += dt; const float g = dot(me.pos - base, dir); const float need = kind == 1 ? 1.0f : 0.7f; const bool ok = g > need; if (!ok && t < (kind ? 2.4f : 1.4f)) return; walkMe[kind * 2]++; if (!ok) { walkMe[kind * 2 + 1]++; fprintf(stderr, "WALKME %s %.1f %.1f %.1f dir %.2f %.2f: %.2f through, %.2f along, %.2f up%s\n", kind == 0 ? "door" : kind == 1 ? "front" : "shop", base.x, base.y, base.z, dir.x, dir.z, g, dot(me.pos - base, V3(-dir.z, 0, dir.x)), me.pos.y - base.y, me.mantleT >= 0 ? " climbing" : ""); } }
+    using namespace interior; at += every; t = 0; const int nd = (int)doors.size() * 2, nf = (int)W.twrs.size(), ns = (int)W.shopWays.size() / 5; int k = at;
+    if (k < nd) { const Door& d = doors[k / 2]; kind = 0; dir = V3(-d.along.z, 0, d.along.x) * (k & 1 ? 1.0f : -1.0f); base = d.hinge + d.along * (d.w * 0.5f); from = base - dir * 1.6f; }
+    else if ((k -= nd) < nf) { const World::Tower& w = W.twrs[k]; kind = 1; dir = w.n * -1.0f; base = w.O + V3(0, w.fy, 0); const int st = std::max(0, (int)ceilf((w.fy - w.front) / 0.19f)); from = w.O + w.n * (st * 0.3f + 2.0f); from.y = footGround(V3(from.x, 0, from.z), w.fy + 1); }
+    else if ((k -= nf) < ns) { const float* q = &W.shopWays[k * 5]; kind = 2; base = V3(q[0], q[1], q[2]); dir = V3(q[3], 0, q[4]); from = base - dir * 1.8f; from.y = footGround(from, base.y + 1); }
+    else { if (at < (1 << 28)) fprintf(stderr, "WALKMEDONE %d %d %d %d %d %d\n", walkMe[0], walkMe[1], walkMe[2], walkMe[3], walkMe[4], walkMe[5]); at = 1 << 28; from = me.pos; kind = 0; base = me.pos; dir = V3(); t = -1e9f; return; }
+    { static const float off = getenv("FCF_WALKOFF") ? (float)atof(getenv("FCF_WALKOFF")) : 0.0f, ang = getenv("FCF_WALKANG") ? (float)atof(getenv("FCF_WALKANG")) : 0.0f; const V3 side(-dir.z, 0, dir.x); from = from + side * off; if (ang != 0) { from = base + side * off - (dir * cosf(ang) + side * sinf(ang)) * 1.6f; from.y = kind ? footGround(from, base.y + 1) : base.y; } me.yaw = footYaw = ang != 0 ? atan2f(dir.x * cosf(ang) + side.x * sinf(ang), dir.z * cosf(ang) + side.z * sinf(ang)) : atan2f(dir.x, dir.z); }   // (to one side of the middle, or at a slant)
+    me.pos = from; me.lastPos = from; me.vel = V3(); me.mantleT = -1; me.air = false;
+}
+// 6.4 tests (FCF_WALKLIFT, with --hold 1:W): you yourself into every lift at its first four floors, its button pressed: FCF_WALKOFF to one side, FCF_WALKANG at a slant
+static int walkLift[2] = {};
+static void stepWalkLift(float dt) {
+    static int at = -1, li = 0, fl = -1; static float t = 0; if (!g_noGL || !getenv("FCF_WALKLIFT") || state != RACE || !me.on || W.gen != interior::worldGen || T < 1.2f || br::air(0) || li < 0) return; using namespace interior; me.hp = 100;
+    if (at >= 0) { t += dt; const Lift& l = lifts[li]; const V3 d = me.pos - V3(l.c.x, l.at[fl], l.c.z); const bool ok = flatDist(me.pos, l.c) < 0.75f && fabsf(me.pos.y - l.y) < 0.5f; if (!ok && t < 14) return; walkLift[0]++; if (!ok) { walkLift[1]++; fprintf(stderr, "WALKLIFT %d floor %d of %d at %.1f %.1f %.1f: %.2f out, %.2f across, %.2f up; cab at %.2f door %.2f stop %d moving %d\n", li, fl, (int)l.at.size() - 1, l.c.x, l.at[fl], l.c.z, dot(d, l.out), dot(d, liftU(l)), d.y, l.y - l.at[fl], l.door, l.stop, (int)l.moving); } }
+    at++; t = 0; if (li >= (int)lifts.size() || ++fl >= std::min(4, (int)lifts[li].at.size())) { fl = 0; if (at > 0) li++; if (li >= (int)lifts.size()) { fprintf(stderr, "WALKLIFTDONE %d %d\n", walkLift[0], walkLift[1]); li = -1; return; } }
+    Lift& l = lifts[li]; static const float off = getenv("FCF_WALKOFF") ? (float)atof(getenv("FCF_WALKOFF")) : 0.0f, ang = getenv("FCF_WALKANG") ? (float)atof(getenv("FCF_WALKANG")) : 0.0f; const V3 in = l.out * -1.0f, sd = liftU(l), dr = in * cosf(ang) + sd * sinf(ang); me.pos = l.c + l.out * l.h + sd * off - dr * 1.3f; me.pos.y = l.at[fl]; me.lastPos = me.pos; me.vel = V3(); me.mantleT = -1; me.air = false; me.yaw = footYaw = atan2f(dr.x, dr.z); l.calls |= 1u << fl;
+}
+// 6.4 tests (FCF_WALKBACK, with --hold 1:W --hold 1:Space): at every tower's back and side walls from outside, running and jumping: nobody gets in (the user: "can jump through the back wall in buildings into the elevator stairwell")
+static void stepWalkBack(float dt) {
+    static int at = -1, in = 0; static float t = 0; if (!g_noGL || !getenv("FCF_WALKBACK") || state != RACE || !me.on || W.gen != interior::worldGen || T < 1.2f || at >= (int)W.twrs.size() * 3) return; me.hp = 100; t += dt;
+    if (at >= 0) { const World::Tower& w = W.twrs[at / 3]; const V3 d = me.pos - w.O; const float n = -dot(d, w.n), a = dot(d, w.a); const bool inside = n > 0.5f && n < w.D - 0.5f && fabsf(a) < w.A - 0.5f && me.pos.y < w.fy + 8; if (inside) { in++; fprintf(stderr, "WALKBACK tower %d wall %d at %.1f %.1f: in at %.2f deep of %.2f, %.2f along of %.2f, %.2f up after %.1f s\n", at / 3, at % 3, w.O.x, w.O.z, n, w.D, a, w.A, me.pos.y - w.fy, t); } else if (t < 3) return; }
+    at++; t = 0; if (at >= (int)W.twrs.size() * 3) { fprintf(stderr, "WALKBACKDONE %d %d\n", at, in); return; }
+    const World::Tower& w = W.twrs[at / 3]; const int k = at % 3; const V3 dir = k == 0 ? w.n : w.a * (k == 1 ? 1.0f : -1.0f); V3 p = k == 0 ? w.O - w.n * (w.D + 1.2f) + w.a * (w.A * 0.3f * (at % 5 - 2) * 0.5f) : w.O - w.n * (w.D * 0.7f) - dir * (w.A + 1.2f); p.y = W.H(p.x, p.z) + 0.05f; me.pos = me.lastPos = p; me.vel = V3(); me.mantleT = -1; me.air = false; me.yaw = footYaw = atan2f(dir.x, dir.z);
 }
 static bool liftUse() { return state == RACE && interior::use(); }   // (input.h, game.cpp: before footToggle)
 static bool liftPick(int d) { return state == RACE && interior::pick(d); }

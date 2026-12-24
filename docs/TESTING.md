@@ -210,3 +210,8 @@ That the game is fun, that the camera is comfortable, that the music is good, or
 given GPU. Say so when you report results.
 
 `--dump` also lists `bridges` (middle of each deck: `x`, `z`, `deck` height, ground height `under`) and `crates` (rocket pick-ups).
+
+6.4: `FCF_WALKME=1 --hold 1:W` (you through every inner door, tower front and shop), `FCF_WALKLIFT=1` (into every lift),
+`FCF_WALKBACK=1 --hold 1:W --hold 1:Space` (at every tower's walls from outside, jumping), `FCF_WALKOFF`, `FCF_WALKANG` (to one side,
+at a slant), `FCF_WALKAUDIT=2` (a body slid through them), `FCF_DEEPSEE=N` (in the level under the hill at its N-th start; -1
+before its first doorway, looking out), `FCF_NOTREES`; the report's `deep` is doors, doors joined, crossings, below now, ms to load.

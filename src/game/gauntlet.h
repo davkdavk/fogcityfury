@@ -244,7 +244,7 @@ static FootIn think(Fighter& f, float dt) {
     f.target = see ? o : -1;
     V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); float L = len(d); if (L > 0.01f) d = d * (1 / L);
     if (see && f.gun != G_FISTS && td < 14) d = V3(d.z, 0, -d.x) * f.strafe;   // (in range: round them)
-    else if (!see || bestGun(f) == G_FISTS) { V3 nd; if (nav::wayQ2(f.id, f.pos, go, nd)) { if (len(nd) > 0.01f) d = nd; pathed++; } else straight++; }   // 5.0.1 not in sight, or after a gun: the way there through the map's rooms (its own mesh), not straight into a wall
+    else if (!see || bestGun(f) == G_FISTS) { V3 nd; if (nav::wayQ2(f.id, f.pos, go, nd)) { if (len(nd) > 0.01f) d = nd; pathed++; } else { straight++; V3 best; float bd = 1e9f; for (int k = 0; k < 24; k++) { const float a = (k & 7) * 0.7854f, r = 1.5f * (1 + k / 8); const V3 u(sinf(a), 0, cosf(a)); V3 q; if (r > bd || !nav::nearQ2(f.pos + u * r, q) || fabsf(q.y - f.pos.y) > 1.2f || W.ctRay(f.pos + V3(0, 0.9f, 0), u, r) < r - 0.01f) continue; const float c = r + 0.1f * len(q - go); if (c < bd) { bd = c; best = u; } } if (bd < 1e8f) d = best; } }   // 5.0.1 not in sight, or after a gun: the way there through the map's rooms (its own mesh), not straight into a wall. 6.4 stood where that mesh is not (on the level's own small lift, under it): to the nearest place it is, not at them through the wall
     {   // 5.8.3 trapped: within a metre of one spot for 4 s however it tries (perched on the lip of a pit on the user's own map, neither up
         // nor down): out the first clear way with floor beyond, a drop included, for 1.5 s; its way is found again from wherever that is
         static V3 trapAt[NSLOT]; static float trapT[NSLOT], escT[NSLOT]; static int tries[NSLOT]; static V3 escD[NSLOT]; const int i = f.id;

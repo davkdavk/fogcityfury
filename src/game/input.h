@@ -1040,6 +1040,8 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"netRace\":%d,", (int)netRace);
     fprintf(o, "\"netRemoteMoved\":%.1f,", remoteMoved);
     lan::json(o);   // 6.3
+    deep::json(o);   // 6.5
+    fprintf(o, "\"walkMe\":[%d,%d,%d,%d,%d,%d],", walkMe[0], walkMe[1], walkMe[2], walkMe[3], walkMe[4], walkMe[5]); fprintf(o, "\"walkAudit\":["); for (int k = 0; k < 10; k++) fprintf(o, "%s%d", k ? "," : "", walkAudit[k]); fprintf(o, "],"); { int fx = 0, want = (int)interior::doors.size(); for (const auto& d : W.ctDyn) fx += d.fixed; for (const auto& l : interior::lifts) want += 1 + (int)l.gate.size(); fprintf(o, "\"doorSolids\":[%d,%d],", fx, want); }   // 6.4 (doors and lifts solid; what there should be: the same)
     fprintf(o, "\"netError\":\"%s\",", nc.error);
     fprintf(o, "\"champOn\":%d,", (int)champOn);
     fprintf(o, "\"champRound\":%d,", champRound);

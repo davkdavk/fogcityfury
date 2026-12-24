@@ -67,8 +67,12 @@ enum Kind { K_NONE, K_CLAD, K_ROCK, K_GIRDER, K_GRATE, K_TREAD, K_CONCRETE, K_CE
 struct Mat { Kind k; C3 a, b; float p; };   // two colours and one number, each kind's own use
 
 // the names Grind and amap3 use, then words for other maps
+static bool hill = false;   // 6.4 the place under the hills (complex.h): an iron one. The same map in the gauntlet keeps its woods
 static Mat matFor(const std::string& n) {
     auto has = [&](const char* w) { return n.find(w) != std::string::npos; };
+    if (hill) {
+        if (has("wood02")) return { K_PLATE, hex(0x5b4a3c), hex(0x86705a), 1.0f }; if (has("wood05")) return { K_PLATE, hex(0x3f3a35), hex(0x6a5a4a), 1.0f }; if (has("wood06")) return { K_TREAD, hex(0x3b3a39), hex(0x6a6058), 0 };
+        if (has("wood08")) return { K_CEIL, hex(0x3a3d3f), hex(0x595e60), 0 }; if (has("_dk")) return { K_GRATE, hex(0x4a3a2c), hex(0x0c0a09), 0 }; if (has("wood")) return { K_PLATE, hex(0x4a4f50), hex(0x70685c), 1.0f }; if (has("stone") || has("brick") || has("brk")) return { K_GIRDER, hex(0x35322f), hex(0x5a5148), 0 }; if (has("panel")) return { K_TECH, hex(0x3c443f), hex(0x6b5a40), 0 }; }
     // Grind (mine and base): the rock walls, one each, so neighbouring faces differ
     if (has("mine02")) return { K_ROCK, hex(0x5a4a3c), hex(0x8f7a62), 0.0f };
     if (has("mine05_1")) return { K_ROCK, hex(0x4e4740), hex(0x847a6c), 1.0f };

@@ -1,7 +1,8 @@
 # Fog City Fury: read this first (people and AI models)
 
-An arcade racer on the in-house A12 Engine: C++17, SDL2, OpenGL 3.3 / WebGL 2. Linux, Windows, Android, Xbox 360
-(xsdk) and the browser. The detailed developer guide is `docs/DEVELOPING.md` (parts of it predate 2.9: the source
+An arcade racer on the in-house A12 Engine: C++17, SDL2, OpenGL 3.3 / WebGL 2. Linux, Windows, Android and the browser. The PC
+comes first: since 6.4 the Xbox 360 is no longer a target (its code stays; new shaders and features need not fit it) and
+Android is frozen (it is still built and released with every version and must keep working, but never holds back a PC feature). The detailed developer guide is `docs/DEVELOPING.md` (parts of it predate 2.9: the source
 layout has grown); the docs in `docs/` cover each part.
 
 ## Rules (never break these)
@@ -10,9 +11,9 @@ layout has grown); the docs in `docs/` cover each part.
 2. Never run `make test`. The tests are `python3 tests/run_tests.py` (about 20 minutes; give it names to run a few).
 3. Never commit built files (the `.gitignore` lists them). Never `git add -A` or `git add .`: add files by name.
 4. Never rewrite pushed history: no `reset --hard` on master, `rebase` or `push --force`. Undo with `git revert`.
-5. The Xenia gate (the new XEX runs 60 s in Xenia) must pass before anything is pushed.
+5. (The Xenia gate and the 360 shader check, rule 7, were for the 360: not needed since 6.4.)
 6. A test that fails is rerun once by itself; if it fails twice, stop and report.
-7. Any change to a shader (`src/base/shaders.h`, `xenon/lean_shaders.py`, `xenon/transform.py`) must pass
+7. Only when working on the 360 port itself (see 5): any change to a shader (`src/base/shaders.h`, `xenon/lean_shaders.py`, `xenon/transform.py`) must pass
    `python3 tests/run_tests.py every_360_shader` before it is pushed. It runs the 360's real shader compiler (xsdk's
    xsc) on every 360 shader and prints each one's registers out of 64. See "Shaders and models on the 360" in
    `xenon/PORT.md`. New models need no shader work: they go through the standard model path there.
