@@ -20,7 +20,7 @@ static void stepLight(float dt) {
         col = V3(c[0], c[1], c[2]) * (2.0f / 255); best = y; got = true; }
     if (got) lightNow = lightNow + (col - lightNow) * (1 - expf(-6 * dt));
 }
-static float cool = 0; static bool rearmed = true;
+static bool hillOn = false; static float cool = 0; static bool rearmed = true;
 // ---- 3.9.10 its moving parts, as Quake 2 runs them
 static void openMover(Mover& m) {
     if (m.kind == 2) return; if (m.state == 0 || m.state == 3) { m.state = 1; if (m.kind == 0) opened++; tone(m.kind == 1 ? 520 : 140, m.kind == 1 ? 0.08f : 0.35f, 0.35f, m.kind == 1 ? 2 : 1, m.kind == 1 ? 0 : -40); }
@@ -67,11 +67,12 @@ static void step(float dt) {
     cool = std::max(0.0f, cool - dt);
     if (loaded && W.gen != loadGen) { loaded = false; bool was = inside; load(); if (!loaded) inside = false; (void)was; }   // (the town built again: its solids with it)
     if (loaded && inside) { stepMovers(dt); stepLight(dt); }
+    if (hillOn) return;   // (6.5 complex.h: its lifts are the way in and out)
     if (!me.on || !me.alive || me.riding || cool > 0) { inside = inside && me.on; return; }
     if (!inside) {
         if (!rearmed) { if (flatDist(me.pos, shopPortal()) > 2.4f) rearmed = true; else return; }   // (4.1 back out of the level: not straight in again, still walking; first walk away from it)
         if (!shopHas() || flatDist(me.pos, shopPortal()) > 0.9f || fabsf(me.pos.y + 1.25f - shopPortal().y) > 1.5f) return;
-        if (!tried) load(); if (!loaded) { say(why.c_str(), SAY_INFO, 2.5f); cool = 3; return; }
+        keepFor(false); if (!tried) load(); if (!loaded) { say(why.c_str(), SAY_INFO, 2.5f); cool = 3; return; }
         me.pos = start; me.yaw = footYaw = startYaw; me.vel = V3(); inside = true; entered++; cool = 1.0f;
         tone(300, 0.5f, 0.5f, 2, 1400); tone(900, 0.6f, 0.35f, 2, -500, 0.1f); say("INTO QUAKE 2", SAY_COOL, 1.5f);
     } else if (flatDist(me.pos, backPortal()) < 0.9f && fabsf(me.pos.y + 1.25f - backPortal().y) < 1.5f) {
@@ -83,15 +84,15 @@ static bool in(V3 p) { return loaded && p.y < AT.y + 400; }   // (somewhere in t
 static bool goNow = false; static float goAt[3] = { NAN, 0, 0 };   // (--q2go, tests: straight in once you're on foot; --q2at X Z YAW: there, metres from its start, standing on its floor)
 // the portals seen: only once a Quake 2 is found (no portal that goes nowhere); the shop's from 60 m, the level's in it
 static int avail = -1;
-static bool shopShown() { if (br::on) return false; if (avail < 0) avail = findDir() ? 1 : 0; return avail == 1 && shopHas() && me.on && !inside && flatDist(shopPortal(), camPos) < 60; }
-static bool backShown() { if (br::on) return false; return inside && loaded; }
+static bool shopShown() { if (br::on || hillOn) return false; if (avail < 0) avail = findDir() ? 1 : 0; return avail == 1 && shopHas() && me.on && !inside && flatDist(shopPortal(), camPos) < 60; }
+static bool backShown() { if (br::on || hillOn) return false; return inside && loaded; }
 // 3.9.10 (the user: "i dont want to hunt for it"): a column of light over the portal shop's door, seen from anywhere on the track
 static V3 beaconAt() { const float* d = W.shopDoor; return V3(d[0] - d[3] * 1.2f, d[1], d[2] - d[4] * 1.2f); }
 static float beaconT = 0; static int beaconN = 0; static unsigned beaconSeed = 777u;
 static float beaconR() { beaconSeed = beaconSeed * 1664525u + 1013904223u; return (beaconSeed >> 8) * (1.0f / 16777216.0f); }   // (its own dice: the race's must not change)
 static void beacon(float dt) {
     if (avail < 0) avail = findDir() ? 1 : 0;
-    if (br::on || avail != 1 || !shopHas() || inside || flatDist(beaconAt(), camPos) > 900) return;   // (5.0 the battle royale: no portal to it, no beacon)
+    if (br::on || hillOn || avail != 1 || !shopHas() || inside || flatDist(beaconAt(), camPos) > 900) return;   // (5.0 the battle royale: no portal to it, no beacon)
     for (beaconT += dt; beaconT > 1 / 90.0f; beaconT -= 1 / 90.0f) { beaconN++;
         spawn(beaconAt() + V3(beaconR() - 0.5f, 3 + beaconR() * 160, beaconR() - 0.5f), V3(0, 5, 0), 1.2f, 3.0f, 0, V3(3.0f, 0.7f, 3.2f), 0.9f, 1, 0); }
 }

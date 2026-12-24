@@ -1197,7 +1197,7 @@ struct World {
             for (int j = std::max(0, cj - r); j <= std::min(GN - 1, cj + r); j++) for (int i = std::max(0, ci - r); i <= std::min(GN - 1, ci + r); i++) { float dx = -HALF + i * CELL - b.cx, dz = -HALF + j * CELL - b.cz; if (dx * dx + dz * dz < R * R) builtNear[j * GN + i] = 1; } }
     }
     bool nearBuilt(float x, float z) const { if (builtNear.empty()) return true; int i = (int)clampf(roundf((x + HALF) / CELL), 0, GN - 1), j = (int)clampf(roundf((z + HALF) / CELL), 0, GN - 1); return builtNear[j * GN + i] != 0; }
-    bool pavedGround(float x, float z) const { return city(x, z) && RD(x, z) > ROADW + 0.4f && H(x, z) > 1.5f && !excludedRaw(x, z, 4) && !beach(x, z); }   // (5.0 the town's paving runs up to a course crossing it: no hole in it)
+    bool pavedGround(float x, float z) const { return !nearShaft(x, z) && city(x, z) && RD(x, z) > ROADW + 0.4f && H(x, z) > 1.5f && !excludedRaw(x, z, 4) && !beach(x, z); }   // (5.0 the town's paving runs up to a course crossing it: no hole in it)
     bool cityGround(float x, float z) const { return city(x, z) && RD(x, z) > ROADW + 8 && H(x, z) > 1.5f && !excluded(x, z, 4); }   // where the terrain shader paves blocks and backstreets
     // The open strip along the main road: nearby lots and backstreets become a grass verge and brick promenade.
     bool openStrip(float x, float z) const { return RD(x, z) < FRONT0 + 0.4f; }   // 3.6.10.70 up to the fronts of the row along the road (it was the grid's first lots, so its edge stepped)
@@ -1482,6 +1482,24 @@ struct World {
         }
     }
     void decorate();
+    // 6.5 two bunkers cut into the hillsides, well off the road: one near the start, one as far from it as there is. The ground is cut
+    // level at the door and rises behind; concrete round a lift 3.2 m square (complex.h draws it, and its doors)
+    bool nearShaft(float x, float z) const { for (const Shaft& q : shafts) { const float dx = x - q.x, dz = z - q.z, f = dx * sinf(q.yaw) + dz * cosf(q.yaw); if (dx * dx + dz * dz < 26 * 26 && f < 9) return true; } return false; }   // (grass over it, not the town's paving)
+    void buildShafts() {
+        shafts.clear(); if (space || flat || def->water || ts.empty() || id >= NTRACKS) return; struct Cand { V3 c, f; float s, y; }; std::vector<Cand> cs;
+        for (int i = 0; i < n; i += 6) for (int sd = -1; sd <= 1; sd += 2) for (float off : { 46.0f, 54.0f, 64.0f, 76.0f }) { const TS& a = ts[i]; const V3 out(a.tz * sd, 0, -a.tx * sd), c(a.x + out.x * off, 0, a.z + out.z * off), f = out * -1.0f;   // (its door faces the road)
+            if (fabsf(c.x) > 690 || fabsf(c.z) > 690 || RD(c.x, c.z) < 44 || excluded(c.x, c.z, 13)) continue; const float y = H(c.x + f.x * 4, c.z + f.z * 4), b = H(c.x - f.x * 9, c.z - f.z * 9) - y, m = H(c.x, c.z) - y; if (HW(c.x + f.x * 7, c.z + f.z * 7) < 3 || y < 3 || b < 1.6f || b > 11 || m < -0.4f || m > 5) continue;
+            const float l = H(c.x + out.z * 7, c.z - out.x * 7) - y, r = H(c.x - out.z * 7, c.z + out.x * 7) - y; if (fabsf(l - r) > 4 || std::min(l, r) < -2.5f) continue; const float way = H(c.x + f.x * 14, c.z + f.z * 14) - y; if (fabsf(way) > 3.2f) continue; cs.push_back({ c, f, std::min(b, 5.0f) - 0.4f * fabsf(l - r) - 0.5f * fabsf(way), y }); }
+        for (int k = 0; k < 2 && !cs.empty(); k++) { float bs = -1e9f; const Cand* b = nullptr; for (const Cand& q : cs) { const float d = k ? hypotf(q.c.x - shafts[0].x, q.c.z - shafts[0].z) : -hypotf(q.c.x - ts[0].x, q.c.z - ts[0].z); if (k && d < 250) continue; const float s = q.s * 25 + d; if (s > bs) { bs = s; b = &q; } } if (!b) break;
+            const V3 c = b->c, f = b->f, u(f.z, 0, -f.x); const float yaw = atan2f(f.x, f.z), y = b->y + 0.12f; flatten(c - f * 0.5f, c + f * 7.0f, b->y, 4.2f, 9.5f); addExcl(c.x, c.z, 12); lane(c, c + f * 16, 5); shafts.push_back({ c.x, y, c.z, yaw });
+            // the ground: dug out where it stands, banked up over its back and sides to its roof, held back at the front by its walls (deepart.h draws those)
+            for (int j = 0; j < GN; j++) for (int i = 0; i < GN; i++) { const float dx = -HALF + i * CELL - c.x, dz = -HALF + j * CELL - c.z; if (fabsf(dx) > 34 || fabsf(dz) > 34) continue; const float lx = dx * u.x + dz * u.z, lz = dx * f.x + dz * f.z; const int q = j * GN + i; float to = h[q];
+                if (fabsf(lx) < 5.4f && lz > -5.4f && lz < 3.0f) to = b->y - 0.35f; else if (lz < -0.9f) { const float ox = std::max(0.0f, fabsf(lx) - 5.4f), oz = std::max(0.0f, -5.4f - lz), d = hypotf(ox, oz), side = smooth(8.0f, 17.0f, fabsf(lx)); to = std::max(h[q], b->y + (4.1f - 0.22f * d) * (1 - side) + (h[q] - b->y) * side); }
+                hr[q] += to - h[q]; h[q] = to; }
+            auto solid = [&](float x0, float x1, float y0, float y1, float z0, float z1) { const V3 m = c + u * ((x0 + x1) / 2) + f * ((z0 + z1) / 2); addBox(m.x, m.z, (x1 - x0) / 2, (z1 - z0) / 2, yaw, y + y0, y + y1); };
+            const float A = 1.72f, T = 3.9f; solid(-5.6f, 5.6f, -3, 0, -5.6f, 4.4f); solid(-5.6f, -A, 0, T, -5.6f, 2.2f); solid(A, 5.6f, 0, T, -5.6f, 2.2f); solid(-A, A, 0, T, -5.6f, -A); solid(-A, A, 2.8f, T, -A, 2.2f); solid(-A, -0.97f, 0, 2.8f, A, 2.2f); solid(0.97f, A, 0, 2.8f, A, 2.2f);   // (the slab, the mass either side, the back, the roof, the door's jambs)
+            for (int s = -1; s <= 1; s += 2) { solid(s > 0 ? 5.6f : -9.6f, s > 0 ? 9.6f : -5.6f, -3, 2.2f, 1.3f, 2.1f); solid(s > 0 ? 2.3f : -3.1f, s > 0 ? 3.1f : -2.3f, 0, 3.4f, 2.2f, 3.5f); } }   // (the wing walls; the buttresses)
+    }
 
     // 5.0 a closed loop through control points (x z pairs), resampled at 1 m, its heights the ground's smoothed along it
     // (sm samples either side, three passes), tangents and curvature as the main road's
@@ -2383,6 +2401,7 @@ struct World {
         { std::vector<const MB*> c, d; for (const BOut* o : parts) { c.push_back(&o->shop); d.push_back(&o->glass); shopRooms += o->shops; propPc += o->pcTris; shopDoors += o->doors; shopWays.insert(shopWays.end(), o->ways.begin(), o->ways.end()); if (o->doors && shopDoor[3] == 0 && shopDoor[4] == 0) for (int q = 0; q < 8; q++) shopDoor[q] = o->door[q]; if (o->shops && shopSpot[3] == 0 && shopSpot[4] == 0) for (int q = 0; q < 5; q++) shopSpot[q] = o->spot[q]; for (size_t q = 0; q + 2 < o->col.size(); q += 3) addColTri(o->col[q], o->col[q + 1], o->col[q + 2]); if ((o->fitAt[3] || o->fitAt[4]) && !g_interiorAt[3] && !g_interiorAt[4]) for (int q = 0; q < 5; q++) g_interiorAt[q] = o->fitAt[q]; g_interiorShops += o->fitted; zones.insert(zones.end(), o->zones.begin(), o->zones.end()); idoors.insert(idoors.end(), o->idoors.begin(), o->idoors.end()); iswitches.insert(iswitches.end(), o->iswitches.begin(), o->iswitches.end()); iprops.insert(iprops.end(), o->iprops.begin(), o->iprops.end()); } joinMeshes(shopMb, c); joinMeshes(glassMb, d); }   // (3.7.3)
         for (const BOut* o : parts) { for (const Box& x : o->boxes) addBox(x.cx, x.cz, x.hx, x.hz, x.ca, x.y0, x.top); lots.insert(lots.end(), o->lots.begin(), o->lots.end()); neon.insert(neon.end(), o->neon.begin(), o->neon.end()); for (int k = 0; k < 7; k++) kinds[k] += o->kinds[k]; }
     }
+    struct Shaft { float x, y, z, yaw; }; std::vector<Shaft> shafts;   // 6.5 the bunkers in the hillsides (buildShafts; complex.h works their lifts): the lift's floor, the way out of it
     std::vector<float> shopWays;   // (6.4 every shop's doorway: its middle at the floor, the way in)
     int shopDoors = 0; float shopDoor[8] = {};   // (3.8.5 the shops' doors, and the first: its middle at the floor, the way in, a point in the glass beside it)
     int kinds[7] = {}, propTris = 0, propPc = 0;   // (3.8.2 propPc: of the props, the PC's alone: shopfronts, real windows)   // (tests) how many of each kind this track has; the props' triangles
@@ -3339,7 +3358,7 @@ struct World {
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
-        clearDyn(); g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); walkUps.clear(); lifts.clear(); shopWays.clear(); treeList.clear(); twrs.clear(); towerSpots.clear(); towerStock.clear(); hulls.clear(); tboxes.clear(); hullAt.clear(); hgrid.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
+        clearDyn(); g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); walkUps.clear(); lifts.clear(); shopWays.clear(); shafts.clear(); treeList.clear(); twrs.clear(); towerSpots.clear(); towerStock.clear(); hulls.clear(); tboxes.clear(); hullAt.clear(); hgrid.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
 #ifdef FCF_XENOS_CULL
         for (auto& c : worldCells) c = WorldCell();
 #endif
@@ -3520,6 +3539,7 @@ struct World {
         lmark("shore");
         buildShore(); decorate();
         if (stopNow()) return;
+        buildShafts();   // (6.5)
         lmark("buildings");
         for (size_t q = 0; q + 4 < def->jumps.size() && n > 0; q += 5) {   // 3.6.10.52 a custom track's jumps, kept clear before the town goes up (built later, in buildCustom: street furniture once stood at one's foot)
             const TS& s = ts[((int)(def->jumps[q] * n) % n + n) % n]; float lat = def->jumps[q + 1], L = def->jumps[q + 2], dir = def->jumps[q + 4] < 0 ? -1.0f : 1.0f;
@@ -3736,7 +3756,7 @@ struct World {
             float sn = 1 - smooth(0.8f, 2.0f, hh); if (!shoreD.empty() && d > ROADW + 3) sn = std::max(sn, 1 - smooth(BEACH - 5, BEACH + 2, shoreD[j * GN + i]));   // (custom tracks: a beach along every shore)
             c = c * (1 - sn) + (icy() ? V3(0.80f, 0.85f, 0.90f) : V3(0.52f, 0.45f, 0.31f)) * sn;   // (2.9.9.19 on ice: the shore is snow too)
             if (hh < 0) c = c * clampf(1 + hh * 0.12f, 0.35f, 1);
-            t.v[j * GN + i] = { x, space ? -20000.0f : hr[j * GN + i], z, nrm.x, nrm.y, nrm.z, c.x, c.y, c.z, open ? 2.0f : paved ? 1.0f : 0.0f, std::min(d, 60.0f), 0 };   // u: 1 town, 2 the open strip along the road; v = metres to the road
+            t.v[j * GN + i] = { x, space ? -20000.0f : hr[j * GN + i], z, nrm.x, nrm.y, nrm.z, c.x, c.y, c.z, nearShaft(x, z) ? 0.0f : open ? 2.0f : paved ? 1.0f : 0.0f, std::min(d, 60.0f), 0 };   // u: 1 town, 2 the open strip along the road; v = metres to the road
         } });
         if (buildSumOn) { unsigned k = propSum;   // (3.1 tests: the ground, the distance-to-road map, the terrain mesh, after the props)
           sumIn(k, h.data(), h.size() * sizeof(float)); sumIn(k, hr.data(), hr.size() * sizeof(float)); sumIn(k, rd.data(), rd.size() * sizeof(float)); sumIn(k, rdi.data(), rdi.size() * sizeof(int)); sumIn(k, t.v.data(), t.v.size() * sizeof(Vtx)); buildSum = k; }

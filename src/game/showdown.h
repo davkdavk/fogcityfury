@@ -811,7 +811,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
     V3 D(sinf(yaw) * cosf(pitch), -sinf(pitch), cosf(yaw) * cosf(pitch)), pivot = s->pos + V3(0, s->alive ? footEyeY(*s) : 0.8f, 0) + yawRight(yaw) * (shoulder * (optShoulder ? -1.0f : 1.0f));   // (2.9.9.26 the Options page can put the camera over your left shoulder: you on the right of the screen)
     // 3.6.10.64 the point the camera follows trails the body a touch (more running, less aiming), rides over a kerb instead of
     // jumping it (stepOff), and bobs a little with each footfall; the view still turns straight with the mouse or stick
-    { static V3 pv; static float pvT = -1; float run = clampf(s->run / FOOT_RUN, 0, 1.3f), aimK = std::max(s->aim, footAdsK);
+    { static V3 pv; static float pvT = -1; pv = pv + camHop; float run = clampf(s->run / FOOT_RUN, 0, 1.3f), aimK = std::max(s->aim, footAdsK);
       pivot.y += s->stepOff * 0.8f - 0.022f * std::min(run, 1.0f) * (0.5f + 0.5f * cosf(2 * s->stride)) * (1 - aimK) - (footOldMove ? 0.0f : 0.14f * s->landK);   // (3.9.0 a dip as you land)
       if (pvT < 0 || T - pvT > 0.25f || len(pivot - pv) > 3) pv = pivot; pvT = T;
       float kh = (footOldMove ? 16.0f : 30.0f) + 26 * aimK, kv = (footOldMove ? 10.0f : 16.0f) + 20 * aimK; pv.x += (pivot.x - pv.x) * (1 - expf(-kh * dt)); pv.z += (pivot.z - pv.z) * (1 - expf(-kh * dt)); pv.y += (pivot.y - pv.y) * (1 - expf(-kv * dt));   // (3.9.0 it keeps up with you)
@@ -839,6 +839,7 @@ static void footCamera(V3& eye, V3& tgt, V3& up, float& fov, float dt) {
       if (dist < dS) { dS += std::max(dist - dS, -std::max(9.0f, (dS - dist) * 14) * gone); if (dist < dS - 0.6f) dS = dist + 0.6f; room = 0; } else { room += gone; if (room > 0.25f) dS = std::min(dist, dS + 2.2f * gone); }
       dist = dS; }
     V3 want = pivot - D * dist; if (!q2Deep(pivot)) want.y = std::max(want.y, W.H(want.x, want.z) + 0.35f);
+    eyeS = eyeS + camHop; camHop = V3();   // (6.5)
     if (!init || T - lastT > 0.25f || len(want - eyeS) > 8) { eyeS = want; init = true; } lastT = T;
     eyeS = eyeS + (want - eyeS) * (1 - expf(-22 * dt));
     { V3 v = eyeS - pivot; const float L = len(v); if (L > 0.05f) { const float t = camRay(pivot, v * (1 / L), L + 0.3f) - 0.3f; if (t < L) eyeS = pivot + v * (std::max(t, std::min(minD, L)) / L); }

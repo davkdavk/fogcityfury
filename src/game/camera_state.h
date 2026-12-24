@@ -2,6 +2,7 @@
 // 6.0 out of game.cpp, word for word. Part of the one translation unit: it uses what is included above it (docs/MODULES.md).
 #pragma once
 static int cliCampD = -1, cliCampE = 0;   // (3.6.10.40 --camp D E)
+static V3 camHop;   // 6.5 you were moved with the camera noticing nothing (complex.h): what it remembers is moved too
 static bool exploreMode = false, timeUp = false, chromeUnlocked = false, quit = false, debugTop = false, autoDrive = false, hideUI = false;
 static float rpm = 0, camYaw = 0, topH = 900; static V3 camPos, camTgt; static float camFovNow = 62, camAspNow = 16.0f / 9; static bool camInit = false, fixedCam = false;
 static unsigned keysGot[MAXT] = {}; static float bestLap[MAXT] = {};
