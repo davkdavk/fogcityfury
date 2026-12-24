@@ -67,7 +67,7 @@ enum Kind { K_NONE, K_CLAD, K_ROCK, K_GIRDER, K_GRATE, K_TREAD, K_CONCRETE, K_CE
 struct Mat { Kind k; C3 a, b; float p; };   // two colours and one number, each kind's own use
 
 // the names Grind and amap3 use, then words for other maps
-static bool hill = false;   // 6.5 the place under the hills (complex.h): an iron one. The same map in the gauntlet keeps its woods
+static bool hill = false;   // 6.4 the place under the hills (complex.h): an iron one. The same map in the gauntlet keeps its woods
 static Mat matFor(const std::string& n) {
     auto has = [&](const char* w) { return n.find(w) != std::string::npos; };
     if (hill) {

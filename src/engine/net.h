@@ -31,7 +31,7 @@
 
 namespace net {
 const uint32_t MAGIC = 0x59464346;   // bytes "FCFY"
-const uint16_t PROTO = 14;           // bump when any struct below changes, a flag bit gains a meaning, or the towns or the fog's clock do (14: 6.2 longer rounds, the glowing chest; 13: 6.1 the walk-in buildings; 12: 5.0 the battle royale)
+const uint16_t PROTO = 15;           // bump when any struct below changes, a flag bit gains a meaning, or the towns or the fog's clock do (15: 6.4 the bunkers in the hillsides; 14: 6.2 longer rounds, the glowing chest; 13: 6.1 the walk-in buildings; 12: 5.0 the battle royale)
 const int MAXP = 10, DEFPORT = 27015, NAMELEN = 16, TRACKS = 7, CARS = 32, PAINTS = 8;   // (CARS: the most car ids on the wire; a car this game does not have is shown as car 0. 2.9.8.6: 32, for cars added with fcf_car.py)
 // SPACE: the track id of the secret space track (every game builds it itself). A player who parks under the golden UFO
 // on a roam server sends C_SPACE (a bare Header): ten seconds later everyone races in space, then it is back to roaming

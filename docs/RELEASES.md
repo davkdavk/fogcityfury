@@ -2,6 +2,17 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.3
+
+- **LAN games, hosted from the game itself.** Pick LAN GAME on the title screen (or press L). One player hosts a race, free
+  roam, the battle royale or domination; everyone else on the same Wi-Fi or cable sees it in a list and joins. No server to
+  run and no address to type.
+  - It starts when everyone is ready, and lasts as long as the host is in it.
+  - If it isn't in the list, the host's lobby shows an address the others can add under ONLINE.
+  - Windows may ask the host to let the game through the firewall: allow it on private networks.
+- **Put right:** when you watched a showdown, your hidden car's headlights stayed on in the road.
+- **Online:** plays with 6.2.1 and 6.2.2. LAN GAME needs 6.3 to host, and to find a game by itself.
+
 ## What's new in 6.2.2
 
 - **Simpler keys on foot.** H puts the IR goggles on and off. Press the number of the gun in your hand again to turn its

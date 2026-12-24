@@ -142,9 +142,9 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
     V3 grey(lum * 0.85f, lum * 0.88f, lum * 0.95f), sunC = d.sunCol * w.sun + V3(1.0f, 1.0f, 1.1f) * bolt * 3.5f;
     V3 skyT = d.skyTop * (1 - w.grey) + grey * (w.grey * 0.85f), skyH = d.skyHor * (1 - w.grey) + grey * w.grey;
     p.v3("uSunDir", d.sun); p.v3("uSunCol", sunC * (1 - 0.35f * w.grey)); p.v3("uSkyTop", skyT + V3(0.25f, 0.25f, 0.32f) * bolt); p.v3("uSkyHor", skyH + V3(0.25f, 0.25f, 0.32f) * bolt);
-    { V3 lc; const bool lv = !deep::outPass && q2light(lc); if (lv) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); }
+    { V3 lc; const bool lv = !deep::outPass && (deep::inPass ? (lc = V3(0.95f, 0.80f, 0.62f), true) : q2light(lc)); if (lv) { p.v3("uSunDir", norm(V3(0.3f, 1, 0.2f))); p.v3("uSunCol", lc * 0.55f); p.v3("uSkyTop", lc * 0.45f); p.v3("uSkyHor", lc * 0.45f); }
 #ifndef FCF_GFX_XSDK
-      V3 rc; if (const float k = &p == &pCar && !deep::outPass ? deep::light(rc) : 0.0f; k > 0) { const V3 s0 = lv ? lc * 0.55f : sunC * (1 - 0.35f * w.grey), a0 = lv ? lc * 0.45f : skyT, h0 = lv ? lc * 0.45f : skyH; p.v3("uSunDir", norm((lv ? norm(V3(0.3f, 1, 0.2f)) : d.sun) * (1 - k) + norm(V3(0.3f, 1, 0.2f)) * k)); p.v3("uSunCol", s0 * (1 - k) + rc * (0.22f * k)); p.v3("uSkyTop", a0 * (1 - k) + rc * (0.34f * k)); p.v3("uSkyHor", h0 * (1 - k) + rc * (0.34f * k)); }   // (6.5 the lift under the hill)
+      V3 rc; if (const float k = &p == &pCar && !deep::outPass && !deep::inPass ? deep::light(rc) : 0.0f; k > 0) { const V3 s0 = lv ? lc * 0.55f : sunC * (1 - 0.35f * w.grey), a0 = lv ? lc * 0.45f : skyT, h0 = lv ? lc * 0.45f : skyH; p.v3("uSunDir", norm((lv ? norm(V3(0.3f, 1, 0.2f)) : d.sun) * (1 - k) + norm(V3(0.3f, 1, 0.2f)) * k)); p.v3("uSunCol", s0 * (1 - k) + rc * (0.22f * k)); p.v3("uSkyTop", a0 * (1 - k) + rc * (0.34f * k)); p.v3("uSkyHor", h0 * (1 - k) + rc * (0.34f * k)); }   // (6.4 the lift under the hill)
 #endif
     }   // (3.9.10 in a Quake 2 level: lit by its light where you stand, not the town's sun and sky)
     p.f1("uWet", w.wet); p.f1("uRain", w.rain); p.f1("uOvercast", w.grey); p.f1("uFogNoise", weather == W_FOG ? 1.0f : w.rain > 0 ? 0.4f : 0.0f); p.f1("uBoltI", bolt); p.v3("uBoltDir", boltDir);
@@ -203,7 +203,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
             for (const Box& b : W.boxes) {
                 if (b.top - b.y0 < 2.5f || b.hx < 1.0f || b.hz < 1.0f) continue;   // (buildings and walls, not posts or kerbs)
                 if (b.y0 > W.H(b.cx, b.cz) + 3.0f) continue;   // (3.9.5 nor a rooftop boardwalk)
-                if (W.nearShaft(b.cx, b.cz)) continue;   // (6.5 nor a bunker: the hill's own grass runs up to it)
+                if (W.nearShaft(b.cx, b.cz)) continue;   // (6.4 nor a bunker: the hill's own grass runs up to it)
                 {   float r = sqrtf(b.hx * b.hx + b.hz * b.hz) + APRON + 9.0f;
                     int i0 = std::max(0, (int)((b.cx - r + HALF) / 2)), i1 = std::min(N - 1, (int)((b.cx + r + HALF) / 2)), j0 = std::max(0, (int)((b.cz - r + HALF) / 2)), j1 = std::min(N - 1, (int)((b.cz + r + HALF) / 2));
                     for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
@@ -786,7 +786,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #endif
     }
     if (DRAW_MASK & DM_PROPS) trees::scene(cam, VP, hdr, mainPass || deep::outPass);   // (6.4)
-    if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS)) { deep::draw(VP, cam, hdr); setCommon(pWorld, VP, cam, hdr); }   // (6.5)
+    if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS)) { deep::draw(VP, cam, hdr); setCommon(pWorld, VP, cam, hdr); }   // (6.4)
     if ((DRAW_MASK & DM_PROPS) && fall::n) {   // fallen buildings (collapse.h): the block sinking into its dust, then the rubble
         traceDraw("fallen buildings"); gfx::depthWrite(true);
 #ifdef FCF_XENOS_LEAN

@@ -17,7 +17,7 @@
 #include <functional>
 
 namespace tcache {
-static const uint32_t FORMAT = 25;   // (6.4 22: the PC's trees listed)   // (6.2 21: clear doorways)   // (6.1 20: the towers)   // (5.4.0 18: the piers' swim ladders)   // (5.2.1 17: the rooms on the roofs)   // (5.0.2 16: the town on the island's own ground)   // (5.0 13: the other courses)   // (4.5 12: the rooms kept)   // (4.0 9: interiors in the shops; 4.2 10: roofs drawn once, not twice)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
+static const uint32_t FORMAT = 27;   // (6.4 22: the PC's trees listed)   // (6.2 21: clear doorways)   // (6.1 20: the towers)   // (5.4.0 18: the piers' swim ladders)   // (5.2.1 17: the rooms on the roofs)   // (5.0.2 16: the town on the island's own ground)   // (5.0 13: the other courses)   // (4.5 12: the rooms kept)   // (4.0 9: interiors in the shops; 4.2 10: roofs drawn once, not twice)   // (3.9.8 8: the triangle collider's triangles)   // (3.9.4 6: ladders and boardwalks; 7: kept off roads, and the PC's own)
 static const char* const BUILD_ID = __DATE__ " " __TIME__;   // (game.cpp is the one translation unit: this is the build)
 
 // ---- writing and reading the World's members ----

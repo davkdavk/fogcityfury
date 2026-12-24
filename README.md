@@ -88,16 +88,22 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.3
+## What's new in 6.4
 
-- **LAN games, hosted from the game itself.** Pick LAN GAME on the title screen (or press L). One player hosts a race, free
-  roam, the battle royale or domination; everyone else on the same Wi-Fi or cable sees it in a list and joins. No server to
-  run and no address to type.
-  - It starts when everyone is ready, and lasts as long as the host is in it.
-  - If it isn't in the list, the host's lobby shows an address the others can add under ONLINE.
-  - Windows may ask the host to let the game through the firewall: allow it on private networks.
-- **Put right:** when you watched a showdown, your hidden car's headlights stayed on in the road.
-- **Online:** plays with 6.2.1 and 6.2.2. LAN GAME needs 6.3 to host, and to find a game by itself.
+- **Doors in the hillsides.** Concrete bunkers stand in the hills of Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles.
+  Walk up in free roam and the door slides open on to a passage, with an underground base at the far end: rusted steel, low
+  light, good guns. Walk in, and walk out again, with no loading and no fade. The base is a real Quake 2 format map (BSP),
+  and the game joins it to the hill whichever way the hill faces.
+  - Offline free roam for now. The two flattest islands, Bayside and Midnight Mile, have none.
+- **Real trees.** Trunks, branches and leaves in place of the old cones, in five kinds that suit each island, with simpler
+  ones far off. On Windows and Linux; phones keep the old trees.
+- **Doors and lifts on foot.**
+  - A lift comes, and opens, for whoever stands in front of it. You don't have to find the button.
+  - Doors are out of your way from the moment they start to open.
+  - You can no longer climb through a building's back wall into its stairwell.
+  - Glass offices keep the same windows from far off as close up.
+- **Gauntlet:** a bot that steps on to a map's small lift finds its way back, instead of running at the wall.
+- **Online:** the islands have changed, so 6.4 plays only with 6.4. Servers need updating too.
 
 ## For developers and AI models
 

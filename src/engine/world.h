@@ -423,7 +423,7 @@ struct World {
     bool stopNow() const { return stopFlag && stopFlag->load(); }
     bool inWin(float x, float z, float margin = 0) const { if (!preview) return true; float dx = x - pvX, dz = z - pvZ, r = pvR + margin; return dx * dx + dz * dz < r * r; }
     bool deferGPU = false; struct PendingUp { Mesh* m; gfx::MeshPrep prep; const char* label; int n; }; std::vector<PendingUp> pendingUp; size_t pendingAt = 0; bool pendingH = false; int pendingHRow = 0;
-    void upMesh(Mesh& m, const MB& b, const char* label = nullptr) {   // (3.6.5 off the main thread: the mesh is prepared (on the 360: cut into chunks) here, committed in finishGPU)
+    void upMesh(Mesh& m, const MB& b, const char* label = nullptr) {   // (3.6.4 off the main thread: the mesh is prepared (on the 360: cut into chunks) here, committed in finishGPU)
 #ifdef FCF_XENOS_CULL
         if (!deferGPU && &m == &terrain && g_rtUpload && terrainLod0.count > 0 && terrainLod0.first + terrainLod0.count <= (int)b.idx.size()) {   // (5.1.6 the ray tracer: the finest ground only, as in finishGPUStep)
             auto up = g_rtUpload; g_rtUpload = nullptr; m.upload(b, label); g_rtUpload = up; if (!g_noGL) up(m.rtNew(), b.v.data(), (int)b.v.size(), b.idx.data() + terrainLod0.first, terrainLod0.count); return; }
@@ -1482,12 +1482,12 @@ struct World {
         }
     }
     void decorate();
-    // 6.5 two bunkers cut into the hillsides, well off the road: one near the start, one as far from it as there is. The ground is cut
+    // 6.4 two bunkers cut into the hillsides, well off the road: one near the start, one as far from it as there is. The ground is cut
     // level at the door and rises behind; concrete round a lift 3.2 m square (complex.h draws it, and its doors)
     bool nearShaft(float x, float z) const { for (const Shaft& q : shafts) { const float dx = x - q.x, dz = z - q.z, f = dx * sinf(q.yaw) + dz * cosf(q.yaw); if (dx * dx + dz * dz < 26 * 26 && f < 9) return true; } return false; }   // (grass over it, not the town's paving)
     void buildShafts() {
         shafts.clear(); if (space || flat || def->water || ts.empty() || id >= NTRACKS) return; struct Cand { V3 c, f; float s, y; }; std::vector<Cand> cs;
-        for (int i = 0; i < n; i += 6) for (int sd = -1; sd <= 1; sd += 2) for (float off : { 46.0f, 54.0f, 64.0f, 76.0f }) { const TS& a = ts[i]; const V3 out(a.tz * sd, 0, -a.tx * sd), c(a.x + out.x * off, 0, a.z + out.z * off), f = fabsf(out.x) > fabsf(out.z) ? V3(out.x > 0 ? -1.0f : 1.0f, 0, 0) : V3(0, 0, out.z > 0 ? -1.0f : 1.0f);   // (its door faces the road, squarely north, south, east or west: a BSP's walls do, and the passage runs straight on into one)
+        for (int i = 0; i < n; i += 6) for (int sd = -1; sd <= 1; sd += 2) for (float off : { 46.0f, 54.0f, 64.0f, 76.0f }) { const TS& a = ts[i]; const V3 out(a.tz * sd, 0, -a.tx * sd), c(a.x + out.x * off, 0, a.z + out.z * off), f = out * -1.0f;   // (its door faces the road)
             if (fabsf(c.x) > 690 || fabsf(c.z) > 690 || RD(c.x, c.z) < 44 || excluded(c.x, c.z, 13)) continue; const float y = H(c.x + f.x * 4, c.z + f.z * 4), b = H(c.x - f.x * 9, c.z - f.z * 9) - y, m = H(c.x, c.z) - y; if (HW(c.x + f.x * 7, c.z + f.z * 7) < 3 || y < 3 || b < 1.6f || b > 11 || m < -0.4f || m > 5) continue;
             const float l = H(c.x + f.z * 7, c.z - f.x * 7) - y, r = H(c.x - f.z * 7, c.z + f.x * 7) - y; if (fabsf(l - r) > 4 || std::min(l, r) < -2.5f) continue; const float way = H(c.x + f.x * 14, c.z + f.z * 14) - y; if (fabsf(way) > 3.2f) continue; cs.push_back({ c, f, std::min(b, 5.0f) - 0.4f * fabsf(l - r) - 0.5f * fabsf(way), y }); }
         for (int k = 0; k < 2 && !cs.empty(); k++) { float bs = -1e9f; const Cand* b = nullptr; for (const Cand& q : cs) { const float d = k ? hypotf(q.c.x - shafts[0].x, q.c.z - shafts[0].z) : -hypotf(q.c.x - ts[0].x, q.c.z - ts[0].z); if (k && d < 250) continue; const float s = q.s * 25 + d; if (s > bs) { bs = s; b = &q; } } if (!b) break;
@@ -2401,7 +2401,7 @@ struct World {
         { std::vector<const MB*> c, d; for (const BOut* o : parts) { c.push_back(&o->shop); d.push_back(&o->glass); shopRooms += o->shops; propPc += o->pcTris; shopDoors += o->doors; shopWays.insert(shopWays.end(), o->ways.begin(), o->ways.end()); if (o->doors && shopDoor[3] == 0 && shopDoor[4] == 0) for (int q = 0; q < 8; q++) shopDoor[q] = o->door[q]; if (o->shops && shopSpot[3] == 0 && shopSpot[4] == 0) for (int q = 0; q < 5; q++) shopSpot[q] = o->spot[q]; for (size_t q = 0; q + 2 < o->col.size(); q += 3) addColTri(o->col[q], o->col[q + 1], o->col[q + 2]); if ((o->fitAt[3] || o->fitAt[4]) && !g_interiorAt[3] && !g_interiorAt[4]) for (int q = 0; q < 5; q++) g_interiorAt[q] = o->fitAt[q]; g_interiorShops += o->fitted; zones.insert(zones.end(), o->zones.begin(), o->zones.end()); idoors.insert(idoors.end(), o->idoors.begin(), o->idoors.end()); iswitches.insert(iswitches.end(), o->iswitches.begin(), o->iswitches.end()); iprops.insert(iprops.end(), o->iprops.begin(), o->iprops.end()); } joinMeshes(shopMb, c); joinMeshes(glassMb, d); }   // (3.7.3)
         for (const BOut* o : parts) { for (const Box& x : o->boxes) addBox(x.cx, x.cz, x.hx, x.hz, x.ca, x.y0, x.top); lots.insert(lots.end(), o->lots.begin(), o->lots.end()); neon.insert(neon.end(), o->neon.begin(), o->neon.end()); for (int k = 0; k < 7; k++) kinds[k] += o->kinds[k]; }
     }
-    struct Shaft { float x, y, z, yaw; }; std::vector<Shaft> shafts;   // 6.5 the bunkers in the hillsides (buildShafts; complex.h works their lifts): the lift's floor, the way out of it
+    struct Shaft { float x, y, z, yaw; }; std::vector<Shaft> shafts;   // 6.4 the bunkers in the hillsides (buildShafts; complex.h works their lifts): the lift's floor, the way out of it
     std::vector<float> shopWays;   // (6.4 every shop's doorway: its middle at the floor, the way in)
     int shopDoors = 0; float shopDoor[8] = {};   // (3.8.5 the shops' doors, and the first: its middle at the floor, the way in, a point in the glass beside it)
     int kinds[7] = {}, propTris = 0, propPc = 0;   // (3.8.2 propPc: of the props, the PC's alone: shopfronts, real windows)   // (tests) how many of each kind this track has; the props' triangles
@@ -2831,6 +2831,7 @@ struct World {
         auto tv = [&](MB& m) { for (Vtx& v : m.v) { float lx = v.px - cx, lz = v.pz - cz; v.px = cx + c * lx + sn * lz; v.pz = cz - sn * lx + c * lz;
                                                   float nx = v.nx, nz = v.nz; v.nx = c * nx + sn * nz; v.nz = -sn * nx + c * nz; } };
         tv(bo.mb); tv(bo.small); tv(bo.shop); tv(bo.glass); tv(bo.fac);
+        for (size_t q = 0; q + 4 < bo.ways.size(); q += 5) { float* w = &bo.ways[q]; const float lx = w[0] - cx, lz = w[2] - cz, ox = w[3], oz = w[4]; w[0] = cx + c * lx + sn * lz; w[2] = cz - sn * lx + c * lz; w[3] = c * ox + sn * oz; w[4] = -sn * ox + c * oz; }   // (6.4 every shop's way in)
         if (bo.doors) { float lx = bo.door[0] - cx, lz = bo.door[2] - cz, ox = bo.door[3], oz = bo.door[4], gx = bo.door[5] - cx, gz = bo.door[7] - cz;   // (3.8.5 the door)
             bo.door[0] = cx + c * lx + sn * lz; bo.door[2] = cz - sn * lx + c * lz; bo.door[3] = c * ox + sn * oz; bo.door[4] = -sn * ox + c * oz; bo.door[5] = cx + c * gx + sn * gz; bo.door[7] = cz - sn * gx + c * gz; }
         if (bo.shops) { float lx = bo.spot[0] - cx, lz = bo.spot[2] - cz, ox = bo.spot[3], oz = bo.spot[4]; bo.spot[0] = cx + c * lx + sn * lz; bo.spot[2] = cz - sn * lx + c * lz; bo.spot[3] = c * ox + sn * oz; bo.spot[4] = -sn * ox + c * oz; }
@@ -3539,7 +3540,7 @@ struct World {
         lmark("shore");
         buildShore(); decorate();
         if (stopNow()) return;
-        buildShafts();   // (6.5)
+        buildShafts();   // (6.4)
         lmark("buildings");
         for (size_t q = 0; q + 4 < def->jumps.size() && n > 0; q += 5) {   // 3.6.10.52 a custom track's jumps, kept clear before the town goes up (built later, in buildCustom: street furniture once stood at one's foot)
             const TS& s = ts[((int)(def->jumps[q] * n) % n + n) % n]; float lat = def->jumps[q + 1], L = def->jumps[q + 2], dir = def->jumps[q + 4] < 0 ? -1.0f : 1.0f;

@@ -684,7 +684,7 @@ float highOn(){
 #endif
 }
 vec3 tonemap(vec3 c){ c *= 0.64*(uBright > 0.01 ? uBright : 1.0); c = (c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); return pow(clamp(c,0.0,1.0), vec3(1.0/2.2)); }
-float roadGrain(vec2 p){ return vnoise(p*6.5) + 0.5*vnoise(p*15.0); }
+float roadGrain(vec2 p){ return vnoise(p*6.4) + 0.5*vnoise(p*15.0); }
 // one raindrop ring per cell, expanding and fading; returns the surface slope it makes
 vec2 ripple(vec2 p, float sc, float seed){
   vec2 q = p*sc, id = floor(q), f = fract(q) - 0.5;
@@ -1215,7 +1215,7 @@ void main(){
   vec3 col = alb*(amb + fill + uSunCol*ndl*sh + headlights(vP, n)) + refl + uSunCol*spec*sh*pow(max(dot(n,H),0.0), gloss)*(gloss>100.0?2.0:0.35) + emis;
 #ifdef FCF_GLAPI
   if(uCarFeet > 0 && n.y > 0.6) col *= 1.0 - 0.62*carContact(vP);   // (4.5.2 the car's contact shadow on the ground under it)
-  if(uCamIn > 3.5 && uCamIn < 4.5) col = amb; else if(uCamIn > 4.5 && uCamIn < 5.5) col = alb; else if(uCamIn > 5.5 && uCamIn < 6.5) col = refl + emis; else if(uCamIn > 6.5 && uCamIn < 7.5) col = alb*(uSunCol*ndl*sh + headlights(vP, n));   // (FCF_DEBUG_INDOOR=4 ambient, 5 albedo, 6 reflections, 7 sun and headlights)
+  if(uCamIn > 3.5 && uCamIn < 4.5) col = amb; else if(uCamIn > 4.5 && uCamIn < 5.5) col = alb; else if(uCamIn > 5.5 && uCamIn < 6.4) col = refl + emis; else if(uCamIn > 6.4 && uCamIn < 7.5) col = alb*(uSunCol*ndl*sh + headlights(vP, n));   // (FCF_DEBUG_INDOOR=4 ambient, 5 albedo, 6 reflections, 7 sun and headlights)
 #endif
   finish(applyFog(col, vP), alpha*(1.0 - uFade));
 }

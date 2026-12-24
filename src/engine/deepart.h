@@ -1,4 +1,4 @@
-// deepart.h - 6.5 how the places under the hills look from outside and in the lift: one set of materials (a level's own are made by the
+// deepart.h - 6.4 how the places under the hills look from outside and in the lift: one set of materials (a level's own are made by the
 // same hand, q2tex.h), a shader that has the game's sun, shadow and fog and the lift's lamps, and the shapes. complex.h uses them.
 #pragma once
 #ifndef FCF_GFX_XSDK
@@ -37,7 +37,7 @@ precision highp sampler2DArray; uniform sampler2DArray uArt; uniform vec4 uLampA
 in vec3 vP, vN, vC; in vec2 vUV; in float vMat;
 void main(){
   float k = floor(vMat + 0.5); vec3 a = texture(uArt, vec3(vUV*0.5, k*2.0)).rgb; a *= a; vec4 nt = texture(uArt, vec3(vUV*0.5, k*2.0 + 1.0)); vec3 g = normalize(vN);
-  if(k > 6.5){ finish(applyFog(vC*(0.75 + 0.25*a.r)*2.6, vP), 1.0); return; }
+  if(k > 6.4){ finish(applyFog(vC*(0.75 + 0.25*a.r)*2.6, vP), 1.0); return; }
   vec3 dp1 = dFdx(vP), dp2 = dFdy(vP); vec2 d1 = dFdx(vUV), d2 = dFdy(vUV); vec3 ta = cross(dp2, g), tb = cross(g, dp1), Tn = ta*d1.x + tb*d2.x, Bn = ta*d1.y + tb*d2.y; float ts = inversesqrt(max(max(dot(Tn, Tn), dot(Bn, Bn)), 1e-12));
   vec2 nx = nt.xy*2.0 - 1.0; vec3 n = normalize(Tn*ts*nx.x + Bn*ts*nx.y + g*max(nt.z*2.0 - 1.0, 0.2)); vec3 V = normalize(uCamPos - vP); a *= vC;
   float rough = k < 0.5 ? 0.92 : 0.62 - 0.22*nt.a, gl = mix(60.0, 6.0, rough), sp = (1.0 - rough)*0.9, open = 1.0 - uIn; float wetK = uWet*open*smoothstep(0.2, 0.9, 0.5 + 0.5*g.y); a *= 1.0 - 0.35*uWet*open;

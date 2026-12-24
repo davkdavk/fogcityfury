@@ -214,6 +214,12 @@ course** appears round the lake: stop behind the start gate, in the lane and fac
 
 The bonuses count offline. Online, everyone is equal.
 
+### The doors in the hills
+
+Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles each have a concrete bunker or two dug into a hillside, with a lamp on a
+mast over it. Walk up to the door and it opens. The passage behind it leads into an underground base with good guns, armour and
+medkits; the same way leads out. Where an island has two bunkers, both lead to the same base. Offline free roam only.
+
 ### The golden UFO and the space race
 
 Somewhere off the road on every track, a **golden UFO** hovers over a clearing, with a beam of light going

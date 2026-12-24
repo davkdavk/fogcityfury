@@ -67,7 +67,7 @@ static void step(float dt) {
     cool = std::max(0.0f, cool - dt);
     if (loaded && W.gen != loadGen) { loaded = false; bool was = inside; load(); if (!loaded) inside = false; (void)was; }   // (the town built again: its solids with it)
     if (loaded && inside) { stepMovers(dt); stepLight(dt); }
-    if (hillOn) return;   // (6.5 complex.h: its lifts are the way in and out)
+    if (hillOn) return;   // (6.4 complex.h: its lifts are the way in and out)
     if (!me.on || !me.alive || me.riding || cool > 0) { inside = inside && me.on; return; }
     if (!inside) {
         if (!rearmed) { if (flatDist(me.pos, shopPortal()) > 2.4f) rearmed = true; else return; }   // (4.1 back out of the level: not straight in again, still walking; first walk away from it)

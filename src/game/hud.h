@@ -744,11 +744,11 @@ static void render(int fbw, int fbh) {
 #else
             W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f); tws::draw(1, focus, 2000.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
 #endif
-            trees::draw(pDepth, focus, nullptr, trees::SHADOW); deep::shadow(pDepth, focus);   // (6.4, 6.5)
+            trees::draw(pDepth, focus, nullptr, trees::SHADOW); deep::shadow(pDepth, focus);   // (6.4, 6.4)
             if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);   // (the cars' and the UFO's shadows keep their shape)
             drawCars(pDepth, false, true); drawWreckage(pDepth, false);
     };
-    V3 focusS = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; const V3 outAt = deep::outside(eye); focusS = focusS + outAt; float RS = debugTop ? 520 : footView() ? 46 : 105;
+    V3 focusS = debugTop ? camTgt : footView() ? fighters[shdSpectate ? shdWatch : 0].pos + yawDir(footYaw) * 14 : player.pos + f * 25; focusS = deep::outside(eye, focusS); float RS = debugTop ? 520 : footView() ? 46 : 105;
     bool rtEarly = false, rtNow = false;
 #if defined(FCF_RT) && defined(FCF_GFX_VK)
     // 5.2.0 (the user: "Run ray tracing alongside the rest of the frame") with a compute queue for it, the ray tracing goes
@@ -777,7 +777,7 @@ static void render(int fbw, int fbh) {
         farOn = farFBO && !debugTop && !g_noFar && detailHigh();
         if (farOn) { PROF("far shadow map"); gfx::gpuMark("far shadow");
             V3 fl = camTgt - eye; fl.y = 0; float fll = len(fl); fl = fll > 1e-3f ? fl * (1 / fll) : V3(0, 0, 1);
-            V3 fc = eye + outAt + fl * (FAR_R * 0.55f); fc.y = 0;
+            V3 fc = deep::outside(eye, eye + fl * (FAR_R * 0.55f)); fc.y = 0;
             lightVPFar = mul(ortho(-FAR_R, FAR_R, -FAR_R, FAR_R, 1, 1700), lookAt(fc + W.def->sun * 800, fc, V3(0, 1, 0)));
             gfx::use(farFBO, 2048, 2048); gfx::clear(false, true); gfx::offset(2.0f, 4.0f);
             pDepth.use(); pDepth.m4("uVP", lightVPFar); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
@@ -843,7 +843,7 @@ static void render(int fbw, int fbh) {
 #endif
     rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
 #ifndef FCF_GFX_XSDK
-    deep::views(V, P, eye, rw, rh);   // (6.5 what is seen through a hillside's door, from either side)
+    deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
 #endif
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
