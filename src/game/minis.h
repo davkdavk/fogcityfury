@@ -92,7 +92,7 @@ static void penalty() {
 }
 // one mini Warden's mind: close in to shooting range, circle you while it shoots in bursts
 static FootIn think(Fighter& f, float dt) {
-    FootIn in; if (!active() || hold) return in;   // (hold: --minishold, tests: it stands still)
+    FootIn in; if (!active() || hold || (me.on && q2In)) return in;   // (6.4.1 you are under the hills: it stands and waits)   // (hold: --minishold, tests: it stands still)
     V3 tp = avatarPos(), eye = f.pos + V3(0, 1.4f, 0); float d = flatDist(f.pos, tp); bool onFoot = me.on;
     { int rid; V3 rp; bool rf; remoteTgt[f.id] = -1;   // online roam: whoever is nearest, you or another player
       if (netRoamNearest(f.pos, rid, rp, rf) && flatDist(f.pos, rp) < d) { remoteTgt[f.id] = rid; tp = rp; d = flatDist(f.pos, rp); onFoot = rf; } }
@@ -170,7 +170,8 @@ static void step(float dt) {
         spawn(hood, V3(grng.r(-0.6f, 0.6f), grng.r(1.5f, 3.0f), grng.r(-0.6f, 0.6f)) + player.vel * 0.3f, grng.r(0.9f, 1.6f), 0.35f + 0.4f * k, 1.6f + k, V3(0.30f, 0.30f, 0.32f) * (1 - 0.6f * k), 0.5f, 0, 0.4f);
     }
     if (!active()) { roofT = 35; if (state != RACE || !exploreMode) for (int i = 1; i < NSLOT; i++) if (fighters[i].mini && !showdownOn) { fighters[i] = Fighter(); fighters[i].id = i; } return; }
-    if (!netRace && !nc.on && director::roamMinis) {   // 2.9.9.28 (not where the track's event file turned roaming minis off) now and then (a minute or so apart, the first after half a minute) a sniper or two on a roof near you; three at most
+    const bool under = me.on && q2In; if (under) spawnT = std::max(spawnT, 8.0f);   // (6.4.1 nobody lands, and no sniper takes a roof, while you are under the hills)
+    if (!netRace && !nc.on && director::roamMinis && !under) {   // 2.9.9.28 (not where the track's event file turned roaming minis off) now and then (a minute or so apart, the first after half a minute) a sniper or two on a roof near you; three at most
         roofT -= dt; if (roofNow) { roofNow = false; roofT = 0; }
         if (roofT <= 0) { roofT = 55 + jetdrop::hf(jetdrop::roamSpawned, 5) * 40;
             if (jetdrop::roamCount() < 3) { V3 at = me.on ? me.pos : player.pos; float look = me.on ? footYaw : player.yaw; int n = jetdrop::spawnRoam(at, look);
@@ -210,7 +211,7 @@ static void step(float dt) {
         }
         if (f.alive && objNeedWardens() && grng.f() < dt * 30) spawn(f.pos + V3(grng.r(-0.3f, 0.3f), 3 + grng.r(0, 40), grng.r(-0.3f, 0.3f)), V3(0, 6, 0), 0.8f, 0.45f, 0, V3(4, 0.5f, 0.3f), 0.9f, 1, 0);   // (3.6.10.52 a red light over each while your objectives want them, seen from across the town)
         if (!f.alive && f.deadT > 9) { f = Fighter(); f.id = i; }
-        if (f.alive && flatDist(f.pos, avatarPos()) > 420) { f = Fighter(); f.id = i; }   // left far behind: it gives up
+        if (f.alive && flatDist(f.pos, me.on && q2In ? q2Under : avatarPos()) > 420) { f = Fighter(); f.id = i; }   // left far behind: it gives up
     }
     pickUp(dt);
 }
