@@ -88,22 +88,19 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.4
+## What's new in 6.4.1
 
-- **Doors in the hillsides.** Concrete bunkers stand in the hills of Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles.
-  Walk up in free roam and the door slides open on to a passage, with an underground base at the far end: rusted steel, low
-  light, good guns. Walk in, and walk out again, with no loading and no fade. The base is a real Quake 2 format map (BSP),
-  and the game joins it to the hill whichever way the hill faces.
-  - Offline free roam for now. The two flattest islands, Bayside and Midnight Mile, have none.
-- **Real trees.** Trunks, branches and leaves in place of the old cones, in five kinds that suit each island, with simpler
-  ones far off. On Windows and Linux; phones keep the old trees.
-- **Doors and lifts on foot.**
-  - A lift comes, and opens, for whoever stands in front of it. You don't have to find the button.
-  - Doors are out of your way from the moment they start to open.
-  - You can no longer climb through a building's back wall into its stairwell.
-  - Glass offices keep the same windows from far off as close up.
-- **Gauntlet:** a bot that steps on to a map's small lift finds its way back, instead of running at the wall.
-- **Online:** the islands have changed, so 6.4 plays only with 6.4. Servers need updating too.
+- **No more invisible Wardens in the base.** Mini Wardens on the grass above could punch you through the ground. Nothing on
+  the island reaches you down there now. They stop and wait while you are inside, and you can see them through the door on
+  your way out.
+- **No way out through the walls.** The base's windows were not solid, and jumping at a wall or a pillar could pull you through
+  it. Both are fixed, in the gauntlet too, and the bunkers' outer columns are solid. If you ever do end up outside, you are
+  put back in the passage.
+- **If you die in the base** you come back in its passage, not in the middle of the island.
+- **Your own base.** Put a Quake 2 format map in a folder called `base` beside the game: `base.bsp` for every island, or
+  `hilltop.bsp`, `summit.bsp`, `harbour.bsp`, `lagoon.bsp` or `twin.bsp` for one. The game finds a wall and cuts the doorway
+  itself. [How it works](docs/PLAYING.md#the-doors-in-the-hills).
+- Plays online with 6.4.
 
 ## For developers and AI models
 
