@@ -590,6 +590,10 @@ int main(int argc, char** argv) { interior::init();
 #ifndef FCF_GFX_XSDK
     FCF_MAKE_PROG(pGrass, "grass", VS_GRASS, FS_COMMON, FS_WORLD);
 #endif
+#ifdef FCF_TREES
+    static const std::string FS_TREE = std::string("#define FCF_TREE 1\n") + FS_WORLD;   // (6.4)
+    pTree = makeProg("tree", VS_TREE, FS_COMMON, FS_TREE.c_str());   // (not FCF_MAKE_PROG: the PC alone)
+#endif
 #if defined(FCF_TEX_LEAN) && !defined(FCF_GFX_VK)   // 5.8.5 (the user: "5.8.4 has shader missing android") Vulkan on a phone: the desktop's text, which vk_shaders.h has (its cars' colours are in their vertices, so the textures' branch is never taken)
     FCF_MAKE_PROG(pCar, "car", VS_MESH, FS_COMMON, FS_CAR);
 #else

@@ -264,6 +264,21 @@ void main(){
   float far = smoothstep(uGrassEnd.x, uGrassEnd.y, d); vC = mix(aC*(0.92 + 0.16*gust*aUV.x)*mix(0.72, 1.0, aUV.x), aC/mix(0.78, 1.4, aUV.x), far); vUV = vec2(0.0); vMat = aM; gl_Position = uVP*w; }
 )";
 
+// 6.4 the PC's trees (engine/trees.h): the mesh shader and the wind. aUV.x: how far it moves this corner, aUV.y a number of the
+// leaf's own; aM 3 a leaf, 3.02 bark. The whole tree leans and rocks in the gusts, each leaf flutters in them
+static const char* VS_TREE = R"(#version 330 core
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC;
+layout(location=3) in vec2 aUV; layout(location=4) in float aM;
+uniform mat4 uVP, uModel; uniform float uTime, uWind; uniform vec3 uTint;
+out vec3 vP, vN, vC; out vec2 vUV; out float vMat;
+void main(){
+  vec4 w = uModel*vec4(aP, 1.0); float leaf = 1.0 - step(3.01, aM), k = aUV.x*aUV.x;
+  float gust = 0.5 + 0.35*sin(uTime*0.7 - w.x*0.045 - w.z*0.03) + 0.15*sin(uTime*1.9 - w.x*0.11);
+  w.xz += vec2(0.9, 0.45)*(uWind*k*(0.16*gust + 0.05*sin(uTime*1.6 + w.x*0.35 + w.z*0.27)));
+  w.xyz += vec3(sin(uTime*5.1 + aUV.y*3.0 + w.x), sin(uTime*4.3 + aUV.y*5.0), cos(uTime*4.7 + aUV.y*4.0 + w.z))*(0.022*leaf*uWind*aUV.x*(0.4 + gust));
+  vP = w.xyz; vN = mat3(uModel)*aN; vC = aC*mix(vec3(1.0), uTint, leaf); vUV = vec2(leaf, 0.0); vMat = 3.0; gl_Position = uVP*w; }
+)";
+
 static const char* VS_SKY = R"(#version 330 core
 out vec2 vNdc;
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2)*2.0-1.0; vNdc = p; gl_Position = vec4(p,1.0,1.0); }
@@ -715,6 +730,9 @@ void main(){ vec3 d = normalize(uCamF + uCamR*vNdc.x*uTan.x + uCamU*vNdc.y*uTan.
 
 // terrain, road, buildings and props. vMat: 0 terrain 1 road 2 building wall 3 flat 4 checker 5 hazard stripes
 static const char* FS_WORLD = R"(
+#ifdef FCF_TREE
+uniform float uTreeK;   // 6.4 scene.h trees: how much of this level of detail there is
+#endif
 in vec3 vP, vN, vC; in vec2 vUV; in float vMat; uniform float uFade;   // (6.2 a building's far shell fading off its real one, scene.h tws)
 uniform sampler2DArray uFacade; uniform float uFacadeOn, uWallTex, uIntBase;   // (3.8.3 uWallTex: the walls' textures are in it, layers 12 on: a PC)   // 3.6.10.57 the façades' layers (facades.h): 1 where they're made (not the 360)
 uniform vec4 uKeySt;         // the backstreet to the key warehouse: x0, z0, x1, z1 (all zero if there is none)
@@ -1187,6 +1205,13 @@ void main(){
   vec3 amb = ambient(n)*aoHigh(vP), fill = vec3(0.0);
   if(((vMat > 3.05 && vMat < 3.2) || m==10) && gIn < 0.5){ if(!)" FCF_GLSL_RT_TRACED R"() amb *= 0.38;   // (4.0 an interior's surfaces too; where its room is known, ambient() does it, with its lamps)
     if(vMat > 3.125) fill = vec3(1.0, 0.9, 0.76)*((m==10 ? 0.34 : 0.22) + ()" FCF_GLSL_RT_LITOK R"( ? 0.0 : 0.6*uNight)); }
+#ifdef FCF_TREE
+  if(uTreeK < 0.999 && fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uTreeK) discard;   // (6.4 one level of detail dissolving into the next)
+  if(vUV.x > 0.5){   // a leaf: the sun behind it shines through, yellower; and from the side it is lit a little wherever it faces
+    float thru = max(dot(-V, uSunDir), 0.0); fill += uSunCol*sh*vec3(1.05, 1.15, 0.35)*(0.10 + 0.75*thru*thru*thru); spec = 0.10; gloss = 14.0;
+  } else {           // bark: rough, in ridges up the wood
+    float a = atan(n.z, n.x); float b = vnoise(vec2(a*5.0, vP.y*2.3))*0.6 + vnoise(vec2(a*13.0, vP.y*7.0))*0.4; alb *= 0.62 + 0.75*b; spec = 0.02; gloss = 8.0; }
+#endif
   vec3 col = alb*(amb + fill + uSunCol*ndl*sh + headlights(vP, n)) + refl + uSunCol*spec*sh*pow(max(dot(n,H),0.0), gloss)*(gloss>100.0?2.0:0.35) + emis;
 #ifdef FCF_GLAPI
   if(uCarFeet > 0 && n.y > 0.6) col *= 1.0 - 0.62*carContact(vP);   // (4.5.2 the car's contact shadow on the ground under it)

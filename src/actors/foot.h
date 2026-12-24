@@ -243,6 +243,9 @@ static bool ledgeAhead(const Fighter& f, V3 dir, float lo, float hi, V3& to) {
         V3 q = f.pos + dir * (FOOT_R + d); float top = footGround(q, f.pos.y + hi), rise = top - f.pos.y;
         if (rise < lo) { if (rise > 0.45f) return false; continue; }   // (a step you walk up: nothing to climb; nothing yet: look further on)
         if (rise > hi || (!q2Deep(q) && W.HW(q.x, q.z) < -0.05f && top < 0.1f)) return false;
+        // 6.4 (the user: "can jump through the back wall in buildings into the elevator stairwell") a landing beyond a wall is not a ledge: from
+        // over your head and from your chest, nothing between you and the air above it
+        { bool wall = false; const V3 e = q - f.pos; const float L = len(V3(e.x, 0, e.z)); const V3 fl = V3(e.x, 0, e.z) * (1 / std::max(L, 0.01f)); for (float y : { std::max(top + 0.35f, f.pos.y + 1.1f), top + 1.2f }) { const V3 o(f.pos.x, y, f.pos.z); int w = 0; if (rayTowers(o, fl, L) < L - 0.01f || (!q2Deep(q) && W.ctRay(o, fl, L) < L - 0.01f)) wall = true; (void)w; } if (wall) return false; }
         V3 s = q + dir * 0.25f; if (fabsf(footGround(s, top + 0.5f) - top) > 0.2f) s = q;   // (a thin wall: stand on its edge)
         for (float h = 0.2f; h < 1.8f; h += 0.4f) if (solidAt(V3(s.x, top + h, s.z), false) || solidAt(V3(f.pos.x, f.pos.y + 1.7f + h * 0.3f, f.pos.z) + dir * 0.3f, false)) return false;
         to = V3(s.x, top, s.z); return true;

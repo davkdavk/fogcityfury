@@ -637,7 +637,7 @@ static bool rtTracePass(const M4& P, const M4& V, V3 eye, int rw, int rh) {
 #else
         W.terrain.draw(); W.props.draw();
 #endif
-        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
+        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); trees::draw(pGbuf, eye, &VPg, trees::SHADOW); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
         drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
         { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
         rtFeed(eye); rt::trace(VPg, eye, W.def->sun); on = rt::active(); rtScrW = (float)rw; rtScrH = (float)rh; if (on) rtFrames++;
@@ -744,6 +744,7 @@ static void render(int fbw, int fbh) {
 #else
             W.terrain.draw(); W.props.draw(); W.shopIn.draw(); drawFacade(focus, 170.0f); tws::draw(1, focus, 2000.0f);   // (3.7.3 the shops: their shelves' shadows, and the ray tracer's rooms; 3.8.0 the façades)
 #endif
+            trees::draw(pDepth, focus, nullptr, trees::SHADOW);   // (6.4)
             if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);   // (the cars' and the UFO's shadows keep their shape)
             drawCars(pDepth, false, true); drawWreckage(pDepth, false);
     };
@@ -785,6 +786,7 @@ static void render(int fbw, int fbh) {
 #else
             W.terrain.draw(); W.props.draw();
 #endif
+            trees::draw(pDepth, eye, nullptr, trees::FAR_ONLY);   // (6.4)
             if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0);
             gfx::offset(0, 0); gfx::bind(3, farTex);
         }

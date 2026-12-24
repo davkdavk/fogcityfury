@@ -2,6 +2,7 @@
 #pragma once
 #include <map>
 #include "../base/base.h"
+#include "trees.h"   // 6.4 the PC's trees
 
 static const float HALF = 768, CELL = 3, ROADW = 8.0f, GCELL = 48, BRANCH_W = 5.5f;   // BRANCH_W: half the alternate route's width   // world is 1536 m square; collider grid cells are 48 m
 static const int GN = 513, GCN = 32, NCP = 8, NKEYS = 5, NTRACKS = 7, NTRACKS_ORIG = 4, NTRACKS_KEYS = 6;   // NTRACKS_KEYS: the tracks with hidden keys (the endurance track has none)   // NTRACKS_ORIG: the first four (chrome is for their keys)
@@ -324,6 +325,9 @@ struct World {
     // by off, inside lo..hi there
     struct CDyn { std::vector<CTri> tris; V3 off, lo, hi; bool fixed = false; };   // (fixed: 6.2 it only goes up and down: a tower's doors and lifts, a thousand of them, found by where they are)
     std::vector<CDyn> ctDyn; std::vector<int> dynLoose; std::vector<int> dynCell[48 * 48]; size_t dynBuilt = (size_t)-1; bool dynSome = false;
+    // 6.4 (the user: "The Doors open, but you can't walk in") nothing emptied this when a world was built or read again in the same
+    // place: the last town's doors and lift gates stood in the new one, shut for good and unseen
+    void clearDyn() { if (getenv("FCF_KEEPDYN")) return;   /* (tests: as it was) */ ctDyn.clear(); dynBuilt = (size_t)-1; }
     static int dynKey(float v) { return std::max(0, std::min(47, (int)floorf((v + HALF) / 32.0f))); }
     void dynGrid() { dynLoose.clear(); if (dynSome) for (auto& c : dynCell) c.clear(); dynSome = false; dynBuilt = ctDyn.size();
         for (int i = 0; i < (int)ctDyn.size(); i++) { const CDyn& D = ctDyn[i]; if (!D.fixed) { dynLoose.push_back(i); continue; } dynSome = true; for (int x = dynKey(D.lo.x - 1); x <= dynKey(D.hi.x + 1); x++) for (int z = dynKey(D.lo.z - 1); z <= dynKey(D.hi.z + 1); z++) dynCell[x * 48 + z].push_back(i); } }
@@ -501,6 +505,7 @@ struct World {
     float H(float x, float z) const { return flat ? 5.0f : sampleTri(h, x, z); }
     bool desert() const { return def && def->theme == 1; }
     bool icy() const { return def && def->theme == 2; }
+    struct TreeSpot { float x, y, z, s, wide, yaw, tint; int32_t kind, var; }; std::vector<TreeSpot> treeList;   // 6.4 where the PC's trees stand (trees.h; scene.h draws them): empty on phones and in the desert
     int cacti = 0;   // (tests) the cacti planted (a desert track's trees)
     float drawnH(float x, float z) const { return flat ? 5.0f : sampleTri(hr, x, z); }   // the terrain mesh's own surface (tests)
     // 5.0 the loose surface under you: 0 tarmac (or not a road), 1 gravel, 2 the rally circuit's dirt (from the nearest road's code)
@@ -916,6 +921,9 @@ struct World {
                 if (o) o->box(x + ax * out, z + az * out, rr, rr, 0.785f, ay - rr, ay + up, cg * 0.95f, 3, cg * 1.05f, 3); }
             return;
         }
+#ifdef FCF_TREES
+        o = nullptr;   // (6.4 the PC grows its own: treeList. The numbers are drawn all the same)
+#endif
         V3 tc(0.22f, 0.15f, 0.09f); if (o) o->box(x, z, 0.22f * s, 0.22f * s, 0, y - 0.5f, y + 2.2f * s, tc, 3, tc, 3);
         V3 g(R.r(0.07f, 0.14f), R.r(0.26f, 0.42f), R.r(0.07f, 0.13f)); int N = 7;
         if (icy()) g = g * 0.45f + V3(0.88f, 0.91f, 0.95f) * 0.55f;   // (2.9.9.19 snow on the branches)
@@ -1998,7 +2006,7 @@ struct World {
         MB mb, small; std::vector<Box> boxes; std::vector<Lot> lots; int kinds[7] = {};
         std::vector<float> roofJunk;   // (5.2.1 what stands on its roofs with nothing solid to it: x, z, reach, top; 4 each. A room on a roof keeps off them)
         float door[8] = {};   // (3.8.5 the first shop door: its middle at the floor x y z, the way in x z, a point in a pane of glass x y z... see shopFront)
-        int doors = 0;
+        int doors = 0; std::vector<float> ways;   // (6.4 ways: every shop's doorway)
         unsigned shopFaces = 0;   // (3.9.5 the faces the last windowedBox opened into shops: the base course leaves them out)
         bool shopFronts = false;   // (4.5 it has shopfronts: no lobby cut into them)
         MB shop, glass, fac; int shops = 0, pcTris = 0; float facX = 0, facZ = 0;   // (3.8.2 pcTris: what the PC's shopfronts and real windows add to mb over the plain walls they replace: none on the 360)
@@ -2372,9 +2380,10 @@ struct World {
                 if (!facCells.empty() && facCells.back().kx == k.first && facCells.back().kz == k.second) facCells.back().count += n;
                 else facCells.push_back({ k.first, k.second, (int)at, n }); at += n; }
         }
-        { std::vector<const MB*> c, d; for (const BOut* o : parts) { c.push_back(&o->shop); d.push_back(&o->glass); shopRooms += o->shops; propPc += o->pcTris; shopDoors += o->doors; if (o->doors && shopDoor[3] == 0 && shopDoor[4] == 0) for (int q = 0; q < 8; q++) shopDoor[q] = o->door[q]; if (o->shops && shopSpot[3] == 0 && shopSpot[4] == 0) for (int q = 0; q < 5; q++) shopSpot[q] = o->spot[q]; for (size_t q = 0; q + 2 < o->col.size(); q += 3) addColTri(o->col[q], o->col[q + 1], o->col[q + 2]); if ((o->fitAt[3] || o->fitAt[4]) && !g_interiorAt[3] && !g_interiorAt[4]) for (int q = 0; q < 5; q++) g_interiorAt[q] = o->fitAt[q]; g_interiorShops += o->fitted; zones.insert(zones.end(), o->zones.begin(), o->zones.end()); idoors.insert(idoors.end(), o->idoors.begin(), o->idoors.end()); iswitches.insert(iswitches.end(), o->iswitches.begin(), o->iswitches.end()); iprops.insert(iprops.end(), o->iprops.begin(), o->iprops.end()); } joinMeshes(shopMb, c); joinMeshes(glassMb, d); }   // (3.7.3)
+        { std::vector<const MB*> c, d; for (const BOut* o : parts) { c.push_back(&o->shop); d.push_back(&o->glass); shopRooms += o->shops; propPc += o->pcTris; shopDoors += o->doors; shopWays.insert(shopWays.end(), o->ways.begin(), o->ways.end()); if (o->doors && shopDoor[3] == 0 && shopDoor[4] == 0) for (int q = 0; q < 8; q++) shopDoor[q] = o->door[q]; if (o->shops && shopSpot[3] == 0 && shopSpot[4] == 0) for (int q = 0; q < 5; q++) shopSpot[q] = o->spot[q]; for (size_t q = 0; q + 2 < o->col.size(); q += 3) addColTri(o->col[q], o->col[q + 1], o->col[q + 2]); if ((o->fitAt[3] || o->fitAt[4]) && !g_interiorAt[3] && !g_interiorAt[4]) for (int q = 0; q < 5; q++) g_interiorAt[q] = o->fitAt[q]; g_interiorShops += o->fitted; zones.insert(zones.end(), o->zones.begin(), o->zones.end()); idoors.insert(idoors.end(), o->idoors.begin(), o->idoors.end()); iswitches.insert(iswitches.end(), o->iswitches.begin(), o->iswitches.end()); iprops.insert(iprops.end(), o->iprops.begin(), o->iprops.end()); } joinMeshes(shopMb, c); joinMeshes(glassMb, d); }   // (3.7.3)
         for (const BOut* o : parts) { for (const Box& x : o->boxes) addBox(x.cx, x.cz, x.hx, x.hz, x.ca, x.y0, x.top); lots.insert(lots.end(), o->lots.begin(), o->lots.end()); neon.insert(neon.end(), o->neon.begin(), o->neon.end()); for (int k = 0; k < 7; k++) kinds[k] += o->kinds[k]; }
     }
+    std::vector<float> shopWays;   // (6.4 every shop's doorway: its middle at the floor, the way in)
     int shopDoors = 0; float shopDoor[8] = {};   // (3.8.5 the shops' doors, and the first: its middle at the floor, the way in, a point in the glass beside it)
     int kinds[7] = {}, propTris = 0, propPc = 0;   // (3.8.2 propPc: of the props, the PC's alone: shopfronts, real windows)   // (tests) how many of each kind this track has; the props' triangles
     // 3.7.3 real shops behind the street-level windows (the user: build the real interior, so the glass can be seen
@@ -2903,6 +2912,7 @@ struct World {
                 V3 jc = rv * 0.75f; bo.mb.quad(P(dl, T, fy0), P(dl, T, h1), P(dl, 0, h1), P(dl, 0, fy0), jc, 3); bo.mb.quad(P(dr, 0, fy0), P(dr, 0, h1), P(dr, T, h1), P(dr, T, fy0), jc, 3);
                 bo.mb.quad(P(dl, 0, fy0), P(dl, T, fy0), P(dr, T, fy0), P(dr, 0, fy0), V3(0.5f, 0.48f, 0.45f), 3);
                 if (!bo.doors) { V3 c = P((dl + dr) * 0.5f, 0, fy0), g = P((s0 + dl) * 0.5f, 0.14f, (h0 + h1) * 0.5f); float d8[8] = { c.x, c.y, c.z, in.x, in.z, g.x, g.y, g.z }; for (int q = 0; q < 8; q++) bo.door[q] = d8[q]; }
+                { const V3 c = P((dl + dr) * 0.5f, 0, fy0); for (float q : { c.x, c.y, c.z, in.x, in.z }) bo.ways.push_back(q); }   // (6.4)
                 bo.doors++;
             } else {
                 bo.mb.quad(P(s0, 0, h0), P(s0, T, h0), P(s1, T, h0), P(s1, 0, h0), rv * 0.9f, 3);   // (the sill)
@@ -3329,7 +3339,7 @@ struct World {
         id = id_; gen = ++worldBuilds; def = &TRACKS[id]; rng.s = def->seed * 7919u + 17; mb = MB(); space = def->space && !flat; hasSlime = false; hasPlanet = false; hasUfo = false; for (int& k : kinds) k = 0;
         lmark("heights");
         tidyTown();
-        g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); walkUps.clear(); lifts.clear(); twrs.clear(); towerSpots.clear(); towerStock.clear(); hulls.clear(); tboxes.clear(); hullAt.clear(); hgrid.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
+        clearDyn(); g_interiorShops = 0; for (float& q : g_interiorAt) q = 0; ladders.clear(); roofRooms.clear(); walkUps.clear(); lifts.clear(); shopWays.clear(); treeList.clear(); twrs.clear(); towerSpots.clear(); towerStock.clear(); hulls.clear(); tboxes.clear(); hullAt.clear(); hgrid.clear(); skyWalks = 0; zones.clear();   /* (5.4.1 the rooms on the roofs too: kept from the last world, the battle royale put stash boxes in the sky where its buildings had been, and the cap of 40 left the new world without its own) */   /* (4.5 the ladders too: a world built again kept the last one's, invisible ladders to climb where none stood) */ idoors.clear(); iswitches.clear(); iprops.clear(); boxes.clear(); ctDyn.clear(); ctris.clear(); ctGrid.clear(); ctBuilt = (size_t)-1; lots.clear(); neon.clear(); shopMb = MB(); glassMb = MB(); shopRooms = 0; facMb = MB(); facCells.clear(); for (float& q : shopSpot) q = 0; ramps.clear(); keys.clear(); recipes.clear(); jumpObs.clear(); excl.clear(); ts.clear(); keyStreet.clear(); keyLot.clear(); smallMode = false; for (auto& g : grid) g.clear();
 #ifdef FCF_XENOS_CULL
         for (auto& c : worldCells) c = WorldCell();
 #endif
@@ -3655,6 +3665,10 @@ struct World {
 #endif
           for (MB& m : tm) { dst.append(m); MB().v.swap(m.v); } }
         if (!desert()) for (const auto& t : trees) { float y = H(t.x, t.z); addColBox(t.x, t.z, 0.22f * t.s, 0.22f * t.s, y - 0.5f, y + 2.2f * t.s); }   // 3.9.8 the trunks: solid on foot (cars still pass through: the racing's as it was)
+#ifdef FCF_TREES
+        treeList.clear(); if (!desert()) for (const auto& t : trees) { uint32_t h = (uint32_t)(int)(t.x * 37) * 73856093u ^ (uint32_t)(int)(t.z * 41) * 19349663u; h ^= h >> 15; h *= 2654435761u; h ^= h >> 13; const float y = H(t.x, t.z); const bool town = city(t.x, t.z) && nearBuilt(t.x, t.z);
+            const int k = treegen::kindAt(icy() ? 2 : id, t.x, t.z, y, town, h); treeList.push_back({ t.x, y, t.z, t.s * (k == treegen::T_PALM ? 0.92f : 1.0f), (town ? 0.74f : 0.95f) + 0.12f * ((h >> 8 & 255) / 255.0f), 6.2832f * ((h >> 16 & 1023) / 1023.0f), 0.86f + 0.28f * ((h >> 3 & 255) / 255.0f), k, (int32_t)((h >> 26) % treegen::VARS) }); }   // (narrower between houses)
+#endif
         lmark("scatter"); if (!space && !flat && !noScatter) scatter();   // 3.6.10.49 rocks, plants and wreckage
         lmark("grass");
  #ifdef FCF_XENOS_CULL
