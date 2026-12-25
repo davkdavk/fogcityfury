@@ -100,6 +100,8 @@ in the options.
 - **Your own base.** Put a Quake 2 format map in a folder called `base` beside the game: `base.bsp` for every island, or
   `hilltop.bsp`, `summit.bsp`, `harbour.bsp`, `lagoon.bsp` or `twin.bsp` for one. The game finds a wall and cuts the doorway
   itself. [How it works](docs/PLAYING.md#the-doors-in-the-hills).
+  - Round its corners first, if you like, with the map painter (`fcf_texpaint`, Round corners): the base's panels run round a
+    curve as one sheet.
 - Plays online with 6.4.
 
 ## For developers and AI models

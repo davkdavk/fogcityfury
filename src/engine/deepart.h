@@ -63,6 +63,7 @@ void main(){
   vec3 l = texture(uLm, vLM).rgb*2.0; bool wall = abs(g.y) < 0.7; vec3 r = wall ? normalize(vec3(g.z, 0.0, -g.x)) : vec3(1.0, 0.0, 0.0), up = wall ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   vec2 uv = wall ? vec2(dot(vQ, r), -vQ.y) : vQ.xz; float emis = 0.0, bump = 0.0, tone = 1.0; vec3 lampC = vec3(1.0, 0.50, 0.20);
   float bay = floor(uv.x/4.0), bx = uv.x - bay*4.0, hb = h1(bay + floor(dot(vQ, g)*0.5 + 0.0731)*17.0);
+  if(vB < -100.0){ uv.x = -1000.0 - vB; bx = 2.0; hb = 0.3; }   // (a curve: as far round it as this; one plain sheet, no ribs, no vents)
   if(k > 9.5) k = wall ? 2.0 : g.y > 0.0 ? 3.0 : 6.0;
   if(k > 8.5){ emis = 1.0; k = 7.0; }
   else if(k > 7.5){ k = 6.0; vec2 c = vec2(fract(uv.x/4.0), fract(uv.y/6.0)); if(!wall){ float e = max(abs(c.x - 0.5)*4.0 - 0.16, abs(c.y - 0.5)*6.0 - 2.1); if(e < 0.0) emis = 1.0; else if(e < 0.14) k = 1.0; else tone = 0.6 + 1.6*exp(-e*1.6); if(abs(c.y - 0.5) > 0.47){ k = 1.0; tone = 0.8; } } l = vec3(0.35, 0.28, 0.22); }
