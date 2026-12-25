@@ -3930,6 +3930,17 @@ def the_race_screens_have_three_modes_and_dry_cars():
 
 
 @test
+def a_key_found_in_the_battle_royale_opens_the_bunkers():
+    """6.6 (the user: "the keys are useless now. maybe they can be found during BR for opening the bunkers. 3 bunkers per track. 1 key opens
+    all"): locked without one; with one, all three; and the gauntlet's duels go on, in their own level, while you are down in another."""
+    os.environ["FCF_BUNKER"] = "1 0"; b = _br("--br", "--brtrack", 0, "--seed", 5, "--hold", "1.5:W", seconds=60)["bunker"]; check(b[0] == 0 and b[1] == 0 and b[3] == 0 and b[5] == 24, "no key: shut; 24 crates have one", b)
+    for i in range(3):
+        os.environ["FCF_BUNKER"] = "%d 1" % i; d = _br("--br", "--brtrack", 0, "--seed", 5, "--hold", "1.5:W", seconds=150); b = d["bunker"]
+        check(b[0] == 1 and b[1] == 1 and b[2] == i and b[3] == 1 and b[4] == 3 and d["bunkerAt"][1] < -2500, "bunker %d: down in it" % i, (b, d["bunkerAt"])); check(d["gauntlet"][2] >= 2 and d["gauntlet"][3] >= 1, "duels fought meanwhile", d["gauntlet"])
+    del os.environ["FCF_BUNKER"]
+
+
+@test
 def duos_is_the_last_team_standing():
     """6.5 (the user: "Duos mode as well"): the battle royale in teams of two. Your partner stays by you, a whole match ends with one
     team, and both of a team have the one place."""
@@ -5122,7 +5133,7 @@ def attachments_on_better_guns_ledges_in_the_gauntlet_night_and_recorded_sounds(
     sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); nv = open(os.path.join(ROOT, "src", "actors", "nav.h")).read()
     check("f.rar[f.gun] >= R_RARE" in ft and "(f.bag & 8) && hasScope(f, f.gun)" in ft and "R_LEGEND && me.optic" not in ft and "D_SUPP" not in br.split("static void layLoot")[1].split("\n}")[0], "the suppressor on rare guns, heat in the scopes only with the goggles (6.2.1), neither lying about")
     check("if (f.cheer > 0.02f) { in = FootIn();" in ft, "no moving while the winner dances")
-    check("h % 4 != 0" in br and "u < 0.15f ? W_CLEAR" in br and "{ 210, 80, 560, 1 }" in br, "night three in four, clear one in seven, the rings longer")
+    check("(float)(h % 100) < BR_NIGHT" in br and '"br_night", 75' in br and "u < 0.15f ? W_CLEAR" in br and "{ 210, 80, 560, 1 }" in br, "night three in four, clear one in seven, the rings longer")
     check("reach = uIRApex.w*(0.22 + 0.78*(1.0 - rel*rel))" in sh, "the goggles' cone rounded at its end")
     check("Q2_DROP + out.drops" in nv and "kerbHops++" in gt and "givenUp++" in gt and "nav::reachQ2(spawns[s0], spots[i])" in gt, "ways down off ledges, kerbs hopped, guns where they can be got to, goals given up")
     d = sim("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", 0, "--seed", 5, seconds=120); n = d["gauntletNav"]
@@ -5491,9 +5502,9 @@ def render_the_map_painter_curves_corners_and_lines_textures_up():
 @test
 def the_gauntlet_map_is_yours_to_set():
     """5.8.7 (the user: "i want to set the gauntlet map"): a row on the battle royale's menu, random or one of the maps."""
-    menu = lambda *k: sim("--state", 0, *_presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", *k), seconds=3)["gauntletMap"]
+    menu = lambda *k: sim("--state", 0, *_presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", "DOWN", *k), seconds=3)["gauntletMap"]
     check(menu()[0] == "RANDOM" and menu("RIGHT")[:2] == ["GRIND", 0] and menu("RIGHT", "RIGHT")[:2] == ["AMAP3", 1] and menu("RIGHT", "LEFT")[0] == "RANDOM", "random, then each map, and back", (menu(), menu("RIGHT"), menu("RIGHT", "RIGHT")))
-    d = sim("--state", 0, *_presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "UP", "UP", "RETURN"), seconds=6)
+    d = sim("--state", 0, *_presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "UP", "UP", "UP", "RETURN"), seconds=6)
     check(d["gauntletMap"][0] == "AMAP3" and d["gauntletMap"][2] == 1, "the match is on the map set", d["gauntletMap"])
 
 
@@ -5506,11 +5517,11 @@ def the_gauntlet_menu_lists_every_map():
     a = open(os.path.join(ROOT, "gauntlet", "amap3.bsp"), "rb").read(); w = lambda d, n, x: open(os.path.join(d, n), "wb").write(x)
     w(g, "zeta.bsp", a + b"1"); w(g, "amap3.bsp", a + b"2"); w(g, "copy.bsp", a); w(h, "beta.bsp", a + b"3"); w(h, "ZETA.BSP", a + b"4"); w(run, "loose.bsp", a + b"5"); w(run, "level.bsp", b"no starts")
     def menu(*k):
-        p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "4", "--state", "0"] + _presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", *k), capture_output=True, text=True, cwd=run, env=dict(os.environ, HOME=home))
+        p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", "4", "--state", "0"] + _presses("RIGHT", "RETURN", "DOWN", "DOWN", "DOWN", "DOWN", *k), capture_output=True, text=True, cwd=run, env=dict(os.environ, HOME=home))
         return json.loads(p.stdout.strip().splitlines()[-1])["gauntletMap"][0]
-    want = ["RANDOM", "GRIND", "AMAP3 (BUILT IN)", "AMAP3 (YOURS)", "BETA", "LOOSE", "ZETA", "RANDOM"]
-    got = [menu(*(["RIGHT"] * n)) for n in range(8)]; check(got == want, "left and right go through them all, and round", got)
-    got = [menu("RETURN", *(["DOWN"] * n), "RETURN") for n in range(8)]; check(got == want, "the list sets each one", got)
+    want = ["RANDOM", "GRIND", "AMAP3 (BUILT IN)", "SPIRIT2DM1", "AMAP3 (YOURS)", "BETA", "LOOSE", "ZETA", "RANDOM"]
+    got = [menu(*(["RIGHT"] * n)) for n in range(9)]; check(got == want, "left and right go through them all, and round", got)
+    got = [menu("RETURN", *(["DOWN"] * n), "RETURN") for n in range(9)]; check(got == want, "the list sets each one", got)
     check(menu("RIGHT", "RETURN", "DOWN", "ESCAPE") == "GRIND", "ESC leaves it as it was", menu("RIGHT", "RETURN", "DOWN", "ESCAPE"))
 
 
@@ -5664,7 +5675,7 @@ def there_is_no_way_out_of_the_base_but_its_doors():
         r, e = _roam(0, "--hold", "1:Space", "--hold", "1:W", seconds=2000, env={"FCF_BSPROAM": str(s), "FCF_BSPTHRU": "1", "FCF_DEEPSEE": "1"}); check(r["deepRoam"][0] > 1500 and r["deepRoam"][1:] == [0, 0] and "BSPTHRU" not in e, "running about", (r["deepRoam"], e[-400:]))
     r, e = _roam(0, seconds=2, env={"FCF_BSPAUDIT": "1", "FCF_DEEPSEE": "1"}); m = re.search(r"rays (\d+) no wall (\d+) no face (\d+)", e); h = [l for l in e.splitlines() if l.startswith("HOLE") and " leaf 1:" in l]
     check(int(m.group(1)) > 3000 and int(m.group(3)) == 0 and len(h) < 15, "every wall there and drawn", (m.group(0), h[:5]))
-    r, _ = _roam(0, seconds=5, env={"FCF_DEEPAT": "48.75 -2000 -31.25 0"}); check(r["deepRoam"][2] >= 1 and r["mePos"][1] > -2001 and r["mePos"][1] < -1990, "outside: brought back", (r["deepRoam"], r["mePos"]))
+    r, _ = _roam(0, seconds=5, env={"FCF_DEEPAT": "48.75 -2600 -31.25 0"}); check(r["deepRoam"][2] >= 1 and r["mePos"][1] > -2601 and r["mePos"][1] < -2590, "outside: brought back", (r["deepRoam"], r["mePos"]))
 
 
 @test

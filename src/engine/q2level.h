@@ -129,8 +129,6 @@ static std::vector<Ent> parseEnts(const std::string& t) {
 static float num(const Ent& e, const char* k, float def) { auto it = e.find(k); return it == e.end() ? def : (float)atof(it->second.c_str()); }
 static std::string str(const Ent& e, const char* k) { auto it = e.find(k); return it == e.end() ? std::string() : it->second; }
 static bool waterAt(V3 w);
-// 6.4 the place under the hills (complex.h) has the game's own map; the shop's portal, the player's Quake 2. on: from now on the first
-static void keepFor(bool hill) { static bool is = false; static std::string d, m; static bool g = false; if (hill == is) return; is = hill; q2tex::hill = hill; loaded = false; tried = false; if (hill) { d = dir; m = mapName; g = mapGiven; if (dir.empty() && !getenv("FCF_Q2")) dir = "gauntlet"; if (const char* e = getenv("FCF_HILLMAP")) mapName = e; else mapName = BUILTIN_AMAP3; mapGiven = true; } else { dir = d; mapName = m; mapGiven = g; AT.y = -2000; } }
 static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
 static std::vector<uint8_t> rawMap;   // (the map itself, to ask what is where: rawLeaf)
 static uint32_t rawLeaf(V3 w) {   // (0, room, wherever the file has no tree to say)

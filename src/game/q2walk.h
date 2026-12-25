@@ -72,7 +72,7 @@ static void step(float dt) {
     if (!inside) {
         if (!rearmed) { if (flatDist(me.pos, shopPortal()) > 2.4f) rearmed = true; else return; }   // (4.1 back out of the level: not straight in again, still walking; first walk away from it)
         if (!shopHas() || flatDist(me.pos, shopPortal()) > 0.9f || fabsf(me.pos.y + 1.25f - shopPortal().y) > 1.5f) return;
-        keepFor(false); if (!tried) load(); if (!loaded) { say(why.c_str(), SAY_INFO, 2.5f); cool = 3; return; }
+        if (!tried) load(); if (!loaded) { say(why.c_str(), SAY_INFO, 2.5f); cool = 3; return; }
         me.pos = start; me.yaw = footYaw = startYaw; me.vel = V3(); inside = true; entered++; cool = 1.0f;
         tone(300, 0.5f, 0.5f, 2, 1400); tone(900, 0.6f, 0.35f, 2, -500, 0.1f); say("INTO QUAKE 2", SAY_COOL, 1.5f);
     } else if (flatDist(me.pos, backPortal()) < 0.9f && fabsf(me.pos.y + 1.25f - backPortal().y) < 1.5f) {

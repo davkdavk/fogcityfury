@@ -33,8 +33,9 @@ static bool queued(int i) { return std::find(wq.begin(), wq.end(), i) != wq.end(
 static bool in(int i) { return ready && i >= 0 && i < NSLOT && (queued(i) || i == duel[0] || i == duel[1]); }
 static bool live() { return duel[0] >= 0 && duel[1] >= 0; }
 static int waiting() { return wq.empty() ? -1 : wq[0]; }
-static bool parked(const Fighter& f) { return f.pos.y < q2::AT.y - 100; }
-static V3 parkAt(int i) { return q2::AT + V3((i % 5) * 4.0f, -300, (i / 5) * 4.0f); }   // (queued while a duel is on: kept out of it, out of sight under the map)
+static const float GY = -2000; static bool here(V3 p) { return p.y < -1500 && p.y > -2450; }   // (6.6 the gauntlet's own depth: the bunkers' levels are under it)
+static bool parked(const Fighter& f) { return f.pos.y < GY - 100 && f.pos.y > -2450; }
+static V3 parkAt(int i) { return V3(0, GY, 0) + V3((i % 5) * 4.0f, -300, (i / 5) * 4.0f); }   // (queued while a duel is on: kept out of it, out of sight under the map)
 static int nBuiltIn = 0;   // (maps: those built in first, then yours)
 static std::string baseName(const std::string& m) { size_t s = m.find_last_of("/\\"); return s == std::string::npos ? m : m.substr(s + 1); }
 static std::string lower(std::string n) { for (auto& c : n) c = (char)tolower((unsigned char)c); return n; }
@@ -95,6 +96,7 @@ static void begin() {
     looked = false; findMaps(); if (maps.empty()) return;   // (5.8.7 looked for again each match: one put in the folder since is found)
     { const int n = br::net ? nBuiltIn : (int)maps.size(); mapNo = (int)(grng.f() * n) % n; mapcfg::read(); if (!br::net && !mapcfg::duels.empty()) { std::vector<int> ok; for (int i = 0; i < n; i++) { std::string b = maps[i]; const size_t c = b.find_last_of("/\\"); if (c != std::string::npos) b = b.substr(c + 1); if (b.compare(0, 11, "(built in) ") == 0) b = b.substr(11); for (const auto& d : mapcfg::duels) if (mapcfg::low(b) == d) { ok.push_back(i); break; } } if (!ok.empty()) mapNo = ok[mapNo % ok.size()]; } }   // (6.6 maps.cfg's own list)   // (6.0 online one everyone has: folders differ, and the players of a duel must be in the same map)
     { const int c = br::net ? -1 : chosen(); if (c >= 0) mapNo = c; } if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
+    deep::use(deep::GNT); deep::sweep(); deep::forget(); q2::moreMaps = false; q2tex::hill = false; q2::hillDoors.clear();
     if (q2::dir.empty() && !getenv("FCF_Q2")) q2::dir = "gauntlet";   // (no Quake 2: the loader finds no textures there and makes stand-ins)
     q2::mapName = maps[mapNo]; q2::mapGiven = true; q2::loaded = false; q2::load();
     if (!q2::loaded) { fprintf(stderr, "gauntlet: %s: %s\n", maps[mapNo].c_str(), q2::why.c_str()); ::say(("GAUNTLET MAP " + nameAt(mapNo) + ": " + q2::why).c_str(), SAY_WARN, 6); return; }
@@ -113,7 +115,7 @@ static void begin() {
     if (cliNow >= 1) { br::air_[0] = br::Air(); take(0); } if (cliNow >= 2) { br::air_[1] = br::Air(); take(1); }
 }
 static void put(Fighter& f, V3 p, float yaw) { f.pos = p; f.lastPos = p; f.vel = V3(); f.yaw = yaw; if (&f == &me) { footYaw = yaw; footPitch = 0.15f; camInit = false; } }
-static void clearGuns() { drops.erase(std::remove_if(drops.begin(), drops.end(), [](const Drop& d) { return d.p.y < q2::AT.y + 400; }), drops.end()); }   // (the last duel's leftovers: not for the next two)
+static void clearGuns() { drops.erase(std::remove_if(drops.begin(), drops.end(), [](const Drop& d) { return here(d.p); }), drops.end()); }   // (the last duel's leftovers: not for the next two)
 // 5.8.4 (the user: "need 2 more guns and some health in the gauntlet") four guns, no two alike, each with its rounds, and two medkits, on the spots in idx's order
 static void layDuel(const std::vector<int>& idx, Rng& r, bool rolled) {
     int pool[6] = { G_PISTOL, G_SMG, G_SHOTGUN, G_RIFLE, G_SNIPER, G_LAUNCHER }; for (int k = 5; k > 0; k--) std::swap(pool[k], pool[(int)(r.f() * (k + 1)) % (k + 1)]);
@@ -194,14 +196,14 @@ static void netSync(float dt) {
         std::vector<int> idx(spots.size()); for (size_t k = 0; k < idx.size(); k++) idx[k] = (int)k; for (size_t k = idx.size(); k > 1; k--) std::swap(idx[k - 1], idx[(size_t)(r.f() * k) % k]);
         layDuel(idx, r, false); }
     if (countT > 0) countT -= dt;   // (the countdown: frozen till it is over)
-    if (getenv("FCF_TRACE") && dn >= 2 && fmodf(T, 5.0f) < dt) for (int k = 0; k < 2; k++) { const Fighter& g = fighters[duel[k]]; fprintf(stderr, "net duel %d: %d remote %d hp %.0f gun %d best %d pos %.1f %.1f %.1f count %.1f drops %d\n", brn::st.duelNo, duel[k], (int)g.remote, g.hp, g.gun, bestGun(g), g.pos.x, g.pos.y, g.pos.z, countT, (int)std::count_if(drops.begin(), drops.end(), [](const Drop& d) { return d.p.y < q2::AT.y + 400; })); }
+    if (getenv("FCF_TRACE") && dn >= 2 && fmodf(T, 5.0f) < dt) for (int k = 0; k < 2; k++) { const Fighter& g = fighters[duel[k]]; fprintf(stderr, "net duel %d: %d remote %d hp %.0f gun %d best %d pos %.1f %.1f %.1f count %.1f drops %d\n", brn::st.duelNo, duel[k], (int)g.remote, g.hp, g.gun, bestGun(g), g.pos.x, g.pos.y, g.pos.z, countT, (int)std::count_if(drops.begin(), drops.end(), [](const Drop& d) { return here(d.p); })); }
     for (int i : wq) { Fighter& f = fighters[i]; if (f.remote) continue; if (dn >= 2) { f.pos = f.lastPos = parkAt(i); f.vel = V3(); } else if (parked(f)) put(f, spawns[(size_t)i % spawns.size()], 0); }   // (5.0.2 ours in the queue: kept out of a duel on; none on, back on the map's floor to wait)
     maxQ = std::max(maxQ, (int)wq.size());
 }
 static void step(float dt) {
-    if (!ready || !br::on || br::mode != 0) return;
+    if (!ready || !br::on || br::mode != 0) return; const deep::Lend its(V3(0, GY, 0)); if (its.was >= 0) { q2::step(dt); q2w::step(dt); q2tele::step(dt); }   // (6.6 you are in or by a bunker: this level's doors, lifts and water go on all the same)
     if (br::net) { netSync(dt); q2::inside = in(0); q2In = q2::inside; if (countT > 0 && live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (!g.remote) { g.vel = V3(); g.pos = g.lastPos; } } return; }   // (online: the server runs it)
-    q2::inside = in(0); q2In = q2::inside;   // (you in the gauntlet: its light, its walls)
+    q2::inside = in(0) || deep::below(); q2In = q2::inside;   // (you in the gauntlet: its light, its walls)
     if (!closed && br::phase >= br::NPHASE - 2) {   // 5.8.1 the zone's second-to-last phase: the gauntlet closes. Nobody new; those still queued never get a turn and are out, a duel on finishes and its winner is still dropped back
         closed = true; closedAtPhase = br::phase; std::vector<int> q = wq; wq.clear(); for (int i : q) out(i);
         say(in(0) ? "THE GAUNTLET IS CLOSING  -  WIN THIS ONE" : "THE GAUNTLET HAS CLOSED  -  NO MORE SECOND CHANCES", SAY_WARN, 3); }
@@ -238,9 +240,9 @@ static FootIn think(Fighter& f, float dt) {
     const int o = duel[0] == f.id ? duel[1] : duel[0]; const Fighter& op = fighters[o]; br::Brain& b = br::brain[f.id];
     V3 eye = f.pos + V3(0, 1.45f, 0); const bool see = op.alive && canSee(eye, op.pos + V3(0, 1.1f, 0), true); const float td = flatDist(f.pos, op.pos);
     V3 go = op.pos;
-    if (bestGun(f) == G_FISTS) { float bd = 1e9f; for (const Drop& d : drops) { if (d.back > 0 || d.kind >= NGUNS || d.p.y > q2::AT.y + 400) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.3 only a gun it can walk to: none, and it goes at them with its fists rather than standing at a wall)
+    if (bestGun(f) == G_FISTS) { float bd = 1e9f; for (const Drop& d : drops) { if (d.back > 0 || d.kind >= NGUNS || !here(d.p)) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.3 only a gun it can walk to: none, and it goes at them with its fists rather than standing at a wall)
     else if (bestGun(f) != f.gun && f.swapT <= 0) selectGun(f, bestGun(f));
-    if (bestGun(f) != G_FISTS && f.hp < 50 && !(see && td < 8)) { float bd = 25; for (const Drop& d : drops) { if (d.back > 0 || d.kind != D_MED || d.p.y > q2::AT.y + 400) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.4 hurt and armed: a medkit within 25 m it can walk to, unless the fight is on top of it)
+    if (bestGun(f) != G_FISTS && f.hp < 50 && !(see && td < 8)) { float bd = 25; for (const Drop& d : drops) { if (d.back > 0 || d.kind != D_MED || !here(d.p)) continue; float dd = len(d.p - f.pos); if (dd < bd && nav::reachQ2(f.pos, d.p) && !(b.coverT > 0 && flatDist(d.p, b.cover) < 2.5f)) { bd = dd; go = d.p; } } }   // (5.8.4 hurt and armed: a medkit within 25 m it can walk to, unless the fight is on top of it)
     b.wanderT = std::max(0.0f, b.wanderT - dt); b.coverT = std::max(0.0f, b.coverT - dt); if (b.wanderT > 0 && !see) go = b.wander;   // (5.8.3 given up on a goal it couldn't get to: somewhere else for a while)
     {   // 5.8.3 no nearer its goal in 3 s (shuffling at the lip of a pit, say, which a stand-still test misses): give that goal up for 15 s, and make for a start it can walk to
         const float gd = len(go - f.pos); if (flatDist(go, b.lastSeen) > 2.0f) { b.lastSeen = go; b.progBest = gd; b.progT = 0; }
@@ -299,7 +301,7 @@ static void spectate() {
 }
 static void end() { nav::clearQ2(); if (q2::dir == "gauntlet") q2::dir.clear(); q2::loaded = false; q2::inside = false; q2In = false; q2::avail = -1; q2::tried = false; ready = false; wq.clear(); if (qWatch) { qWatch = false; shdSpectate = false; } duel[0] = duel[1] = -1; }   // (the match over: the level put away, and no portal to it in a shop)
 static void json(FILE* o) { int stuck = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i) && fighters[i].pos.y < -500) stuck++;   // (stuck: standing under the island but not in the gauntlet: should be none)
-    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); { int g = 0, m = 0, kinds = 0; for (const Drop& d : drops) { if (d.p.y > q2::AT.y + 400) continue; if (d.kind < NGUNS) { g++; kinds |= 1 << d.kind; } else if (d.kind == D_MED) m++; } fprintf(o, ",\"gauntletLaid\":[%d,%d,%d]", g, m, __builtin_popcount(kinds)); } fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size(), nav::q2Drops); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }   // (5.8.4 the duel's guns, medkits and kinds of gun, those still lying there)
+    fprintf(o, "\"gauntlet\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", (int)ready, (int)maps.size(), duels, redeploys, outs, waiting(), duel[0], duel[1], (int)in(0), stuck); fprintf(o, ",\"gauntletShut\":[%d,%d,%d]", (int)closed, closedAtPhase, refused); { int g = 0, m = 0, kinds = 0; for (const Drop& d : drops) { if (!here(d.p)) continue; if (d.kind < NGUNS) { g++; kinds |= 1 << d.kind; } else if (d.kind == D_MED) m++; } fprintf(o, ",\"gauntletLaid\":[%d,%d,%d]", g, m, __builtin_popcount(kinds)); } fprintf(o, ",\"gauntletQ\":[%d,%d,%d,%d,%d]", (int)wq.size(), maxQ, turns, (int)(shdSpectate && (shdWatch == duel[0] || shdWatch == duel[1])), (int)(otherWorld(earPos()) || earPos().y > -1500 ? 0 : 1)); fprintf(o, ",\"gauntletNav\":[%d,%d,%d,%.0f,%d,%d,%d]", nav::q2Polys, pathed, straight, nav::q2Ms, unreachable, (int)spots.size(), nav::q2Drops); { int lifts = 0, liftUp = 0; for (const auto& m : q2::movers) if (m.kind == 2) { lifts++; if (m.state != 0 || m.pos > 0.01f) liftUp++; }   // (5.8.4 the duel's guns, medkits and kinds of gun, those still lying there)
       fprintf(o, ",\"gauntletLevel\":[%d,%d,%d,%.1f,%d,%.1f,%d,%d]", (int)q2::ladders.size(), lifts, liftUp, fmv.climbs, nav::q2Links, q2BotClimb, rescues, q2BotLifts); } q2w::json(o, true); }   // (5.0.5 its ladder brushes, its lifts, lifts off their start now, metres climbed by you, ladder and lift links on its mesh, metres climbed by bots, fighters put back after falling out, bots carried up a lift)
 }   // namespace gnt
 #else

@@ -18,8 +18,12 @@ Your own maps (Quake 2 format, `.bsp`) go in a folder called `maps` beside the g
 
 ```
 bunkers hilltop mymap
+bunkers lagoon amap3 mymap lift grind
 gauntlet grind mymap
 ```
+
+An island has three bunkers. Name one map and it is behind all of them; name up to three and each has its own, in order. `lift` or `door`
+after a map says how you get down to it. Without either, amap3 has a door and every other map a lift.
 
 ## The console
 

@@ -215,7 +215,12 @@ The bonuses count offline. Online, everyone is equal.
 
 Every island has three concrete bunkers, dug into a hillside (on Bayside and Midnight Mile, under a mound), with a lamp on a
 mast over it. Walk up to the door and it opens. The passage behind it leads into an underground base with good guns, armour and
-medkits; the same way leads out. On the bigger maps the way down is a lift: walk in, the door shuts, and it opens again at the bottom. All three lead to the same base. Offline free roam only.
+medkits; the same way leads out. Each leads to a base of its own. On the bigger maps the way
+down is a lift: walk in, the door shuts, and it opens again at the bottom.
+
+**In battle royale (6.6)** the bunkers are locked. Some crates have a key (a tall gold light stands over it), and a sniper Warden always
+drops one. One key opens all three and marks them on your map. There are no guards then, but the ring still burns you if it passes the door.
+Offline only, solo or duos; a partner waits outside.
 
 **What is down there (6.5).** The sniper rifle, in a violet light: in free roam it is nowhere else. The Eye hangs in a room near it and
 looks slowly round. In its sight for two seconds, and the alarm goes: every mini Warden in the base comes for you, and up to three more.

@@ -142,6 +142,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 6.4 | Doors in the hillsides into a BSP and out; grown trees on the PC; lifts and doors on foot | complex.h, deepart.h, trees.h, world.h, interior_play.h | done |
 | 6.4.1 | The base: nothing reaches you from above, your own map in it | complex.h, minis.h, foot.h | done |
 | 6.5 | The bunkers' sniper rifle, Eye and guards; bunkers on every island; duos; less popping; quicker in the base | basewatch.h, eyeball.h, complex.h, world.h, br.h, scene.h | done |
+| 6.6 | A map behind each bunker, lifts, battle royale keys, forests, config files and a console; Career and Champ out | complex.h, br.h, world.h, trees.h, cvar.h, mapcfg.h | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

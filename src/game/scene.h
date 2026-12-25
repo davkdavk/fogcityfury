@@ -663,14 +663,14 @@ static void draw(Prog& p, V3 cam, const M4* VP, int pass) {
     if (g_noGL || W.space || getenv("FCF_NOTREES")) return; ready(); if (W.treeList.empty()) return; const bool main = pass == MAIN, lit = p.has("uTreeK"), fine = detailHigh();
     static const char* tq = getenv("FCF_TREEQ"); static float qa = 55, qb = 190, qw = 0.45f;   /* (6.5 the user: "tree LOD changing is annoying": 34, 120 and 0.22 till then) */ if (tq) { sscanf(tq, "%f %f %f", &qa, &qb, &qw); } const float A = fine ? qa : 16.0f, B = fine ? qb : 62.0f, band = qw, R = pass == SHADOW ? (g_rtRec ? 260.0f : 150.0f) : 1e9f; static std::vector<gfx::Range> run; run.clear(); if (main) { drawn[0] = drawn[1] = drawn[2] = tris = 0; }
     if (lit) { p.f1("uTreeK", 1); p.f1("uWind", 0.75f + 0.9f * wx().wet); p.v3("uTint", V3(1, 1, 1)); }
-    for (size_t k = 0; k < W.treeList.size(); k++) { const World::TreeSpot& t = W.treeList[k]; const float dx = t.x - cam.x, dz = t.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; if (VP && !seen(*VP, V3(t.x, t.y + 3.4f * t.s, t.z), 4.4f * t.s)) continue; const float d = sqrtf(d2) / (0.6f + 0.4f * t.s);
+    for (size_t k = 0; k < W.treeList.size(); k++) { const World::TreeSpot& t = W.treeList[k]; const float dx = t.x - cam.x, dz = t.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; if (VP && !seen(*VP, V3(t.x, t.y + treegen::DIM[t.kind].mid * t.s, t.z), treegen::DIM[t.kind].r * t.s)) continue; if (t.kind == treegen::T_FERN && (d2 > (main ? 130.0f * 130 : 45.0f * 45) || pass == FAR_ONLY)) continue; const float d = sqrtf(d2) / ((0.6f + 0.4f * t.s) * t.close);
         float k0 = main ? clampf((A * (1 + band) - d) / (A * band), 0, 1) : 0, k1 = pass == FAR_ONLY ? 0 : clampf((B * (1 + band) - d) / (B * band), 0, 1); if (!main) k1 = k1 > 0.5f ? 1.0f : 0.0f;
         const auto one = [&](int l, float f) { if (lit) { p.f1("uTreeK", f); p.v3("uTint", tintOf(t)); } p.m4("uModel", place(t)); kinds[t.kind][t.var][l].draw(); if (main) { drawn[l]++; tris += kinds[t.kind][t.var][l].n / 3; } };
         if (k0 > 0) one(0, k0); if (k1 > 0 && k0 < 1) one(1, k1);
         if (k1 < 1) { if (g_rtRec) { one(2, 1); continue; } if (main) { drawn[2]++; tris += part[k].count / 3; } if (!run.empty() && run.back().first + run.back().count == part[k].first) run.back().count += part[k].count; else run.push_back(part[k]); } }
     if (lit) { p.f1("uTreeK", 1); p.v3("uTint", V3(1, 1, 1)); } p.m4("uModel", ident()); if (!run.empty()) gfx::drawMeshRanges(far_.buf, run.data(), (int)run.size());
 }
-static void scene(V3 cam, const M4& VP, float hdr, bool mainPass) { setCommon(pTree, VP, cam, hdr); draw(pTree, cam, deep::outPass && deep::cropped ? &deep::cullVP : &VP, mainPass ? MAIN : FAR_ONLY); }
+static void scene(V3 cam, const M4& VP, float hdr, bool mainPass) { if (mainPass && getenv("FCF_TREETRIS")) fprintf(stderr, "TREES %d %d %d: %d k triangles\n", drawn[0], drawn[1], drawn[2], tris / 1000); setCommon(pTree, VP, cam, hdr); draw(pTree, cam, deep::outPass && deep::cropped ? &deep::cullVP : &VP, mainPass ? MAIN : FAR_ONLY); }
 #else
 enum { MAIN, SHADOW, FAR_ONLY }; static void draw(Prog&, V3, const M4*, int) {} static void scene(V3, const M4&, float, bool) {}
 #endif
