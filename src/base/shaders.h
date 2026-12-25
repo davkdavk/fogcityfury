@@ -431,7 +431,8 @@ float indoorK(vec3 p){
     vec3 d = p - uZoneA[i].xyz; float lx = dot(d.xz, uZoneC[i].xy), lz = dot(d.xz, uZoneC[i].zw);
     float e = max(abs(lx) - uZoneA[i].w, abs(lz) - uZoneB[i].x);
     float v = step(uZoneB[i].y - 0.3, p.y)*step(p.y, uZoneB[i].z + 0.3);
-    float w = smoothstep(0.3, 0.05, e)*v; if(w > k){ gDay = uZoneB[i].w > 0.5 && uZoneB[i].w < 1.5 ? 1.0 : 0.0; gDark = uZoneB[i].w > 1.5 ? 1.0 : 0.0; gEdge = max(-e, 0.0); gPane = 1.0;
+    float w = smoothstep(0.3, 0.05, e)*v*(1.0 - fract(uZoneB[i].w)*2.5); if(w > k){   // (6.5 a room about to be let go: faded out)
+      gDay = uZoneB[i].w > 0.5 && uZoneB[i].w < 1.5 ? 1.0 : 0.0; gDark = uZoneB[i].w > 1.5 ? 1.0 : 0.0; gEdge = max(-e, 0.0); gPane = 1.0;
       if(gDay > 0.5){   // (6.2 the sun comes in at a tower's windows and not through its ceilings, which are thinner than the far map's texels: on its way to the sun, this point must be past the outside wall before it is above the window heads)
         vec2 l = vec2(lx, lz), s = vec2(dot(uSunDir.xz, uZoneC[i].xy), dot(uSunDir.xz, uZoneC[i].zw)), h = vec2(uZoneA[i].w, uZoneB[i].x);
         vec2 t = (h - l*sign(s))/max(abs(s), vec2(1e-4)); float out1 = max(min(t.x, t.y), 0.0), y0 = mod(p.y - uZoneB[i].y + 0.05, 4.0);   // (world.h TW_F)

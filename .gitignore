@@ -36,6 +36,8 @@ __pycache__/
 !/gauntlet/grind.bsp
 # 5.8.4 amap3: the user's own map made with MAPGEN, GPL-3.0 with the game (built in: src/data/amap3_bsp.h)
 !/gauntlet/amap3.bsp
+# 6.5 spirit2dm1, by Tim "spirit" Schaefer, GPL-2.0 or later, with its source and licence (built in: src/data/spirit2dm1_bsp.h)
+!/gauntlet/spirit2dm1.bsp
 # 5.8.5 the offline texture builder (make fcf_texturize)
 /fcf_texturize
 /fcf_texturize.exe

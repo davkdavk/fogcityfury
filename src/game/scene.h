@@ -85,21 +85,24 @@ static bool heatCone() {   // (6.1 is the IR goggles' cone drawn here? Not on ph
 }
 static uint8_t g_zoneNearDark[8];   // (6.1 which of the rooms the shaders know of are dark)
 static bool dayZone(const float* z) { for (const World::Tower& t : W.twrs) { const V3 d = V3(z[0], 0, z[2]) - (t.O - t.n * (t.D * 0.5f)); if (fabsf(d.x) + fabsf(d.z) < 6.5f && fabsf(dot(d, t.a)) < 0.6f && fabsf(dot(d, t.n)) < t.D * 0.5f - 2) return true; } return false; }   // (6.1 a tower's: lit through its windows. One for each of its steps)
+static float g_zoneFade[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
 static void pickIndoors(V3 cam) {
     static int lastEpoch = -1; if (g_zoneGen == W.gen && g_zoneNeon == W.neon.size() && len(cam - g_zoneCam) < 0.05f && lastEpoch == g_zoneEpoch) return; lastEpoch = g_zoneEpoch; g_zoneGen = W.gen; g_zoneNeon = W.neon.size(); g_zoneCam = cam; g_zoneN = g_ilN = 0; g_camIn = 0;   // (once a camera place)
 #ifndef FCF_GFX_XSDK
     const std::vector<float>& Z = W.zones; std::vector<std::pair<float, int>> near;
     for (size_t i = 0; i + 10 < Z.size(); i += 11) { float d = hypotf(Z[i] - cam.x, Z[i + 2] - cam.z) - std::max(Z[i + 3], Z[i + 4]); if (d < 60) near.push_back({ d + std::max(0.0f, std::max(Z[i + 5] - cam.y - 6, cam.y - Z[i + 6] - 6)), (int)i }); }   // (and by height: a tower's step far overhead is not one of the eight)
-    std::sort(near.begin(), near.end());
+    std::sort(near.begin(), near.end()); const float nearCut = near.size() > 8 ? std::min(60.0f, near[8].first) : 60.0f; for (size_t k = 0; k < 8; k++) g_zoneFade[k] = k < near.size() ? smooth(0.0f, 5.0f, nearCut - near[k].first) : 1.0f;   // (6.5 and the rooms)
     static int zIdx[8]; memset(g_zoneNearDark, 0, sizeof g_zoneNearDark); for (size_t k = 0; k < near.size() && g_zoneN < 8; k++) { zIdx[g_zoneN] = near[k].second / 11; g_zoneNearDark[g_zoneN] = zIdx[g_zoneN] < (int)g_zoneDark.size() && g_zoneDark[zIdx[g_zoneN]]; memcpy(g_zone[g_zoneN], &Z[near[k].second], 11 * sizeof(float)); if (inZone(g_zone[g_zoneN], cam, 0.1f)) g_camIn = dayZone(g_zone[g_zoneN]) ? 0.3f : 1.0f; g_zoneN++; }
     std::vector<std::pair<float, int>> lam;
     for (size_t i = 0; i + 5 < W.neon.size(); i += 6) { V3 lp(W.neon[i], W.neon[i + 1], W.neon[i + 2]); float d = len(lp - cam); if (d > 40) continue;
-        int in = -1; for (int z = 0; z < g_zoneN && in < 0; z++) if (inZone(g_zone[z], lp, 0.05f)) in = zIdx[z]; if (in >= 0 && !(in < (int)g_zoneOff.size() && g_zoneOff[in]) && !(in < (int)g_zoneDark.size() && g_zoneDark[in])) lam.push_back({ d + (fabsf(lp.y - cam.y) > 3 ? 20.0f : 0.0f), (int)i }); }   // (4.1 not a room whose switch is off)
+        int in = -1; for (int z = 0; z < g_zoneN && in < 0; z++) if (inZone(g_zone[z], lp, 0.05f)) in = zIdx[z]; if (in >= 0 && !(in < (int)g_zoneOff.size() && g_zoneOff[in]) && !(in < (int)g_zoneDark.size() && g_zoneDark[in])) lam.push_back({ d + 20.0f * smooth(2.0f, 5.0f, fabsf(lp.y - cam.y)), (int)i }); }   // (4.1 not a room whose switch is off)
     std::sort(lam.begin(), lam.end());
     bakeProbes();   // (4.4)
     if (getenv("FCF_DEBUG_INDOOR") && atoi(getenv("FCF_DEBUG_INDOOR")) == 3) for (auto& q : lam) fprintf(stderr, "lamp %.2f %.2f %.2f col %.2f %.2f %.2f\n", W.neon[q.second], W.neon[q.second + 1], W.neon[q.second + 2], W.neon[q.second + 3], W.neon[q.second + 4], W.neon[q.second + 5]);
     if (getenv("FCF_DEBUG_INDOOR")) fprintf(stderr, "indoors: %d rooms near, camera in %d, %zu lamps in them, %zu lights in all (eye %.1f %.1f %.1f)\n", g_zoneN, (int)g_camIn, lam.size(), W.neon.size() / 6, cam.x, cam.y, cam.z);
-    for (size_t k = 0; k < lam.size() && g_ilN < 8; k++) { const float* n = &W.neon[lam[k].second]; float* o = g_il[g_ilN++]; o[0] = n[0]; o[1] = n[1]; o[2] = n[2]; o[3] = 8.0f; o[4] = n[3] * 3.4f; o[5] = n[4] * 3.4f; o[6] = n[5] * 3.4f; }
+    // 6.5 (the user: "some lights ... change as well") the eight nearest, and each came and went at full strength: now the last few fade, to nothing by the time another takes their place
+    const float lamCut = lam.size() > 8 ? std::min(40.0f, lam[8].first) : 40.0f;
+    for (size_t k = 0; k < lam.size() && g_ilN < 8; k++) { const float lk = smooth(0.0f, 5.0f, lamCut - lam[k].first); const float* n = &W.neon[lam[k].second]; float* o = g_il[g_ilN++]; o[0] = n[0]; o[1] = n[1]; o[2] = n[2]; o[3] = 8.0f; o[4] = n[3] * 3.4f * lk; o[5] = n[4] * 3.4f * lk; o[6] = n[5] * 3.4f * lk; }
 #endif
 }
 static void setIndoors(Prog& p) {
@@ -107,7 +110,7 @@ static void setIndoors(Prog& p) {
     if (g_probeN > 0 && !g_noProbes) p.v4n("uProbe", g_probeN * 24, g_probe); p.f1("uProbesOn", g_probeN > 0 && !g_noProbes ? 1.0f : 0.0f);   // (4.4 the rooms' light probes)
     char nm[24]; p.i1("uZones", g_zoneN); p.i1("uILights", g_ilN); p.f1("uCamIn", getenv("FCF_DEBUG_INDOOR") && atoi(getenv("FCF_DEBUG_INDOOR")) >= 2 && atoi(getenv("FCF_DEBUG_INDOOR")) != 3 ? (float)atoi(getenv("FCF_DEBUG_INDOOR")) : g_camIn);
     for (int i = 0; i < g_zoneN; i++) { const float* z = g_zone[i];
-        snprintf(nm, sizeof nm, "uZoneA[%d]", i); p.v4(nm, z[0], z[1], z[2], z[3]); snprintf(nm, sizeof nm, "uZoneB[%d]", i); p.v4(nm, z[4], z[5], z[6], g_zoneNearDark[i] && !(kit::irK > 0.3f && !heatCone()) ? 2.0f : dayZone(z) ? 1.0f : 0.0f);   // (0 lamp-lit, 1 lit by the day, 2 dark)
+        snprintf(nm, sizeof nm, "uZoneA[%d]", i); p.v4(nm, z[0], z[1], z[2], z[3]); snprintf(nm, sizeof nm, "uZoneB[%d]", i); p.v4(nm, z[4], z[5], z[6], (g_zoneNearDark[i] && !(kit::irK > 0.3f && !heatCone()) ? 2.0f : dayZone(z) ? 1.0f : 0.0f) + 0.4f * (1 - g_zoneFade[i]));   // (0 lamp-lit, 1 lit by the day, 2 dark)
         snprintf(nm, sizeof nm, "uZoneC[%d]", i); p.v4(nm, z[7], z[8], z[9], z[10]); }
     for (int i = 0; i < g_ilN; i++) { const float* l = g_il[i]; snprintf(nm, sizeof nm, "uILP[%d]", i); p.v4(nm, l[0], l[1], l[2], l[3]); snprintf(nm, sizeof nm, "uILC[%d]", i); p.v4(nm, l[4], l[5], l[6], 0); }
 #else
@@ -122,6 +125,15 @@ static void pickCarFeet(V3 cam) {
     std::sort(cs.begin(), cs.end(), [](const std::pair<float, const Car*>& a, const std::pair<float, const Car*>& b) { return a.first < b.first; });
     g_carFootN = 0; for (auto& q : cs) { if (g_carFootN >= 8) break; float* o = &g_carFoot[g_carFootN++ * 4]; o[0] = q.second->pos.x; o[1] = q.second->pos.y; o[2] = q.second->pos.z; o[3] = q.second->yaw; }
 }
+// where the fog lies thickest: at the feet of whoever you see through, or your car. In the plane and falling out of it, on the island
+// below. 6.5 (the user: "deploying a chute in fog clears the fog ... the sky looks different as soon as you deploy a chute off the roof")
+// a canopy opened off a roof dropped it from the roof to the street in one frame, and the sky, the lights and the walls all cleared at
+// once: now it comes down with you, and wherever else it has to move it takes a second or two over it
+static float fogFloor() {
+    static float at = 0, lastT = -9; static int who = -2; static uint32_t frame = ~0u; if (frame == (uint32_t)frameNo && T == lastT) return at; frame = (uint32_t)frameNo; const float dt = T - lastT; lastT = T;
+    const bool foot = footView(); const int id = foot ? (shdSpectate ? shdWatch : 0) : -1; const Fighter& w = fighters[std::max(id, 0)]; const float feet = foot ? w.pos.y : player.pos.y; float want = feet;
+    if (foot && br::air(w.id)) want = std::min(who == id && !br::hidden(id) && at > W.H(w.pos.x, w.pos.z) ? at : std::max(W.H(w.pos.x, w.pos.z), 0.0f), feet);
+    if (who != id || dt < 0 || dt > 1 || fabsf(want - at) > 200) at = want; else if (want < at && foot && br::air(w.id)) at = want; else at += (want - at) * (1 - expf(-2.2f * dt)); who = id; return at; }
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
     const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident()); if (p.has("uHeatOut")) { p.f1("uHeatOut", kit::heatOut ? 1.0f : 0.0f); p.f1("uTemp", kit::ambT); }   // (5.8.1 the heat views: the world's own warmth)
 #ifndef FCF_GFX_XSDK
@@ -190,9 +202,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
         p.f1("uVol", detailHigh() && xsdkPasses >= 2 && !envPass && !debugTop ? 1.0f : 0.0f);
         p.f1("uVolPass", volPass && !envPass ? 1.0f : 0.0f);   // (3.6.10.66 the volumetric pass lights the air instead)
     }
-    if (p.has("uFogBase")) { const Fighter& w = fighters[shdSpectate ? shdWatch : 0]; float fb = footView() ? w.pos.y : player.pos.y;
-        if (footView() && br::air(w.id)) fb = std::max(W.H(w.pos.x, w.pos.z), 0.0f);   // (Pub Dick's BG: in the plane or falling, the fog lies on the island below, not up here)
-        p.f1("uFogBase", fb); }   // (3.6.10.66 every platform: the fog thins upwards from here)
+    if (p.has("uFogBase")) p.f1("uFogBase", fogFloor());   // (3.6.10.66 every platform: the fog thins upwards from here)
     if (p.has("uAO")) {   // 3.6 HIGH: where buildings stand, blurred (ambient occlusion); made once a track. 3.9.5 every tier but
         // the 360: its b, the ground map, metres inside the apron 2.5 m round each building's real footprint (FS_WORLD lays
         // the town's ground from it), signed so it can be read between texels and keep a straight edge
@@ -380,9 +390,9 @@ static void drawFacade(V3 p, float R) {
 // insides instead, made on the spot from their plans (engine/towers.h towerMake), at most one a frame, and thrown away once
 // you are well past. So a town can have two hundred, and costs what a handful do
 namespace tws {
-static const int SLOTS = World::LITE ? 4 : 20; static const float IN = World::LITE ? 45.0f : 95.0f, OUT = World::LITE ? 65.0f : 125.0f;
-struct Near { int id = -1, ep = 0; MB glassMb; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 0.9f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
-static Near near_[20]; static float stepT = -9; static Mesh shells; static std::vector<gfx::Range> range; static std::vector<int> order; static std::vector<Mesh> shell;   // (shells: every shell in one mesh, by place, range k its part of it: many drawn in a call. shell: each on its own, for the ray tracer only)
+static const int SLOTS = World::LITE ? 4 : 36; static const float IN = World::LITE ? 45.0f : 170.0f, OUT = World::LITE ? 65.0f : 215.0f;   // (6.5 the user: "building internals are popping too": 95 and 125 m, twenty of them, till then)
+struct Near { int id = -1, ep = 0; MB glassMb; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 1.6f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
+static Near near_[36]; static float stepT = -9; static Mesh shells; static std::vector<gfx::Range> range; static std::vector<int> order; static std::vector<Mesh> shell;   // (shells: every shell in one mesh, by place, range k its part of it: many drawn in a call. shell: each on its own, for the ray tracer only)
  static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0, runs = 0; static float msWorst = 0; static bool fresh = true;
 static float dist(const World::Tower& t, V3 p) { const V3 c = t.O - t.n * (t.D * 0.5f); return std::max(0.0f, flatDist(c, p) - std::max(t.A, t.D * 0.5f)); }
 static void put(MB& to, const MB& m) { const unsigned b = (unsigned)to.v.size(); to.v.insert(to.v.end(), m.v.begin(), m.v.end()); for (unsigned i : m.idx) to.idx.push_back(b + i); }
@@ -620,6 +630,7 @@ static void draw(V3 cam) {
                 budget--; MB b; tufts += W.grassSquare(b, tx * r.tile, tz * r.tile, r.tile, r.step / sqrtf(std::max(0.25f, optGrass * 0.01f)), r.size, r.mode, 1e9f, r.blades); t.x = tx; t.z = tz; t.gen = W.gen; built++;
                 if (b.idx.empty()) t.m.n = 0; else t.m.upload(b);
             }
+            if (deep::outPass && deep::cropped && !deep::through(V3((tx + 0.5f) * r.tile, W.H((tx + 0.5f) * r.tile, (tz + 0.5f) * r.tile), (tz + 0.5f) * r.tile), r.tile * 0.75f + 6)) continue;   // (6.5 only what the doorway shows)
             t.m.draw();
         }
     }
@@ -649,7 +660,7 @@ static bool seen(const M4& VP, V3 c, float r) { const float* m = VP.m; const flo
 enum { MAIN, SHADOW, FAR_ONLY };   // (the picture; what casts a shadow near you, and the rays' trees; clumps alone: the cube map, the far shadows)
 static void draw(Prog& p, V3 cam, const M4* VP, int pass) {
     if (g_noGL || W.space || getenv("FCF_NOTREES")) return; ready(); if (W.treeList.empty()) return; const bool main = pass == MAIN, lit = p.has("uTreeK"), fine = detailHigh();
-    const float A = fine ? 34.0f : 16.0f, B = fine ? 120.0f : 62.0f, band = 0.22f, R = pass == SHADOW ? (g_rtRec ? 260.0f : 150.0f) : 1e9f; static std::vector<gfx::Range> run; run.clear(); if (main) { drawn[0] = drawn[1] = drawn[2] = tris = 0; }
+    static const char* tq = getenv("FCF_TREEQ"); static float qa = 55, qb = 190, qw = 0.45f;   /* (6.5 the user: "tree LOD changing is annoying": 34, 120 and 0.22 till then) */ if (tq) { sscanf(tq, "%f %f %f", &qa, &qb, &qw); } const float A = fine ? qa : 16.0f, B = fine ? qb : 62.0f, band = qw, R = pass == SHADOW ? (g_rtRec ? 260.0f : 150.0f) : 1e9f; static std::vector<gfx::Range> run; run.clear(); if (main) { drawn[0] = drawn[1] = drawn[2] = tris = 0; }
     if (lit) { p.f1("uTreeK", 1); p.f1("uWind", 0.75f + 0.9f * wx().wet); p.v3("uTint", V3(1, 1, 1)); }
     for (size_t k = 0; k < W.treeList.size(); k++) { const World::TreeSpot& t = W.treeList[k]; const float dx = t.x - cam.x, dz = t.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; if (VP && !seen(*VP, V3(t.x, t.y + 3.4f * t.s, t.z), 4.4f * t.s)) continue; const float d = sqrtf(d2) / (0.6f + 0.4f * t.s);
         float k0 = main ? clampf((A * (1 + band) - d) / (A * band), 0, 1) : 0, k1 = pass == FAR_ONLY ? 0 : clampf((B * (1 + band) - d) / (B * band), 0, 1); if (!main) k1 = k1 > 0.5f ? 1.0f : 0.0f;
@@ -658,7 +669,7 @@ static void draw(Prog& p, V3 cam, const M4* VP, int pass) {
         if (k1 < 1) { if (g_rtRec) { one(2, 1); continue; } if (main) { drawn[2]++; tris += part[k].count / 3; } if (!run.empty() && run.back().first + run.back().count == part[k].first) run.back().count += part[k].count; else run.push_back(part[k]); } }
     if (lit) { p.f1("uTreeK", 1); p.v3("uTint", V3(1, 1, 1)); } p.m4("uModel", ident()); if (!run.empty()) gfx::drawMeshRanges(far_.buf, run.data(), (int)run.size());
 }
-static void scene(V3 cam, const M4& VP, float hdr, bool mainPass) { setCommon(pTree, VP, cam, hdr); draw(pTree, cam, &VP, mainPass ? MAIN : FAR_ONLY); }
+static void scene(V3 cam, const M4& VP, float hdr, bool mainPass) { setCommon(pTree, VP, cam, hdr); draw(pTree, cam, deep::outPass && deep::cropped ? &deep::cullVP : &VP, mainPass ? MAIN : FAR_ONLY); }
 #else
 enum { MAIN, SHADOW, FAR_ONLY }; static void draw(Prog&, V3, const M4*, int) {} static void scene(V3, const M4&, float, bool) {}
 #endif
@@ -681,7 +692,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
     ssrPass = mainPass; if (mainPass) { ssrHave = ssrCopied; ssrVP = ssrVPnext; ssrCopied = false; }
     M4 VP = mul(P, V); float hdr = 1;
 #ifdef FCF_XENOS_CULL
-    selectWorldCells(VP, cam);
+    selectWorldCells(deep::outPass && deep::cropped ? deep::cullVP : VP, cam);
 #endif
     // the sky first, over the whole screen, depth test off. (A depth-disabled sky draw with writes enabled invalidates
     // Xenos Hi-Z before the terrain prepass, so writes are off too.)
@@ -700,8 +711,10 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #ifndef FCF_GFX_XSDK
     deepart::levHdr = hdr;
 #endif
+    // 6.5 (the user: "when rendering inside and outside, the framerate dips") down in the base, or any Quake 2 level: the town 2 km over your head, its grass, trees and sea were all still sent
+    const bool pit = mainPass && q2Deep(cam);
     if (mainPass) q2draw(VP, cam);   // 3.9.9 a Quake 2 level, if you are in it (q2level.h): drawn its own way
-    if (DRAW_MASK & (DM_TERRAIN|DM_PROPS)) {
+    if (!pit && (DRAW_MASK & (DM_TERRAIN|DM_PROPS))) {
         traceDraw("terrain+props");
 #if defined(FCF_GFX_XSDK) || defined(FCF_CHUNKS) || defined(FCF_VK_CULL)
 #ifdef FCF_GFX_XSDK   // (no depth prepass on phones: their tiled GPUs sort hidden pixels out themselves)
@@ -733,18 +746,18 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #else
         setCommon(pWorld, VP, cam, hdr);
 #ifdef FCF_VK_CULL
-        drawWorldBulk((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam, &terrainIndices, &propIndices);
+        { PROF("w: cells"); drawWorldBulk((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam, &terrainIndices, &propIndices); }
 #elif defined(FCF_CHUNKS)
         drawWorldMerged((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam); (void)terrainIndices; (void)propIndices;
 #else
         drawWorldCells((DRAW_MASK & DM_TERRAIN) != 0, (DRAW_MASK & DM_PROPS) != 0, cam, &terrainIndices, &propIndices);
 #endif
         if ((DRAW_MASK & DM_PROPS) && World::SHOPS) {   // 3.8.5 phones and the web: the shops' rooms and the real windows' (the façade's squares near you), their glass over them
-            W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : 150.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); tws::glass(cam, &VP);
+            { PROF("w: shops"); W.shopIn.draw(); } { PROF("w: facades"); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); } { PROF("w: towers"); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, deep::outPass && deep::cropped ? &deep::cullVP : &VP); tws::glass(cam, &VP); }
             if (W.shopGlass.n && !getenv("FCF_NOGLASS")) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); } }
 #ifdef FCF_VK_CULL
         // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
-        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); PROF("w: grass"); grass::draw(cam); }
 #endif
 #endif
 #ifdef FCF_GFX_XSDK   // the cull log (once a second): the 360 only
@@ -779,15 +792,15 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if(DRAW_MASK & DM_TERRAIN) W.terrain.draw();
         if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
 #ifndef FCF_XENOS_CULL
-        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); PROF("w: grass"); grass::draw(cam); }
         if (DRAW_MASK & DM_PROPS) { setCommon(pWorld, VP, cam, hdr); tws::glass(cam, &VP); }
         if ((DRAW_MASK & DM_PROPS) && W.shopGlass.n && !getenv("FCF_NOGLASS")) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.7.3 their glass, over them)   // (3.7.1 the grass: the traced light of the ground it grows from)
 #endif
 #endif
     }
-    if (DRAW_MASK & DM_PROPS) trees::scene(cam, VP, hdr, mainPass || deep::outPass);   // (6.4)
+    if (!pit && (DRAW_MASK & DM_PROPS)) { PROF("w: trees"); trees::scene(cam, VP, hdr, mainPass || deep::outPass); }   // (6.4)
     if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS)) { deep::draw(VP, cam, hdr); setCommon(pWorld, VP, cam, hdr); }   // (6.4)
-    if ((DRAW_MASK & DM_PROPS) && fall::n) {   // fallen buildings (collapse.h): the block sinking into its dust, then the rubble
+    if (!pit && (DRAW_MASK & DM_PROPS) && fall::n) {   // fallen buildings (collapse.h): the block sinking into its dust, then the rubble
         traceDraw("fallen buildings"); gfx::depthWrite(true);
 #ifdef FCF_XENOS_LEAN
         { Prog& fw = W.def->night > 0.5f ? pWallN : pWall; Prog& fm = W.def->night > 0.5f ? pMiscN : pMisc; setCommon(fw, VP, cam, hdr); setCommon(fm, VP, cam, hdr); fall::draw(fw, fm); }
@@ -795,7 +808,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         setCommon(pWorld, VP, cam, hdr); fall::draw(pWorld, pWorld);
 #endif
     }
-    if ((DRAW_MASK & DM_EFFECTS) && mainPass && !marks.empty()) {   // skid marks
+    if ((DRAW_MASK & DM_EFFECTS) && mainPass && !pit && !marks.empty()) {   // skid marks
         traceDraw("marks");
         gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); gfx::offset(-2, -2);
         setCommon(pMark, VP, cam, hdr);
@@ -846,7 +859,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #endif
         q2::pool::draw(VP, cam, T, v); q2::drawGlass(VP, cam); }
 #endif
-    if(DRAW_MASK & DM_WATER) { traceDraw("water");
+    if(!pit && (DRAW_MASK & DM_WATER)) { traceDraw("water");
         // 3.6.10.3 HIGH on OpenGL 4.x: the ripples simulated and the sea tessellated (watersim.h); not in the reflection cube's passes
         bool sim = wsim::can() && !envPass && !W.space;
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
@@ -963,7 +976,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         }
     }
 #if !defined(FCF_XENOS_CULL) || defined(FCF_VK_CULL)
-    if ((DRAW_MASK & DM_PROPS) && W.barM.n) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ADD); gfx::depthWrite(false); gfx::drawMesh(W.barM.buf, W.barM.n); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (5.1.7 the race's barriers after the sea: drawn before it (they write no depth), the water's refraction copy took them under the surface and the sea covered them)
+    if (!pit && (DRAW_MASK & DM_PROPS) && W.barM.n) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ADD); gfx::depthWrite(false); gfx::drawMesh(W.barM.buf, W.barM.n); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (5.1.7 the race's barriers after the sea: drawn before it (they write no depth), the water's refraction copy took them under the surface and the sea covered them)
 #endif
     if (W.space && W.hasSlime && (DRAW_MASK & DM_PROPS)) {   // the see-through road, over the planet and the stars
         traceDraw("slime"); gfx::depthWrite(false);

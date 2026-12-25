@@ -54,11 +54,11 @@ static void findMaps() {
         closedir(dp);
         for (const auto& n : here) { bool had = false; for (const auto& m : maps) had = had || lower(baseName(m)) == lower(n); if (had) continue;   // (the same folder by another road)
             const std::string f = *sub ? d + "/" + n : h + n; std::vector<uint8_t> b; if (!q2::readAll(f, b)) { maps.push_back(f); continue; }   // (it says why when it is picked)
-            if (same(b, GRIND_BSP, GRIND_BSP_LEN) || same(b, AMAP3_BSP, AMAP3_BSP_LEN)) continue;   // 5.7.2 a copy of one built in, under any name, is the same map
+            if (same(b, GRIND_BSP, GRIND_BSP_LEN) || same(b, AMAP3_BSP, AMAP3_BSP_LEN) || same(b, SPIRIT2DM1_BSP, SPIRIT2DM1_BSP_LEN)) continue;   // 5.7.2 a copy of one built in, under any name, is the same map
             if (!*sub) { const std::string t((const char*)b.data(), b.size()); const char* k = "info_player_deathmatch"; size_t a = t.find(k); if (a == std::string::npos || t.find(k, a + 1) == std::string::npos) continue; }
             maps.push_back(f); } }
     std::sort(maps.begin(), maps.end(), [](const std::string& a, const std::string& b) { const std::string x = lower(baseName(a)), y = lower(baseName(b)); return x != y ? x < y : a < b; });
-    maps.insert(maps.begin(), q2::BUILTIN_AMAP3); maps.insert(maps.begin(), q2::BUILTIN_GRIND); nBuiltIn = 2;   // (5.7.2 Grind first, 5.8.4 amap3 second)
+    maps.insert(maps.begin(), q2::BUILTIN_SPIRIT); maps.insert(maps.begin(), q2::BUILTIN_AMAP3); maps.insert(maps.begin(), q2::BUILTIN_GRIND); nBuiltIn = 3;   // (5.7.2 Grind first, 5.8.4 amap3 second)
 }
 // 5.8.7 (the user: "i want to set the gauntlet map") the battle royale's menu picks one, or leaves it to chance. Kept in the
 // settings by its file's name; a built-in one with "(built in) " before it (6.0; a plain name from 5.8.7 that no loose map has is the built-in one)

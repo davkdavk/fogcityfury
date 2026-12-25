@@ -8,10 +8,12 @@
 #pragma once
 #ifndef FCF_GFX_XSDK
 #include "../data/grind_bsp.h"   // 5.7.2 Grind, by headshot: the gauntlet map built in (GPL-3.0 with the game)
+#include "../data/spirit2dm1_bsp.h"   // 6.5 spirit2dm1, "awaiting resurrection", by Tim "spirit" Schaefer (GPL-2.0 or later; its source and licence are in gauntlet/)
 #include "../data/amap3_bsp.h"   // 5.8.4 amap3, the user's own map (made with MAPGEN), built in beside Grind
 #include "q2tex.h"   // 5.8.5 the maps' textures, drawn from their names
 namespace q2 {
 static const char* BUILTIN_GRIND = "(built in) grind.bsp";   // (the gauntlet's name for it: q2level reads it from the game itself)
+static const char* BUILTIN_SPIRIT = "(built in) spirit2dm1.bsp";   // (6.5 the third)
 static const char* BUILTIN_AMAP3 = "(built in) amap3.bsp";   // (5.8.4 the second one built in)
 static const float S = 1.0f / 32;            // Quake units to metres (a player, 56 units, is 1.75 m)
 static const V3 AT(0, -2000, 0);              // where the level is placed: far under the town
@@ -144,7 +146,7 @@ static bool load() {
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
     std::string mn = mapName; for (const char* x : { ".bsp", ".BSP" }) if (mn.size() > 4 && mn.substr(mn.size() - 4) == x) mn = mn.substr(0, mn.size() - 4);
-    bool got = mapName == BUILTIN_GRIND ? (b.assign(GRIND_BSP, GRIND_BSP + GRIND_BSP_LEN), true) : mapName == BUILTIN_AMAP3 ? (b.assign(AMAP3_BSP, AMAP3_BSP + AMAP3_BSP_LEN), true) : mapIsFile() ? readAll(mapName, b) : false;
+    bool got = mapName == BUILTIN_GRIND ? (b.assign(GRIND_BSP, GRIND_BSP + GRIND_BSP_LEN), true) : mapName == BUILTIN_SPIRIT ? (b.assign(SPIRIT2DM1_BSP, SPIRIT2DM1_BSP + SPIRIT2DM1_BSP_LEN), true) : mapName == BUILTIN_AMAP3 ? (b.assign(AMAP3_BSP, AMAP3_BSP + AMAP3_BSP_LEN), true) : mapIsFile() ? readAll(mapName, b) : false;
     if (!got && !mapGiven && !droppedBsp().empty()) got = readAll(droppedBsp(), b);
     if (!got) got = readFile("maps/" + mn + ".bsp", b) || readFile(mn + ".bsp", b);
     for (const auto& g : gameDirs()) if (!got) got = readAll(g + "/" + mn + ".bsp", b) || readAll(g + "/maps/" + mn + ".bsp", b);

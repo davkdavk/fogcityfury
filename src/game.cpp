@@ -147,6 +147,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
 #include "game/q2water.h"   // 6.2 what moves its water, and what its water, slime and lava do to people and bots
 #include "engine/deepart.h"   // 6.4 its materials and shapes
+#include "game/q2tele.h"   // 6.5 a Quake 2 level's teleporters
 #include "game/basewatch.h"   // 6.5 who guards the base: the rifle, the eye, its mini Wardens
 #include "game/complex.h"   // 6.4 the places under the hills: bunkers, their lifts, the way between
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in

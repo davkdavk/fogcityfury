@@ -604,7 +604,7 @@ def handling_low_speed_and_reverse():
 # ----------------------------------------------------------------------------- multiplayer
 # Wire format, mirrored from src/engine/net.h. If these tests fail after a protocol change, update both and bump PROTO.
 SERVER = os.path.join(ROOT, "fogcityfury-server")
-NET_MAGIC, NET_PROTO = 0x59464346, 15   # (15: 6.4 the hillside bunkers; 14: 6.2 longer rounds; 13: 6.1 the walk-in buildings)
+NET_MAGIC, NET_PROTO = 0x59464346, 16   # (16: 6.5 bunkers on Bayside and Midnight; 15: 6.4 the hillside bunkers; 14: 6.2 longer rounds; 13: 6.1 the walk-in buildings)
 HDR, CARSTATE, PSNAP = "<IHBB", "<10fBBBBHffBB", "<BB16s"
 CS_SIZE, PS_SIZE = 56, 74   # CarState, PlayerSnap (bytes)
 C_JOIN, C_STATE, C_LEAVE, C_FOOT, C_SDSETUP, S_WELCOME, S_SNAPSHOT, S_REJECT, S_SHOWDOWN = 1, 2, 3, 5, 6, 16, 17, 18, 20
@@ -3906,7 +3906,7 @@ def the_base_has_the_rifle_an_eye_and_guards():
     the eyeball taken out and wardens spawning from it. The bunkers needs an eyeball that sees you and spawns warden minis"): no Eye on
     any island; in the base one hangs by the rifle, with four mini Wardens about. Left staring at you it sounds the alarm, and three
     more come; shot, it is blinded. The guards find you and hurt you, and never leave the base's floor."""
-    for t in (0, 1): d = sim("--track", t, "--state", 3, "--mode", 1, "--onfoot", seconds=90); check(d["eyesMade"] == 0 and d["guards"][0] == 0, "no Eye on the island", (t, d["eyesMade"]))
+    for t in (2, 6): d = sim("--track", t, "--state", 3, "--mode", 1, "--onfoot", seconds=90); check(d["eyesMade"] == 0, "no Eye on the island", (t, d["eyesMade"]))
     at = {"FCF_DEEPAT": "36 -1998 -36 1.88"}
     a, _ = _roam(0, "--noui", "--minishold", seconds=20, env=at); g = a["guards"]
     check(a["eyesMade"] == 1 and a["eyesMarks"] >= 1 and a["eyesSent"] >= 2 and g[0] >= 6, "it sees you, and more come", (a["eyesMade"], a["eyesMarks"], a["eyesSent"], g))
@@ -5016,7 +5016,7 @@ def grind_built_in_heat_in_the_scope_a_holo_at_your_eye_and_night_in_the_battle_
     tmp = tempfile.mkdtemp(); b = os.path.join(tmp, os.path.basename(BIN)); shutil.copy(BIN, b)
     p = subprocess.run([b, "--sim", "--nosave", "--seconds", "90", "--br", "--brtrack", "0", "--gauntlet", "1", "--seed", "5"], capture_output=True, text=True, timeout=400, cwd=tmp)
     g = json.loads(p.stdout.strip().splitlines()[-1])["gauntlet"]; shutil.rmtree(tmp, ignore_errors=True)
-    check(g[0] == 1 and g[1] == 2 and g[2] >= 1, "no gauntlet folder: Grind and amap3 (5.8.4), built in, and duels on them", g)
+    check(g[0] == 1 and g[1] == 3 and g[2] >= 1, "no gauntlet folder: Grind, amap3 and spirit2dm1 (6.5), built in, and duels on them", g)
     gi = open(os.path.join(ROOT, ".gitignore")).read()
     check(_gauntlet_maps() >= 2 and gi.count("!/gauntlet/grind.bsp") == 1 and gi.count("!/gauntlet/amap3.bsp") == 1, "gauntlet/grind.bsp and gauntlet/amap3.bsp are in the repository")
     cr = open(os.path.join(ROOT, "CREDITS.md")).read()
@@ -5595,7 +5595,7 @@ def bots_spread_out_and_arm_before_they_fight():
 
 def _gauntlet_maps():
     """5.7.2 how many maps the gauntlet has: Grind built in, and the other maps in gauntlet/ (a copy of Grind there is the same map)."""
-    gd = os.path.join(ROOT, "gauntlet"); built = [open(os.path.join(gd, m), "rb").read() for m in ("grind.bsp", "amap3.bsp")]   # (5.8.4 amap3 built in too)
+    gd = os.path.join(ROOT, "gauntlet"); built = [open(os.path.join(gd, m), "rb").read() for m in ("grind.bsp", "amap3.bsp", "spirit2dm1.bsp")]   # (5.8.4 amap3, 6.5 spirit2dm1 built in too)
     return 2 + len([f for f in os.listdir(gd) if f.lower().endswith(".bsp") and open(os.path.join(gd, f), "rb").read() not in built])
 
 

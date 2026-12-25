@@ -11,7 +11,7 @@ Up to 10 players race over UDP through a dedicated server. The code is in three 
 `netStartRace`, `netReact` and `netLeave` in `game.cpp` connect the client to the game's state
 machine; the lobby/join screens are in `drawHUD` and `onKey`.
 
-Protocol 15 since 6.4 (the bunkers in the hillsides change the towns): a 6.4 game and a 6.3 server do not meet.
+Protocol 16 since 6.5 (bunkers on Bayside and Midnight change those towns): a 6.5 game and a 6.4 server do not meet.
 
 ## A LAN game, from the game itself (6.3)
 
