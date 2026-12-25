@@ -623,7 +623,7 @@ static bool stocked(const Fighter& f) { int g = bestGun(f); return g > G_PISTOL 
 // nearer that goal, walks to it and drives there (kinematic: it turns toward the goal, keeps to the ground, slows for
 // turns, stops at anything solid). Out again near the goal, when someone is shooting at it or in sight close by, when
 // stuck, or at the water's edge. Offline (the host's game online) only; everyone draws the car (BrFoot::veh)
-static bool botWantsCar(const Fighter& f, const Brain& b) { return f.bot && !f.remote && f.alive && f.on && !air(f.id) && T - b.goalT < 0.5f && flatDist(f.pos, b.goal) > 170 && b.noCarT <= 0 && (b.tg < 0 || T - b.seenT > 4); }
+static bool botWantsCar(const Fighter& f, const Brain& b) { if (leadOf(f.id) >= 0) return false;   /* (6.5 not off without its partner) */ return f.bot && !f.remote && f.alive && f.on && !air(f.id) && T - b.goalT < 0.5f && flatDist(f.pos, b.goal) > 170 && b.noCarT <= 0 && (b.tg < 0 || T - b.seenT > 4); }
 static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; { Brain& b = brain[f.id]; b.carHead = v.yaw; b.carEvalT = 0; b.carRevT = 0; b.carSlowT = 0; b.carClear = 99; b.carBest = 1e9f; b.carProgT = 0; b.carRevN = 0; } botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
 static void botCarOut(Fighter& f) {
     Brain& b = brain[f.id]; int k = b.veh; b.veh = -1; b.noCarT = 12; if (k < 0 || k >= (int)vehs.size()) { f.on = true; return; }
@@ -825,7 +825,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     float need = 30; { need = std::max(need, 14 + std::max(0.0f, dNext - nextR) / 2.4f - PH.shrink * 0.35f); if (towerAt(f.pos) >= 0) need += 4 + 7 * (f.pos.y - W.twrs[towerAt(f.pos)].fy) / World::TW_F; }   // (6.1 in time for how far it is, and how many stairs: nine a match were left to the fog)
     bool soon = shrinking || PH.wait - phaseT < need, outside = dNow > zoneR - 4, needMove = mode == 0 ? (outside || (soon && dNext > nextR - 8)) : outside;
     V3 mv; static bool come[NSLOT] = {}; const int lead = leadOf(f.id); if (lead >= 0) {   // 6.5 with its partner: 20 m off (40 while it has no gun) and it comes, till it is by them
-        const float d = flatDist(f.pos, fighters[lead].pos); if (d > (armed ? 20.0f : 40.0f)) come[f.id] = true; else if (d < 8) come[f.id] = false; if (lead == 0 && air_[0].ph == P_GROUND) { mateT += dt; mateFar += d * dt; } } else if (f.id >= 0 && f.id < NSLOT) come[f.id] = false;
+        const float d = flatDist(f.pos, fighters[lead].pos); if (d > (armed ? 20.0f : 40.0f)) come[f.id] = true; else if (d < 8) come[f.id] = false; if (lead == 0 && f.alive && !gnt::in(f.id) && air_[0].ph == P_GROUND) { mateT += dt; mateFar += d * dt; } } else if (f.id >= 0 && f.id < NSLOT) come[f.id] = false;
     // 5.2.3 (the user: "The AI needs to be smarter") into cover: hit and hurt, or reloading with them near, it runs for a
     // spot out of their sight (shooting as it goes while it still sees them), crouches there till it has reloaded or got
     // its breath, then comes back out. Not again for a few seconds

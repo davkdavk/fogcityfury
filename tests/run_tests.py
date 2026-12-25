@@ -3906,7 +3906,7 @@ def the_base_has_the_rifle_an_eye_and_guards():
     the eyeball taken out and wardens spawning from it. The bunkers needs an eyeball that sees you and spawns warden minis"): no Eye on
     any island; in the base one hangs by the rifle, with four mini Wardens about. Left staring at you it sounds the alarm, and three
     more come; shot, it is blinded. The guards find you and hurt you, and never leave the base's floor."""
-    for t in (2, 6): d = sim("--track", t, "--state", 3, "--mode", 1, "--onfoot", seconds=90); check(d["eyesMade"] == 0, "no Eye on the island", (t, d["eyesMade"]))
+    for t in (2, 6): d = sim("--track", t, "--state", 3, "--mode", 1, "--onfoot", seconds=90); check(d["eyesMade"] == 0 or d["eye0"][1] < -1500, "no Eye on the island", (t, d["eyesMade"], d["eye0"]))
     at = {"FCF_DEEPAT": "36 -1998 -36 1.88"}
     a, _ = _roam(0, "--noui", "--minishold", seconds=20, env=at); g = a["guards"]
     check(a["eyesMade"] == 1 and a["eyesMarks"] >= 1 and a["eyesSent"] >= 2 and g[0] >= 6, "it sees you, and more come", (a["eyesMade"], a["eyesMarks"], a["eyesSent"], g))
