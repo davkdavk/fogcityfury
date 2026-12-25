@@ -41,7 +41,7 @@ jobs:
 
   windows:
     name: Windows client + server
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04   # (6.7 its MinGW is GCC 13: Jolt needs 11 or newer, 22.04 has 10)
     env:
       PRIVATE_MODELS_TOKEN: ${{ secrets.PRIVATE_MODELS_TOKEN }}
     steps:
