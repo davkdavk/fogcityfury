@@ -147,6 +147,8 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/q2mon.h"     // 4.6 its monsters, items and barrels, read from your own Quake 2 (their .md2 models)
 #include "game/q2water.h"   // 6.2 what moves its water, and what its water, slime and lava do to people and bots
 #include "engine/deepart.h"   // 6.4 its materials and shapes
+#include "game/q2tele.h"   // 6.5 a Quake 2 level's teleporters
+#include "game/basewatch.h"   // 6.5 who guards the base: the rifle, the eye, its mini Wardens
 #include "game/complex.h"   // 6.4 the places under the hills: bunkers, their lifts, the way between
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
@@ -408,7 +410,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)
 #ifndef FCF_GFX_XSDK
         else if (a == "--brconnect" && i + 1 < argc) { brn::wanted = true; snprintf(brn::host, sizeof brn::host, "%s", argv[++i]); } else if (a == "--brready") brn::autoReady = true; else if (a == "--brnearveh" && i + 1 < argc) br::cliNearVeh = atoi(argv[++i]);
-        else if (a == "--br") cliBr = true; else if (a == "--brnight" && i + 1 < argc) br::cliNight = atoi(argv[++i]); else if (a == "--dom") { cliBr = true; cliDom = true; } else if (a == "--gauntlet" && i + 1 < argc) gnt::setCli(atoi(argv[++i])); else if (a == "--gauntletmap" && i + 1 < argc) gnt::setMap(atoi(argv[++i])); else if (a == "--brend" && i + 1 < argc) br::endAt = (float)atof(argv[++i]); else if (a == "--brtrack" && i + 1 < argc) cliBrTrack = atoi(argv[++i]); else if (a == "--brplayers" && i + 1 < argc) br::players = std::max(1, std::min(NSLOT, atoi(argv[++i])));
+        else if (a == "--br") cliBr = true; else if (a == "--brnight" && i + 1 < argc) br::cliNight = atoi(argv[++i]); else if (a == "--duos") { cliBr = true; br::wantDuos = true; } else if (a == "--dom") { cliBr = true; cliDom = true; } else if (a == "--gauntlet" && i + 1 < argc) gnt::setCli(atoi(argv[++i])); else if (a == "--gauntletmap" && i + 1 < argc) gnt::setMap(atoi(argv[++i])); else if (a == "--brend" && i + 1 < argc) br::endAt = (float)atof(argv[++i]); else if (a == "--brtrack" && i + 1 < argc) cliBrTrack = atoi(argv[++i]); else if (a == "--brplayers" && i + 1 < argc) br::players = std::max(1, std::min(NSLOT, atoi(argv[++i])));
         else if (a == "--q2" && i + 1 < argc) { q2::dir = argv[++i]; }   // (3.9.9 your Quake 2's baseq2 folder)
         else if (a == "--q2map" && i + 1 < argc) { q2::mapName = argv[++i]; q2::mapGiven = true; }   // (3.9.9 which of its maps: base1 if not said)
         else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)
@@ -510,7 +512,7 @@ int main(int argc, char** argv) { interior::init();
         if (wxSet) { weatherOf[selTrack] = selWeather; writeSave(); } else if (cliCampD < 0) { selWeather = weatherOf[selTrack]; weather = selWeather; }   // (5.0 a campaign event keeps its own)   // remember the weather chosen for each track
         if (cliCareer >= 0) { if (cliQual > 0) career::qual[selTrack] = cliQual; career::enter(selTrack); if (cliCareer > 0) career::startRace_(std::min(cliCareer, 5) - 1); }
         if (lesson::cliAt >= 0) { lesson::begin(); const int at = std::min(lesson::cliAt, (int)lesson::END); if (at == lesson::SHOOT || at == lesson::BACKIN) { footLeaveCar(); me.ammo[G_RIFLE] = 240; fillMags(me); selectGun(me, G_RIFLE); } if (at > 0) lesson::enterStep(at); }
-        if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else br::start(cliBrTrack, getenv("FCF_BRWX") ? atoi(getenv("FCF_BRWX")) : -1); }   // (FCF_BRWX: tests, its weather)
+        if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else if (br::wantDuos) br::startDuos(cliBrTrack, getenv("FCF_BRWX") ? atoi(getenv("FCF_BRWX")) : -1); else br::start(cliBrTrack, getenv("FCF_BRWX") ? atoi(getenv("FCF_BRWX")) : -1); }   // (FCF_BRWX: tests, its weather)
         if (netWanted) { nc.skipMenus = true; player.type = selCar; player.paint = selPaint; state = NETJOIN; netConnect(); }   // --connect: straight to the server's lobby
         if (brn::wanted) { char h[96]; snprintf(h, sizeof h, "%s", brn::host); state = NETJOIN; brn::connect(h); }   // --brconnect: the battle royale server
     };

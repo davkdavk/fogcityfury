@@ -324,7 +324,7 @@ static void drawHUD() {
         if (T - codeT < 4) ui.text(Wd / 2, 470, 5, org, codeMsg, 1, clampf((4 - (T - codeT)) * 2, 0, 1), 0.15f);   // (a car's code typed)
         if (!WEBGAME && titlePage == 0) {   // 5.0 the front menu: RACING or BATTLE ROYALE, side by side
             camp::loadOnce(); char cb[96]; if (camp::won()) snprintf(cb, sizeof cb, "FOG CITY IS FREE"); else if (camp::progress()) snprintf(cb, sizeof cb, "CONTINUE: %d OF 6 DISTRICTS", camp::nTaken()); else snprintf(cb, sizeof cb, "A NEW CAMPAIGN");
-            const std::string brN = std::to_string(br::players) + " DROP IN. THE LAST ONE STANDING WINS"; const char* tt[2] = { "RACING", "BATTLE ROYALE" }; const char* s1[2] = { "ROAD, GRAVEL AND RALLY ON EVERY ISLAND", brN.c_str() }; const char* s2[2] = { cb, "THE GAUNTLET. DOMINATION. ONLINE" };
+            const std::string brN = std::to_string(br::players) + " DROP IN. THE LAST ONE STANDING WINS"; const char* tt[2] = { "RACING", "BATTLE ROYALE" }; const char* s1[2] = { "ROAD, GRAVEL AND RALLY ON EVERY ISLAND", brN.c_str() }; const char* s2[2] = { cb, "SOLO. DUOS. DOMINATION. ONLINE" };
             for (int c = 0; c < 2; c++) { const bool on = titleSel == c; const float w = 470, x = Wd / 2 + (c ? 20 : -20 - w), y = 452;
                 ui.rect(x, y, w, 150, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.6f); if (on) ui.rect(x, y + 146, w, 4, org, 1);
                 ui.text(x + w / 2, y + 22, 4.6f, on ? yel : V3(0.6f, 0.62f, 0.68f), tt[c], 1); ui.text(x + w / 2, y + 82, 2.1f, on ? white : V3(0.55f, 0.57f, 0.62f), s1[c], 1); ui.text(x + w / 2, y + 110, 2.1f, on ? (c ? V3(0.6f, 0.9f, 1) : V3(1, 0.85f, 0.3f)) : V3(0.5f, 0.52f, 0.56f), s2[c], 1); }
@@ -336,10 +336,10 @@ static void drawHUD() {
         } else if (!WEBGAME && titlePage == 3) { lesson::drawPage(Wd);   // 6.1 HOW TO PLAY
         } else if (!WEBGAME && titlePage == 2) { gnt::drawList(Wd);   // 6.0 every gauntlet map
         } else if (!WEBGAME) {   // 5.0 the battle royale's menu
-            const std::string gm = std::string("GAUNTLET MAP     ") + (brRow == 3 ? "<  " : "") + gnt::chosenName() + (brRow == 3 ? "  >" : ""); const std::string pl = "PLAY  -  YOU AND " + std::to_string(br::players - 1) + " BOTS"; const char* rows[5] = { pl.c_str(), "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", gm.c_str(), "BACK" };   // (5.8.7 the gauntlet's map)
-            ui.text(Wd / 2, 420, 4.4f, yel, "BATTLE ROYALE", 1);
-            for (int r = 0; r < 5; r++) { const bool on = brRow == r; const float y = 466 + r * 38; ui.rect(Wd / 2 - 330, y - 4, 660, 34, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.55f); ui.text(Wd / 2, y + 4, 2.6f, on ? white : V3(0.62f, 0.64f, 0.7f), rows[r], 1); }
-            if (!touchOn) ui.text(Wd / 2, 662, 2.3f, V3(0.75f, 0.8f, 0.9f), brRow == 3 ? P("ENTER: LIST EVERY MAP     LEFT / RIGHT: CHANGE IT     ESC: BACK", "{A} LIST EVERY MAP     {DPAD} CHANGE IT     {B} BACK") : P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
+            const std::string gm = std::string("GAUNTLET MAP     ") + (brRow == 4 ? "<  " : "") + gnt::chosenName() + (brRow == 4 ? "  >" : ""); const std::string pl = "PLAY  -  YOU AND " + std::to_string(br::players - 1) + " BOTS"; const char* rows[6] = { pl.c_str(), "DUOS  -  YOU AND A PARTNER, TEAMS OF TWO", "DOMINATION  -  TWO TEAMS, THREE FLAGS", "ONLINE  -  THE SERVERS", gm.c_str(), "BACK" };   // (5.8.7 the gauntlet's map)
+            ui.text(Wd / 2, 410, 4.2f, yel, "BATTLE ROYALE", 1);
+            for (int r = 0; r < 6; r++) { const bool on = brRow == r; const float y = 450 + r * 36; ui.rect(Wd / 2 - 330, y - 4, 660, 32, on ? V3(0.10f, 0.32f, 0.55f) : V3(0.03f, 0.04f, 0.07f), on ? 0.9f : 0.55f); ui.text(Wd / 2, y + 4, 2.6f, on ? white : V3(0.62f, 0.64f, 0.7f), rows[r], 1); }
+            if (!touchOn) ui.text(Wd / 2, 672, 2.3f, V3(0.75f, 0.8f, 0.9f), brRow == 4 ? P("ENTER: LIST EVERY MAP     LEFT / RIGHT: CHANGE IT     ESC: BACK", "{A} LIST EVERY MAP     {DPAD} CHANGE IT     {B} BACK") : P("UP / DOWN: CHOOSE     ENTER: GO     ESC: BACK", "{DPAD} CHOOSE     {A} GO     {B} BACK"), 1);
         }
         if (WEBGAME) { if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, 530, 5, white, P("PRESS ENTER TO RACE ONLINE", "PRESS {A} TO RACE ONLINE"), 1); }
         if (!touchOn) { if (WEBGAME) ui.text(Wd / 2, 590, 3, V3(0.5f, 0.9f, 1), P("O: ONLINE RACE        F1: OPTIONS", "{Y} ONLINE RACE        {X} OPTIONS"), 1); } if (nc.error[0]) ui.text(Wd / 2, titlePage ? 660 : 676, titlePage ? 2.5f : 2.0f, V3(1, 0.4f, 0.3f), nc.error, 1);
@@ -732,8 +732,10 @@ static void render(int fbw, int fbh) {
     // ---- shadow map ----
     // 5.2.0 what casts a shadow (and what rays can hit): the shadow map's draws, as a function so the ray tracer's instances
     // can be gathered from them ahead of the shadow pass (draws not recorded) when the ray tracing goes first
+    const bool sealed = deep::sealed(eye) && !rt::active(), below = q2Deep(eye);
     auto shadowCasters = [&](V3 focus) {
             pDepth.use(); pDepth.m4("uVP", lightVP); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
+            if (sealed) { if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0); drawCars(pDepth, false, true); drawWreckage(pDepth, false); return; }   // (6.5 shut in the base: only who is in there)
 #ifdef FCF_XENOS_CULL
             // chunked: the terrain buffer holds every level of detail; its finest level is one block (World::terrainLod0)
             if (g_rtRec && g_rtDraw && W.terrain.rtKey) g_rtDraw((const void*)(uintptr_t)W.terrain.rtKey);   // (the range draw bypasses Mesh::draw: the terrain's ray-tracing instance by hand)
@@ -775,7 +777,8 @@ static void render(int fbw, int fbh) {
         // 3.7.1 the far map: the land and everything on it (not the cars: too small to see at that range), 840 m across, its
         // middle 230 m ahead of where you look, so it reaches well past the near map's edge and a little behind you
         farOn = farFBO && !debugTop && !g_noFar && detailHigh();
-        if (farOn) { PROF("far shadow map"); gfx::gpuMark("far shadow");
+        if (farOn && (sealed || (below && !rt::active() && (frameNo & 3)))) gfx::bind(3, farTex);   // (6.5 from the base: nothing of it in sight, or through a doorway only: one frame in four)
+        else if (farOn) { PROF("far shadow map"); gfx::gpuMark("far shadow");
             V3 fl = camTgt - eye; fl.y = 0; float fll = len(fl); fl = fll > 1e-3f ? fl * (1 / fll) : V3(0, 0, 1);
             V3 fc = deep::outside(eye, eye + fl * (FAR_R * 0.55f)); fc.y = 0;
             lightVPFar = mul(ortho(-FAR_R, FAR_R, -FAR_R, FAR_R, 1, 1700), lookAt(fc + W.def->sun * 800, fc, V3(0, 1, 0)));
@@ -795,11 +798,12 @@ static void render(int fbw, int fbh) {
     // ---- dynamic environment cubemap around the player's car (2 faces per frame) ----
     static const V3 dirs[6] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} }, ups[6] = { {0,-1,0},{0,-1,0},{0,0,1},{0,0,-1},{0,-1,0},{0,-1,0} };
     V3 cc = player.pos + V3(0, 1.0f, 0); M4 CP = perspective(M_PI / 2, 1, 0.3f, 3000);
-    if (xsdkPasses >= 3) { PROF("cube map"); gfx::gpuMark("cube map");
+    static int cubeDone = 0;   // (faces drawn since the start: all six first, wherever you are)
+    if (xsdkPasses >= 3 && !(below && cubeDone >= 6)) { PROF("cube map"); gfx::gpuMark("cube map");
         gfx::use(cubeFBO, CUBE, CUBE);
-        int nf = frameNo < 4 || fixedCam || debugTop ? 6 : CUBE_FACES;
+        int nf = frameNo < 4 || cubeDone < 6 || fixedCam || debugTop ? 6 : footView() || deep::looking(eye) ? 1 : CUBE_FACES;   // (6.5 one, not two, while the base is in view through its door)
         for (int k = 0; k < nf; k++) { int face = cubeFace++ % 6; gfx::target(cubeFBO, cubeTex, face, cubeDepth); gfx::clear(true, true); envPass = true; drawScene(lookAt(cc, cc + dirs[face], ups[face]), CP, cc, false); envPass = false; }
-        gfx::mips(cubeTex);
+        cubeDone += nf; gfx::mips(cubeTex);
     }
     // ---- main view ----
     // scene -> multisampled HDR target

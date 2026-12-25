@@ -2,6 +2,22 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.4.1
+
+- **No more invisible Wardens in the base.** Mini Wardens on the grass above could punch you through the ground. Nothing on
+  the island reaches you down there now. They stop and wait while you are inside, and you can see them through the door on
+  your way out.
+- **No way out through the walls.** The base's windows were not solid, and jumping at a wall or a pillar could pull you through
+  it. Both are fixed, in the gauntlet too, and the bunkers' outer columns are solid. If you ever do end up outside, you are
+  put back in the passage.
+- **If you die in the base** you come back in its passage, not in the middle of the island.
+- **Your own base.** Put a Quake 2 format map in a folder called `base` beside the game: `base.bsp` for every island, or
+  `hilltop.bsp`, `summit.bsp`, `harbour.bsp`, `lagoon.bsp` or `twin.bsp` for one. The game finds a wall and cuts the doorway
+  itself. [How it works](PLAYING.md#the-doors-in-the-hills).
+  - Round its corners first, if you like, with the map painter (`fcf_texpaint`, Round corners): the base's panels run round a
+    curve as one sheet.
+- Plays online with 6.4.
+
 ## What's new in 6.4
 
 - **Doors in the hillsides.** Concrete bunkers stand in the hills of Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles.

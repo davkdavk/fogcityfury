@@ -216,12 +216,17 @@ The bonuses count offline. Online, everyone is equal.
 
 ### The doors in the hills
 
-Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles each have a concrete bunker or two dug into a hillside, with a lamp on a
+Every island has three concrete bunkers, dug into a hillside (on Bayside and Midnight Mile, under a mound), with a lamp on a
 mast over it. Walk up to the door and it opens. The passage behind it leads into an underground base with good guns, armour and
-medkits; the same way leads out. Where an island has two bunkers, both lead to the same base. Offline free roam only.
+medkits; the same way leads out. All three lead to the same base. Offline free roam only.
+
+**What is down there (6.5).** The sniper rifle, in a violet light: in free roam it is nowhere else. The Eye hangs in a room near it and
+looks slowly round. In its sight for two seconds, and the alarm goes: every mini Warden in the base comes for you, and up to three more.
+Shoot it (the pupil hurts most) or blow it up; another opens after 75 seconds. Four mini Wardens stand about the rifle, and see what is in
+front of them, so you can come up behind them. On your own map the rifle lies where its railgun is, or as far from the doors as it can.
 
 **Your own base (6.4.1).** Make a folder called `base` beside the game and put a Quake 2 format map in it: `base.bsp` for every
-island, or `hilltop.bsp`, `summit.bsp`, `harbour.bsp`, `lagoon.bsp`, `twin.bsp` for one. The game finds the wall for the door
+island, or `hilltop.bsp`, `bayside.bsp`, `summit.bsp`, `midnight.bsp`, `harbour.bsp`, `lagoon.bsp`, `twin.bsp` for one. The game finds the wall for the door
 itself: flat, 3 m wide and 2.5 m high, on an outside edge of the map (nothing for 7 m behind it), with 2.5 m of level floor before
 it. If there is none, it says so and uses the built-in map. The map's shape, light, lifts, doors, water, weapons and health are
 kept; its surfaces are drawn in the base's own materials, picked by the texture's name (rust, panel, conc, tread, grille,

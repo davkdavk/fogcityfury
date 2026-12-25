@@ -88,11 +88,11 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             break;
         }
         if (titlePage == 1) {   // 5.0 the battle royale's menu: a match against bots, domination, online, back
-            if (k == SDLK_UP) { brRow = (brRow + 4) % 5; blip(); } if (k == SDLK_DOWN) { brRow = (brRow + 1) % 5; blip(); }
-            if (brRow == 3 && (k == SDLK_RETURN || k == SDLK_SPACE)) { ok(); gnt::openList(); titlePage = 2; break; }   // (6.0 the whole list)
-            if (brRow == 3 && (k == SDLK_LEFT || k == SDLK_RIGHT)) { gnt::chooseMap(k == SDLK_LEFT ? -1 : 1); saveCfg(); blip(); break; }   // (5.8.7 the gauntlet's map)
-            if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_SPACE) && brRow == 4)) { blip(); titlePage = 0; break; }
-            if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
+            if (k == SDLK_UP) { brRow = (brRow + 5) % 6; blip(); } if (k == SDLK_DOWN) { brRow = (brRow + 1) % 6; blip(); }
+            if (brRow == 4 && (k == SDLK_RETURN || k == SDLK_SPACE)) { ok(); gnt::openList(); titlePage = 2; break; }   // (6.0 the whole list)
+            if (brRow == 4 && (k == SDLK_LEFT || k == SDLK_RIGHT)) { gnt::chooseMap(k == SDLK_LEFT ? -1 : 1); saveCfg(); blip(); break; }   // (5.8.7 the gauntlet's map)
+            if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_SPACE) && brRow == 5)) { blip(); titlePage = 0; break; }
+            if (k == SDLK_RETURN || k == SDLK_SPACE) { ok(); if (brRow == 0) { titlePage = 0; br::start(); } else if (brRow == 1) { titlePage = 0; br::startDuos(); } else if (brRow == 2) { titlePage = 0; br::startDom(); } else { nc.error[0] = 0; brn::error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); } }
             break;
         }
         if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) { if (!WEBGAME) { static int above = 0; if (k == SDLK_DOWN || k == SDLK_UP) { if (titleSel >= 2) titleSel = above; else { above = titleSel; titleSel = 2 + above; } } else titleSel ^= 1; blip(); } }   // (5.0 RACING or BATTLE ROYALE; 6.1 HOW TO PLAY below them)
@@ -193,7 +193,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); br::stop(); footReset(); shdSpectate = false; for (auto& f : fighters) f.remote = false; state = brn::on ? NETLOBBY : TITLE; if (!brn::on) setupCars(false); }
             else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); brn::leave(""); }
             break; }
-        if (br::on) { if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); if (br::mode == 1) br::startDom(); else br::start(); } else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); br::stop(); footReset(); state = TITLE; setupCars(false); } break; }
+        if (br::on) { if (resultsT > 2.5f && k == SDLK_RETURN) { ok(); if (br::mode == 1) br::startDom(); else if (br::duos) br::startDuos(); else br::start(); } else if (resultsT > 2.5f && k == SDLK_ESCAPE) { ok(); br::stop(); footReset(); state = TITLE; setupCars(false); } break; }
         if (netRace) {
             if (k == SDLK_ESCAPE) netLeave("");
         } else if ((k == SDLK_RETURN || k == SDLK_ESCAPE) && resultsT > 1) {
