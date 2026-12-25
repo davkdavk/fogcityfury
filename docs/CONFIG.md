@@ -61,3 +61,19 @@ static float& STARE_T = cv::f("eye_stare_time", 2.2f, 0.1f, 60, "seconds in its 
 ```
 
 Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` are for them.
+
+## New in 6.7
+
+| Name | What it does | As it comes |
+| --- | --- | --- |
+| `fx_debris` | cases and chips lying about at once (0: none) | 420 |
+| `fx_impacts` | dirt, dust and sparks where bullets land | 1 |
+| `fx_air` | dust, pollen, sparks and fireflies in the air | 1 |
+| `post_lens` | how much lasers, blasts and hot air bend the picture | 1 |
+| `rt_bunker_lamps` | how bright the bunkers' lamps are when ray traced | 3.2 |
+| `bot_view`, `bot_hearing` | how wide bots see, in degrees; how well they hear | 200, 1 |
+| `bot_hunt` | how often a battle royale bot goes to see what it heard | 0.45 |
+| `bunker_shooters` | how many Wardens fire at once | 2 |
+| `bunker_grenades`, `bunker_grenade_every` | whether they throw them; seconds between | 1, 11 |
+| `bunker_search_time` | how long they look for you, in seconds | 26 |
+| `warden_spool`, `warden_chain_rate`, `warden_chain_damage` | their chainguns: seconds to spin up, seconds a round, damage | 0.5, 0.065, 0.4 |

@@ -55,7 +55,13 @@ jobs:
           python3 tools/bake_models.py /tmp/fcf-private/models/jetski.zip
           rm -rf /tmp/fcf-private
       - name: Install MinGW-w64
-        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64 libvulkan-dev   # (3.9.7 the Vulkan headers: ray tracing in the Windows build too)
+        # (3.9.7 the Vulkan headers: ray tracing in the Windows build too; 6.7 it hung 28 minutes for 6.6: given up on after 4, three goes)
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sh -c 'sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y g++-mingw-w64-x86-64 libvulkan-dev' && exit 0
+            sudo pkill -9 apt-get || true; sleep 5; sudo dpkg --configure -a || true
+          done
+          exit 1
       - name: Fetch SDL2 development libraries for MinGW
         run: |
           mkdir -p third_party

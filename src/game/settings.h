@@ -25,7 +25,7 @@ static const bool padOnly = false; static bool padUI = false;
 #endif
 static const char* P(const char* key, const char* pad) { return padUI ? pad : key; }
 static float logoT = -1; static bool noLogo = false;                                   // seconds into the logo; < 0 when it isn't showing
-static const float LOGO_LEN = 4.6f;
+static const float LOGO_LEN = 4.6f, CREDITS_LEN = 9.0f;   // (6.7 the credits after it: hud.h drawCredits)
 static void logoSounds(float t0, float t1) {
     auto at = [&](float t) { return t0 < t && t1 >= t; };
     if (at(0.02f)) tone(2600, 1.5f, 0.16f, 1, -1500);                                        // the whoosh in

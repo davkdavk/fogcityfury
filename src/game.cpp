@@ -83,6 +83,8 @@ static int aiPasses = 0; static float aiHeadErr = 0, aiLatMax = 0; static long a
 #include "base/watersim.h"   // 3.6.10.3 the sea's ripples simulated on the graphics card (HIGH, OpenGL 4.x)
 namespace q2mon { static void step(float dt); static void draw(const M4& VP, V3 cam); static int count(); static bool alive(int k); static bool isFoe(int k); static V3 posOf(int k); static float midOf(int k); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& k); static void hurt(int k, float dmg, V3 dir, bool mine); static void blastAt(V3 p, float r, float dmg); }   // (4.6 q2mon.h: Quake 2's monsters, items and barrels)
 static void physBlast(V3 p, float r); static bool physHitLine(V3 o, V3 d, float maxT, float& t, float dmg);   // (physobj.h)
+#include "game/warp.h"   // 6.7 bent air: lasers, blasts, hot barrels
+#include "engine/rigid.h"   // 6.7 rigid bodies (Jolt Physics, in a library of its own)
 #include "actors/combat.h"   // wreckage and debris, crates, shields, the multiplayer race start and leave, splashes, explosions, rockets
 #include "game/events.h"   // the race director: scripted events from a track's event file
 #include "game/collapse.h"   // buildings that come down (a rocket aimed at one, or an event's cue)
@@ -154,6 +156,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/complex.h"   // 6.4 the places under the hills: bunkers, their lifts, the way between
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
+#include "game/debris.h"   // 6.7 cases, chips, dirt, and what hangs in the air
 #include "game/glass.h"   // 6.2 the towers' glass, that smashes
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)
@@ -810,7 +813,7 @@ int main(int argc, char** argv) { interior::init();
         for (const plat::Event& e : evs) {
             if (e.type == plat::EV_QUIT) quit = true;
             if (con::event(e)) continue;   // (6.6)
-            if (logoT >= 0 && (e.type == plat::EV_KEY_DOWN || e.type == plat::EV_PAD_DOWN || e.type == plat::EV_FINGER_DOWN || e.type == plat::EV_MOUSE_DOWN)) { logoT = -1; continue; }   // skip the logo
+            if (logoT >= 0 && (e.type == plat::EV_KEY_DOWN || e.type == plat::EV_PAD_DOWN || e.type == plat::EV_FINGER_DOWN || e.type == plat::EV_MOUSE_DOWN)) { logoT = logoT < LOGO_LEN ? LOGO_LEN : -1; continue; }   // skip the logo; again, the credits (6.7)
             if (e.type == plat::EV_KEY_DOWN && !e.repeat) {
                 if (!padOnly) padUI = false; handleKey(e.key, e.scancode);
             }

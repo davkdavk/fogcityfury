@@ -68,7 +68,7 @@ static bool spawnOne(V3& where, bool next) {
 static int place(V3 p) {   // one stood at p, facing you; its slot, or -1
     int k = -1; for (int i = 1; i < NSLOT; i++) if (!fighters[i].on) { k = i; break; } if (k < 0) return -1;
     Fighter& f = fighters[k]; V3 a = avatarPos();
-    footSpawn(f, k, p, atan2f(a.x - p.x, a.z - p.z)); f.bot = true; f.mini = true; f.name = "MINI WARDEN"; f.paint = k % 2; f.hp = 70; f.gun = G_PISTOL; f.strafe = k % 2 ? 1.0f : -1.0f;
+    footSpawn(f, k, p, atan2f(a.x - p.x, a.z - p.z)); f.bot = true; f.mini = true; f.name = "MINI WARDEN"; f.paint = k % 2; f.hp = 70; f.gun = G_CHAIN; f.strafe = k % 2 ? 1.0f : -1.0f;
     counted[k] = false; rammed[k] = false; uid[k] = uidNext++; if (!uidNext) uidNext = 1; remoteTgt[k] = -1; spawned++;
     for (int j = 0; j < 24; j++) spawn(p + V3(0, 0.4f, 0), V3(grng.r(-6, 6), grng.r(1, 7), grng.r(-6, 6)), 0.7f, 0.25f, 0.6f, V3(0.75f, 0.70f, 0.62f), 0.7f, 0, -6);   // the dust of its landing
     sfx(p, 90, 0.5f, 0.9f, 0, -30); return k;
@@ -113,12 +113,15 @@ static FootIn think(Fighter& f, float dt) {
         }
     }
     if (onFoot) {   // you on foot: it fights hand to hand, like you have to. It rushes in, punches, and sidesteps now and then
+        if (!remote && f.id % 3 != 0 && bestGun(me) != G_FISTS && d > 3.0f && tgtAlive(0)) {   // 6.7 (the user: "The need to use their chainguns") you have a gun, so it uses its own: two in three hold off at 10 to 22 m and shoot; the third still comes for you with its fists
+            f.gun = G_CHAIN; const bool see = d < 60 && canSee(eye, tp + V3(0, 1.2f, 0), true); f.target = see ? 0 : -1; const V3 fw = V3(tp.x - f.pos.x, 0, tp.z - f.pos.z) * (1 / std::max(d, 0.01f)), sd(fw.z, 0, -fw.x);
+            V3 mv = !see || d > 22 ? fw : d < 10 ? fw * -0.7f + sd * (f.strafe * 0.5f) : sd * (f.strafe * 0.6f); if (f.sideT > 0) mv = sd * f.strafe; f.burstT += dt; in.fire = see && f.aimT > 0.5f && fmodf(f.burstT + f.id * 0.9f, 3.4f) < 1.3f; in.mx = mv.x; in.mz = mv.z; in.sprint = !see && d > 14; f.wantMove = true; return in; }
         f.gun = G_FISTS; f.target = !remote && d < 4 && tgtAlive(0) ? 0 : -1; if (remote && d < 2.4f) f.yaw = atan2f(tp.x - f.pos.x, tp.z - f.pos.z);   // (another player: it swings at them; their game takes the hit)
         V3 to(tp.x - f.pos.x, 0, tp.z - f.pos.z); to = to * (1 / std::max(d, 0.01f)); V3 side(to.z, 0, -to.x);
         V3 mv = d > 1.4f ? to : V3(); if (f.sideT > 0 || (d < 3 && fmodf(f.burstT, 3.0f) > 2.4f)) mv = mv + side * f.strafe;
         f.burstT += dt; in.mx = mv.x; in.mz = mv.z; in.sprint = d > 8; in.fire = d < 2.1f; f.wantMove = true; return in;
     }
-    f.gun = G_PISTOL; int tg = FT_CAR; f.target = !remote && d < 75 && tgtAlive(tg) && canSee(eye, tgtPos(tg), false) ? tg : -1;   // you in the car: it shoots at the car
+    f.gun = G_CHAIN; int tg = FT_CAR; f.target = !remote && d < 75 && tgtAlive(tg) && canSee(eye, tgtPos(tg), false) ? tg : -1;   // you in the car: it shoots at the car
     bool shootRemote = remote && d < 75 && canSee(eye, tp + V3(0, 0.8f, 0), false); if (shootRemote) f.yaw = atan2f(tp.x - f.pos.x, tp.z - f.pos.z);   // (another player's car: their game decides if it hit)
     V3 to(tp.x - f.pos.x, 0, tp.z - f.pos.z); to = to * (1 / std::max(d, 0.01f)); V3 side(to.z, 0, -to.x);
     V3 mv = d > 24 ? to : d < 9 ? to * -0.7f + side * (f.strafe * 0.6f) : side * f.strafe; if (f.sideT > 0) mv = side * f.strafe;
@@ -252,6 +255,19 @@ static void hud(float x, float y) {
         snprintf(b, sizeof b, "NEXT: %s", PERKS[l].name); ui.text(x + 286, y + 52, 1.8f, V3(0.75f, 0.8f, 0.9f), b, 2); }
 }
 }   // namespace mini
+// 6.7 (the user: "have narrower laser sights") each one's sight: a hair of red light along its barrels while it has somebody, or somewhere, to
+// shoot at, to whatever it falls on. Drawn with the particles (scene.h)
+namespace mini {
+static bool sighting(const Fighter& f) { return f.on && f.mini && f.alive && f.gun == G_CHAIN && f.id > 0 && f.id < NSLOT && (f.target >= 0 || suppT[f.id] > T || spool[f.id] > 0.3f); }
+static bool fxOn() { for (const Fighter& f : fighters) if (sighting(f)) return true; return false; }
+static void fxQuads(std::vector<float>& pv, V3 R, V3 U, V3 cam) {
+    static const float cu[6] = { -1, 1, 1, -1, 1, -1 }, cv_[6] = { -1, -1, 1, -1, 1, 1 }; auto put = [&](V3 c, V3 a, V3 b, bool streak, V3 col, float al) { for (int k = 0; k < 6; k++) { const V3 q = c + a * cu[k] + b * cv_[k]; const float d[11] = { q.x, q.y, q.z, cu[k], streak ? 0.0f : cv_[k], col.x, col.y, col.z, al, 0.37f, 1 }; pv.insert(pv.end(), d, d + 11); } };
+    for (const Fighter& f : fighters) { if (!sighting(f) || len(f.pos - cam) > 90) continue; const V3 a = mech::miniMuzzle(f.pos, f.yaw, f.stride, f.run, f.aim, f.id, T);
+        V3 to = f.target >= 0 ? tgtPos(f.target) + V3(0.10f * sinf(T * 1.7f + f.id), 0.08f * sinf(T * 2.3f + f.id * 2), 0.10f * cosf(T * 1.9f + f.id)) : suppT[f.id] > T ? suppAt[f.id] : a + yawDir(f.yaw) * 30; V3 d = to - a; float L = len(d); if (L < 0.3f) continue; d = d * (1 / L);
+        const float reach = f.target >= 0 ? L : 60.0f; L = q2Deep(a) ? W.ctRay(a, d, reach) : std::min(rayWorld(a, d, reach, true), W.ctRay(a, d, reach)); const V3 b = a + d * L; const float hot = 0.55f + 0.45f * spool[f.id]; const V3 col = V3(2.6f, 0.08f, 0.05f) * hot;
+        const int N = std::clamp((int)(L / 3) + 1, 1, 12); for (int s = 0; s < N; s++) { const V3 p0 = a + d * (L * s / N), p1 = a + d * (L * (s + 1) / N), mid = (p0 + p1) * 0.5f, F = norm(mid - cam); put(mid, norm(cross(d, F)) * std::max(0.003f, len(mid - cam) * 0.00055f), (p1 - p0) * 0.5f, true, col, 0.6f); }
+        const float ds = std::max(0.022f, len(b - cam) * 0.0020f); put(b - d * 0.02f, R * ds, U * ds, false, col * 1.7f, 0.9f); } }
+}
 static void miniReset() { mini::reset(); }
 // 2.6.3: a rocket of ours near mini Wardens (free roam's, and those that jetted off a roof): it goes off, and the burst
 // hurts every one near it (a direct hit takes one down)

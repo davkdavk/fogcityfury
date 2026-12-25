@@ -88,27 +88,22 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.6
+## What's new in 6.7
 
-- **Three bunkers, three maps.** Every bunker on an island now has a map of its own behind it: amap3, spirit2dm1 and Grind. Each has
-  its own sniper rifle, guards and Eye.
-  - amap3 you still walk straight into. The bigger maps have a lift down.
-- **Bunkers in battle royale.** They are locked, and some crates have a key. One key opens all three, and shows them on your map. Sniper
-  Wardens always drop one. The ring still closes on you down there. Offline, solo and duos.
-- **Forests, and bigger trees.** Small woods of coast redwoods, oaks and birches stand on open ground outside the towns, with
-  ferns under them. Windows and Linux only.
-- **Settings in files, and a console.** Press `~`. About a hundred numbers can be changed there or in the `config` folder, and changes to a
-  file show at once. `maps.cfg` says which map is behind each bunker and which are in the gauntlet. See
-  [docs/CONFIG.md](docs/CONFIG.md).
-  - Type HJBGOD in free roam for god mode, or HJBALLSTUFF for that and everything you can carry.
-- **Career and Champ are gone** from the track screen. Your level and its points are kept.
-- **Fixed:**
-  - A bunker door on Hilltop Heights, and others, looked like solid wall.
-  - In spirit2dm1 the stairs sent you back to the door, ledges would not let you walk off, and unseen walls stood in the way.
-  - Coming out of a bunker, your car, the fog and the rain appeared only at the door.
-  - The space race, the portal and your car could be set off from the bunker under them.
-  - On the water tracks' choosing screens, cars stood on the sea bed.
-- **Online:** 6.6 plays with 6.5.
+- **Real physics for brass and rubble** (Jolt Physics). Every gun throws out its cases. They bounce, ring, roll and pile up, and they
+  scatter when you walk through them or a blast goes off. Bullets knock chips off walls and clods out of the ground.
+- **Many more particles.** What a bullet kicks up depends on what it hits: earth, sand, snow, stone or metal. Blasts throw dirt.
+  Dust hangs under the bunkers' lamps, and now and then a lamp spits sparks. There is pollen by day and there are fireflies by night.
+- **Bent air.** The sniper's laser bends the picture round its beam, blasts send out a ring, and hot barrels and nitro shimmer.
+- **Ray traced light in the bunkers.** Every lamp casts real shadows and its light comes back off the walls. It needs a card that
+  traces, with ray tracing on in the options. Without one, the bunkers look as they did.
+- **Wardens fight as a squad.** The bunkers' mini Wardens keep your head down, move from cover to cover, come round the side, throw
+  grenades and talk on the radio. Lose them and they search for you.
+  - They use their chainguns, here and in town. The barrels spin up first, so you get a warning.
+  - Their lasers and the sniper Wardens' are hair thin.
+- **Bots see and hear.** They see what is in front of them and hear guns and footsteps. Crouch to creep up on one.
+- **Credits** after the start-up logo: who made what the game stands on. A key skips each.
+- **Online:** 6.7 plays with 6.6 and 6.5. Cases, chips and the new light are for Windows and Linux only.
 
 ## For developers and AI models
 

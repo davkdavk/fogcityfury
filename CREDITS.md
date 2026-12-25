@@ -19,6 +19,9 @@ software under the GNU General Public License, version 3 or (at your option) any
 | Gauntlet map textures (5.8.5) | drawn in code by [src/engine/q2tex.h](src/engine/q2tex.h), and [tools/texturize](tools/texturize/fcf_texturize.cpp) to give a map them: our own, nothing of id's | GPL-3.0 (with the game) |
 | The Free Firearm Sound Library, by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney | the guns' shots (5.8.3): [sounds/README.md](sounds/README.md), src/data/sounds_fx.h | CC0 |
 | 150 Combat Sound Effects (untamedpixels, gathering Kenney, CoMiGo, Kronbits and lentikula) | explosions, punches, glass, a squelch, sparks, the goggles' charge, a medkit's heal (5.8.3): [sounds/README.md](sounds/README.md), src/data/sounds_fx.h | CC0 |
+| [eSpeak NG](https://github.com/espeak-ng/espeak-ng) | the mini Wardens' radio voices (6.7): spoken with it by [tools/sounds/fcf_wardenvoice.py](tools/sounds/fcf_wardenvoice.py), then roughened, into src/data/sounds_voice.h. The program is not shipped | GPL-3.0 or later |
+| "Eyeball Monster" by Nate_003 | the Eye: see [models/eyeball/README.md](models/eyeball/README.md) | as said there |
+| Free CC0 Guns & Explosives Pack by 3dmodelscc0 | the guns: see [models/guns/README.md](models/guns/README.md) | CC0 |
 
 Everything else (the cars, the racer, the Wardens, the towns, the sound and the music) is made by the game's own code.
 
@@ -29,6 +32,9 @@ Code brought in, with its authors, where it came from, its licence and what was 
 | Project | Authors | Where it is | Licence | What was changed |
 | --- | --- | --- | --- | --- |
 | [Recast & Detour](https://github.com/recastnavigation/recastnavigation) (commit 9f4ce64, 2026-02-27) | Mikko Mononen and contributors | `third_party/recastnavigation/` (used by `src/actors/nav.h` through `src/engine/nav_lib.h`) | zlib ([License.txt](third_party/recastnavigation/License.txt)) | The files are unchanged; `Recast/` and `Detour/` Include and Source are laid flat in one folder. `nav_lib.h` renames a few file-local helpers while it reads them into the game's one translation unit. |
+| [Jolt Physics](https://github.com/jrouwe/JoltPhysics) (5.7.0) | Jorrit Rouwe | `third_party/jolt/` (used by `src/engine/rigid.cpp`): cases, chips and dirt | MIT ([LICENSE](third_party/jolt/LICENSE)) | Nothing: the library's own folder, as it is |
+| [minimp3](https://github.com/lieff/minimp3) | lieff | `third_party/minimp3/`: your own music | CC0 1.0 | Nothing |
+| [stb_image](https://github.com/nothings/stb) | Sean Barrett and contributors | `third_party/stb_image.h`: reading pictures | public domain or MIT | Nothing |
 | [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) bot AI (`code/game/ai_dmq3.c`, `ai_dmnet.c`) | Id Software, Inc. (1999-2005) | `src/game/showdown.h`: `q3Aggression`, `q3AttackMove`, `q3CheckAttack` and the fight nodes in `botThink` | GPL v2 or later | Adapted, not copied whole: `BotAggression`, `BotAttackMove`, `BotCheckAttack` and the Battle_Fight / Chase / Retreat / NBG nodes rewritten for this game's fighters, guns, metres and step rate; Quake's area system is replaced by Detour paths. |
 
 The small behaviour tree in `src/engine/bt.h` is our own; its selector and sequence nodes follow the shape of

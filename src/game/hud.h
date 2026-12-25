@@ -112,6 +112,25 @@ static void drawLogo(float t) {
     else if (t < 0.25f) ui.rect(0, 0, W, H, V3(0, 0, 0), 1 - t / 0.25f);                                     // fade in
 }
 
+// 6.7 (the user: "Can we have a splash screen after HJB Enterprisez crediting the relevant sources and developers"): who made what
+// the game stands on, after the logo. A name, then who, then what for. CREDITS.md has them all with their licences: a new source goes in both
+static void drawCredits(float t) {
+    struct C { const char *what, *who, *use; };
+    static const C CODE[] = { { "SDL", "SAM LANTINGA AND CONTRIBUTORS", "WINDOWS, INPUT AND SOUND" }, { "JOLT PHYSICS", "JORRIT ROUWE", "BULLET CASES, RUBBLE AND DIRT" }, { "RECAST & DETOUR", "MIKKO MONONEN AND CONTRIBUTORS", "HOW BOTS FIND THEIR WAY" },
+        { "QUAKE III ARENA BOT AI", "ID SOFTWARE", "HOW BOTS CHOOSE THEIR FIGHTS" }, { "XSDK", "MENA / XENOSWORKS", "THE XBOX 360 BUILD" }, { "MINIMP3", "LIEFF", "YOUR OWN MUSIC" }, { "STB_IMAGE", "SEAN BARRETT", "READING PICTURES" }, { "ESPEAK NG", "THE ESPEAK NG PROJECT", "THE WARDENS' RADIO VOICES" } };
+    static const C ART[] = { { "UNIVERSAL ANIMATION LIBRARY", "QUATERNIUS", "EVERYONE ON FOOT" }, { "GRIND", "HEADSHOT", "GAUNTLET MAP" }, { "SPIRIT2DM1", "TIM \"SPIRIT\" SCHAEFER", "BUNKER AND GAUNTLET MAP" }, { "EYEBALL MONSTER", "NATE_003", "THE EYE" },
+        { "DOLPHIN, CC-BY 3.0", "TARNYLOO", "THE DOLPHINS" }, { "GUNS AND EXPLOSIVES", "3DMODELSCC0", "THE GUNS" }, { "FREE FIREARM SOUND LIBRARY", "B. JASZCZAK, B. NELSON, K. HERAS, M. NANNEY", "GUNSHOTS" }, { "150 COMBAT SOUNDS", "UNTAMEDPIXELS, KENNEY, COMIGO, KRONBITS, LENTIKULA", "BLASTS AND PUNCHES" } };
+    const float Wd = ui.W, H = ui.H; auto ease = [](float x) { x = clampf(x, 0, 1); return 1 - (1 - x) * (1 - x) * (1 - x); };
+    for (int i = 0; i < 24; i++) { const float k = i / 23.0f; ui.rect(0, H * i / 24, Wd, H / 24 + 1, V3(0.02f + 0.05f * (1 - k), 0.03f + 0.07f * (1 - k), 0.10f + 0.16f * (1 - k)), 1); }   // (the logo's own sky)
+    const V3 gold(1.0f, 0.78f, 0.28f), white(0.94f, 0.96f, 1.0f), soft(0.66f, 0.73f, 0.88f); const float in = ease(t / 0.5f), L = Wd / 2 - 560, R = Wd / 2 + 40;
+    ui.text(L, 44, 5.0f, gold, "FOG CITY FURY", 0, in); ui.text(L, 96, 2.4f, white, "MADE BY DAVE (DAVKDAVK), WITH THE WORK OF THESE PEOPLE", 0, in);
+    auto column = [&](const C* c, int n, float x, float t0) { for (int i = 0; i < n; i++) { const float a = ease((t - t0 - i * 0.09f) / 0.45f); if (a <= 0) continue; const float y = 156 + i * 62 + (1 - a) * 14; ui.rect(x, y + 1, 3, 44, gold, 0.85f * a);
+        ui.text(x + 14, y, 2.6f, white, c[i].what, 0, a); const float w = ui.textW(c[i].who, 2.0f); ui.text(x + 14, y + 26, 2.0f, gold, c[i].who, 0, a); const float room = 520 - w - 28; const float s2 = std::min(2.0f, 2.0f * room / std::max(1.0f, ui.textW(c[i].use, 2.0f))); if (s2 > 1.75f) ui.text(x + 14 + w + 14, y + 26 + (2.0f - s2) * 3, s2, soft, c[i].use, 0, a); else ui.text(x + 14 + ui.textW(c[i].what, 2.6f) + 14, y + 4, 2.0f, soft, c[i].use, 0, a); } };
+    column(CODE, 8, L, 0.35f); column(ART, 8, R, 0.75f);
+    const float e = ease((t - 1.6f) / 0.5f); ui.text(L, H - 52, 2.0f, soft, "FREE SOFTWARE UNDER THE GNU GPL, VERSION 3. EVERY SOURCE AND ITS LICENCE: CREDITS.MD", 0, e); if (t > 1.6f) ui.text(Wd / 2 + 560, H - 52, 2.0f, white, P("ANY KEY: GO ON", "{A} GO ON"), 2, e * (0.65f + 0.35f * sinf(t * 3)));
+    if (t < 0.3f) ui.rect(0, 0, Wd, H, V3(0, 0, 0), 1 - t / 0.3f); else if (t > CREDITS_LEN - 0.5f) ui.rect(0, 0, Wd, H, V3(0, 0, 0), clampf((t - (CREDITS_LEN - 0.5f)) / 0.5f, 0, 1));
+}
+
 // the vote preview's road shape: Catmull-Rom over the control points (the editor's ed::spline is PC-only)
 static void voteSpline(const TrackDef& d, std::vector<V3>& out, int per) {
     out.clear(); int m = (int)d.ctrl.size() / 2; if (m < 3) return;
@@ -627,13 +646,15 @@ static bool rtTracePass(const M4& P, const M4& V, V3 eye, int rw, int rh) {
     bool on = false;
     if (!debugTop && rt::beginGbuffer(rw, rh)) { PROF("ray tracing"); gfx::gpuMark("ray tracing");
         M4 VPg = mul(P, V); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true);
-        pGbuf.use(); pGbuf.m4("uVP", VPg); pGbuf.m4("uModel", ident()); pGbuf.v3("uCamPos", eye); fall::setHide(pGbuf);
+        pGbuf.use(); pGbuf.m4("uVP", VPg); pGbuf.m4("uModel", ident()); pGbuf.v3("uCamPos", eye); fall::setHide(pGbuf); const bool under = q2Deep(eye) && q2::loaded;   // (6.7 in a bunker or the gauntlet: that level, and nothing of the island 2 km up)
+        if (under) { if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0); q2::rtCast(pGbuf); deep::shadow(pGbuf, eye); } else {
 #ifdef FCF_XENOS_CULL
         gfx::drawMeshRange(W.terrain.buf, W.terrainLod0.first, W.terrainLod0.count); W.props.draw(); W.smallProps.draw();   // (the finest ground block, not every LOD stacked)
 #else
         W.terrain.draw(); W.props.draw();
 #endif
-        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); trees::draw(pGbuf, eye, &VPg, trees::SHADOW); deep::shadow(pGbuf, eye); if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
+        W.shopIn.draw(); drawFacade(eye, 280.0f); tws::draw(1, eye, 2000.0f, &VPg); trees::draw(pGbuf, eye, &VPg, trees::SHADOW); deep::shadow(pGbuf, eye); }
+        if (pGbuf.has("uHideN")) pGbuf.f1("uHideN", 0);
         drawCars(pGbuf, false, playerCarDrawn()); drawWreckage(pGbuf, false);   // (3.7.4 what the screen draws: in the bonnet view the car, drawn here round the camera, hid the whole road from the trace)
         { float hb[24]; int hn = fall::hideFloats(hb); rt::setHide(hb, hn); }   // (3.7.1 a fallen building casts no traced shadow)
         rtFeed(eye); rt::trace(VPg, eye, W.def->sun); on = rt::active(); rtScrW = (float)rw; rtScrH = (float)rh; if (on) rtFrames++;
@@ -653,7 +674,7 @@ static void render(int fbw, int fbh) {
     float asp = fbw / (float)fbh, fov = 62; V3 eye, upv(0, 1, 0); bool chase = false;
     if (logoT >= 0) {   // the start-up logo replaces the whole frame: no world drawn behind it
         gfx::use(0, fbw, fbh); gfx::clear(true, true); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA);
-        ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawLogo(logoT); ui.flush(pUI);
+        ui.H = 720; ui.W = 720 * asp; uiW = ui.W; if (logoT < LOGO_LEN) drawLogo(logoT); else drawCredits(logoT - LOGO_LEN); ui.flush(pUI);
         gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); return;
     }
     V3 f(sinf(player.yaw), 0, cosf(player.yaw));
@@ -732,6 +753,7 @@ static void render(int fbw, int fbh) {
     const bool sealed = deep::sealed(eye) && !rt::active(), below = q2Deep(eye);
     auto shadowCasters = [&](V3 focus) {
             pDepth.use(); pDepth.m4("uVP", lightVP); pDepth.m4("uModel", ident()); fall::setHide(pDepth);
+            if (below && g_rtRec) { if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0); q2::rtCast(pDepth); deep::shadow(pDepth, eye); if (deep::sealed(eye)) { drawCars(pDepth, false, true); drawWreckage(pDepth, false); return; } fall::setHide(pDepth); }   // (6.7 rays hit the level you are in; and the island only if you can see out to it)
             if (sealed) { if (pDepth.has("uHideN")) pDepth.f1("uHideN", 0); drawCars(pDepth, false, true); drawWreckage(pDepth, false); return; }   // (6.5 shut in the base: only who is in there)
 #ifdef FCF_XENOS_CULL
             // chunked: the terrain buffer holds every level of detail; its finest level is one block (World::terrainLod0)
@@ -870,7 +892,7 @@ static void render(int fbw, int fbh) {
     gfx::resolve(sceneFBO, resFBO, rw, rh);
     bool haveDep = false;
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
-    if (gl4on && camDepFBO && (optMB || optDof || volOn || kit::heatOut)) {   // (5.8.0 and the IR goggles' cone, found in the world from the depth)
+    if (gl4on && camDepFBO && (optMB || optDof || volOn || kit::heatOut || !warp::all.empty())) {   // (5.8.0 and the IR goggles' cone, found in the world from the depth)
         copyDepth(sceneFBO, camDepFBO, rw, rh); haveDep = true; }   // (3.6.10.56)
 #endif
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
@@ -907,6 +929,7 @@ static void render(int fbw, int fbh) {
         pPost.f1("uDof", dofK * 0.12f); pPost.f1("uFocus", len(fo - eye)); prevVP = VP; prevEye = eye;
     }
     pPost.f1("uThermal", kit::thermalView && (kit::cliHeat || me.on && me.alive) ? kit::thermalK : 0.0f); { V3 hc = kit::heatCentre(); pPost.v3("uHeat", V3(hc.x, hc.y, kit::heatR())); } { const float d = kit::VM_EYE + 0.0215f, s = P.m[5] * 0.5f / d; pPost.f1("uIRK", haveDep ? kit::irK : 0.0f); pPost.f1("uAmbT", kit::ambT); pPost.f1("uSeaOn", W.space ? 0.0f : 1.0f); pPost.f1("uSeaY", seaY(eye.x, eye.z, T, W.seaAmp(eye.x, eye.z))); pPost.v4("uIRApex", kit::irApex.x, kit::irApex.y, kit::irApex.z, kit::IR_RANGE); pPost.v4("uIRDir", kit::irDir.x, kit::irDir.y, kit::irDir.z, kit::IR_COS); pPost.f1("uHoloK", kit::holoK); pPost.v4("uHolo", 0.5f, 0.5f, kit::HOLO_HW * s, kit::HOLO_HH * s); }   // (5.7.2 the window of the holo at your eye, from the projection: its glass at the front of the hood)   // (5.7.0 the IR scope's heat)
+    warp::send(pPost, V, P, (float)fbw / std::max(1, fbh));   // 6.7
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
     if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); con::draw(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }

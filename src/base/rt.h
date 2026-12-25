@@ -37,6 +37,7 @@ inline void setLights(const float*, int) {}               // 3.7 this frame's li
 inline void setSky(V3, V3) {}
 inline int features() { return 0; }                     // 1 the lamps', neon's and headlights' light traced, 2 the bounce
 inline void setHide(const float*, int) {}               // 3.7.1 the fallen buildings' lots (collapse.h hideFloats): rays pass what stood there
+inline void setDeep(bool) {}                             // 6.7 in a bunker's level
 inline void setNight(bool) {}                           // 3.7.2 the fog's traced light: the lamps' and beams' (night) or the sun's
 inline bool bindLit(int) { return false; }               // 3.7.2 binds the traced light image (a: the fog's) to a unit
 inline void setSea(bool, float) {}                     // 3.7.1 the sea's level (the tide), or no sea

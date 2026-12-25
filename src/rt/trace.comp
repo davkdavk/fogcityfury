@@ -167,7 +167,7 @@ vec3 traceLights(vec3 o, vec3 n, uint seed) {
 }
 // the bounce: one ray into the hemisphere; what it meets is lit by the sun (if that sees it), the sky and its own glow, and
 // that light comes back coloured by it. Cosine-weighted, so the irradiance is pi times what is seen, the pi folded in
-vec3 traceBounce(vec3 o, vec3 N, vec2 s) {
+vec3 traceBounce(vec3 o, vec3 N, vec2 s, uint seed) {
     vec3 nt, nb; basis(N, nt, nb);
     float a = s.x * 6.2831853, rr = sqrt(s.y);
     vec3 D = normalize(nt * (cos(a) * rr) + nb * (sin(a) * rr) + N * sqrt(max(0.0, 1.0 - s.y)));
@@ -183,6 +183,7 @@ vec3 traceBounce(vec3 o, vec3 N, vec2 s) {
     vec3 h = o + D * rayQueryGetIntersectionTEXT(q, true) + nh * 0.05;
     float ndl = dot(nh, pc.sun.xyz), sunL = ndl > 0.0 && !blocked(h, pc.sun.xyz, pc.prm.x) ? ndl : 0.0;
     vec3 e = alb * (pc.sunCol.rgb * sunL + pc.sky.rgb * (0.6 + 0.4 * nh.y));
+    if ((pc.frm.w & 32u) != 0u) e += alb * min(traceLights(h, nh, hashU(seed ^ 0x51ED270Bu)), vec3(3.0));   // 6.7 under the ground there is no sun: what a wall sends on is the lamps' light
     return min(e, vec3(4.0));   // (a firefly's worth at most)
 }
 
@@ -257,7 +258,7 @@ void main() {
     vec3 lit = vec3(0.0);
     if ((pc.frm.w & 1u) != 0u) lit += traceLights(o, N, seed);
     vec4 bn = vec4(0.0);
-    if ((pc.frm.w & 2u) != 0u && uint((pix.x & 1) + 2 * (pix.y & 1)) == (pc.frm.x & 3u)) bn = vec4(traceBounce(o, N, fract(r + vec2(0.7548777, 0.5698403))), 1.0);
+    if ((pc.frm.w & 2u) != 0u && uint((pix.x & 1) + 2 * (pix.y & 1)) == (pc.frm.x & 3u)) bn = vec4(traceBounce(o, N, fract(r + vec2(0.7548777, 0.5698403)), seed), 1.0);
     imageStore(oRawB, pix, bn);
     imageStore(oLit, pix, vec4(lit, fog));
     imageStore(oRefr, pix, (pc.frm.w & 4u) != 0u ? traceRefr(P.xyz) : vec4(0.0, 0.0, 0.0, -1.0));

@@ -3898,11 +3898,41 @@ def the_base_has_the_rifle_an_eye_and_guards():
     any island; in the base one hangs by the rifle, with four mini Wardens about. Left staring at you it sounds the alarm, and three
     more come; shot, it is blinded. The guards find you and hurt you, and never leave the base's floor."""
     for t in (2, 6): d = sim("--track", t, "--state", 3, "--mode", 1, "--onfoot", seconds=90); check(d["eyesMade"] == 0 or d["eye0"][1] < -1500, "no Eye on the island", (t, d["eyesMade"], d["eye0"]))
-    at = {"FCF_DEEPAT": "36 -1998 -36 1.88"}
+    at = {"FCF_DEEPAT": "36 -2598 -36 1.88"}
     a, _ = _roam(0, "--noui", "--minishold", seconds=20, env=at); g = a["guards"]
     check(a["eyesMade"] == 1 and a["eyesMarks"] >= 1 and a["eyesSent"] >= 2 and g[0] >= 6, "it sees you, and more come", (a["eyesMade"], a["eyesMarks"], a["eyesSent"], g))
     b, _ = _roam(0, "--minishold", "--eyeshots", 12, seconds=8, env=at); check(b["eyesBlinded"] == 1 and b["eyesMarks"] == 0, "shot, it is blinded first", (b["eyesBlinded"], b["eyesMarks"]))
     c, _ = _roam(0, "--seed", 2, seconds=9, env=at); check(c["guards"][3] >= 1 and c["meHp"] < 100, "the guards come for you", (c["guards"], c["meHp"]))
+
+
+@test
+def the_wardens_in_the_base_fight_as_a_squad():
+    """6.7: they hear, look, keep your head down, go from cover to cover, come round and throw a grenade, with their chainguns; lost,
+    they look for you and in the end go back to their rounds. A shot is heard through a wall and brings them; creeping is not."""
+    at = {"FCF_DEEPAT": "36 -2598 -36 1.88"}; A = [_roam(0, "--seed", s, "--con", "-god", seconds=30, env=at)[0]["squad"] for s in (1, 2, 3)]; tot = [sum(q[i] for q in A) for i in range(len(A[0]))]
+    check(tot[1] >= 1 and tot[2] >= 1 and tot[3] >= 1 and tot[4] >= 1 and tot[7] >= 6, "suppressed, in cover, round the side, a grenade, on the radio", A)
+    b = _roam(0, "--seed", 1, seconds=20, env=at)[0]; check(b["guards"][3] >= 1, "their rounds find you", b["guards"])
+
+
+@test
+def bots_see_ahead_and_turn_to_what_they_hear():
+    """6.7: in the battle royale a bot sees what is in front of it and hears guns and feet: it turns to them, now and then goes to see."""
+    p = subprocess.run([BIN, "--sim", "--nosave", "--br", "--brtrack", "0", "--seed", "1", "--noui", "--seconds", "260"], capture_output=True, text=True, timeout=300, cwd=ROOT); q = json.loads([l for l in p.stdout.splitlines() if l.startswith('{"br"')][-1])["senses"]
+    check(q[0] > 50 and q[2] >= 20 and q[3] >= 1, "noises made, turned to, gone to see", q)
+
+
+@test
+def cases_and_dirt_land_and_lie_still():
+    """6.7 (the user: "add physx or some other open source physics engine for bullet casings, and dirt etc", "if Jolt can do it, all good"):
+    a rifle's cases fly out, meet a base's floor and lie on it (never through it), as do chips where the rounds land; a blast throws earth
+    about, and it comes down on the ground; a race with it on is the race without it."""
+    at = {"FCF_DEEPAT": "36 -2598 -36 1.88", "FCF_GUARDS": "0", "FCF_DEBRIS": "1"}
+    d, _ = _roam(0, "--con", "-god;give all", "--press", "1.7:2", "--holdat", "2.0:F:2", seconds=9, env=at); b = d["bits"]; check(b[0] == 1 and b[3] >= 15 and b[1] >= 25, "cases and chips about", (b, d["struck"])); check(b[2] <= b[1] * 0.4, "most at rest", b); check(d["bitsLow"][0] > -2.2 and d["bitsLow"][2] == 0, "on the floor, none through it", d["bitsLow"])
+    e, _ = _roam(0, seconds=8, env={"FCF_BURST": "2", "FCF_DEBRIS": "1"}); check(e["bits"][4] >= 12 and e["struck"][0] >= 1, "earth thrown", (e["bits"], e["struck"])); check(e["bits"][1] >= e["bits"][4] * 0.7 and e["bitsLow"][2] <= 3, "and come down", (e["bits"], e["bitsLow"]))
+    r = []
+    for k in ("", "1"):
+        os.environ["FCF_DEBRIS"] = k; r.append(sim("--track", 0, "--state", 3, "--auto", "--seed", 3, seconds=20)) if k else (os.environ.pop("FCF_DEBRIS"), r.append(sim("--track", 0, "--state", 3, "--auto", "--seed", 3, seconds=20)))
+    os.environ.pop("FCF_DEBRIS", None); check((r[0]["x"], r[0]["z"]) == (r[1]["x"], r[1]["z"]), "the race the same", (r[0]["x"], r[1]["x"]))
 
 
 @test

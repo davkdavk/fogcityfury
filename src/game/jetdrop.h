@@ -299,9 +299,9 @@ static void fxQuads(std::vector<float>& pv, V3 R, V3 U, V3 cam) {
             V3 col = V3(3.2f, 0.12f, 0.08f) * ((0.5f + 0.9f * k) * fl); V3 dir = b - a; float L = len(dir); if (L < 0.5f) continue; dir = dir * (1 / L);
             for (int s = 0; s < 10; s++) {   // (in pieces, so each keeps about a pixel's width however far off it is)
                 V3 p0 = a + dir * (L * s / 10), p1 = a + dir * (L * (s + 1) / 10), mid = (p0 + p1) * 0.5f; V3 F = norm(mid - cam);
-                float hw = std::max(0.018f, len(mid - cam) * 0.0014f); put(mid, norm(cross(dir, F)) * hw, (p1 - p0) * 0.5f, true, col, 0.8f);
+                float hw = std::max(0.004f, len(mid - cam) * 0.0006f);   /* 6.7 (the user: "have narrower laser sights") */ put(mid, norm(cross(dir, F)) * hw, (p1 - p0) * 0.5f, true, col, 0.8f);
             }
-            float ds = std::max(0.06f, len(b - cam) * 0.004f) * (1 + 0.5f * k); put(b, R * ds, U * ds, false, col * 1.4f, 0.9f);
+            float ds = std::max(0.030f, len(b - cam) * 0.0022f) * (1 + 0.5f * k); put(b, R * ds, U * ds, false, col * 1.4f, 0.9f);
         }
         if (m.charge > 0) { float k = clampf(m.charge / CHARGE, 0, 1), s = 0.12f + 0.38f * k * (0.85f + 0.15f * sinf(T * 40)); put(muzzle(m), R * s, U * s, false, V3(4.5f, 1.3f, 0.3f) * (0.4f + k), 0.9f); }
     }

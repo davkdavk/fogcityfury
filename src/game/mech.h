@@ -556,8 +556,8 @@ static V3 footAt(const Unit& m, int s) { return m.ankle[s > 0 ? 1 : 0] - V3(0, F
 // The rig stands at the origin facing +z; its feet step on flat ground in time with the fighter's stride; it raises its
 // cannon while the fighter aims; when it goes down it topples. The whole thing is drawn inside the fighter's frame.
 static const float MINI = 0.075f;   // about 2.3 m tall
-static void drawMini(V3 pos, float yaw, float stride, float run, float aim, bool alive, float deadT, V3 paint, int id, Prog& p, bool lit, float t) {
-    Unit m; m.at = V3(); m.yaw = 0; m.tOff = id * 3.1f; m.paint = paint; m.route = 0;
+static void miniPose(Unit& m, float stride, float run, float aim, int id) {
+    m.at = V3(); m.yaw = 0; m.tOff = id * 3.1f; m.route = 0;
     m.gait = clampf(run / 4.0f, 0, 1); m.phase = stride; m.aim = clampf(aim, 0, 1); m.aimYaw = 0.28f; m.aimElev = 0.05f;
     for (int e = 0; e < 2; e++) {
         float ph = stride + (e ? 3.14159265f : 0), z = sinf(ph) * STRIDE * 0.28f * m.gait, lift = std::max(0.0f, cosf(ph)) * 2.6f * m.gait;
@@ -565,7 +565,11 @@ static void drawMini(V3 pos, float yaw, float stride, float run, float aim, bool
         m.meta[e] = (HIP + KNEE + ANKLE) - 0.35f * (lift / 2.6f);
     }
     float stand = L_THIGH * cosf(HIP) + L_SHIN * cosf(HIP + KNEE) + L_META * cosf(HIP + KNEE + ANKLE) + FOOT_H;
-    m.pelY = stand - 0.35f * m.gait * fabsf(sinf(stride));
+    m.pelY = stand - 0.35f * m.gait * fabsf(sinf(stride)); }
+static V3 miniMuzzle(V3 pos, float yaw, float stride, float run, float aim, int id, float t) {   // 6.7 the end of a mini Warden's six barrels
+    Unit m; miniPose(m, stride, run, aim, id); V3 at, d; muzzle(m, t, at, d); const V3 a = at * MINI; const float s = sinf(yaw), c = cosf(yaw); return pos + V3(a.x * c + a.z * s, a.y, a.z * c - a.x * s); }
+static void drawMini(V3 pos, float yaw, float stride, float run, float aim, bool alive, float deadT, V3 paint, int id, Prog& p, bool lit, float t, const float* spin = nullptr) {   // (spin: 6.7 how far round its barrels are; without it they idle)
+    Unit m; miniPose(m, stride, run, aim, id); m.paint = paint; if (spin) { m.spinOwn = true; m.spinA = *spin; }
     M4 frame = mul(translate(pos), rotY(yaw));
     if (!alive) frame = mul(frame, rotX(-1.45f * clampf(deadT * 2.2f, 0, 1)));   // down: it topples backwards
     frame = mul(frame, scale(MINI, MINI, MINI));
