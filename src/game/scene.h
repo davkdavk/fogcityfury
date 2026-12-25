@@ -130,6 +130,7 @@ static void pickCarFeet(V3 cam) {
 // a canopy opened off a roof dropped it from the roof to the street in one frame, and the sky, the lights and the walls all cleared at
 // once: now it comes down with you, and wherever else it has to move it takes a second or two over it
 static float fogFloor() {
+    if (deep::outPass) return deep::feetOut;   // (6.6 looking out of the base: where you will be standing out there)
     static float at = 0, lastT = -9; static int who = -2; static uint32_t frame = ~0u; if (frame == (uint32_t)frameNo && T == lastT) return at; frame = (uint32_t)frameNo; const float dt = T - lastT; lastT = T;
     const bool foot = footView(); const int id = foot ? (shdSpectate ? shdWatch : 0) : -1; const Fighter& w = fighters[std::max(id, 0)]; const float feet = foot ? w.pos.y : player.pos.y; float want = feet;
     if (foot && br::air(w.id)) want = std::min(who == id && !br::hidden(id) && at > W.H(w.pos.x, w.pos.z) ? at : std::max(W.H(w.pos.x, w.pos.z), 0.0f), feet);
@@ -815,7 +816,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if (marksDirty) { gfx::data(markBuf, marks.data(), marks.size() * 4, false); marksDirty = false; }
         gfx::draw(markBuf, 0, (int)(marks.size() / 11)); gfx::offset(0, 0); gfx::depthWrite(true); gfx::blend(gfx::B_OFF);
     }
-    if ((DRAW_MASK & DM_EFFECTS) && mainPass) {   // a soft dark patch under every car, laid on the ground it stands on: without it the sun's shadow can sit a little apart and the car seems to hover
+    if ((DRAW_MASK & DM_EFFECTS) && (mainPass || deep::outPass)) {   // a soft dark patch under every car, laid on the ground it stands on: without it the sun's shadow can sit a little apart and the car seems to hover
         traceDraw("shadow patches");
         static std::vector<float> ao; ao.clear();
         auto patch = [&](const Car& c) {
@@ -833,7 +834,9 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             gfx::draw(partBuf, 0, (int)(ao.size() / 11)); gfx::offset(0, 0); gfx::depthWrite(true); gfx::blend(gfx::B_OFF);
         }
     }
-    if (mainPass && (DRAW_MASK & DM_CARS)) {
+    // 6.6 (the user: "when your in the corridor coming out, the car appears and the fog. Can we draw the weather and car position from further back") through a doorway of the base's too (deep::outPass)
+    const bool seenOut = mainPass || deep::outPass;
+    if (seenOut && (DRAW_MASK & DM_CARS)) {
         traceDraw((DRAW_MASK & DM_SINGLE_CAR) ? "car" : "cars");
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
         carTessPass = gl4on && pCarT.id && detailHigh() && !g_noCarTess && !envPass;
@@ -844,8 +847,8 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         else drawCars(pCar, true, playerCarDrawn());
         carTessPass = false;
     }
-    if (mainPass && (DRAW_MASK & DM_CARS)) { setCommon(pCar, VP, cam, hdr); pCar.i1("uEnv", 1); ualb::drawGlass(pCar); }   // 5.6.0 the fighters' glass chests, over what is in and behind them
-    if (mainPass && (DRAW_MASK & DM_WRECKAGE)) {
+    if (seenOut && (DRAW_MASK & DM_CARS)) { setCommon(pCar, VP, cam, hdr); pCar.i1("uEnv", 1); ualb::drawGlass(pCar); }   // 5.6.0 the fighters' glass chests, over what is in and behind them
+    if (seenOut && (DRAW_MASK & DM_WRECKAGE)) {
         traceDraw("wreckage+pickups");
         setCommon(pCar, VP, cam, hdr); pCar.i1("uEnv", 1); drawWreckage(pCar, true);
         pCar.v3("uPaint", PAINTS[7]); pCar.f1("uChrome", 1); pCar.f1("uBrake", 0);
@@ -995,7 +998,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         setCommon(pCar, VP, cam, hdr); pCar.v3("uSkyHor", V3(0.03f, 0.20f, 0.27f)); pCar.f1("uFogDen", 0.03f); drawFish(pCar); setCommon(pCar, VP, cam, hdr);
         gfx::blend(gfx::B_ALPHA);
     }
-    if ((DRAW_MASK & DM_EFFECTS) && mainPass && (!parts.empty() || jetdrop::fxOn() || lz::fxOn() || portal::fxOn() || q2fxOn())) {
+    if ((DRAW_MASK & DM_EFFECTS) && seenOut && (!parts.empty() || jetdrop::fxOn() || lz::fxOn() || portal::fxOn() || q2fxOn())) {
         traceDraw("particles");
         V3 R(V.m[0], V.m[4], V.m[8]), U(V.m[1], V.m[5], V.m[9]), F(-V.m[2], -V.m[6], -V.m[10]); static std::vector<float> pv; pv.clear();
         for (auto& p : parts) {

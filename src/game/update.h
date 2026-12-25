@@ -406,10 +406,10 @@ static void update(float dt) {
     // 6.2 (the user: "rain needs to actually have raindrops coming down") round whoever you are: on foot it still fell round the car,
     // wherever that had been left, so a whole battle royale had wet roads and no rain. And it stops at what it lands on: a roof keeps you dry
     const bool plane = br::on && br::inPlane();   // 6.2.2 (the user: "Rain when i plane is just a circle around the plane, rather than falling from the whole sky"): round the camera, which hangs 48 m behind it, and wide
-    const bool rainFoot = footView(); const V3 rainC = plane ? camPos : rainFoot ? (shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0) : player.pos, rainV = plane ? br::planeVel() : rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
+    const bool rainFoot = footView(); const V3 rainC = plane ? camPos : rainFoot ? deep::weatherAt((shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0)) : player.pos, rainV = plane ? br::planeVel() : rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
     const bool rainIn = rainFoot && (otherWorld(rainC) || interior::zoneOf(rainC) >= 0);
     bool covered = W.dry(rainC.x, rainC.z) || rainIn;   // in the undersea tunnel: no rain   (nor, 6.2, heard as loud indoors)
-    if (covered) snd.rain *= rainIn ? 0.35f : 0.15f;
+    if (covered || (rainFoot && q2Deep(me.pos))) snd.rain *= rainIn || !covered ? 0.35f : 0.15f;
     if (driving && wx().rain > 0 && !(covered && !rainIn) && !(rainFoot && otherWorld(rainC))) {
         V3 wind(wx().wind * 13, 0, wx().wind * 5); float rn = wx().rain, dim = W.def->night > 0.5f ? (rainFoot ? 1.7f : 0.7f) : rainFoot ? 2.3f : 1.7f; rainRel = rainV * 0.75f;
         const float R = plane ? 46.0f : rainFoot ? 17.0f : 24.0f; int n = (int)((plane ? 5200 : rainFoot ? 2500 : 1700) * rn * dt + grng.f());                                // many thin streaks, not a few fat ones

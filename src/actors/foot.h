@@ -1611,6 +1611,7 @@ static void shdToggle();
 namespace marine { static bool on(); static bool carIn(); static V3 skiAt(); static bool carSpot(V3& p, float& yaw); static void takeCar(); static void takeSki(); }   // (3.6.10.38 marine.h; 3.6.10.44 your car)
 namespace jet { static bool shoreBy(V3 p, V3& best); static bool toggle(); static bool isRiding(); static void step(float dt); static bool gunOut(); static void holster(); static void stepGun(FootIn in, float dt, bool canFire); }   // (3.6.10.25 jetski.h)
 static void footToggle() {
+    if (me.on && q2Deep(me.pos) && !br::on) { say("YOUR CAR IS UP ON THE ISLAND", SAY_INFO, 1.2f); return; }
     if (br::on) { br::vehToggle(); return; }   // (Pub Dick's BG: its cars and jetskis, br.h)
     if (state != RACE || W.space) return;   // (no getting out in space)
     if (showdownOn) { shdToggle(); return; }
@@ -1639,7 +1640,7 @@ static void footToggle() {
     if (jet::toggle()) return;   // (3.6.10.25 on or off the jetski, when it is the nearer)
     if (me.on) {
         if (!me.alive) return;
-        if (flatDist(me.pos, player.pos) < 3.4f && !player.dead) { footEnterCar(); tone(640, 0.1f, 0.35f, 2); say("BACK IN THE CAR", SAY_COOL, 1.2f); }
+        if (flatDist(me.pos, player.pos) < 3.4f && !q2Deep(me.pos) && !player.dead) { footEnterCar();   /* (6.6 nor up through the ground into it) */ tone(640, 0.1f, 0.35f, 2); say("BACK IN THE CAR", SAY_COOL, 1.2f); }
         else say("GET CLOSER TO THE CAR", SAY_INFO, 1.2f);
     } else if (!player.dead && player.grounded && fabsf(player.vf) < 4 && countdown <= 0) {
         footLeaveCar(); tone(420, 0.1f, 0.35f, 2);

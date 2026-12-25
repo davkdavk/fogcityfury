@@ -103,7 +103,7 @@ static bool exitTo() {   // where you go: the district map in a campaign event, 
 }
 static void step() {
     if (!on()) { armed = false; return; } place(); if (!have) return;
-    V3 me3 = me.on ? me.pos : player.pos; float dist = flatDist(me3, P);
+    V3 me3 = me.on ? me.pos : player.pos; float dist = flatDist(me3, P) + (q2Deep(me3) ? 1000.0f : 0.0f);   // (6.6 not from the base under it)
     if (dist > 15) armed = true;
     if (!armed) return;
     V3 d = me3 - P, ax(cosf(yaw), 0, -sinf(yaw)), fw(sinf(yaw), 0, cosf(yaw));

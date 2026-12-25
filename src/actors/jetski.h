@@ -268,7 +268,7 @@ static bool dismount() {
 static bool toggle() {
     if (!have || !active() || !me.on || !me.alive) return false;
     if (riding) { dismount(); return true; }   // (refused out on the lake: still this, not the car)
-    if (flatDist(me.pos, pos) < 3.2f && flatDist(me.pos, player.pos) > 2.5f) { mount(); return true; }
+    if (!q2Deep(me.pos) && flatDist(me.pos, pos) < 3.2f && flatDist(me.pos, player.pos) > 2.5f) { mount(); return true; }
     return false;
 }
 
@@ -760,7 +760,7 @@ static void hud(float Wd, float Hd) {
         }
         course::hud(Wd, Hd); return;
     }
-    if (!have || !active() || !me.on || flatDist(me.pos, pos) > 6 || br::on) return;   // (Pub Dick's BG: br.h says GET IN by every one)
+    if (!have || !active() || !me.on || q2Deep(me.pos) || flatDist(me.pos, pos) > 6 || br::on) return;   // (Pub Dick's BG: br.h says GET IN by every one)
     char b[80]; snprintf(b, sizeof b, "%s  RIDE THE JETSKI", padUI ? "{DPAD}" : keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1]));
     ui.text(Wd / 2, Hd - 190, 2.6f, V3(0.5f, 0.9f, 1), b, 1);
 }

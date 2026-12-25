@@ -62,7 +62,7 @@ static void step(float dt) {
     if (!roam) { holdT = 0; if (state != RACE && state != PAUSED) launchT = -1; return; }
     if (cliUfoGo) { cliUfoGo = false; placeOnGrid(player, 0, 0); player.pos = V3(W.ufoAt.x, W.ground(W.ufoAt.x, W.ufoAt.z, W.ufoAt.y + 2), W.ufoAt.z); }   // (--ufogo, tests: start under it)
     V3 c = avatarPos(); float dx = c.x - W.ufoAt.x, dz = c.z - W.ufoAt.z; bool counting = countdownLeft() > 0;
-    bool under = dx * dx + dz * dz < 9 * 9 && !player.dead && (me.on || len(player.vel) < 4);
+    bool under = !q2Deep(c) && dx * dx + dz * dz < 9 * 9 &&   /* (6.6 not from the base below it) */ !player.dead && (me.on || len(player.vel) < 4);
     if (under && !counting) holdT += dt; else holdT = std::max(0.0f, holdT - dt * 2);
     if (holdT >= HOLD) { holdT = 0; tone(330, 0.5f, 0.5f, 2, 330); tone(495, 0.7f, 0.4f, 2, 495, 0.15f); if (online()) sendT = 2; else launchT = WAIT; }
     if (sendT > 0) { static float gap = 0; sendT -= dt; gap -= dt; if (counting) sendT = 0; else if (gap <= 0) { gap = 0.25f; netSpaceRequest(); } }

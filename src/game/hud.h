@@ -846,8 +846,25 @@ static void render(int fbw, int fbh) {
     if (!rtEarly) rtNow = rtTracePass(P, V, eye, rw, rh);   // (3.6.10.73 here, between the reflections and the main pass, unless 5.2.0's split frame traced first)
 #endif
     rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
+#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+    auto layFog = [&](gfx::Target onto, const M4& VPm, V3 from, bool rtOK) { PROF("volumetric fog"); gfx::gpuMark("fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
+        static gfx::Target vFBO; static gfx::Tex vTex = 0; static int vw0 = 0, vh0 = 0; int vw = std::max(1, rw / 2), vh = std::max(1, rh / 2);
+        if (vw != vw0 || vh != vh0) { vw0 = vw; vh0 = vh; gfx::tex2D(vTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, vw, vh, nullptr, gfx::Sampler()); gfx::target(vFBO, vTex, -1, 0); }
+         gfx::depthTest(false); gfx::blend(gfx::B_OFF); gfx::use(vFBO, vw, vh); pVol.use(); setCommon(pVol, VPm, from, 1.0f);
+        gfx::bind(13, camDep); pVol.i1("uVDep", 13); pVol.m4("uVInv", inverse(VPm));
+        { bool rf = rtOK && rtFogOK && (rt::features() & 16) && rt::bindLit(12); rtFogOn = rf; pVol.i1("uRtFog", rf ? (W.def->night > 0.5f ? 2 : 1) : 0); pVol.i1("uRtFogT", 12); }   // (3.7.2 the fog's light traced: 1 the sun's shafts, 2 the lamps' and beams')
+        { const WxDef& w = wx(); float a = 0.7f + T * 0.004f, k = W.space || underSea ? 0.0f : clampf(W.def->fogDen * w.fog * 9.0f + (weather == W_FOG ? 0.014f : 0.0f), 0.0f, 0.045f); pVol.f1("uBankK", k); pVol.f2("uWind", cosf(a) * (1 + 3 * w.wind), sinf(a) * (1 + 3 * w.wind)); }   // (the banks: thicker where the track is foggier, thickest in fog)
+        gfx::drawFull();
+        gfx::use(onto, rw, rh); pVolC.use(); gfx::bind(4, vTex); pVolC.i1("uVolT", 4); gfx::blend(gfx::B_FOG); gfx::drawFull(); gfx::blend(gfx::B_OFF); gfx::depthTest(true); volFrames++;
+    };   // (6.6 a function: the picture through a doorway wants it too)
+#endif
 #ifndef FCF_GFX_XSDK
-    deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
+    { const bool out = deep::lookingOut(eye); if (out) volPass = volOn; deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
+      volPass = false;
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+      if (out && volOn && deep::viewWay >= 0) { copyDepth(deep::viewFBO, camDepFBO, rw, rh); deep::outPass = true; layFog(deep::viewFBO, mul(deep::viewP, deep::viewV), deep::viewE, false); deep::outPass = false; gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }   // (6.6 the fog and its light out there, as they will be when you step out)
+#endif
+    }
 #endif
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
@@ -860,16 +877,7 @@ static void render(int fbw, int fbh) {
         copyDepth(sceneFBO, camDepFBO, rw, rh); haveDep = true; }   // (3.6.10.56)
 #endif
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
-    if (volOn && haveDep) { PROF("volumetric fog"); gfx::gpuMark("fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
-        static gfx::Target vFBO; static gfx::Tex vTex = 0; static int vw0 = 0, vh0 = 0; int vw = std::max(1, rw / 2), vh = std::max(1, rh / 2);
-        if (vw != vw0 || vh != vh0) { vw0 = vw; vh0 = vh; gfx::tex2D(vTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, vw, vh, nullptr, gfx::Sampler()); gfx::target(vFBO, vTex, -1, 0); }
-        M4 VPm = mul(P, V); gfx::depthTest(false); gfx::blend(gfx::B_OFF); gfx::use(vFBO, vw, vh); pVol.use(); setCommon(pVol, VPm, eye, 1.0f);
-        gfx::bind(13, camDep); pVol.i1("uVDep", 13); pVol.m4("uVInv", inverse(VPm));
-        { bool rf = rtFogOK && (rt::features() & 16) && rt::bindLit(12); rtFogOn = rf; pVol.i1("uRtFog", rf ? (W.def->night > 0.5f ? 2 : 1) : 0); pVol.i1("uRtFogT", 12); }   // (3.7.2 the fog's light traced: 1 the sun's shafts, 2 the lamps' and beams')
-        { const WxDef& w = wx(); float a = 0.7f + T * 0.004f, k = W.space || underSea ? 0.0f : clampf(W.def->fogDen * w.fog * 9.0f + (weather == W_FOG ? 0.014f : 0.0f), 0.0f, 0.045f); pVol.f1("uBankK", k); pVol.f2("uWind", cosf(a) * (1 + 3 * w.wind), sinf(a) * (1 + 3 * w.wind)); }   // (the banks: thicker where the track is foggier, thickest in fog)
-        gfx::drawFull();
-        gfx::use(resFBO, rw, rh); pVolC.use(); gfx::bind(4, vTex); pVolC.i1("uVolT", 4); gfx::blend(gfx::B_FOG); gfx::drawFull(); gfx::blend(gfx::B_OFF); gfx::depthTest(true); volFrames++;
-    }
+    if (volOn && haveDep) layFog(resFBO, mul(P, V), eye, true);
 #endif
     gfx::keepAlpha(false);   // (5.8.1 the scene drawn: blending as ever again)
     // ---- post: bloom, radial speed blur, chromatic aberration, vignette, tonemap ----
