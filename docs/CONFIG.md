@@ -77,3 +77,11 @@ Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` a
 | `bunker_grenades`, `bunker_grenade_every` | whether they throw them; seconds between | 1, 11 |
 | `bunker_search_time` | how long they look for you, in seconds | 26 |
 | `warden_spool`, `warden_chain_rate`, `warden_chain_damage` | their chainguns: seconds to spin up, seconds a round, damage | 0.5, 0.065, 0.4 |
+
+## New in 6.8
+
+| Name | What it does | As it comes |
+| --- | --- | --- |
+| `fx_meadow` | the new grass (0: the old tufts) | 1 |
+| `grass_height`, `grass_density`, `grass_distance` | how tall, how thick, how far off | 1, 1, 1 |
+| `grass_hide` | how tall grass must be, in metres, to hide someone crouching (2: never) | 0.7 |

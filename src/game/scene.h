@@ -140,8 +140,9 @@ static float fogFloor() {
     const bool foot = footView(); const int id = foot ? (shdSpectate ? shdWatch : 0) : -1; const Fighter& w = fighters[std::max(id, 0)]; const float feet = foot ? w.pos.y : player.pos.y; float want = feet;
     if (foot && br::air(w.id)) want = std::min(who == id && !br::hidden(id) && at > W.H(w.pos.x, w.pos.z) ? at : std::max(W.H(w.pos.x, w.pos.z), 0.0f), feet);
     if (who != id || dt < 0 || dt > 1 || fabsf(want - at) > 200) at = want; else if (want < at && foot && br::air(w.id)) at = want; else at += (want - at) * (1 - expf(-2.2f * dt)); who = id; return at; }
+static bool meadowOn();   // (meadow.h)
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr) {
-    const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident()); if (p.has("uHeatOut")) { p.f1("uHeatOut", kit::heatOut ? 1.0f : 0.0f); p.f1("uTemp", kit::ambT); }   // (5.8.1 the heat views: the world's own warmth)
+    const TrackDef& d = *W.def; const WxDef& w = wx(); p.use(); p.m4("uVP", VP); p.m4("uModel", ident()); if (p.has("uLush")) p.f1("uLush", meadowOn() && !W.desert() && !W.icy() && !W.space ? 1.0f : 0.0f); if (p.has("uHeatOut")) { p.f1("uHeatOut", kit::heatOut ? 1.0f : 0.0f); p.f1("uTemp", kit::ambT); }   // (5.8.1 the heat views: the world's own warmth)
 #ifndef FCF_GFX_XSDK
     if (g_carFootFrame != (uint64_t)frameNo) { g_carFootFrame = (uint64_t)frameNo; pickCarFeet(g_zoneEyeSet ? g_zoneEye : cam); }
     p.i1("uCarFeet", g_carFootN); if (g_carFootN) p.v4n("uCarFoot", g_carFootN, g_carFoot);   // (4.5.2 after use(): set before it, they went to the program still bound and left a GL error the ray tracer took for its own, and turned itself off)
@@ -605,6 +606,8 @@ static void drawWorldBulk(bool terrain, bool props, V3 cam, int* terrainSubmitte
 }
 #endif
 #endif
+static bool meadowOn() { return meadow::on() && !grassOff && optGrass > 0; }
+static void meadowBlow(V3 p, float reach) { meadow::blow(p, reach); }
 // ---- grass (PC and Android): tufts on the grassland round the camera, built a 16 m square at a time as you move and
 // kept while near (the Xbox 360's cell renderer has its own, built with the track: see World::build) ----
 #if !defined(FCF_XENOS_CULL) || defined(FCF_VK_CULL)
@@ -764,7 +767,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             if (W.shopGlass.n && !getenv("FCF_NOGLASS")) { gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); } }
 #ifdef FCF_VK_CULL
         // the PC's grass and the race's barriers, which the cell renderer's #ifndef branch below would otherwise skip
-        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); PROF("w: grass"); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { PROF("w: grass"); if (meadow::on()) meadow::draw(VP, cam, hdr); else { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); } }
 #endif
 #endif
 #ifdef FCF_GFX_XSDK   // the cull log (once a second): the 360 only
@@ -799,7 +802,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if(DRAW_MASK & DM_TERRAIN) W.terrain.draw();
         if(DRAW_MASK & DM_PROPS) { W.props.draw(); W.shopIn.draw(); drawFacade(cam, envPass ? 90.0f : World::LITE ? 150.0f : 280.0f); tws::draw(1, cam, envPass ? 200.0f : 2000.0f, &VP); }   // (3.8.5 phones: nearer)   // (3.7.3 the shops behind the windows; 3.8.0 the façades near you)
 #ifndef FCF_XENOS_CULL
-        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); PROF("w: grass"); grass::draw(cam); }
+        if ((mainPass || deep::outPass) && (DRAW_MASK & DM_PROPS) && !grassOff) { PROF("w: grass"); if (meadow::on()) meadow::draw(VP, cam, hdr); else { setCommon(pGrass, VP, cam, hdr); pGrass.f1("uRtLoose", 2.5f); pGrass.i1("uHeight", 2); grass::draw(cam); } }
         if (DRAW_MASK & DM_PROPS) { setCommon(pWorld, VP, cam, hdr); tws::glass(cam, &VP); }
         if ((DRAW_MASK & DM_PROPS) && W.shopGlass.n && !getenv("FCF_NOGLASS")) { setCommon(pWorld, VP, cam, hdr); gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); W.shopGlass.draw(); gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }   // (3.7.3 their glass, over them)   // (3.7.1 the grass: the traced light of the ground it grows from)
 #endif

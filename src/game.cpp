@@ -161,6 +161,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)
 #include "tools/editors.h"   // the editors, where they are built in (fcfedit), and by touch and controller; what stands in for them in the game itself
+#include "game/meadow.h"   // 6.8 the PC's thick grass, and hiding in it
 #include "game/update.h"   // one step of the game: update(dt)
 #include "base/facades.h"   // 3.6.10.57 the façades' layers (a texture array drawn at start-up)
 #include "base/walltex.h"   // 5.5.1 photographed wall materials (a texture array decoded at start-up; a PC)

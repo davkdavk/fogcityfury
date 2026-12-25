@@ -264,6 +264,45 @@ void main(){
   float far = smoothstep(uGrassEnd.x, uGrassEnd.y, d); vC = mix(aC*(0.92 + 0.16*gust*aUV.x)*mix(0.72, 1.0, aUV.x), aC/mix(0.78, 1.4, aUV.x), far); vUV = vec2(0.0); vMat = aM; gl_Position = uVP*w; }
 )";
 
+// 6.8 the PC's grass (game/meadow.h): a patch of blades stood on the ground it is drawn over. aP: where in the patch (xy, 0..1) and how far up the
+// blade (z); aN: which edge (x), its own two numbers (yz); aC three more; aM 0 a blade, 1 a flower, 2 a seed head, aUV its head's corner.
+// Lit with the ground's normal, so a whole slope is one colour with the light running over it; dark at the root, bright at the tip
+#define FCF_LUSH "vec3 lush(vec3 c){ float k = smoothstep(-0.03, 0.07, c.g - max(c.b, c.r*0.9))*smoothstep(0.08, 0.16, c.g - c.b); return mix(c, vec3(c.r*1.02 + 0.015, c.g*1.32 + 0.03, c.b*0.62), k); }\n"
+static const char* VS_MEADOW = "#version 330 core\n" FCF_LUSH R"(
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC;
+layout(location=3) in vec2 aUV; layout(location=4) in float aM;
+uniform mat4 uVP; uniform float uTime; uniform vec3 uCamPos; uniform vec4 uGrassFade, uTile; uniform vec2 uBlade, uTall;
+uniform sampler2D uHeight, uMow, uTread;
+out vec3 vP, vN, vC; out vec2 vUV; out float vMat;
+float hAt(vec2 p){ return textureLod(uHeight, ((clamp(p, -767.0, 767.0) + 768.0)/3.0 + 0.5)/513.0, 0.0).r; }
+float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+float wav(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main(){
+  vec2 rp = uTile.xy + aP.xy*uTile.z; float d = length(rp - uCamPos.xz), t = aP.z; vec4 g = textureLod(uMow, rp/256.0, 0.0);
+  float there = smoothstep(0.03, 0.10, g.r), tall = g.r*uTall.x, inn = smoothstep(uGrassFade.x, uGrassFade.y, d), out_ = 1.0 - smoothstep(uGrassFade.z, uGrassFade.w, d);
+  float sc = there*step(1.0 - inn, aC.x + 0.0005)*step(1.0 - out_, 1.0005 - aC.x);   // (one distance's blades go one by one as the next's come: nothing is seen to change)
+  float y0 = hAt(rp); sc *= smoothstep(0.45, 1.5, length(vec3(rp.x, y0 + 0.4*tall, rp.y) - uCamPos));   // (none in the lens)
+  float kind = aM; if(kind > 0.5) sc *= step(aC.z, kind > 1.5 ? g.b*0.8*smoothstep(0.3, 0.6, tall) : g.b)*(1.0 - smoothstep(17.0, 24.0, d));
+  float H = tall*(0.55 + 0.75*aC.y*(0.6 + 0.4*aN.z))*sc; if(kind > 0.5) H = tall*(kind > 1.5 ? 1.35 : 1.02 + 0.15*aN.z)*sc;
+  // the wind: slow swells across the field, seen as light running over it; each blade shivers in them
+  vec2 wd = normalize(vec2(0.86, 0.51)); float gust = wav(rp*0.055 - wd*uTime*0.42)*0.65 + wav(rp*0.16 - wd*uTime*0.95)*0.35; gust = smoothstep(0.25, 0.85, gust)*uTall.y;
+  float a = aN.y*6.2832; vec2 dir = vec2(sin(a), cos(a)); vec2 bend = dir*(0.16 + 0.34*aN.z) + wd*(0.10 + 0.75*gust) + dir.yx*0.07*sin(uTime*(3.0 + 2.0*aN.z) + aN.z*40.0 + rp.x)*(0.4 + gust);
+  vec4 tr = textureLod(uTread, rp/128.0, 0.0); vec2 td = tr.xy*2.0 - 1.0; float lie = tr.z*(1.0 - smoothstep(50.0, 60.0, d)); bend = mix(bend, td*1.05 + bend*0.25, lie);
+  if(kind > 0.5) bend *= 0.55; float L = length(bend); float up = mix(sqrt(max(1.0 - min(L*L*0.62, 0.92), 0.02)), 0.16, lie);
+  vec3 root = vec3(rp.x, y0 - 0.03, rp.y), p = root + vec3(bend.x, 0.0, bend.y)*(H*t*t) + vec3(0.0, H*t*mix(1.0, up, t), 0.0);
+  vec2 toC = normalize(uCamPos.xz - rp + vec2(1e-4)), side = normalize(vec2(dir.y, -dir.x)*sign(dir.y*toC.y + dir.x*toC.x + 1e-5) + vec2(toC.y, -toC.x)*0.9);   // (turned a little to face you: no blade is seen edge on)
+  float w = uBlade.x*(kind > 0.5 ? 0.55 : 0.7 + 0.6*aN.z)*sqrt(clamp(H/0.45, 0.15, 1.6))*(1.0 - 0.35*t); p.xz += side*aN.x*w*step(0.0001, sc);
+  const float e = 3.0; vec3 N = normalize(vec3(hAt(rp - vec2(e, 0.0)) - hAt(rp + vec2(e, 0.0)), 2.0*e, hAt(rp - vec2(0.0, e)) - hAt(rp + vec2(0.0, e))));
+  vec3 base = lush(mix(vec3(0.20, 0.36, 0.12), vec3(0.42, 0.40, 0.18), g.g)); base = mix(base, base*vec3(1.16, 1.10, 0.8), g.a) ; float far = smoothstep(55.0, 112.0, d);
+  float hue = aC.z - 0.5; vec3 tip = base*vec3(1.42, 1.34, 1.10)*(1.0 + 0.30*hue) + vec3(0.05, 0.04, 0.0) + base*vec3(0.55, 0.50, 0.35)*gust*smoothstep(0.3, 1.0, t), low = base*vec3(0.40, 0.52, 0.55);
+  vec3 c = mix(low, tip, smoothstep(0.0, 0.95, t)); c = mix(c, c*0.8, lie*0.5); c = mix(c, base*(0.86 + 0.28*t), far); float part = 2.0;
+  if(kind > 0.5 && abs(aUV.x) + abs(aUV.y) > 0.0005){   // the head: a flower turned up to the sky and a little to you, or a spindle of seeds
+    vec2 r2 = vec2(toC.y, -toC.x); vec3 X = vec3(r2.x, 0.0, r2.y);
+    if(kind > 1.5){ p += (X*aUV.x*0.015 + vec3(bend.x*0.5, 1.0, bend.y*0.5)*(aUV.y*0.10 + 0.08))*step(0.0001, sc); c = mix(vec3(0.62, 0.30, 0.13), vec3(0.78, 0.50, 0.24), 0.5 + 0.5*aUV.y)*(0.85 + 0.3*aN.z); }
+    else { vec3 Y = normalize(vec3(toC.x*-0.45, 0.75, toC.y*-0.45)); float s = (0.026 + 0.018*aN.z)*step(0.0001, sc); p += (X*aUV.x + Y*aUV.y)*s; float q = h1(floor(rp/9.0)) + 0.35*(aN.y - 0.5); vec3 fc = q < 0.38 ? vec3(0.95, 0.95, 0.90) : q < 0.62 ? vec3(0.35, 0.50, 0.98) : q < 0.85 ? vec3(1.0, 0.83, 0.16) : vec3(0.95, 0.42, 0.55); c = length(aUV) < 0.01 ? vec3(0.98, 0.72, 0.10) : fc; } part = 1.0; }
+  vP = p; vN = normalize(N + vec3(side.x, 0.0, side.y)*aN.x*0.16*(1.0 - far)); vC = c; vUV = vec2(part, mix(mix(t, 1.0, step(part, 1.5)), 0.72, far)); vMat = 3.0; gl_Position = sc > 0.0001 ? uVP*vec4(p, 1.0) : vec4(0.0, 0.0, -2.0, 1.0); }
+)";
+
 // 6.4 the PC's trees (engine/trees.h): the mesh shader and the wind. aUV.x: how far it moves this corner, aUV.y a number of the
 // leaf's own; aM 3 a leaf, 3.02 bark. The whole tree leans and rocks in the gusts, each leaf flutters in them
 static const char* VS_TREE = R"(#version 330 core
@@ -730,7 +769,8 @@ void main(){ vec3 d = normalize(uCamF + uCamR*vNdc.x*uTan.x + uCamU*vNdc.y*uTan.
 )";
 
 // terrain, road, buildings and props. vMat: 0 terrain 1 road 2 building wall 3 flat 4 checker 5 hazard stripes
-static const char* FS_WORLD = R"(
+static const char* FS_WORLD = FCF_LUSH R"(
+uniform float uLush;   // 6.8 1: the ground under the PC's thick grass is as green as the grass
 #ifdef FCF_TREE
 uniform float uTreeK;   // 6.4 scene.h trees: how much of this level of detail there is
 #endif
@@ -831,6 +871,7 @@ void main(){
     float rim = pow(1.0 - max(dot(rn, V), 0.0), 3.0);
     emis += vec3(0.20, 0.45, 1.0)*rim*(0.08 + 1.3*day);
   } else if(m==0){
+    if(uLush > 0.5) alb = lush(alb);
     float nz = fbm(vP.xz*0.21), n2 = 0.5*vnoise(vP.xz*2.7) + 0.5*texture(uDetail, vP.xz*0.045).r;
     alb *= (0.72+0.56*nz)*(0.9+0.2*n2)*(1.0 - 0.28*uWet);
     if(vUV.x > 0.01){
@@ -1206,6 +1247,10 @@ void main(){
   vec3 amb = ambient(n)*aoHigh(vP), fill = vec3(0.0);
   if(((vMat > 3.05 && vMat < 3.2) || m==10) && gIn < 0.5){ if(!)" FCF_GLSL_RT_TRACED R"() amb *= 0.38;   // (4.0 an interior's surfaces too; where its room is known, ambient() does it, with its lamps)
     if(vMat > 3.125) fill = vec3(1.0, 0.9, 0.76)*((m==10 ? 0.34 : 0.22) + ()" FCF_GLSL_RT_LITOK R"( ? 0.0 : 0.6*uNight)); }
+#ifdef FCF_BLADE
+  { float up = clamp(vUV.y, 0.0, 1.0), back = max(dot(-V, uSunDir), 0.0); amb *= mix(0.42, 1.18, up);   // (6.8 deep in the grass little sky is seen; the sun comes through the blades, warm and yellow, the more so looking into it)
+    fill += uSunCol*sh*vec3(1.05, 1.12, 0.30)*(0.10 + 0.55*back*back*back)*up*step(1.5, vUV.x); spec = 0.10*up; gloss = 10.0; alb *= mix(0.62, 1.0, up); }
+#endif
 #ifdef FCF_TREE
   if(uTreeK < 0.999 && fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uTreeK) discard;   // (6.4 one level of detail dissolving into the next)
   if(vUV.x > 0.5){   // a leaf: the sun behind it shines through, yellower; and from the side it is lit a little wherever it faces

@@ -88,22 +88,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.7
+## What's new in 6.8
 
-- **Real physics for brass and rubble** (Jolt Physics). Every gun throws out its cases. They bounce, ring, roll and pile up, and they
-  scatter when you walk through them or a blast goes off. Bullets knock chips off walls and clods out of the ground.
-- **Many more particles.** What a bullet kicks up depends on what it hits: earth, sand, snow, stone or metal. Blasts throw dirt.
-  Dust hangs under the bunkers' lamps, and now and then a lamp spits sparks. There is pollen by day and there are fireflies by night.
-- **Bent air.** The sniper's laser bends the picture round its beam, blasts send out a ring, and hot barrels and nitro shimmer.
-- **Ray traced light in the bunkers.** Every lamp casts real shadows and its light comes back off the walls. It needs a card that
-  traces, with ray tracing on in the options. Without one, the bunkers look as they did.
-- **Wardens fight as a squad.** The bunkers' mini Wardens keep your head down, move from cover to cover, come round the side, throw
-  grenades and talk on the radio. Lose them and they search for you.
-  - They use their chainguns, here and in town. The barrels spin up first, so you get a warning.
-  - Their lasers and the sniper Wardens' are hair thin.
-- **Bots see and hear.** They see what is in front of them and hear guns and footsteps. Crouch to creep up on one.
-- **Credits** after the start-up logo: who made what the game stands on. A key skips each.
-- **Online:** 6.7 plays with 6.6 and 6.5. Cases, chips and the new light are for Windows and Linux only.
+- **New grass.** The fields are thick with it now, blade by blade, out to about 120 metres. Wind runs across it in waves, the sun shines
+  through it, and there are wildflowers and seed heads. The hills are greener to match.
+  - It parts round your legs, cars leave flattened tracks, and blasts lay it flat. It stands up again after a while.
+- **Hide in it.** Crouch in the tall grass and bots cannot see you from more than 7 metres. HIDDEN shows on the screen when it works.
+  Standing up or shooting gives you away.
+- GRASS in the video options still sets how thick it grows, for slower cards. The new grass is for Windows and Linux only.
+- **Online:** 6.8 plays with 6.5 to 6.7.
 
 ## For developers and AI models
 
