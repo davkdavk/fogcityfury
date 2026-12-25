@@ -138,7 +138,8 @@ static void startDuel(int a, int b) {
 // the next two in the queue, when no duel is on
 static void next() {
     wq.erase(std::remove_if(wq.begin(), wq.end(), [](int i) { return !fighters[i].alive; }), wq.end());
-    if (live() || wq.size() < 2) return; int a = wq[0], b = wq[1]; wq.erase(wq.begin(), wq.begin() + 2); turns++; startDuel(a, b);
+    if (live() || wq.size() < 2) return; size_t k = 1; while (k < wq.size() && br::ally(wq[0], wq[k])) k++; if (k >= wq.size()) return;   // (6.5 duos: never against your partner)
+    int a = wq[0], b = wq[k]; wq.erase(wq.begin() + k); wq.erase(wq.begin()); turns++; startDuel(a, b);
 }
 // downed for the first time (br::killed): into the gauntlet. False: not this time (out as usual)
 static const int QCAP = 6;   // (5.4.2 the most waiting their turn)
@@ -161,6 +162,7 @@ static bool take(int v) {
 static void redeploy(int w) {
     Fighter& f = fighters[w]; V3 p = br::zoneC;
     for (int tr = 0; tr < 200; tr++) { float an = grng.r(0, 6.2832f), r = sqrtf(grng.f()) * std::max(10.0f, br::zoneR * 0.7f); V3 q = br::zoneC + V3(cosf(an) * r, 0, sinf(an) * r); if (br::land(q)) { p = q; break; } }
+    if (const int m = br::mateOf(w); m >= 0 && fighters[m].alive && !in(m)) for (int tr = 0; tr < 40; tr++) { float an = grng.r(0, 6.2832f), r = grng.r(8, 30); V3 q = fighters[m].pos + V3(cosf(an) * r, 0, sinf(an) * r); if (br::land(q)) { p = q; break; } }   // (6.5 by their partner)
     p.y = W.ground(p.x, p.z, W.H(p.x, p.z) + 1.0f) + 170; put(f, p, f.yaw); f.air = true; f.hp = std::max(f.hp, 60.0f); if (f.ammo[G_PISTOL] <= 0) { f.ammo[G_PISTOL] = 1; fillMag(f, G_PISTOL); }   // (6.1 a pistol at least: back in with bare hands, a third of them fell again before they found one)
     br::Air& A = br::air_[w]; A = br::Air(); A.ph = br::P_CHUTE; A.chuteK = 1; A.aim = p; redeploys++;
     if (w == 0) say("YOU WON THE GAUNTLET  -  BACK IN", SAY_GOOD, 3); else { char b[64]; snprintf(b, sizeof b, "%s WON THE GAUNTLET", f.name); br::addFeed(b, false); }
@@ -206,7 +208,10 @@ static void step(float dt) {
     next();
     if (live()) for (int k = 0; k < 2; k++) { Fighter& g = fighters[duel[k]]; if (g.remote || !g.alive) continue; float lo = 1e9f; for (const V3& p : spawns) lo = std::min(lo, p.y);   // 5.0.5 out through the floor (a wall missed): back at the nearest start, not falling for ever
         if (lo < 1e8f && g.pos.y < lo - 30) { V3 b = spawns[0]; for (const V3& p : spawns) if (len(p - g.pos) < len(b - g.pos)) b = p; g.pos = b; g.vel = V3(); g.air = false; g.lastPos = b; rescues++; } }
-    if (!live() && wq.size() == 1) {   // nobody to fight before the island is down to one: out
+    if (!live() && br::duos && !wq.empty()) {   // (6.5 only one team waiting, and one other team at most on the island: they are out)
+        const int t = wq[0] / 2; bool same = true, own = false; for (int i : wq) same = same && i / 2 == t; int n = 0, last = -1; for (int i = 0; i < br::players; i++) if (br::in_(i) && !in(i)) { if (i / 2 == t) own = true; else if (i / 2 != last) { last = i / 2; n++; } }
+        if (same && !own && n <= 1) { std::vector<int> q = wq; wq.clear(); for (int i : q) out(i); }
+    } else if (!live() && wq.size() == 1) {   // nobody to fight before the island is down to one: out
         int island = 0; for (int i = 0; i < br::players; i++) if (fighters[i].alive && !in(i)) island++;
         if (island <= 1) { int w = wq[0]; wq.clear(); out(w); }
     }

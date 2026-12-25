@@ -33,7 +33,8 @@ static bool has(int k) { return !netRace && level() > k; }
 static uint16_t uid[NSLOT] = {}, uidNext = 1; static int remoteTgt[NSLOT] = { -1, -1, -1, -1, -1, -1, -1 };   // online roam: each one's id on the wire; the other player it is after (-1: you)
 static bool active() { return state == RACE && exploreMode && !showdownOn && countdown <= 0 && (netRace ? nc.phase == net::ROAM : !nc.on); }   // offline free roam, or a roam server
 static bool authority() { return !netRace || nc.hosts; }   // this game runs them (offline; online, the host)
-static int alive() { int n = 0; for (int i = 1; i < NSLOT; i++) if (fighters[i].on && fighters[i].mini && fighters[i].alive) n++; return n; }
+static int alive() { int n = 0; for (int i = 1; i < NSLOT; i++) if (fighters[i].on && fighters[i].mini && fighters[i].alive && !q2Deep(fighters[i].pos)) n++; return n; }   // (6.5 the island's: the base's are its own, basewatch.h)
+static FootIn baseThink(Fighter& f, float dt);
 
 // the attributes the levels give: set every frame (and none of them online, where everyone is equal)
 static void applyPerks() {
@@ -61,14 +62,16 @@ static bool findSpot(V3& out, const V3* near = nullptr) {
     }
     return false;
 }
+static int place(V3 p);
 static bool spawnOne(V3& where, bool next) {
-    int k = -1; for (int i = 1; i < NSLOT; i++) if (!fighters[i].on) { k = i; break; } if (k < 0) return false;
-    V3 p; if (!findSpot(p, next ? &where : nullptr)) return false; where = p;
+    V3 p; if (!findSpot(p, next ? &where : nullptr)) return false; where = p; return place(p) > 0; }
+static int place(V3 p) {   // one stood at p, facing you; its slot, or -1
+    int k = -1; for (int i = 1; i < NSLOT; i++) if (!fighters[i].on) { k = i; break; } if (k < 0) return -1;
     Fighter& f = fighters[k]; V3 a = avatarPos();
     footSpawn(f, k, p, atan2f(a.x - p.x, a.z - p.z)); f.bot = true; f.mini = true; f.name = "MINI WARDEN"; f.paint = k % 2; f.hp = 70; f.gun = G_PISTOL; f.strafe = k % 2 ? 1.0f : -1.0f;
     counted[k] = false; rammed[k] = false; uid[k] = uidNext++; if (!uidNext) uidNext = 1; remoteTgt[k] = -1; spawned++;
     for (int j = 0; j < 24; j++) spawn(p + V3(0, 0.4f, 0), V3(grng.r(-6, 6), grng.r(1, 7), grng.r(-6, 6)), 0.7f, 0.25f, 0.6f, V3(0.75f, 0.70f, 0.62f), 0.7f, 0, -6);   // the dust of its landing
-    sfx(p, 90, 0.5f, 0.9f, 0, -30); return true;
+    sfx(p, 90, 0.5f, 0.9f, 0, -30); return k;
 }
 // a landing: usually one, sometimes two or three together (never more than MAXN about at once)
 static void land(int want) {
@@ -92,7 +95,7 @@ static void penalty() {
 }
 // one mini Warden's mind: close in to shooting range, circle you while it shoots in bursts
 static FootIn think(Fighter& f, float dt) {
-    FootIn in; if (!active() || hold || (me.on && q2In)) return in;   // (6.4.1 you are under the hills: it stands and waits)   // (hold: --minishold, tests: it stands still)
+    FootIn in; if (!active() || hold) return in; if (q2Deep(f.pos)) return baseThink(f, dt); if (me.on && q2In) return in;   // (6.4.1 you are under the hills: it stands and waits)   // (hold: --minishold, tests: it stands still)
     V3 tp = avatarPos(), eye = f.pos + V3(0, 1.4f, 0); float d = flatDist(f.pos, tp); bool onFoot = me.on;
     { int rid; V3 rp; bool rf; remoteTgt[f.id] = -1;   // online roam: whoever is nearest, you or another player
       if (netRoamNearest(f.pos, rid, rp, rf) && flatDist(f.pos, rp) < d) { remoteTgt[f.id] = rid; tp = rp; d = flatDist(f.pos, rp); onFoot = rf; } }
@@ -206,12 +209,12 @@ static void step(float dt) {
         }
         if (!f.alive && !counted[i]) {   // beaten: a few flowers where it fell
             counted[i] = true; killed++; int n = 2 + (int)grng.r(0, 2.99f); if (has(7)) n *= 2;
-            V3 q = f.pos; q.y = W.ground(q.x, q.z, q.y + 0.6f); blooms.push_back({ q, n, 0, grng.r(0, 6.28f), (int)grng.r(0, 5.99f) });
+            V3 q = f.pos; q.y = fGround(f, q, q.y + 0.6f); blooms.push_back({ q, n, 0, grng.r(0, 6.28f), (int)grng.r(0, 5.99f) });
             for (int j = 0; j < 30; j++) spawn(f.pos + V3(0, 1, 0), V3(grng.r(-5, 5), grng.r(1, 6), grng.r(-5, 5)), 0.5f, 0.08f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9);   // sparks
         }
-        if (f.alive && objNeedWardens() && grng.f() < dt * 30) spawn(f.pos + V3(grng.r(-0.3f, 0.3f), 3 + grng.r(0, 40), grng.r(-0.3f, 0.3f)), V3(0, 6, 0), 0.8f, 0.45f, 0, V3(4, 0.5f, 0.3f), 0.9f, 1, 0);   // (3.6.10.52 a red light over each while your objectives want them, seen from across the town)
+        if (f.alive && !q2Deep(f.pos) && objNeedWardens() && grng.f() < dt * 30) spawn(f.pos + V3(grng.r(-0.3f, 0.3f), 3 + grng.r(0, 40), grng.r(-0.3f, 0.3f)), V3(0, 6, 0), 0.8f, 0.45f, 0, V3(4, 0.5f, 0.3f), 0.9f, 1, 0);   // (3.6.10.52 a red light over each while your objectives want them, seen from across the town)
         if (!f.alive && f.deadT > 9) { f = Fighter(); f.id = i; }
-        if (f.alive && flatDist(f.pos, me.on && q2In ? q2Under : avatarPos()) > 420) { f = Fighter(); f.id = i; }   // left far behind: it gives up
+        if (f.alive && !q2Deep(f.pos) && flatDist(f.pos, me.on && q2In ? q2Under : avatarPos()) > 420) { f = Fighter(); f.id = i; }   // left far behind: it gives up
     }
     pickUp(dt);
 }
@@ -220,7 +223,7 @@ static void step(float dt) {
 static void mapDots(float cx, float cy, float sc) {
     for (int i = 1; i < NSLOT; i++) {
         const Fighter& f = fighters[i];
-        if (f.on && f.mini && f.alive) {
+        if (f.on && f.mini && f.alive && !q2Deep(f.pos)) {
             ui.rect(cx + f.pos.x * sc - 3.5f, cy + f.pos.z * sc - 3.5f, 7, 7, V3(0, 0, 0));
             ui.rect(cx + f.pos.x * sc - 2.5f, cy + f.pos.z * sc - 2.5f, 5, 5, V3(1, 0.25f, 0.15f));
         }

@@ -74,8 +74,9 @@ static void layTownDrops() {
         if (W.dry(p.x, p.z) || W.HW(p.x, p.z) < 0.5f || solidAt(p + V3(0, 1.0f, 0), false) || solidAt(p + V3(0, 0.3f, 0), false)) continue;
         int ni = W.nearest(p.x, p.z); if (flatDist(p, V3(W.ts[ni].x, 0, W.ts[ni].z)) < 13) continue;   // (off the road)
         bool clear = true; for (const Drop& o : drops) if (flatDist(o.p, p) < 40) clear = false; if (!clear) continue;
-        static const int ROAM_GUNS[5] = { G_SMG, G_SHOTGUN, G_RIFLE, G_LAUNCHER, G_SNIPER };   // (3.6.10.52 the user: weapons about the levels in roam, after a race too: every sixth a gun, in turn)
-        size_t q = drops.size(); Drop d = { p, q % 6 == 5 ? ROAM_GUNS[(q / 6) % 5] : q % 3 == 2 ? (int)D_MED : (int)D_AMMO }; d.rar = dropRar(d); drops.push_back(d);   // (2.9.1: ammunition and medkits)
+        static const int ROAM_GUNS[4] = { G_SMG, G_SHOTGUN, G_RIFLE, G_LAUNCHER };   // (6.5 the user: the sniper rifle is what the bunkers hold: basewatch.h)
+        // (3.6.10.52 the user: weapons about the levels in roam, after a race too: every sixth a gun, in turn)
+        size_t q = drops.size(); Drop d = { p, q % 6 == 5 ? ROAM_GUNS[(q / 6) % 4] : q % 3 == 2 ? (int)D_MED : (int)D_AMMO }; d.rar = dropRar(d); drops.push_back(d);   // (2.9.1: ammunition and medkits)
     }
     townDrops = (int)drops.size(); townGuns = 0; for (const Drop& d : drops) if (d.kind < NGUNS) townGuns++;
 }
@@ -680,7 +681,7 @@ static void footFrame(float dt) {
     }
     for (int i = 0; i < NSLOT; i++) for (int j = i + 1; j < NSLOT; j++) {   // nobody stands inside anybody
         Fighter& a = fighters[i], & b = fighters[j]; if (!a.on || !b.on || !a.alive || !b.alive || br::air(i) || br::air(j)) continue;
-        float dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = sqrtf(dx * dx + dz * dz); if (d < 0.75f && d > 0.001f) { float pn = (0.75f - d) * 0.5f / d; a.pos.x -= dx * pn; a.pos.z -= dz * pn; b.pos.x += dx * pn; b.pos.z += dz * pn; }
+        float dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = sqrtf(dx * dx + dz * dz); if (d < 0.75f && d > 0.001f) { float pn = (0.75f - d) * 0.5f / d; const V3 wa = a.pos, wb = b.pos; a.pos.x -= dx * pn; a.pos.z -= dz * pn; b.pos.x += dx * pn; b.pos.z += dz * pn; for (Fighter* g : { &a, &b }) if (q2Deep(g->pos)) { V3 v; W.ctPush(g->pos, FOOT_R, v, bodyK(*g)); if (q2SolidFn && q2SolidFn(g->pos + V3(0, 0.95f, 0))) { const V3 w = g == &a ? wa : wb; g->pos.x = w.x; g->pos.z = w.z; } }   /* (6.5 not into a wall of the base's) */ }
     }
     for (auto& f : fighters) f.claim = 0;
     if (br::net) for (const auto& f : fighters) if (f.remote && f.alive && f.pos.y < -1500) for (auto& d : drops) if (d.back <= 0 && d.p.y < -1500 && flatDist(f.pos, d.p) < 1.3f && fabsf(f.pos.y - d.p.y) < 2) d.back = 1e9f;   // (5.0.2 and taken by the other one in the duel, in their game: gone here too)

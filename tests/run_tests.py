@@ -3901,27 +3901,27 @@ def people_on_foot_bend_like_skin():
 
 
 @test
-def eyeball_nate_comes_up_out_of_the_sand():
-    """2.9.9.24: in free roam, every so often Eyeball Nate heaves up out of the sand in front of you (desert sand, or a
-    beach) with a puff of sand and a growl, watches you a while and sinks back. A rocket pops it. Not in races.
-    3.6.10: it stares; a full stare marks you and sends the mini Wardens; shooting it (the pupil x3) blinds it."""
-    f = os.path.join(ROOT, "tracks", "dust-bowl.fcft")
-    d = sim("--trackfile", f, "--state", 3, "--mode", 1, seconds=11)
-    check(d["eyesMade"] == 1 and d["eyesNow"] == 1 and d["eyesGrowls"] >= 1, "one comes up, growling", (d["eyesMade"], d["eyesNow"], d["eyesGrowls"]))
-    e = d["eye0"]; dist = ((e[0] - d["x"]) ** 2 + (e[2] - d["z"]) ** 2) ** 0.5
-    check(30 < dist < 95, "near you, where you can see it", dist)
-    k = sim("--trackfile", f, "--state", 3, "--mode", 1, "--rockets", 2, "--fire", 11, seconds=16)
-    check(k["eyesPopped"] == 1, "a rocket pops it", k["eyesPopped"])
-    l = sim("--trackfile", f, "--state", 3, "--mode", 1, seconds=120)
-    check(l["eyesMade"] >= 2, "they keep coming up", l["eyesMade"])
-    r = sim("--trackfile", f, "--state", 3, "--auto", seconds=60)
-    check(r["eyesMade"] == 0, "not in a race", r["eyesMade"])
-    # 3.6.10 it stares while it can see you; the stare filled, it marks you and the minis come; shot, it's blinded
-    check(d["eyesStareMax"] > 0.5 and d["eyesMarks"] == 0, "it stares at you once it's up", (d["eyesStareMax"], d["eyesMarks"]))
-    m = sim("--trackfile", f, "--state", 3, "--mode", 1, seconds=30)
-    check(m["eyesMarks"] == 1 and m["eyesSent"] >= 2, "left alone it marks you, and two or more mini Wardens are sent", (m["eyesMarks"], m["eyesSent"]))
-    b = sim("--trackfile", f, "--state", 3, "--mode", 1, "--onfoot", "--eyeshots", 12, seconds=14)
-    check(b["eyesBlinded"] == 1 and b["eyesMarks"] == 0 and b["eyesSent"] == 0, "shot in the eye (the game's own bullets) it's blinded before it marks you", (b["eyesBlinded"], b["eyesMarks"], b["eyesSent"]))
+def the_base_has_the_rifle_an_eye_and_guards():
+    """6.5 (the user: "making the bunkers an area where you can get the sniper ... have warden minis in there as well ... Free roam needs
+    the eyeball taken out and wardens spawning from it. The bunkers needs an eyeball that sees you and spawns warden minis"): no Eye on
+    any island; in the base one hangs by the rifle, with four mini Wardens about. Left staring at you it sounds the alarm, and three
+    more come; shot, it is blinded. The guards find you and hurt you, and never leave the base's floor."""
+    for t in (0, 1): d = sim("--track", t, "--state", 3, "--mode", 1, "--onfoot", seconds=90); check(d["eyesMade"] == 0 and d["guards"][0] == 0, "no Eye on the island", (t, d["eyesMade"]))
+    at = {"FCF_DEEPAT": "36 -1998 -36 1.88"}
+    a, _ = _roam(0, "--noui", "--minishold", seconds=20, env=at); g = a["guards"]
+    check(a["eyesMade"] == 1 and a["eyesMarks"] >= 1 and a["eyesSent"] >= 2 and g[0] >= 6, "it sees you, and more come", (a["eyesMade"], a["eyesMarks"], a["eyesSent"], g))
+    b, _ = _roam(0, "--minishold", "--eyeshots", 12, seconds=8, env=at); check(b["eyesBlinded"] == 1 and b["eyesMarks"] == 0, "shot, it is blinded first", (b["eyesBlinded"], b["eyesMarks"]))
+    c, _ = _roam(0, "--seed", 2, seconds=9, env=at); check(c["guards"][3] >= 1 and c["meHp"] < 100, "the guards come for you", (c["guards"], c["meHp"]))
+
+
+@test
+def duos_is_the_last_team_standing():
+    """6.5 (the user: "Duos mode as well"): the battle royale in teams of two. Your partner stays by you, a whole match ends with one
+    team, and both of a team have the one place."""
+    for seed in (3, 4):
+        d = sim("--duos", "--footai", "--brtrack", 0, "--seed", seed, seconds=1000); u = d["duos"]
+        check(u[0] == 1 and u[1] == 1 and d["winner"] >= 0, "one team is left", (u, d["winner"])); check(u[2] > 0 and u[4] < 60, "your partner keeps by you", u)
+        check(d["winner"] < 2 or d["myPlace"] == u[5] > 1, "a team has one place", (d["winner"], d["myPlace"], u))
 
 
 @test

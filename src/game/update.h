@@ -258,7 +258,7 @@ static void update(float dt) {
     dust::step(dt);   // (2.9.9.17 a desert track's dust devils)
     polar::step(dt);   // (2.9.9.19 an ice track's snow and polar bears; 2.9.9.20 a desert's sand minis)
     sandel::step(dt);   // (2.9.9.20 a desert track's Sand Elemental)
-    eyes::step(dt);   // (2.9.9.24 free roam: Eyeball Nate)
+    eyes::step(dt);   // (6.5 the base's Eye)
     cactus::step(dt);   // (3.6.10.52 the Giant Cactus)   // (online too, 2.3: the server sends its file, netroam.h)
     if (state == RACE || state == PAUSED || state == RESULTS) { fall::step(dt); if (state == RACE) { dolphin::step(dt); jetdrop::step(dt); } }   // scripted events
     // --- keys ---

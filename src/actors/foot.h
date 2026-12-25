@@ -179,7 +179,7 @@ static float carTopAt(V3 p, float curY) {
     return g;
 }
 static float footGround(V3 p, float curY) { if (q2Deep(p)) return W.ctFloor(p.x, p.z, curY); return std::max(std::max(W.ground(p.x, p.z, curY), carTopAt(p, curY)), W.ctFloor(p.x, p.z, curY)); }   // (3.9.8 and the triangle collider's floors: rocks)
-static float fGround(const Fighter& f, V3 p, float curY) { return f.mini ? W.ground(p.x, p.z, curY) : footGround(p, curY); }   // (a mini Warden with its jetpack keeps off the cars, as before)
+static float fGround(const Fighter& f, V3 p, float curY) { return f.mini && !q2Deep(p) ? W.ground(p.x, p.z, curY) : footGround(p, curY); }   // (a mini Warden with its jetpack keeps off the cars, as before)
 // 3.9.12 the collision probe (--colprobe): short level rays at knee and chest height from points round you; where one meets
 // a drawn triangle of the props but nothing solid stops a body before it, that's something walked through. Grouped by
 // the phase of the build that made the triangle; a few of each with where they are and their colour
@@ -872,7 +872,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (f.mantleT >= 1) { f.mantleT = -1; f.pos = b; f.vel = L > 0.05f ? d * (2.5f / L) : V3(); f.landK = 0.4f; f.air = false; }
     } else {
         // move: walls, cars, deep water and steps too high all stop you
-        V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
+        V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if ((!f.mini || q2Deep(np)) && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
         if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f && (f.mini || (f.bot && !botMaySwim(f)))) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
         if (q2Deep(np) && q2SolidFn && q2SolidFn(np + V3(0, 0.95f, 0)) && !q2SolidFn(f.pos + V3(0, 0.95f, 0))) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (6.4.1 whatever the walls let by, the map itself does not)
