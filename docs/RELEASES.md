@@ -2,6 +2,28 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.5
+
+- **The bunkers hold the sniper rifle.** In free roam it is found nowhere else. Four mini Wardens stand guard over it, and the
+  Eye watches from the roof of a room near it. Stay out of its sight, or shoot it: if it stares at you for two seconds the
+  alarm goes, and more Wardens come running.
+  - The Eye is gone from the islands, and so are the Wardens it sent.
+- **Three bunkers on every island,** Bayside and Midnight Mile too. Where there is no hill to cut into, a bunker has a mound of
+  its own.
+- **A new map: spirit2dm1** ("awaiting resurrection") by Tim "spirit" Schaefer. It is in the gauntlet, and it is the base under
+  Summit, Midnight Mile and Lagoon Loop. Its teleporters work.
+- **Duos.** Battle royale in teams of two: you and a bot partner who jumps with you, keeps by you and goes for whoever shoots
+  you. Each of you has the gauntlet once, and the last team standing wins. Offline for now.
+- **Quicker in and round the bunkers.** The town over your head was still being drawn, and its grass grown again every frame
+  when you looked out of the door.
+- **Less popping.** The insides of buildings, their fronts and the trees keep their detail much further off, and room lights
+  fade in and out instead of switching.
+- **Fixed:**
+  - A canopy opened off a roof cleared the fog in one frame. The fog comes down with you now.
+  - The concrete pillar in the base that you could walk through is gone. It was the bunker's outside, drawn at the wrong end.
+  - Someone standing right against you could push you into a wall in the base.
+- **Online: everyone needs 6.5.** The islands have changed.
+
 ## What's new in 6.4.1
 
 - **No more invisible Wardens in the base.** Mini Wardens on the grass above could punch you through the ground. Nothing on

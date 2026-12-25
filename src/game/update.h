@@ -19,6 +19,8 @@ static void update(float dt) {
     secret::step(dt);
     rippleWakes();
     T += dt; frameNo++;
+    con_runCli();
+    cv::online(netRace || nc.on || br::net); if (!noSave && !g_noGL && cv::watch(plat::nowSec())) {}   // (6.6 online everyone's numbers are the same; and the files, if you have saved one)
     if (g_noGL && getenv("FCF_FEETTEST")) for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || (!q2Deep(f.pos) && !getenv("FCF_FEETALL"))) continue; float b, a; ualb::feetDepth(f, drawPose(f), b, a); feetN++; if (b > 0.05f) feetDeepB++; if (a > 0.05f) feetDeepA++; feetMaxA = std::max(feetMaxA, a); }   // (5.1.9 tests: feet under a Quake 2 level's floor, drawn without and with the plant)
     if (g_noGL && br::on && getenv("FCF_SWIMTEST")) { Fighter& b = fighters[1]; static bool put = false;   // 5.4.0 tests: once you and bot 1 are down, 1: you out in the sea and the bot on the beach behind you; 2: the bot out in the sea alone
       if (!put && me.alive && b.on && b.alive && b.bot && !br::air(0) && !br::air(1) && !me.air && !b.air) { put = true; const bool chase = atoi(getenv("FCF_SWIMTEST")) == 1;
@@ -63,7 +65,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2::hillOn = deep::active(); q2step(dt); deep::step(dt); q2tele::step(dt); q2w::step(dt); physStep(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2::hillOn = deep::active(); q2step(dt); deep::step(dt); q2tele::step(dt); q2w::step(dt); physStep(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time
@@ -76,7 +78,7 @@ static void update(float dt) {
             introT = std::max(wait ? 0.3f : 0.0f, introT - dt); introHeld = held;
         }
     }
-    if (state == RACE) { if (countdown > 0) { float c0 = countdown; countdown -= ((introT > 0 && !netRace) || career::toGrid) ? 0 : dt;   // offline the countdown waits for the fly-in; online the server's clock runs on
+    if (state == RACE) { if (countdown > 0) { float c0 = countdown; countdown -= (introT > 0 && !netRace) ? 0 : dt;   // offline the countdown waits for the fly-in; online the server's clock runs on
         go = false; for (int k = 3; k >= 1; k--) if (c0 > k - 0.4f + 0.0f && countdown <= k - 0.4f) tone(440, 0.25f, 0.5f, 2); if (countdown <= 0) { tone(880, 0.6f, 0.6f, 2); say("GO!", SAY_GOOD, 1.2f);
             if (gasHold > 0.01f && gasHold < 0.4f) {
                 player.vel = player.vel + V3(sinf(player.yaw), 0, cosf(player.yaw)) * 13;
@@ -112,7 +114,7 @@ static void update(float dt) {
             in.gas = 1;
             in.brake = 0;
         }
-        if (!go && !career::toGrid) {   // (2.9.8.3 driving to your grid spot: the field waits, you drive)
+        if (!go) {
             in.steer = 0;
             in.brake = 0;
         }
@@ -123,7 +125,7 @@ static void update(float dt) {
     bool cruise = state == RESULTS && !player.dead && !me.on && !showdownOn && !netRace;   // 2.9.8.1 after the flag the autopilot drives your car on (a cool-down lap) until you roam on or leave
     if (cruise) { in = autoInput(player); in.gas = std::min(in.gas, 0.75f); in.nitro = false; in.fire = false; }
     if ((state == TITLE || cruise || (state == RACE && autoDrive && go)) && !player.dead && !me.on) { static float stuck = 0; stuck = fabsf(player.vf) < 3 || len(player.vel) < 4 ? stuck + dt : 0; if (stuck > 2) { respawn(player); stuck = 0; } }   // the autopilot cannot reverse (5.0.2 nor get off a race fence it was spun into, scraping along it: by its speed, not only its forward speed)
-    if (state == RESULTS) { if (!cruise) in.brake = player.vf > 1 ? 0.6f : 0; resultsT += dt; if (simMode && champOn && !champDone && resultsT > 3) champAdvance(false); }   // (sims: the rounds go on by themselves)
+    if (state == RESULTS) { if (!cruise) in.brake = player.vf > 1 ? 0.6f : 0; resultsT += dt; }   // (sims: the rounds go on by themselves)
     if (autoDrive && showdownOn && shdPhase == SH_DRIVE && !me.on && !shdSpectate && state == RACE) {   // the autopilot (tests) drives the bots' way: the car map, the farthest point in plain sight
         V3 aim; float left; if (cfAim(player.pos, aim, left)) {
             V3 d = aim - player.pos; float err = wrapPi(atan2f(d.x, d.z) - player.yaw), L = flatDist(aim, player.pos);
@@ -136,8 +138,8 @@ static void update(float dt) {
     if (driving) {
         const int sub = std::max(1, (int)ceilf(dt / (1 / 120.f)));
         for (int s = 0; s < sub; s++) {
-            float h = dt / sub; Input pin = in; if (!go && !career::toGrid) { pin.gas = 0; pin.nitro = false; } else if (!go) pin.nitro = false;   // on the grid: no throttle and no nitro (nitro pushes the car with the throttle up)
-            { PROF("player car"); marine::cliFootTo(); if (marine::onSki()) marine::stepPlayer(pin, h, go || career::toGrid); else { stepPlayer(player, pin, h); if (marine::inCar) marine::idleSki(h); } }   // (3.6.10.44 in your car: it drives; your ski floats where you left it)   // (3.6.10.36 a water race: your jetski)
+            float h = dt / sub; Input pin = in; if (!go) { pin.gas = 0; pin.nitro = false; }   // on the grid: no throttle and no nitro (nitro pushes the car with the throttle up)
+            { PROF("player car"); marine::cliFootTo(); if (marine::onSki()) marine::stepPlayer(pin, h, go); else { stepPlayer(player, pin, h); if (marine::inCar) marine::idleSki(h); } }   // (3.6.10.44 in your car: it drives; your ski floats where you left it)   // (3.6.10.36 a water race: your jetski)
             if (netRace && !ghosting()) for (auto& r : nc.r) {   // other players: push our own car out of theirs (2.9.8.3 not as a ghost)
                 if (!r.present || !r.racing || r.car.dead || player.dead) continue; const Car& a = r.car;
                 Contact k; if (carContact(player, a, k)) bumpPlayer(k, a.vel, 1);   // their own game knocks them about
@@ -159,7 +161,7 @@ static void update(float dt) {
         }
         if ((!exploreMode || state == TITLE) && !nc.on && !showdownOn && !trialMode) { PROF("car contacts"); carContacts(go && state != RESULTS); }
         if (cliKnockK >= 0 && go && raceT > 4 && !ai[cliKnockK].dead) { Car& a = ai[cliKnockK]; float y = a.yaw - a.wob; bumpBot(a, cosf(y), -sinf(y), 0, cliKnockJ, a.pos); cliKnockK = -1; }   // (--knock K,J tests: a side knock to bot K)
-        if (!go && !career::toGrid && in.gas > 0) player.wheelspin = true;   // rev on the line
+        if (!go && in.gas > 0) player.wheelspin = true;   // rev on the line
         if (!go && showAI()) for (int k = 0; k < NAI; k++) tm.gridDrift = std::max(tm.gridDrift, hypotf(ai[k].pos.x - aiGrid[k].x, ai[k].pos.z - aiGrid[k].z));   // test metric: nobody creeps before the start
     }
     const CarSpec& S = SPECS[player.type]; maxAir = std::max(maxAir, player.airT);
@@ -404,10 +406,10 @@ static void update(float dt) {
     // 6.2 (the user: "rain needs to actually have raindrops coming down") round whoever you are: on foot it still fell round the car,
     // wherever that had been left, so a whole battle royale had wet roads and no rain. And it stops at what it lands on: a roof keeps you dry
     const bool plane = br::on && br::inPlane();   // 6.2.2 (the user: "Rain when i plane is just a circle around the plane, rather than falling from the whole sky"): round the camera, which hangs 48 m behind it, and wide
-    const bool rainFoot = footView(); const V3 rainC = plane ? camPos : rainFoot ? (shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0) : player.pos, rainV = plane ? br::planeVel() : rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
+    const bool rainFoot = footView(); const V3 rainC = plane ? camPos : rainFoot ? deep::weatherAt((shdSpectate ? fighters[shdWatch].pos : me.pos) + V3(0, 1.6f, 0)) : player.pos, rainV = plane ? br::planeVel() : rainFoot ? (me.on && me.alive && !shdSpectate ? me.vel : V3()) : player.vel;
     const bool rainIn = rainFoot && (otherWorld(rainC) || interior::zoneOf(rainC) >= 0);
     bool covered = W.dry(rainC.x, rainC.z) || rainIn;   // in the undersea tunnel: no rain   (nor, 6.2, heard as loud indoors)
-    if (covered) snd.rain *= rainIn ? 0.35f : 0.15f;
+    if (covered || (rainFoot && q2Deep(me.pos))) snd.rain *= rainIn || !covered ? 0.35f : 0.15f;
     if (driving && wx().rain > 0 && !(covered && !rainIn) && !(rainFoot && otherWorld(rainC))) {
         V3 wind(wx().wind * 13, 0, wx().wind * 5); float rn = wx().rain, dim = W.def->night > 0.5f ? (rainFoot ? 1.7f : 0.7f) : rainFoot ? 2.3f : 1.7f; rainRel = rainV * 0.75f;
         const float R = plane ? 46.0f : rainFoot ? 17.0f : 24.0f; int n = (int)((plane ? 5200 : rainFoot ? 2500 : 1700) * rn * dt + grng.f());                                // many thin streaks, not a few fat ones

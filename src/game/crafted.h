@@ -72,7 +72,7 @@ static void place(int k) {
 }
 
 static bool held() {
-    const Uint8* k = SDL_GetKeyboardState(nullptr);
+    const Uint8* k = con::keys();
     auto key = [&](int sc) { if (!sc) return false; for (int h : heldKeys) if (h == sc) return true; return k && k[sc] != 0; };
     return key(binds[B_CRAFT][0]) || key(binds[B_CRAFT][1]) || touchHolds(B_CRAFT) || (pad && plat::padButton(pad, plat::BT_RSTICK));
 }

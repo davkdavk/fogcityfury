@@ -368,7 +368,7 @@ static void fillNow() {
 // tracks) built and kept once for this build of the game, in the menus (not in a race: the workers are the game's then)
 static void fill() {
     // (3.6.10.6 only on the quiet screens: not the track select, where it held up the track you flicked to; not a race)
-    if (st != 0 || !tcache::on() || !usable() || !(state == TITLE || state == CARSEL || state == OPTS || state == GARAGE) || fullPending || (wTrack >= 0 && !have(wTrack, wPreview))) return;
+    if (st != 0 || !tcache::on() || !usable() || !(state == TITLE || state == CARSEL || state == OPTS) || fullPending || (wTrack >= 0 && !have(wTrack, wPreview))) return;
     { double f = tcache::freeMB(); if (f >= 0 && f < 220) return; }   // (the 360: only with memory to spare. Its first run with the cache ran out during one)
     for (int t = 0; t < (int)TRACKS.size(); t++) {
         if (!tcache::keeps(t)) continue;
@@ -398,10 +398,10 @@ static bool raceOnPreview(int t) {
 static void flushPendingTrack() { int t = pendingTrack >= 0 ? pendingTrack : bgbuild::st != 0 ? bgbuild::wTrack : W.preview ? W.id : -1; pendingTrack = -1; if (t >= 0) loadTrack(t); }
 static void startRace() {
     netRace = false;
-    raceLaps = champOn ? CHAMP_LAPS[champRound] : selLaps * std::max(1, W.def->lapMul);
+    raceLaps = selLaps * std::max(1, W.def->lapMul);
     weather = selWeather; settleWeather();
     exploreMode = selMode == 1;
-    rampage = false && (selMode == 2 || champOn); trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race. 5.1.7 rockets are back, rampage is not. 5.5.0 trialMode had gone into that comment: MANIC was a plain race since 5.1.7)
+    rampage = false; trialMode = selMode == 4;   // (5.0 no rampage: a race is a race. 5.1.7 rockets are back, rampage is not. 5.5.0 trialMode had gone into that comment: MANIC was a plain race since 5.1.7)
     trialLaps.clear(); for (int k = 0; k < 8; k++) trialSplit[k] = trialBestSplit[k] = 0; trialNewRecord = false;
     if (trialMode) { static bool loaded = false; if (!loaded) { loaded = true; loadTrial(); } trialRecord = trialBestFor(W.id, raceLaps); loadGhost(W.id); ghostCur.clear(); }
     setupCars(!exploreMode);
@@ -416,7 +416,6 @@ static void startRace() {
     aiFinished = 0; finalPlace = 0; timeUp = false; wrongT = 0; sayClear(); state = RACE; place = exploreMode ? 1 : NAI + 1; introT = exploreMode ? 0 : INTRO_LEN;   // we start from the back of the grid, after the fly-in
     miniReset();
     if (exploreMode) say("FREE ROAM  -  FIND THE KEYS", SAY_INFO, 3.5f);
-    if (champOn) { char cb[64]; snprintf(cb, sizeof cb, "CHAMPIONSHIP  -  ROUND %d OF 4", champRound + 1); say(cb, SAY_INFO, 3.5f); }
     else if (rampage) say("RAMPAGE  -  TOP 5 GO TO THE SHOWDOWN", SAY_INFO, 3.5f);
     else if (trialMode) say(ghostBest.empty() ? "MANIC  -  SET A LAP FOR YOUR GHOST" : "MANIC  -  BEAT YOUR GHOST", SAY_COOL, 3.5f);
 }
@@ -537,6 +536,7 @@ static void shieldPop(Car& c) {   // the shield breaks, taking the hit
             spawn(c.pos + V3(0, 0.8f, 0) + d * 2.4f, c.vel + d * 9, 0.5f, 0.24f, 0, V3(0.6f, 2.4f, 4), 1, 1, 0); } }
 }
 static void explode(Car& c) {
+    if (&c == &player && godOn()) { c.hp = 100; return; }   // (6.6)
     if ((&c == &player || (c.pos.x - player.pos.x) * (c.pos.x - player.pos.x) + (c.pos.z - player.pos.z) * (c.pos.z - player.pos.z) < 3600) && !me.on && crashCam <= 0) { crashCam = 1.0f; crashAt = c.pos; crashCams++;   // (3.6.10.60 seen from the side for a beat)
         V3 v = len(c.vel) > 1 ? norm(V3(c.vel.x, 0, c.vel.z)) : V3(sinf(c.yaw), 0, cosf(c.yaw)); V3 sd(v.z, 0, -v.x); crashSide = dot(sd, player.pos - c.pos) > 0 ? 1.0f : -1.0f; }
     tm.wrecks++; c.dead = true; c.sunk = false; c.deadT = 1.7f; blast(c.pos + V3(0, 0.8f, 0), c.vel, 1); placedSfx((rand() & 1) ? gsfx::S_GLASS : gsfx::S_GLASS2, c.pos + V3(0, 1.0f, 0), 1.0f); leaveWreck(c);   /* (5.8.3 its windows going) */ c.vel = V3(); c.vf = 0; slowT = 0.5f;
@@ -556,7 +556,7 @@ static float carTopK() { return 1 - 0.30f * carWear(); }     // top speed: down 
 static float carAccK() { return 1 - 0.40f * carWear(); }     // pick-up: down to 60%
 static int dmgKindNow = 0; static std::vector<float> g_trouble;   // (4.2 the track audit: what hurt the car (1 a wall, 2 a car, 3 a gun, 0 the rest), where along the lap, how much: 3 floats each)
 static void damageCar(float d) {
-    if (!carDamageOn() || player.dead || me.on || d <= 0 || player.shield > 0) return;
+    if (godOn() || !carDamageOn() || player.dead || me.on || d <= 0 || player.shield > 0) return;
     if (g_trouble.size() < 600) { int br = -1; g_trouble.insert(g_trouble.end(), { W.loopPos(player.pos.x, player.pos.z, player.pos.y, &br), (float)dmgKindNow, d }); }
     d *= carDmgK; player.hp -= d; carDmgTaken += d; carPerfMin = std::min(carPerfMin, carTopK());
     if (player.hp <= 0) { player.hp = 0; carDmgWrecks++; explode(player); }   // (respawn() brings it back whole)

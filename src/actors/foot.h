@@ -4,14 +4,15 @@
 // Included by game.cpp after the cars, the world and the particles. The match that uses all this is showdown.h.
 #pragma once
 
-static const float FOOT_RUN = 5.2f, FOOT_SPRINT = 7.8f, FOOT_AIM = 3.4f, FOOT_ROLL = 9.5f, FOOT_R = 0.38f;   // speeds in m/s; body radius
+static const float FOOT_R = 0.38f; static float& FOOT_RUN = cv::f("foot_run", 5.2f, 0.5f, 40, "metres a second, running"); static float& FOOT_SPRINT = cv::f("foot_sprint", 7.8f, 0.5f, 60, "metres a second, sprinting"); static float& FOOT_AIM = cv::f("foot_aim", 3.4f, 0.2f, 40, "metres a second, aiming"); static float& FOOT_ROLL = cv::f("foot_roll", 9.5f, 1, 60, "metres a second, rolling");   // speeds in m/s; body radius
 static V3 q2Under;   // 6.4.1 where on the island the door is that you went under the hills by (complex.h): what looks for you up there looks there
 static bool (*q2SolidFn)(V3) = nullptr;   // 6.4.1 inside a Quake 2 level's solid parts (q2level.h solidMap)
 static bool q2In = false;   // 4.6 you are in the Quake 2 level now (q2level.h)
 static float q2BotClimb = 0; static int q2BotLifts = 0;   // (5.0.5 tests: metres the bots have climbed the level's ladders)
 namespace q2 { static float surfaceOf(V3 p, float top); static float swimRoof(V3 p); static float shotStop(V3 o, V3 d, float maxT); static bool shotRing(V3 o, V3 end, V3* at); static void waterBlast(V3 p, float k); }   // (6.2 q2pool.h: its water, for swimmers, rounds and blasts)
+namespace deep { static bool hasKey(); static void unlock(); static int lend(V3 p); static void giveBack(int k); struct Lend { int was; explicit Lend(V3 p) : was(lend(p)) {} ~Lend() { if (was >= 0) giveBack(was); } Lend(const Lend&) = delete; }; }   // 6.6 while one of these stands, "the level" is the one under p: a duel goes on in the gauntlet's while you are in a bunker's (complex.h)
 namespace q2 { static int ladderAt(V3 p, float* top, V3* mid); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static float liftPos(int i); }   // (5.0.5 q2level.h: a Quake 2 ladder within reach)
-static const float BOT_SPREAD = 2.3f, BOT_REACT = 0.45f;                    // how much worse than the gun a bot shoots; seconds before it fires at a new target
+static float& BOT_SPREAD = cv::f("bot_spread", 2.3f, 0, 20, "how much worse than the gun a bot shoots"); static float& BOT_REACT = cv::f("bot_react", 0.45f, 0, 5, "seconds before a bot fires at someone new");                    // how much worse than the gun a bot shoots; seconds before it fires at a new target
 static const char* DRIVER[NAI] = { "VEGA", "MOSS", "KATO", "REYES", "DUKE", "NOVAK", "IBARRA", "QUINN", "OKORO" };
 static bool footAuto = false, faceAi = false;                                // tests: --footai (a bot plays for you), --faceai (get out facing the nearest racer)
 static float hitFlash = 0, hurtFlash = 0, hurtAng = 0, footKick = 0;        // HUD: hit marker, the red edge and where the shot came from; camera recoil
@@ -33,7 +34,7 @@ static void dmgNum(V3 at, float v, int kind, int who) {
 static int footPickups = 0, forceGun = -1;                                    // forceGun: --gun N (tests): you step out holding it
 static void nadeDraw(Prog& p);   // (grenade.h, 2.9.9.29)
 struct Shell { V3 p, v; float life, age; int by; bool fake = false; };     // a launcher round in flight (fake: somebody else's online, drawn but harmless here)
-static const float ROCKET_V = 48.0f, ROCKET_LIFE = 3.0f;   // 3.9.6 the rocket launcher's rocket: its speed, how long it flies
+static float& ROCKET_V = cv::f("gun_rocket_speed", 48, 5, 300, "metres a second"); static const float ROCKET_LIFE = 3.0f;   // 3.9.6 the rocket launcher's rocket: its speed, how long it flies
 static std::vector<Shell> shells;
 // blood: a spray where a shot lands, splats on the ground that fade, and (after a grenade) the pieces
 struct Splat { V3 p; float r, age; };
@@ -479,7 +480,7 @@ static void killFighter(Fighter& t, int by) {
 }
 // by: the fighter who did it (-1: the ring, a racer's bumper). dir: the way the shot was travelling
 static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = false) {   // pierce: armour is no help (the ring)
-    if ((!t.on && !br::driving(t.id)) || !t.alive) return;   // (Pub Dick's BG: hurt in a car too)
+    if ((!t.on && !br::driving(t.id)) || !t.alive || (&t == &me && godOn())) return;   // (Pub Dick's BG: hurt in a car too)
     if (t.mini && t.remote) {   // online roam: a mini Warden the host's game runs. Our hit (any weapon, 2.6.3) is reported to it
         for (int i = 0; i < 5; i++) spawn(t.pos + V3(0, 1.1f, 0), V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9);
         if (by == 0) { netRoamHit(t.id, 0, headHit ? dmg * 2 : dmg); hitFlash = 0.2f; tone(1900, 0.035f, 0.22f, 2); t.hurtT = 0.25f; } else sfx(t.pos, 2600, 0.05f, 0.3f, 2);
@@ -655,7 +656,7 @@ static void stepShells(float dt) {
 }
 
 // ---- one step of one fighter ----
-static const float FOOT_CROUCH = 2.6f, JUMP_V = 7.2f, G_UP = 19, G_DOWN = 25;   // 2.8: crouched speed; a jump's take-off speed, gravity going up and coming down (3.9.0 higher and floatier, the user's Narrow One: about 1.35 m, 0.7 s)
+static float& FOOT_CROUCH = cv::f("foot_crouch", 2.6f, 0.2f, 30, "metres a second, crouched"); static float& JUMP_V = cv::f("foot_jump", 7.2f, 0, 40, "how hard a jump takes off, metres a second"); static float& G_UP = cv::f("foot_gravity_up", 19, 1, 100, "gravity on the way up"); static float& G_DOWN = cv::f("foot_gravity_down", 25, 1, 100, "gravity on the way down");   // 2.8: crouched speed; a jump's take-off speed, gravity going up and coming down (3.9.0 higher and floatier, the user's Narrow One: about 1.35 m, 0.7 s)
 static bool footOldMove = false, footTestAim = false; static float footAtX = NAN, footAtZ = NAN, footAtYaw = 0, footAtY = NAN;   // (3.9.4 --footat X Z YAW: out of the car you stand there, for tests)   // (footTestAim: 3.9.3 --aimhold)   // (3.9.0 --oldmove: the 3.6.10.64 run-up, stop and arcing turns, to compare)
 // ---- 3.6.10.64 the feel on foot (the user: the player feels super clanky around the world now everything else is good) ----
 // Before, you were at full run in a seventh of a second and stopped dead in a sixth, turned round on the spot whatever the
@@ -975,7 +976,7 @@ static void footRemoteMove(Fighter& f, uint8_t mv, float dt) {
 
 // your input, on foot: running is relative to the camera. `turn` is how hard the stick or keys pull sideways (the camera swings that way)
 static FootIn readFootInput(float& turn, float dt) {
-    FootIn in; float fwd = 0, str = 0; const Uint8* k = SDL_GetKeyboardState(nullptr);
+    FootIn in; float fwd = 0, str = 0; const Uint8* k = con::keys();
     auto key = [&](int sc) { if (!sc) return false; for (int h : heldKeys) if (h == sc) return true; return k[sc] != 0; };
     auto dn = [&](int b) { return key(binds[b][0]) || key(binds[b][1]) || touchHolds(b); };
     if (dn(B_GAS)) fwd += 1; if (dn(B_BRAKE)) fwd -= 1; if (dn(B_RIGHT)) str += 1; if (dn(B_LEFT)) str -= 1;
@@ -1611,6 +1612,7 @@ static void shdToggle();
 namespace marine { static bool on(); static bool carIn(); static V3 skiAt(); static bool carSpot(V3& p, float& yaw); static void takeCar(); static void takeSki(); }   // (3.6.10.38 marine.h; 3.6.10.44 your car)
 namespace jet { static bool shoreBy(V3 p, V3& best); static bool toggle(); static bool isRiding(); static void step(float dt); static bool gunOut(); static void holster(); static void stepGun(FootIn in, float dt, bool canFire); }   // (3.6.10.25 jetski.h)
 static void footToggle() {
+    if (me.on && q2Deep(me.pos) && !br::on) { say("YOUR CAR IS UP ON THE ISLAND", SAY_INFO, 1.2f); return; }
     if (br::on) { br::vehToggle(); return; }   // (Pub Dick's BG: its cars and jetskis, br.h)
     if (state != RACE || W.space) return;   // (no getting out in space)
     if (showdownOn) { shdToggle(); return; }
@@ -1639,7 +1641,7 @@ static void footToggle() {
     if (jet::toggle()) return;   // (3.6.10.25 on or off the jetski, when it is the nearer)
     if (me.on) {
         if (!me.alive) return;
-        if (flatDist(me.pos, player.pos) < 3.4f && !player.dead) { footEnterCar(); tone(640, 0.1f, 0.35f, 2); say("BACK IN THE CAR", SAY_COOL, 1.2f); }
+        if (flatDist(me.pos, player.pos) < 3.4f && !q2Deep(me.pos) && !player.dead) { footEnterCar();   /* (6.6 nor up through the ground into it) */ tone(640, 0.1f, 0.35f, 2); say("BACK IN THE CAR", SAY_COOL, 1.2f); }
         else say("GET CLOSER TO THE CAR", SAY_INFO, 1.2f);
     } else if (!player.dead && player.grounded && fabsf(player.vf) < 4 && countdown <= 0) {
         footLeaveCar(); tone(420, 0.1f, 0.35f, 2);

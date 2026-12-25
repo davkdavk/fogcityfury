@@ -505,7 +505,8 @@ struct World {
     float H(float x, float z) const { return flat ? 5.0f : sampleTri(h, x, z); }
     bool desert() const { return def && def->theme == 1; }
     bool icy() const { return def && def->theme == 2; }
-    struct TreeSpot { float x, y, z, s, wide, yaw, tint; int32_t kind, var; }; std::vector<TreeSpot> treeList;   // 6.4 where the PC's trees stand (trees.h; scene.h draws them): empty on phones and in the desert
+    struct TreeSpot { float x, y, z, s, wide, yaw, tint; int32_t kind, var; float close = 1; };   // (close: 6.6 how far off its finer shapes are drawn, of the usual. A forest's trees hide one another)
+    std::vector<TreeSpot> treeList;   // 6.4 where the PC's trees stand (trees.h; scene.h draws them): empty on phones and in the desert
     int cacti = 0;   // (tests) the cacti planted (a desert track's trees)
     float drawnH(float x, float z) const { return flat ? 5.0f : sampleTri(hr, x, z); }   // the terrain mesh's own surface (tests)
     // 5.0 the loose surface under you: 0 tarmac (or not a road), 1 gravel, 2 the rally circuit's dirt (from the nearest road's code)
@@ -1485,6 +1486,27 @@ struct World {
     // 6.4 two bunkers cut into the hillsides, well off the road: one near the start, one as far from it as there is. The ground is cut
     // level at the door and rises behind; concrete round a lift 3.2 m square (complex.h draws it, and its doors)
     bool nearShaft(float x, float z) const { for (const Shaft& q : shafts) { const float dx = x - q.x, dz = z - q.z, f = dx * sinf(q.yaw) + dz * cosf(q.yaw); if (dx * dx + dz * dz < 26 * 26 && f < 9) return true; } return false; }   // (grass over it, not the town's paving)
+#ifdef FCF_TREES
+    // 6.6 (the user: "bigger tree varietes and small forrest areas away from the cities"): a handful of woods to an island, out of town and off every
+    // road, each mostly of one kind, the tallest in its middle, ferns under them; and a few giants standing alone. The PC's only
+    int woods = 0;
+    void forests() {
+        woods = 0; if (space || flat) return; using namespace treegen; Rng r; r.s = 0x51F0A3u + (unsigned)id * 7919u + (unsigned)(def ? def->seed : 0) * 104729u; r.f(); std::vector<V3> at; const size_t had = treeList.size();
+        std::unordered_map<int, std::vector<V3>> g; auto cellOf = [](float x, float z) { return (int)floorf((x + 1000) / 12) * 4096 + (int)floorf((z + 1000) / 12); }; for (const TreeSpot& t : treeList) g[cellOf(t.x, t.z)].push_back(V3(t.x, 1.6f, t.z));
+        auto room = [&](float x, float z, float gap) { const int i = (int)floorf((x + 1000) / 12), j = (int)floorf((z + 1000) / 12); for (int a = i - 1; a <= i + 1; a++) for (int b = j - 1; b <= j + 1; b++) { auto it = g.find(a * 4096 + b); if (it != g.end()) for (const V3& p : it->second) { const float dx = p.x - x, dz = p.z - z, k = (gap + p.y) * 0.5f; if (dx * dx + dz * dz < k * k) return false; } } return true; };
+        auto ok = [&](float x, float z, float off) { if (fabsf(x) > 715 || fabsf(z) > 715 || H(x, z) < 1.8f || HW(x, z) < 0.8f || dry(x, z) || RD(x, z) < ROADW + off || excluded(x, z, 5) || (city(x, z) && nearBuilt(x, z)) || onCourse(x, z, 3, 3, 0)) return false; for (const Shaft& s : shafts) if (hypotf(x - s.x, z - s.z) < 24) return false; for (int bi : cell(x, z)) { const Box& b = boxes[bi]; if (hypotf(x - b.cx, z - b.cz) < std::max(b.hx, b.hz) + 6) return false; } return true; };
+        auto grow = [&](float x, float z, float s, int k, float close) { const float y = H(x, z); TreeSpot t = { x, y - (k == T_FERN ? 0.03f : 0.10f), z, s, r.r(0.90f, 1.10f), r.r(0, 6.2832f), r.r(0.84f, 1.14f), k, (int32_t)(r.f() * 2.999f) }; t.close = close; treeList.push_back(t); if (k == T_FERN) return; const float w = DIM[k].trunk * s; addColBox(x, z, w, w, y - 0.5f, y + 3.0f * s); g[cellOf(x, z)].push_back(V3(x, k == T_OAK ? 9.0f * s : 3.6f * s, z)); };
+        static const uint8_t MIX[8][3] = { { T_REDWOOD, T_OAK, T_BIRCH }, { T_OAK, T_GUM, T_REDWOOD }, { T_REDWOOD, T_BIRCH, T_PINE }, { T_REDWOOD, T_OAK, T_BIRCH }, { T_REDWOOD, T_OAK, T_GUM }, { T_OAK, T_GUM, T_REDWOOD }, { T_BIRCH, T_REDWOOD, T_OAK }, { T_REDWOOD, T_OAK, T_BIRCH } }; const uint8_t* M = MIX[id >= 0 && id < 7 ? id : 7];
+        for (int tries = 0; tries < 12000 && woods < (tries < 6000 ? 9 : tries < 9000 ? 7 : 4); tries++) { const float off = tries < 3000 ? 45.0f : tries < 6000 ? 28.0f : 15.0f, cx = r.r(-650, 650), cz = r.r(-650, 650), R = tries < 3000 ? r.r(34, 58) : r.r(25, 46); if (!ok(cx, cz, 26)) continue; if (tries < 9000) { bool town = false; for (int k = 0; k < 40 && !town; k++) { const float a = k * 2.39996f, d = (R + off) * sqrtf((k + 0.5f) / 40), x = cx + cosf(a) * d, z = cz + sinf(a) * d; town = city(x, z) && nearBuilt(x, z); for (int bi : cell(x, z)) if (boxes[bi].hx > 3 && boxes[bi].hz > 3) town = true; } if (town) continue; }   // (well clear of the streets: 45 m where an island has the room, 15 on most; on the two that are nearly all town, wherever there is open ground)
+            bool far_ = true; for (const V3& p : at) far_ = far_ && hypotf(p.x - cx, p.z - cz) > 130; if (!far_) continue;
+            int in = 0; for (int k = 0; k < 24; k++) { const float a = k * 2.39996f, d = R * sqrtf((k + 0.5f) / 24); in += ok(cx + cosf(a) * d, cz + sinf(a) * d, 12); } if (in < 17) continue; at.push_back(V3(cx, R, cz)); const int kind = M[woods % 3], other = M[(woods + 1) % 3]; woods++;   // (most of it on open ground)
+            const float gap = kind == T_REDWOOD ? 6.2f : kind == T_OAK ? 10.5f : kind == T_BIRCH ? 4.4f : 6.0f; const int want = (int)(0.62f * R * R * 3.14159f / (gap * gap)); int n = 0;
+            for (int k = 0; k < want * 6 && n < want; k++) { const float a = r.r(0, 6.2832f), u = sqrtf(r.f()), d = R * u * (1 + 0.16f * sinf(a * 3 + cx)), x = cx + cosf(a) * d, z = cz + sinf(a) * d; const bool odd = r.f() < 0.16f + 0.25f * smooth(0.7f, 1.0f, u); const int kd = odd ? (r.f() < 0.5f ? other : (int)T_PINE) : kind; const float big = 1.18f - 0.42f * u * u, s = big * r.r(0.80f, 1.12f) * (kd == T_PINE || kd == T_GUM ? 1.75f : 1.0f); if (!ok(x, z, 10) || !room(x, z, gap)) continue; grow(x, z, s, kd, 0.5f); n++; }
+            for (int k = 0; k < (int)(R * 3.4f); k++) { const float a = r.r(0, 6.2832f), d = R * 1.04f * sqrtf(r.f()), x = cx + cosf(a) * d, z = cz + sinf(a) * d; if (ok(x, z, 8)) grow(x, z, r.r(0.7f, 1.35f), T_FERN, 0.45f); } }
+        for (int k = 0, n = 0; k < 900 && n < 46; k++) { const float x = r.r(-690, 690), z = r.r(-690, 690); const int kd = r.f() < 0.55f ? T_OAK : r.f() < 0.5f ? T_REDWOOD : T_BIRCH; if (!ok(x, z, kd == T_OAK ? 14.0f : 9.0f) || !room(x, z, 13)) continue; grow(x, z, r.r(0.75f, 1.15f), kd, 1); n++; }   // (standing alone)
+        forestTrees = (int)(treeList.size() - had); if (getenv("FCF_WOODS")) { for (const V3& p : at) fprintf(stderr, "FOREST %.0f %.1f %.0f r %.0f\n", p.x, H(p.x, p.z), p.z, p.y); fprintf(stderr, "FOREST trees %d were %d\n", forestTrees, (int)had); } }   // (tests, pictures)
+    int forestTrees = 0;
+#endif
     void buildShafts() {
         shafts.clear(); if (space || flat || def->water || ts.empty() || id >= NTRACKS) return; struct Cand { V3 c, f; float s, y; }; std::vector<Cand> cs;
         for (int low = 0; low < 2; low++)   // (6.5 the user: "why cant those tracks get a bunker?" no hillside to cut into, as on Bayside and Midnight: on level ground, under a mound of its own)
@@ -3690,6 +3712,7 @@ struct World {
 #ifdef FCF_TREES
         treeList.clear(); if (!desert()) for (const auto& t : trees) { uint32_t h = (uint32_t)(int)(t.x * 37) * 73856093u ^ (uint32_t)(int)(t.z * 41) * 19349663u; h ^= h >> 15; h *= 2654435761u; h ^= h >> 13; const float y = H(t.x, t.z); const bool town = city(t.x, t.z) && nearBuilt(t.x, t.z);
             const int k = treegen::kindAt(icy() ? 2 : id, t.x, t.z, y, town, h); treeList.push_back({ t.x, y, t.z, t.s * (k == treegen::T_PALM ? 0.92f : 1.0f), (town ? 0.74f : 0.95f) + 0.12f * ((h >> 8 & 255) / 255.0f), 6.2832f * ((h >> 16 & 1023) / 1023.0f), 0.86f + 0.28f * ((h >> 3 & 255) / 255.0f), k, (int32_t)((h >> 26) % treegen::VARS) }); }   // (narrower between houses)
+        if (!desert()) forests();
 #endif
         lmark("scatter"); if (!space && !flat && !noScatter) scatter();   // 3.6.10.49 rocks, plants and wreckage
         lmark("grass");

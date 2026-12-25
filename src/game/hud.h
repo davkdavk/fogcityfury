@@ -121,10 +121,9 @@ static void voteSpline(const TrackDef& d, std::vector<V3>& out, int per) {
 }
 
 static bool roamAfterOk();
-static const char* resultsPrompt() { if (camp::on && camp::curD >= 0) return P("ENTER: THE MAP", "{A} THE MAP"); if (career::on && roamAfterOk()) return P("ENTER: ROAM ON     ESC: THE GARAGE", "{A} ROAM ON     {B} THE GARAGE"); return !champOn && roamAfterOk() ? P("ENTER: ROAM ON     ESC: MENU", "{A} ROAM ON     {B} MENU") : P("PRESS ENTER", "PRESS {A}"); }   // (2.9.3)
+static const char* resultsPrompt() { if (camp::on && camp::curD >= 0) return P("ENTER: THE MAP", "{A} THE MAP"); return roamAfterOk() ? P("ENTER: ROAM ON     ESC: MENU", "{A} ROAM ON     {B} MENU") : P("PRESS ENTER", "PRESS {A}"); }   // (2.9.3)
 static void drawHUD() {
     float Wd = ui.W, Hd = ui.H; char b[160]; V3 white(1, 1, 1), yel(1, 0.82f, 0.15f), org(1, 0.5f, 0.1f);
-    if (state == GARAGE) { career::drawGarage(Wd, Hd); return; }   // 2.9.8.3
     if (state == CAMPMAP) { camp::draw(Wd, Hd); return; }   // 3.6.10.40
     if (state == OPTS) {
         ui.rect(0, 0, Wd, Hd, V3(0, 0, 0), 0.62f); ui.text(Wd / 2, 30, 6, yel, "OPTIONS", 1, 1, 0.12f); V3 dim(0.55f, 0.58f, 0.65f), hi(0.10f, 0.32f, 0.55f);
@@ -377,11 +376,10 @@ static void drawHUD() {
         static const V3 wcol[NWX] = { { 1, 0.85f, 0.3f }, { 0.45f, 0.75f, 1 }, { 0.7f, 0.74f, 0.78f }, { 0.6f, 0.55f, 1 } };
         snprintf(b, sizeof b, "WEATHER  %s %-7s %s  %s", selRow == 1 ? "<" : " ", WX[selWeather].name, selRow == 1 ? ">" : " ", WX[selWeather].sub);
         ui.text(96, ry[1], 2.8f, wcol[selWeather], b);
-        static const char* MODE_NAME[NMODES] = { "RACE", "ROAM", "RAMPAGE", "CHAMP", "MANIC", "CAREER" }; static const char* MODE_BLURB[NMODES] = { "A RACE AGAINST 9 OPPONENTS", "NO CLOCK, NO TRAFFIC - KEY HUNT", "(OFF)", "FOUR TRACKS, ROAD, GRAVEL AND RALLY, POINTS", "TIME TRIAL AGAINST YOUR OWN GHOST" , "THE TRACK'S GARAGE: FIVE RACES, YOUR FINISH SETS YOUR GRID" };
+        static const char* MODE_NAME[NMODES] = { "RACE", "ROAM", "", "", "MANIC", "" }; static const char* MODE_BLURB[NMODES] = { "A RACE AGAINST 9 OPPONENTS", "NO CLOCK, NO TRAFFIC - KEY HUNT", "", "", "TIME TRIAL AGAINST YOUR OWN GHOST" , "" };
         snprintf(b, sizeof b, "MODE     %s %-7s %s  %s", selRow == 2 ? "<" : " ", MODE_NAME[selMode], selRow == 2 ? ">" : " ", MODE_BLURB[selMode]);
         ui.text(96, ry[2], 2.8f, selMode ? V3(0.4f, 1, 0.6f) : org, b);
-        if (selMode == 3) ui.text(96, ry[3], 2.8f, V3(0.45f, 0.47f, 0.52f), "LAPS     1 / 2 / 2 / 3, SET BY THE CHAMPIONSHIP");
-        else { snprintf(b, sizeof b, "LAPS     %s %d %s%s", selRow == 3 ? "<" : " ", selLaps * std::max(1, W.def->lapMul), selRow == 3 ? ">" : " ", W.def->lapMul > 1 ? "  ENDURANCE" : ""); ui.text(96, ry[3], 2.8f, selMode == 1 ? V3(0.45f, 0.47f, 0.52f) : white, b); }
+        { snprintf(b, sizeof b, "LAPS     %s %d %s%s", selRow == 3 ? "<" : " ", selLaps * std::max(1, W.def->lapMul), selRow == 3 ? ">" : " ", W.def->lapMul > 1 ? "  ENDURANCE" : ""); ui.text(96, ry[3], 2.8f, selMode == 1 ? V3(0.45f, 0.47f, 0.52f) : white, b); }
         { const int want = W.courses() > 1 && (selMode == 0 || selMode == 4) ? selCourse : 0; if (W.curCourse != want && !W.ts.empty()) W.setCourse(want); }   // (5.0 a new track loaded, or the mode changed: the map and length show the course that will be raced)
         {   // 5.0 the course: the road, gravel or the rally circuit (the island's three; the map shows the one picked)
             static const char* CN[3] = { "ROAD", "GRAVEL", "RALLY" }, * CB[3] = { "THE MAIN ROAD", "LOOSE GRAVEL ACROSS THE ISLAND", "DIRT, TIGHT TURNS AND JUMPS" };
@@ -567,8 +565,7 @@ static void drawHUD() {
                 for (int pl = 1, row = 0; pl <= net::SD_FIGHT; pl++) for (int k = 0; k < net::SD_FIGHT; k++) {
                     if (nc.sd.fighter[k] == net::NOBODY || nc.sd.place[k] != pl) continue; int id = nc.sd.fighter[k]; const char* nm = id == nc.id ? nc.name : id < net::MAXP ? nc.r[id].name : "";
                     snprintf(b, sizeof b, "%s  %-16s %d DOWN", ORD[pl], nm, nc.sd.kills[k]); ui.text(Wd / 2 - 320, sy - 40 + row * 28, 2.8f, id == nc.id ? yel : white, b); row++; } }
-        } else if (state == RESULTS && champDone) { champDraw();
-        } else if (state == RESULTS && shdResult) { drawShowdownResults(); if (champOn) champBar();
+        } else if (state == RESULTS && shdResult) { drawShowdownResults();
         } else if (state == RESULTS && trialMode) {   // manic: every lap, the total, the best lap, the record
             ui.rect(0, 0, Wd, Hd, V3(0, 0, 0), 0.45f); int nl = (int)trialLaps.size(); panel(Wd / 2 - 330, 110, 660, 300 + 34 * nl, 0.75f);
             ui.text(Wd / 2, 130, 7, V3(0.5f, 0.9f, 1), "MANIC", 1, 1, 0.12f);
@@ -578,7 +575,7 @@ static void drawHUD() {
             else if (trialRecord > 0) { fmtTime(t, trialRecord); char d2[32]; snprintf(d2, sizeof d2, "+%.2f", raceT - trialRecord); snprintf(b, sizeof b, "RECORD  %s   %s", t, d2); ui.text(Wd / 2, y + 56, 3, white, b, 1); }
             if (fmodf(T, 1.0f) < 0.65f) if (!touchOn) ui.text(Wd / 2, y + 110, 3.5f, white, resultsPrompt(), 1);
         } else if (state == RESULTS) {
-            ui.rect(0, 0, Wd, Hd, V3(0, 0, 0), 0.45f); panel(Wd / 2 - 330, 150, 660, 400, 0.75f); if (champOn) champBar();
+            ui.rect(0, 0, Wd, Hd, V3(0, 0, 0), 0.45f); panel(Wd / 2 - 330, 150, 660, 400, 0.75f);
             static const char* suf[12] = { "", "ST", "ND", "RD", "TH", "TH", "TH", "TH", "TH", "TH", "TH", "TH" };
             if (timeUp) ui.text(Wd / 2, 180, 9, V3(1, 0.2f, 0.1f), "RACE OVER", 1, 1, 0.12f); else { snprintf(b, sizeof b, "%d%s PLACE", finalPlace, suf[finalPlace]); ui.text(Wd / 2, 180, 9, finalPlace == 1 ? yel : white, b, 1, 1, 0.12f); }
             fmtTime(t, raceT); snprintf(b, sizeof b, "RACE TIME   %s", t); ui.text(Wd / 2, 300, 4, white, b, 1);
@@ -594,7 +591,6 @@ static void drawHUD() {
 #ifdef FCF_EDITOR
     if (evx::tape::racing() && !touchOn) evx::tape::draw(Wd, Hd);   // fcfedit's preview: the tape
 #endif
-    if (career::on) career::draw(Wd, Hd);   // 2.9.8.3 your grid spot; the garage while you roam
 }
 
 static Rng camRng;   // the camera's shake: its own dice, so drawing a frame never changes the race's (fcfedit's preview tape replays it exactly)
@@ -664,8 +660,9 @@ static void render(int fbw, int fbh) {
     // ---- camera ----
     if (fixedCam) { /* set from the command line */ }
     else if (debugTop) { camPos = V3(camTgt.x, topH, camTgt.z + 0.01f); }
-    else if (state == CARSEL || state == TRACKSEL || state == NETJOIN || state == NETLOBBY || state == GARAGE || state == CAMPMAP) {
-        float a = T * 0.35f + 0.6f, r = state == CARSEL || state == GARAGE ? 7.2f : 11.0f; camTgt = player.pos + V3(0, 0.7f, 0); camPos = player.pos + V3(sinf(a) * r, state == CARSEL ? 1.9f : 3.6f, cosf(a) * r); fov = 48;
+    else if (state == CARSEL || state == TRACKSEL || state == NETJOIN || state == NETLOBBY || state == CAMPMAP) {
+        if (W.def && W.def->water && !W.space && W.HW(player.pos.x, player.pos.z) < 0.3f && player.pos.y < 1.0f) marine::parkCar(player);   // 6.6 (the user: "Cars are spawning underwater on the jetski race selection screens") after roaming, the menus left it on the seabed under the grid
+        float a = T * 0.35f + 0.6f, r = state == CARSEL ? 7.2f : 11.0f; camTgt = player.pos + V3(0, 0.7f, 0); camPos = player.pos + V3(sinf(a) * r, state == CARSEL ? 1.9f : 3.6f, cosf(a) * r); fov = 48;
     } else {
         float dt = frameDt; const CarSpec& S = SPECS[player.type];
         if (!camInit) { camYaw = player.yaw; camInit = true; camPos.y = player.pos.y + 2.3f; camRoll = camLag = camDip = camDipV = 0; }
@@ -846,8 +843,25 @@ static void render(int fbw, int fbh) {
     if (!rtEarly) rtNow = rtTracePass(P, V, eye, rw, rh);   // (3.6.10.73 here, between the reflections and the main pass, unless 5.2.0's split frame traced first)
 #endif
     rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
+#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+    auto layFog = [&](gfx::Target onto, const M4& VPm, V3 from, bool rtOK) { PROF("volumetric fog"); gfx::gpuMark("fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
+        static gfx::Target vFBO; static gfx::Tex vTex = 0; static int vw0 = 0, vh0 = 0; int vw = std::max(1, rw / 2), vh = std::max(1, rh / 2);
+        if (vw != vw0 || vh != vh0) { vw0 = vw; vh0 = vh; gfx::tex2D(vTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, vw, vh, nullptr, gfx::Sampler()); gfx::target(vFBO, vTex, -1, 0); }
+         gfx::depthTest(false); gfx::blend(gfx::B_OFF); gfx::use(vFBO, vw, vh); pVol.use(); setCommon(pVol, VPm, from, 1.0f);
+        gfx::bind(13, camDep); pVol.i1("uVDep", 13); pVol.m4("uVInv", inverse(VPm));
+        { bool rf = rtOK && rtFogOK && (rt::features() & 16) && rt::bindLit(12); rtFogOn = rf; pVol.i1("uRtFog", rf ? (W.def->night > 0.5f ? 2 : 1) : 0); pVol.i1("uRtFogT", 12); }   // (3.7.2 the fog's light traced: 1 the sun's shafts, 2 the lamps' and beams')
+        { const WxDef& w = wx(); float a = 0.7f + T * 0.004f, k = W.space || underSea ? 0.0f : clampf(W.def->fogDen * w.fog * 9.0f + (weather == W_FOG ? 0.014f : 0.0f), 0.0f, 0.045f); pVol.f1("uBankK", k); pVol.f2("uWind", cosf(a) * (1 + 3 * w.wind), sinf(a) * (1 + 3 * w.wind)); }   // (the banks: thicker where the track is foggier, thickest in fog)
+        gfx::drawFull();
+        gfx::use(onto, rw, rh); pVolC.use(); gfx::bind(4, vTex); pVolC.i1("uVolT", 4); gfx::blend(gfx::B_FOG); gfx::drawFull(); gfx::blend(gfx::B_OFF); gfx::depthTest(true); volFrames++;
+    };   // (6.6 a function: the picture through a doorway wants it too)
+#endif
 #ifndef FCF_GFX_XSDK
-    deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
+    { const bool out = deep::lookingOut(eye); if (out) volPass = volOn; deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
+      volPass = false;
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+      if (out && volOn && deep::viewWay >= 0) { copyDepth(deep::viewFBO, camDepFBO, rw, rh); deep::outPass = true; layFog(deep::viewFBO, mul(deep::viewP, deep::viewV), deep::viewE, false); deep::outPass = false; gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }   // (6.6 the fog and its light out there, as they will be when you step out)
+#endif
+    }
 #endif
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
@@ -860,16 +874,7 @@ static void render(int fbw, int fbh) {
         copyDepth(sceneFBO, camDepFBO, rw, rh); haveDep = true; }   // (3.6.10.56)
 #endif
 #if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
-    if (volOn && haveDep) { PROF("volumetric fog"); gfx::gpuMark("fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
-        static gfx::Target vFBO; static gfx::Tex vTex = 0; static int vw0 = 0, vh0 = 0; int vw = std::max(1, rw / 2), vh = std::max(1, rh / 2);
-        if (vw != vw0 || vh != vh0) { vw0 = vw; vh0 = vh; gfx::tex2D(vTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, vw, vh, nullptr, gfx::Sampler()); gfx::target(vFBO, vTex, -1, 0); }
-        M4 VPm = mul(P, V); gfx::depthTest(false); gfx::blend(gfx::B_OFF); gfx::use(vFBO, vw, vh); pVol.use(); setCommon(pVol, VPm, eye, 1.0f);
-        gfx::bind(13, camDep); pVol.i1("uVDep", 13); pVol.m4("uVInv", inverse(VPm));
-        { bool rf = rtFogOK && (rt::features() & 16) && rt::bindLit(12); rtFogOn = rf; pVol.i1("uRtFog", rf ? (W.def->night > 0.5f ? 2 : 1) : 0); pVol.i1("uRtFogT", 12); }   // (3.7.2 the fog's light traced: 1 the sun's shafts, 2 the lamps' and beams')
-        { const WxDef& w = wx(); float a = 0.7f + T * 0.004f, k = W.space || underSea ? 0.0f : clampf(W.def->fogDen * w.fog * 9.0f + (weather == W_FOG ? 0.014f : 0.0f), 0.0f, 0.045f); pVol.f1("uBankK", k); pVol.f2("uWind", cosf(a) * (1 + 3 * w.wind), sinf(a) * (1 + 3 * w.wind)); }   // (the banks: thicker where the track is foggier, thickest in fog)
-        gfx::drawFull();
-        gfx::use(resFBO, rw, rh); pVolC.use(); gfx::bind(4, vTex); pVolC.i1("uVolT", 4); gfx::blend(gfx::B_FOG); gfx::drawFull(); gfx::blend(gfx::B_OFF); gfx::depthTest(true); volFrames++;
-    }
+    if (volOn && haveDep) layFog(resFBO, mul(P, V), eye, true);
 #endif
     gfx::keepAlpha(false);   // (5.8.1 the scene drawn: blending as ever again)
     // ---- post: bloom, radial speed blur, chromatic aberration, vignette, tonemap ----
@@ -904,7 +909,7 @@ static void render(int fbw, int fbh) {
     pPost.f1("uThermal", kit::thermalView && (kit::cliHeat || me.on && me.alive) ? kit::thermalK : 0.0f); { V3 hc = kit::heatCentre(); pPost.v3("uHeat", V3(hc.x, hc.y, kit::heatR())); } { const float d = kit::VM_EYE + 0.0215f, s = P.m[5] * 0.5f / d; pPost.f1("uIRK", haveDep ? kit::irK : 0.0f); pPost.f1("uAmbT", kit::ambT); pPost.f1("uSeaOn", W.space ? 0.0f : 1.0f); pPost.f1("uSeaY", seaY(eye.x, eye.z, T, W.seaAmp(eye.x, eye.z))); pPost.v4("uIRApex", kit::irApex.x, kit::irApex.y, kit::irApex.z, kit::IR_RANGE); pPost.v4("uIRDir", kit::irDir.x, kit::irDir.y, kit::irDir.z, kit::IR_COS); pPost.f1("uHoloK", kit::holoK); pPost.v4("uHolo", 0.5f, 0.5f, kit::HOLO_HW * s, kit::HOLO_HH * s); }   // (5.7.2 the window of the holo at your eye, from the projection: its glass at the front of the hood)   // (5.7.0 the IR scope's heat)
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
-    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
+    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); con::draw(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
     gfx::gpuMark("end");
 }
 

@@ -54,12 +54,12 @@ uniform mat4 uVP; uniform vec3 uOff; out vec3 vP, vQ, vN; out vec2 vLM, vH; out 
 void main(){ vQ = aP; vP = aP + uOff; vN = aN; vLM = aC.xy; vL = aC.z; vB = aM; vH = aUV; gl_Position = uVP*vec4(vP, 1.0); }
 )";
 static const char* LFS = R"(
-precision highp sampler2DArray; uniform sampler2DArray uArt; uniform sampler2D uLm; uniform vec4 uKind[8]; uniform vec4 uLampAt[8]; uniform vec4 uHole[4];   // uHole: the doorways cut in its walls, two each (the middle of the sill; which way the passage goes, x and z, half its width, its height). uKind: each of the map's textures' material (8 the vault where the map has sky, 9 a light)
+precision highp sampler2DArray; uniform sampler2DArray uArt; uniform sampler2D uLm; uniform vec4 uKind[8]; uniform vec4 uLampAt[8]; uniform vec4 uHole[8];   // uHole: the doorways cut in its walls, two each (the middle of the sill; which way the passage goes, x and z, half its width, its height). uKind: each of the map's textures' material (8 the vault where the map has sky, 9 a light)
 in vec3 vP, vQ, vN; in vec2 vLM, vH; in float vL, vB;
 float h1(float x){ return fract(sin(x*127.1 + 3.7)*43758.5); }
 void main(){
   int id = int(vL + 0.5); float k = uKind[id/4][id%4]; vec3 g = normalize(vN), V = normalize(uCamPos - vP); if(dot(g, V) < 0.0) g = -g;
-  for(int i = 0; i < 2; i++){ vec4 hb2 = uHole[i*2 + 1]; if(hb2.z <= 0.0) continue; vec3 hd = vQ - uHole[i*2].xyz; if(abs(dot(hd.xz, hb2.xy)) < 0.03 && abs(dot(hd.xz, vec2(hb2.y, -hb2.x))) < hb2.z && hd.y < hb2.w && hd.y > -0.01) discard; }
+  for(int i = 0; i < 4; i++){ vec4 hb2 = uHole[i*2 + 1]; if(hb2.z <= 0.0) continue; vec3 hd = vQ - uHole[i*2].xyz; if(abs(dot(hd.xz, hb2.xy)) < 0.03 && abs(dot(hd.xz, vec2(hb2.y, -hb2.x))) < hb2.z && hd.y < hb2.w && hd.y > -0.01) discard; }
   vec3 l = texture(uLm, vLM).rgb*2.0; bool wall = abs(g.y) < 0.7; vec3 r = wall ? normalize(vec3(g.z, 0.0, -g.x)) : vec3(1.0, 0.0, 0.0), up = wall ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   vec2 uv = wall ? vec2(dot(vQ, r), -vQ.y) : vQ.xz; float emis = 0.0, bump = 0.0, tone = 1.0; vec3 lampC = vec3(1.0, 0.50, 0.20);
   float bay = floor(uv.x/4.0), bx = uv.x - bay*4.0, hb = h1(bay + floor(dot(vQ, g)*0.5 + 0.0731)*17.0);
@@ -95,7 +95,7 @@ static void levelDraw(const M4& VP, V3 cam) {
     setCommon(lev, VP, cam, levHdr); gfx::bind(10, tex); lev.i1("uArt", 10); gfx::bind(14, lmTex); lev.i1("uLm", 14); lev.v4n("uKind", 8, kd);
     std::vector<std::pair<float, int>> near8; for (int i = 0; i < (int)lampAt.size(); i++) near8.push_back({ len(lampAt[i] - cam), i }); std::sort(near8.begin(), near8.end()); float l[32] = {}; const float far8 = near8.size() > 8 ? near8[8].first : 1e9f;
     for (int i = 0; i < 8 && i < (int)near8.size(); i++) { const V3 p = lampAt[near8[i].second]; l[i * 4] = p.x; l[i * 4 + 1] = p.y; l[i * 4 + 2] = p.z; l[i * 4 + 3] = clampf((far8 - near8[i].first) / 2, 0, 1); } lev.v4n("uLampAt", 8, l);   // (the eighth fades out before the ninth takes its place)
-    { float ho[16] = {}; for (size_t i = 0; i < hillDoors.size() && i < 2; i++) if (hillDoors[i].ok) { const HillDoor& h = hillDoors[i]; float* o = ho + i * 8; o[0] = h.at.x; o[1] = h.at.y; o[2] = h.at.z; o[4] = sinf(h.yaw); o[5] = cosf(h.yaw); o[6] = HD_X; o[7] = HD_Y; } lev.v4n("uHole", 4, ho); }
+    { float ho[32] = {}; static_assert(MOSTDOORS * 8 == 32, "the shader's uHole"); for (size_t i = 0; i < hillDoors.size() && i < MOSTDOORS; i++) if (hillDoors[i].ok) { const HillDoor& h = hillDoors[i]; float* o = ho + i * 8; o[0] = h.at.x; o[1] = h.at.y; o[2] = h.at.z; o[4] = sinf(h.yaw); o[5] = cosf(h.yaw); o[6] = HD_X; o[7] = HD_Y; } lev.v4n("uHole", 8, ho); }
     lev.v3("uOff", V3()); mesh.draw(); for (auto& mv : movers) if (mv.drawn) { lev.v3("uOff", mv.move * mv.pos); mv.mesh.draw(); }
 }
 // ---- what is seen through a doorway: the other place, drawn first into a picture of its own from where you would be standing there

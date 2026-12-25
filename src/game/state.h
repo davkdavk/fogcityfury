@@ -64,7 +64,7 @@ static int xsdkPasses = 0;   // debug bring-up: 0 direct, 1 post, 2 shadows, 3 r
 #else
 static int xsdkPasses = 3;
 #endif
-static const int NMODES = 6;   // 0 race, 1 roam, 2 rampage (race with guns, then the showdown), 3 championship (four rampage races), 4 manic, 5 career (2.9.8.3: a track's garage and its five races)
+static const int NMODES = 6;   // 0 race, 1 roam, 2 rampage (race with guns, then the showdown), 3 and 5 gone (6.6: the championship and the career), 4 manic; once: 5 career (2.9.8.3: a track's garage and its five races)
 // Manic (2.5; 2.6.1: against your own ghost): a time trial, your laps against the clock, alone on the track from the
 // middle of the start line. A see-through ghost car drives your best lap on this track (kept in the save's .ghostN file,
 // recorded 20 times a second) in step with your lap; no rockets or shields, nobody fires, no countdown clock. Each lap's
@@ -93,7 +93,10 @@ static const bool edApp =
 #endif
 static bool cliCacheFill = false, cliFromServer = false;   // 3.6.9 --cachefill, --fromserver
 static std::string cliTrackFile, cliEdScript; static bool cliEdit = false, cliEdNew = false, cliEdCopy = false; static int cliEdTool = 0;   // --trackfile, --edit, --edtool
-static bool champOn = false, champDone = false, cliChamp = false; static int champRound = 0; static int champPts[NAI + 1];   // championship: running, all four rounds done, round 0-3, points (0: you, 1 + k: ai[k])
-static const int CHAMP_COURSE[4] = { 0, 1, 2, 0 };   // (5.0 the road, gravel, the rally, the road)
-static const int CHAMP_TRACK[4] = { 0, 1, 2, 3 }, CHAMP_LAPS[4] = { 1, 2, 2, 3 }, CHAMP_PTS[10] = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 static bool rampage = false, showdownOn = false;
+
+namespace con { static bool open = false;   // 6.6 the console is down (console.h): the keys are its own
+static const Uint8* keys() { static const Uint8 none[512] = {}; return open ? none : SDL_GetKeyboardState(nullptr); } }
+static bool god = false; static bool godOn() { return god && !cv::online_; }   // 6.6 HJBGOD (console.h)
+static float& gameSpeed = cv::f("game_speed", 1, 0.05f, 4, "how fast time goes, offline");
+static void con_runCli();   // (console.h)

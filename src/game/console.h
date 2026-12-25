@@ -1,0 +1,61 @@
+// console.h - 6.6 the console: the key under ESC drops it down over the top of the picture. Type a tunable's name to see it, its name and
+// a number to set it (engine: base/cvar.h). Offline the game waits while it is open; online it runs on, and your keys come here.
+#pragma once
+// 6.6 (the user: "And a HJBGOD for God mode and HJBALLSTUFF For all items and god mode"): typed anywhere in the game, or god and give all in
+// the console. Offline only: godOn() (state.h) is false online
+namespace cheat {
+static void godToggle(bool only = false) { if (cv::online_) { cv::say("not online"); say("NOT ONLINE", SAY_WARN, 1.5f); return; } god = only || !god; cv::say(god ? "god mode on" : "god mode off"); say(god ? "GOD MODE ON" : "GOD MODE OFF", SAY_COOL, 2.0f); if (god) { if (me.on && me.alive) me.hp = std::max(me.hp, footMaxHp); player.hp = 100; } }
+static void give(const std::string& what) {
+    if (cv::online_) { cv::say("not online"); return; } static const char* G[NGUNS] = { "fists", "pistol", "ak", "smg", "shotgun", "rocket", "sniper" }; const bool all = what == "all"; bool any = false; const bool foot = me.on && me.alive;
+    for (int g = G_PISTOL; g < NGUNS; g++) if (all || what == G[g] || (g == G_RIFLE && what == "rifle")) { any = true; const int n = std::max(GUNS[g].clip, 1) * (g == G_LAUNCHER ? 1 : 12); const int want = g == G_LAUNCHER ? 20 : std::max(n, 60); roamAmmo[g] = want; roamRar[g] = R_LEGEND; if (g == G_LAUNCHER) ammo = want; if (foot) { me.ammo[g] = want; me.rar[g] = R_LEGEND; fillMag(me, g); if (!all) selectGun(me, g); } }
+    if (all || what == "nades" || what == "grenades") { any = true; roamNades = 20; if (foot) me.nades = 20; } if ((all || what == "med" || what == "meds" || what == "health")) { any = true; if (foot) { me.meds = MEDS; me.hp = footMaxHp; } player.hp = 100; }
+    if ((all || what == "armour" || what == "armor")) { any = true; if (foot) { me.armour = me.helmet = me.pants = 100; me.boots = true; } } if (all || what == "kit") { any = true; if (foot) me.bag |= 15; } if (all || what == "strike") { any = true; if (foot) me.strikes += 5; }
+    if (foot && all) selectGun(me, bestGun(me)); cv::say(any ? "given: " + what + (foot ? "" : " (guns and grenades: get out of the car for them)") : "give all, or one of: pistol ak smg shotgun rocket sniper nades med armour kit strike"); if (any) say(all ? "ALL ITEMS" : "THERE YOU GO", SAY_GOOD, 1.6f); }
+static void island(int i) { if (cv::online_ || netRace) { cv::say("not online"); return; } if (br::on) br::stop(); footReset(); selMode = 0; netRace = false; rampage = trialMode = false; selTrack = i; loadTrack(i); exploreMode = true; raceT = 0; countdown = 0; introT = 0; state = RACE; cv::say(std::string("free roam: ") + mapcfg::ISLES[i]); }
+static std::string typed;
+static bool key(SDL_Keycode k) { if (k < 'a' || k > 'z') { typed.clear(); return false; } typed += (char)toupper((int)k); if (typed.size() > 16) typed.erase(0, typed.size() - 16); auto is = [](const char* c) { const size_t n = strlen(c); return typed.size() >= n && !typed.compare(typed.size() - n, n, c); };
+    if (is("HJBGOD")) { typed.clear(); godToggle(); return true; } if (is("HJBALLSTUFF")) { typed.clear(); godToggle(true); give("all"); return true; } return false; }
+}   // namespace cheat
+namespace con {
+static bool wantQuit = false;
+// the game's options by name, as the options screen has them
+static bool options() { auto o = [](const char* n, int* p, int lo, int hi, const char* h, void (*then)()) { cv::own(n, p, lo, hi, h, cv::OPT); cv::all().back().then = then; }; void (*keep)() = [] { saveCfg(); }; void (*vid)() = [] { applyVideo(); saveCfg(); }; void (*aud)() = [] { applyAudio(); saveCfg(); };
+    o("opt_detail", &optDetail, 0, 1, "0 low, 1 high", keep); o("opt_grass", &optGrass, 0, 200, "how thick the grass grows, %", keep); o("opt_rings", &optRings, 0, 200, "rings on the water, %", keep); o("opt_spray", &optMist, 0, 200, "spray off a splash, %", keep); o("opt_motion_blur", &optMB, 0, 2, "0 off, 1 low, 2 high", keep); o("opt_depth_blur", &optDof, 0, 1, "0 off, 1 on", keep); o("opt_lens", &optLens, 0, 2, "0 wide, 1 normal, 2 narrow", keep); o("opt_shoulder", &optShoulder, 0, 1, "0 right, 1 left", keep); o("opt_ai", &optAI, 0, 2, "the other drivers: 0 easy, 1 medium, 2 hard", keep); o("opt_steer", &optSteerSens, 50, 200, "steering, %", keep); o("opt_aim", &optAimSens, 50, 200, "aiming with a stick, %", keep); o("opt_radio", &optRadio, 0, 1, "0 your songs, 1 the radio", keep);
+    o("opt_aa", &vidAA, 0, 16, "anti-aliasing samples", vid); o("opt_af", &vidAF, 1, 16, "texture filter", vid); o("opt_bright", &vidBright, 50, 200, "brightness, %", vid); static const char* V[5] = { "opt_volume", "opt_music", "opt_engines", "opt_effects", "opt_weather" }; for (int i = 0; i < 5; i++) o(V[i], &optVol[i], 0, 150, "how loud, %", aud); return true; }
+static const bool hasOptions = options();
+static std::string line; static std::vector<std::string> past; static int at = 0, back = 0;   // (at: which old line is up; back: rows scrolled up)
+static bool eat = false;   // (the key that opened it types itself as well)
+static void help() { for (const char* s : { "NAME          what it is, and what it stands at", "NAME NUMBER   set it (NAME default: put it back)", "list WORD     every one with WORD in it", "changed       those you have set", "save          write them all to config/tuning.cfg", "reset         everything back to its default, till the files are read again", "load          read the files again", "maps          what is under each island, and in the gauntlet", "god           nothing hurts you or your car (HJBGOD)", "give all      every gun and everything there is to carry; give ak, give med... for one (HJBALLSTUFF: god and give all)", "island NAME   free roam there: hilltop bayside summit midnight harbour lagoon twin", "opt_...       the game's options: list opt_", "quit          out of the game", "TAB finishes a name.  UP: what you typed before.  PAGE UP / DOWN: scroll" }) cv::say(s); }
+static void tell(const cv::Var& v) { char b[420]; snprintf(b, sizeof b, "%s %s   %s  (default %s, %s to %s)%s", v.name, cv::str(v, v.val()).c_str(), v.help, cv::str(v, v.def).c_str(), cv::str(v, v.lo).c_str(), cv::str(v, v.hi).c_str(), cv::online_ && v.kind == cv::PLAY && v.want != v.def ? "  ONLINE: AT ITS DEFAULT" : ""); cv::say(b); }
+static void run(const std::string& s) {
+    std::vector<std::string> w; if (!cv::words(s.c_str(), w)) return; cv::say("> " + s); if (past.empty() || past.back() != s) past.push_back(s); at = (int)past.size(); back = 0; const std::string& a = w[0];
+    if (a == "help" || a == "?") { help(); return; } if (a == "clear") { cv::log.clear(); return; }
+    if (a == "list" || a == "find") { int n = 0; for (const auto& v : cv::all()) if (w.size() < 2 || std::string(v.name).find(w[1]) != std::string::npos || std::string(v.help).find(w[1]) != std::string::npos) { tell(v); n++; } char b[64]; snprintf(b, sizeof b, "%d of %d", n, (int)cv::all().size()); cv::say(b); return; }
+    if (a == "changed") { for (const auto& v : cv::all()) if (v.kind != cv::OPT && v.want != v.def) tell(v); if (!cv::changed()) cv::say("nothing: all at their defaults"); return; }
+    if (a == "reset") { for (auto& v : cv::all()) { v.want = v.def; cv::apply(v); } cv::say("all at their defaults"); return; }
+    if (a == "load") { cv::load(); cv::say("config read again"); return; }
+    if (a == "maps") { for (const auto& l : mapcfg::lines()) cv::say(l); return; }
+    if (a == "save") { const std::string d = cv::home.empty() ? (cv::dirs.empty() ? "." : cv::dirs[0]) : cv::home; const std::string p = cv::seen.empty() ? d + "/tuning.cfg" : cv::seen.back().first.substr(0, cv::seen.back().first.find_last_of('/')) + "/tuning.cfg"; if (cv::write(p, true)) { cv::seen.clear(); for (const auto& q : cv::files()) cv::seen.push_back({ q, cv::stamp(q) }); cv::say("written: " + p); } else cv::say("could not write " + p); return; }
+    if (a == "god") { cheat::godToggle(); return; } if (a == "give") { cheat::give(w.size() > 1 ? w[1] : "all"); return; } if (a == "quit" || a == "exit") { wantQuit = true; return; }
+    if (a == "island" || a == "map") { for (int i = 0; i < 7; i++) if (w.size() > 1 && mapcfg::low(w[1]) == mapcfg::ISLES[i]) { cheat::island(i); return; } cv::say("islands: hilltop bayside summit midnight harbour lagoon twin"); return; }
+    cv::Var* v = cv::find(a); if (!v) { std::string near; for (const auto& q : cv::all()) if (std::string(q.name).find(a) != std::string::npos && near.size() < 200) near += std::string(near.empty() ? "" : ", ") + q.name; cv::say(near.empty() ? "nothing is called " + a + " (try list, or help)" : "did you mean " + near); return; }
+    if (w.size() > 1) { char* e = nullptr; const float x = w[1] == "default" ? v->def : strtof(w[1].c_str(), &e); if (e && *e) { cv::say("not a number: " + w[1]); return; } cv::set(a, x); } tell(*v); }
+static std::string cli; static void runCli() { if (cli.empty() || T < 1.0f) return; std::string s = cli; cli.clear(); if (s[0] == '-') s.erase(0, 1); else open = true; size_t p = 0; while (p <= s.size()) { const size_t q = std::min(s.find(';', p), s.size()); run(s.substr(p, q - p)); p = q + 1; } }
+static void complete() { if (line.empty() || line.find(' ') != std::string::npos) return; std::vector<std::string> m; for (const auto& v : cv::all()) if (!strncmp(v.name, line.c_str(), line.size())) m.push_back(v.name); if (m.empty()) return; std::string c = m[0]; for (const auto& q : m) { size_t k = 0; while (k < c.size() && k < q.size() && c[k] == q[k]) k++; c.resize(k); } if (m.size() == 1) c += " "; else if (c == line) { std::string l; for (const auto& q : m) l += q + "  "; cv::say(l); } line = c; }
+static void toggle() { open = !open; eat = open; line.clear(); back = 0; at = (int)past.size(); plat::textInput(open || state == NETJOIN); if (open && cv::log.empty()) cv::say("Fog City Fury's console. Type help"); }
+// an event of the keyboard's: true, and it is not the game's
+static bool event(const plat::Event& e) {
+    const bool down = e.type == plat::EV_KEY_DOWN; if (down && !e.repeat && e.scancode == SDL_SCANCODE_GRAVE && (open || (state != NETJOIN && state != EDIT && state != EVEDIT))) { toggle(); return true; } if (!open) return false;
+    if (e.type == plat::EV_TEXT) { for (const char* c = e.text; *c; c++) if ((unsigned char)*c >= 32 && (unsigned char)*c < 127 && !(eat && (*c == '`' || *c == '~')) && *c != '`' && line.size() < 160) line += *c; eat = false; return true; }
+    if (down) switch (e.key) {
+        case SDLK_ESCAPE: toggle(); break; case SDLK_RETURN: case SDLK_KP_ENTER: { const std::string s = line; line.clear(); run(s); } break; case SDLK_BACKSPACE: if (!line.empty()) line.pop_back(); break; case SDLK_TAB: complete(); break;
+        case SDLK_UP: if (at > 0) line = past[--at]; break; case SDLK_DOWN: if (at + 1 < (int)past.size()) line = past[++at]; else { at = (int)past.size(); line.clear(); } break;
+        case SDLK_PAGEUP: back = std::min(back + 8, std::max(0, (int)cv::log.size() - 4)); break; case SDLK_PAGEDOWN: back = std::max(0, back - 8); break; default: break; }
+    return down || e.type == plat::EV_KEY_UP || e.type == plat::EV_MOUSE_MOVE || e.type == plat::EV_MOUSE_DOWN; }
+static void draw() {
+    if (!open) return; const float Wd = ui.W, H = 380, sc = 1.9f, row = 20; ui.rect(0, 0, Wd, H, V3(0.02f, 0.03f, 0.05f), 0.93f); ui.rect(0, H, Wd, 3, V3(1, 0.5f, 0.1f), 1);
+    float y = H - 34; const std::string l = "> " + line + (fmodf((float)plat::nowSec(), 0.9f) < 0.5f ? "_" : ""); ui.text(18, y, 2.2f, V3(1, 0.82f, 0.15f), l.c_str()); y -= 28;
+    for (int k = (int)cv::log.size() - 1 - back; k >= 0 && y > 6; k--) { std::vector<std::string> parts; std::string s = cv::log[k]; while (!s.empty()) { std::string p = s; while (p.size() > 8 && ui.textW(p.c_str(), sc) > Wd - 40) { const size_t c = p.find_last_of(' ', p.size() - 2); p = p.substr(0, c == std::string::npos || c < 8 ? p.size() - 8 : c); } parts.push_back(p); s = s.substr(p.size()); }
+        for (int q = (int)parts.size() - 1; q >= 0 && y > 6; q--) { ui.text(18 + (q ? 24 : 0), y, sc, cv::log[k][0] == '>' ? V3(0.6f, 0.9f, 1) : V3(0.85f, 0.87f, 0.9f), parts[q].c_str()); y -= row; } } }
+}   // namespace con
+static void con_runCli() { con::runCli(); }

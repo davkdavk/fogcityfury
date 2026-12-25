@@ -16,9 +16,11 @@ static const char* BUILTIN_GRIND = "(built in) grind.bsp";   // (the gauntlet's 
 static const char* BUILTIN_SPIRIT = "(built in) spirit2dm1.bsp";   // (6.5 the third)
 static const char* BUILTIN_AMAP3 = "(built in) amap3.bsp";   // (5.8.4 the second one built in)
 static const float S = 1.0f / 32;            // Quake units to metres (a player, 56 units, is 1.75 m)
-static const V3 AT(0, -2000, 0);              // where the level is placed: far under the town
+static V3 AT(0, -2000, 0);              // where the level is placed: far under the town. (6.6 an island's bases lie one under another, 600 m apart: complex.h. This is the one in use)
+static float atY() { return AT.y; } static bool moreMaps = false;   // (moreMaps: read beside the last one, whose solids stay)
 static std::vector<std::string> texNames; static std::vector<V3> lampAt; static void (*hillDraw)(const M4&, V3) = nullptr;   // 6.4 the place under the hills is drawn with deepart.h's materials: the level's texture names in order, where its light fittings are, the drawing
 struct HillDoor { float yaw;   /* found: whichever of the four ways its best wall faces */ V3 at; bool ok; float sill = 0; }; static std::vector<HillDoor> hillDoors; static int doorSpots = 0, curves = 0;   // 6.4 where a passage from a hillside comes through a wall of the level (complex.h asks for so many; load() finds the walls and cuts them): the middle of its sill
+static const size_t MOSTDOORS = 4;   // (6.6 the most doorways a level has: deepart.h's uHole. A third had no cut in its wall in 6.5, drawn shut and walked through)
 static const float HD_X = 1.2f, HD_Y = 2.5f;   // (half the opening, its height)
 static bool mapGiven = false; static std::string dir, mapName = "base1";   // baseq2's folder (--q2 DIR, or FCF_Q2), the map (--q2map NAME)
 static bool tried = false, loaded = false, inside = false; static std::string why = "NOT LOOKED FOR YET";
@@ -127,8 +129,6 @@ static std::vector<Ent> parseEnts(const std::string& t) {
 static float num(const Ent& e, const char* k, float def) { auto it = e.find(k); return it == e.end() ? def : (float)atof(it->second.c_str()); }
 static std::string str(const Ent& e, const char* k) { auto it = e.find(k); return it == e.end() ? std::string() : it->second; }
 static bool waterAt(V3 w);
-// 6.4 the place under the hills (complex.h) has the game's own map; the shop's portal, the player's Quake 2. on: from now on the first
-static void keepFor(bool hill) { static bool is = false; static std::string d, m; static bool g = false; if (hill == is) return; is = hill; q2tex::hill = hill; loaded = false; tried = false; if (hill) { d = dir; m = mapName; g = mapGiven; if (dir.empty() && !getenv("FCF_Q2")) dir = "gauntlet"; if (const char* e = getenv("FCF_HILLMAP")) mapName = e; else mapName = BUILTIN_AMAP3; mapGiven = true; } else { dir = d; mapName = m; mapGiven = g; } }
 static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
 static std::vector<uint8_t> rawMap;   // (the map itself, to ask what is where: rawLeaf)
 static uint32_t rawLeaf(V3 w) {   // (0, room, wherever the file has no tree to say)
@@ -137,11 +137,13 @@ static uint32_t rawLeaf(V3 w) {   // (0, room, wherever the file has no tree to 
     for (int g = 0; n >= 0 && g < 4096; g++) { if (n >= nn) return 0; const size_t o = off(4) + (size_t)n * 28; const int32_t pi = (int32_t)le32(B + o); if (pi < 0 || pi >= np) return 0; const size_t po = off(1) + (size_t)pi * 20; const float d = F(po) * q[0] + F(po + 4) * q[1] + F(po + 8) * q[2] - F(po + 12); n = (int32_t)le32(B + o + (d >= 0 ? 4 : 8)); }
     const int32_t l = -1 - n; return n >= 0 || l >= nl ? 0 : le32(B + off(8) + (size_t)l * 28); }
 // 6.4.1 is this inside the map's solid parts, its glass, or outside it (all solid)? What nobody may walk or climb into, whatever the walls we made of its faces say. The passages from the hills are cut through it
-static bool solidMap(V3 w) { if (!loaded || rawMap.empty() || !(rawLeaf(w) & (1 | 2 | 0x10000))) return false;
+// (solid and windows. 6.6 not the map-maker's clip brushes, 0x10000: unseen ramps over stairs and fences at ledges, which the floor and the walls here know nothing of. The user, on
+// spirit2dm1: "going up the stairs ... takes you back to the door thinking I'm out of bounds", "walking off high ledges doesn't work", "invisible blockers")
+static bool solidMap(V3 w) { if (!loaded || rawMap.empty() || !(rawLeaf(w) & (1 | 2))) return false;
     for (const HillDoor& h : hillDoors) if (h.ok) { const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), d = w - h.at; const float z = dot(d, f); if (z > -0.5f && z < 8 && fabsf(d.x * f.z - d.z * f.x) < 2.0f && d.y > -0.5f && d.y < 3.2f) return false; } return true; }
 static bool load() {
     // 6.4 read again under the same town: the last one's solids first go (they had stayed, one level's walls and shut doors in the next)
-    { static unsigned gen0 = ~0u; static size_t n0 = 0; if (gen0 == W.gen && W.ctris.size() >= n0) { W.ctris.resize(n0); W.ctBuilt = (size_t)-1; for (Mover& m : movers) if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].tris.clear(); } else { gen0 = W.gen; n0 = W.ctris.size(); } }
+    { static unsigned gen0 = ~0u; static size_t n0 = 0; if (moreMaps) {} else if (gen0 == W.gen && W.ctris.size() >= n0) { W.ctris.resize(n0); W.ctBuilt = (size_t)-1; for (Mover& m : movers) if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].tris.clear(); } else { gen0 = W.gen; n0 = W.ctris.size(); } }
     tried = true; movers.clear(); waters.clear(); liqFaces.clear(); ladders.clear(); ladBox.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
@@ -187,7 +189,7 @@ static bool load() {
     std::vector<std::pair<uint32_t, uint32_t>> models; for (uint32_t k = 0; k + 1 <= L[13].len / 48; k++) models.push_back({ le32(B + L[13].off + k * 48 + 40), le32(B + L[13].off + k * 48 + 44) });
     if (models.empty()) models.push_back({ 0, nF });
     std::vector<Ent> ents = parseEnts(std::string((const char*)B + L[0].off, L[0].len));
-    mapEnts = ents; memcpy(mapPal, pal, 768); mapGen++;   // (4.6 kept for q2mon.h: its monsters, items and barrels, and the palette)
+    mapEnts = ents; memcpy(mapPal, pal, 768); { static unsigned n = 0; mapGen = ++n; }   // (4.6 kept for q2mon.h: its monsters, items and barrels, and the palette)
     std::vector<int> modelEnt(models.size(), -1); for (int e = 0; e < (int)ents.size(); e++) { std::string mdl = str(ents[e], "model"); if (mdl.size() > 1 && mdl[0] == '*') { int k = atoi(mdl.c_str() + 1); if (k > 0 && k < (int)models.size()) modelEnt[k] = e; } }
     std::vector<MB> mm(models.size()); std::vector<int> moverOf(models.size(), -1);
     for (int k = 1; k < (int)models.size(); k++) { if (modelEnt[k] < 0) continue; const Ent& e = ents[modelEnt[k]]; std::string c = str(e, "classname");
@@ -315,11 +317,11 @@ static bool load() {
                     if (!ok) continue; doorSpots++; float view = 0; while (view < 24 && !full(p - f * (view + 0.5f) + V3(0, 1.5f, 0))) view += 0.5f; float sc = view; if (!had.empty()) { float nr = 1e9f; for (const V3& q : had) nr = std::min(nr, len(q - p)); if (nr < 6) continue; sc = nr + 0.5f * view; } for (float d : { 3.2f, 4.2f, 5.2f }) for (float x : { -0.7f, 0.0f, 0.7f }) if (full(p - f * d + u * x + V3(0, 1.2f, 0))) sc *= 0.7f;   // (a pillar in the way)
                     if (kerb) sc *= 0.3f; if (sc > bs) { bs = sc; h.at = p; h.yaw = yw; h.ok = true; h.sill = 0; if (kerb) while (h.sill < 0.44f && full(p - f * 0.05f + V3(0, h.sill + 0.02f, 0))) h.sill += 0.02f; } } } }
             if (h.ok) had.push_back(h.at); }
-        for (std::vector<V3> q : hard) { for (const HillDoor& h : hillDoors) { if (!h.ok || q.size() < 3) continue; const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), u(f.z, 0, -f.x); bool on = true; for (const V3& p : q) on = on && fabsf(dot(p - h.at, f)) < 0.03f; if (!on) continue;
+        for (const std::vector<V3>& whole : hard) { std::vector<std::vector<V3>> bits = { whole }; for (const HillDoor& h : hillDoors) { std::vector<std::vector<V3>> left; for (std::vector<V3> q : bits) {   // (6.6 a wall with two doorways in it: each cut out of what the last one left. The second had stayed whole)
+             const auto keep = [&](const std::vector<V3>& a) { if (a.size() > 2) left.push_back(a); }; if (!h.ok || q.size() < 3) { keep(q); continue; } const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), u(f.z, 0, -f.x); bool on = true; for (const V3& p : q) on = on && fabsf(dot(p - h.at, f)) < 0.03f; if (!on) { keep(q); continue; }
                 auto cut = [&](const std::vector<V3>& a, V3 n, float k) { std::vector<V3> o; for (size_t i = 0; i < a.size(); i++) { const V3 p = a[i], r = a[(i + 1) % a.size()]; const float d0 = dot(p - h.at, n) - k, d1 = dot(r - h.at, n) - k; if (d0 >= 0) o.push_back(p); if ((d0 > 0 && d1 < 0) || (d0 < 0 && d1 > 0)) o.push_back(p + (r - p) * (d0 / (d0 - d1))); } return o; };
-                auto add = [&](const std::vector<V3>& a) { for (size_t k = 1; k + 1 < a.size(); k++) W.addColTri(a[0], a[k], a[k + 1]); };
-                add(cut(q, u, HD_X)); add(cut(q, u * -1.0f, HD_X)); q = cut(cut(q, u, -HD_X), u * -1.0f, -HD_X); if (q.size() > 2) q = cut(q, V3(0, 1, 0), HD_Y); }   // (left of it, right of it, over it)
-            for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
+                keep(cut(q, u, HD_X)); keep(cut(q, u * -1.0f, HD_X)); q = cut(cut(q, u, -HD_X), u * -1.0f, -HD_X); if (q.size() > 2) keep(cut(q, V3(0, 1, 0), HD_Y)); } bits = left; }   // (left of it, right of it, over it)
+            for (const auto& q : bits) for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
     }
     if (!g_noGL) {
         mesh.upload(m, "quake 2 level"); if (!wm.idx.empty()) glassMesh.upload(wm, "quake 2 water");

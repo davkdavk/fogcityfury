@@ -8,7 +8,7 @@
 // its fists, the others shoot. They never leave the base, and stand still while you are out of it.
 #pragma once
 namespace guard {
-static const int POSTED = 4, MOST = 7; static const float SEE_R = 24, REST = 120;   // (how many stand there; the most at once; how far one sees; seconds before the dead are replaced, and only while you are out)
+static int& POSTED = cv::i("bunker_guards", 4, 0, 20, "mini Wardens standing guard over the rifle"); static int& MOST = cv::i("bunker_most", 7, 0, 24, "the most there at once, with those the alarm brings"); static int& ALARM = cv::i("bunker_alarm", 3, 0, 20, "how many an alarm brings"); static float& SEE_R = cv::f("bunker_sight", 24, 1, 100, "how far a guard sees you, metres"); static float& REST = cv::f("bunker_rest", 120, 1, 3600, "seconds you must be away before the dead are replaced");   // (how many stand there; the most at once; how far one sees; seconds before the dead are replaced, and only while you are out)
 static std::vector<V3> spots, doorsIn; static V3 prize; static bool set = false; static float emptyT = 0, navMs = 0; static int called = 0, woken = 0, shotsN = 0; static bool cliOff = false;
 static bool awake[NSLOT] = {}; static float lookT[NSLOT] = {}, lookY[NSLOT] = {}, seenT[NSLOT] = {};
 static bool one(const Fighter& f) { return f.on && f.mini && q2Deep(f.pos); }
@@ -24,13 +24,13 @@ static void settle(const std::vector<V3>& doors) {
     V3 from = doors[0]; { V3 q; if (nav::nearQ2(from, q)) from = q; }
     for (const auto& e : q2::mapEnts) { const std::string c = q2::str(e, "classname"); if (c.compare(0, 11, "info_player") && c.compare(0, 7, "weapon_") && c.compare(0, 5, "ammo_") && c.compare(0, 5, "item_")) continue; float o[3] = {}; if (sscanf(q2::str(e, "origin").c_str(), "%f %f %f", &o[0], &o[1], &o[2]) != 3) continue;
         V3 p = q2::toWorld(o), q; p.y = W.ctFloor(p.x, p.z, p.y); if (!nav::nearQ2(p, q) || flatDist(p, q) > 1.5f || fabsf(p.y - q.y) > 1.5f || !nav::reachQ2(from, q)) continue; bool near = false; for (const V3& s : spots) near = near || len(s - q) < 2; if (!near) spots.push_back(q); }
-    if (spots.empty()) return; bool got = false; for (const Drop& d : drops) if (d.kind == G_SNIPER && q2Deep(d.p)) { prize = d.p; got = true; }
+    if (spots.empty()) return; bool got = false; for (const Drop& d : drops) if (d.kind == G_SNIPER && q2Deep(d.p) && fabsf(d.p.y - q2::AT.y) < 300) { prize = d.p; got = true; }
     if (!got) { prize = spots[0]; for (const V3& p : spots) if (doorDist(p) > doorDist(prize)) prize = p; Drop d = { prize, (int)G_SNIPER }; d.rar = R_EPIC; drops.push_back(d); }
     // the Eye: 2.5 m over open floor, or as high as the roof lets it, with room round it for its tentacles; where it overlooks the most of the places people go, near the rifle, and the rifle itself if it can
     V3 best; float bs = -1, bf = 0; for (const V3& at : spots) for (int k = 0; k < 7; k++) { if (len(at - prize) > 34) break; const float a = k * 2.39996f, r = k ? 1.5f + 0.7f * k : 0.0f; V3 p = at + V3(sinf(a) * r, 0.3f, cosf(a) * r), q; if (!nav::nearQ2(p, q) || flatDist(p, q) > 1.2f || doorDist(q) < 10) continue;
         const float roof = W.ctRay(q + V3(0, 0.5f, 0), V3(0, 1, 0), 9) + 0.5f; if (roof < 2.7f) continue; const float h = std::min(2.5f, roof - 1.15f); const V3 c = q + V3(0, h, 0); float clear = 6; for (int j = 0; j < 12 && clear >= 1.3f; j++) { const float b = j * 0.5236f; clear = std::min(clear, W.ctRay(c, V3(sinf(b), 0, cosf(b)), 6)); }
         if (clear < 1.3f) continue; float sc = clear - 0.25f * len(q - prize) + (canSee(c, prize + V3(0, 0.6f, 0), false) ? 8.0f : 0.0f); for (const V3& s : spots) if (len(s - c) < 26 && canSee(c, s + V3(0, 1.2f, 0), false)) sc += 1; sc += 20; if (sc > bs) { bs = sc; best = c; bf = q.y; } }
-    if (bs > 0) eyes::post(best, bf); if (getenv("FCF_GUARDS")) fprintf(stderr, "eye %.1f %.1f %.1f score %.1f, rifle %.1f %.1f %.1f, %.0f ms\n", best.x, best.y, best.z, bs, prize.x, prize.y, prize.z, (plat::nowSec() - t0) * 1000); set = true; post(); }
+    if (bs > 0 && !br::on) eyes::post(best, bf); if (getenv("FCF_GUARDS")) fprintf(stderr, "eye %.1f %.1f %.1f score %.1f, rifle %.1f %.1f %.1f, %.0f ms\n", best.x, best.y, best.z, bs, prize.x, prize.y, prize.z, (plat::nowSec() - t0) * 1000); set = !br::on; if (set) post(); }   /* (6.6 a match has no fighter's place to spare for a guard: what is down there is yours for the finding) */
 static void rouse(int k) { if (!awake[k]) { awake[k] = true; woken++; lookT[k] = 0; } }
 static void step(float dt) {
     if (!set) return; const bool in = me.on && q2In; for (int i = 1; i < NSLOT; i++) if (one(fighters[i])) seenT[i] += dt; if (alive() >= POSTED) emptyT = 0; else if (!in && (emptyT += dt) > REST) { emptyT = 0; post(); }
@@ -39,7 +39,7 @@ static void step(float dt) {
 namespace eyes { static int alarm(V3 from) {   // every guard after you; three more come running in from places you can't see
     using namespace guard; int n = 0; for (int i = 1; i < NSLOT; i++) if (one(fighters[i])) rouse(i); std::vector<V3> s; const V3 at = me.pos + V3(0, 1.4f, 0);
     for (const V3& p : spots) { const float d = len(p - me.pos); if (d > 9 && !canSee(at, p + V3(0, 1.2f, 0), false) && !canSee(at, p + V3(0, 0.3f, 0), false)) s.push_back(p); } std::sort(s.begin(), s.end(), [](V3 a, V3 b) { return len(a - me.pos) < len(b - me.pos); });
-    for (const V3& p : s) { if (n >= 3 || guard::alive() >= MOST) break; if (!miniNear(p + V3(0, 1, 0), 1.5f)) n += put(p, true); } called += n; (void)from; return n; } }
+    for (const V3& p : s) { if (n >= ALARM || guard::alive() >= MOST) break; if (!miniNear(p + V3(0, 1, 0), 1.5f)) n += put(p, true); } called += n; (void)from; return n; } }
 namespace mini { static FootIn baseThink(Fighter& f, float dt) {
     using namespace guard; FootIn in; const int k = f.id; f.target = -1; if (!me.on || !q2In || !me.alive) { f.wantMove = false; return in; }
     const V3 eye = f.pos + V3(0, 1.4f, 0), to = me.pos - f.pos; const float d = len(to), flat = flatDist(f.pos, me.pos); const bool see = d < 60 && canSee(eye, me.pos + V3(0, me.crouchK > 0.5f ? 0.8f : 1.2f, 0), false);

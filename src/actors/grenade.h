@@ -10,7 +10,7 @@ namespace nade {
 
 struct N { V3 p, v; float fuse = 2.4f, spin = 0; int by = 0; };
 static std::vector<N> live; static Mesh mesh;
-static const int MAX = 3; static const float FUSE = 2.4f, G_ACC = 14.0f;
+static const int MAX = 3; static float& FUSE = cv::f("grenade_fuse", 2.4f, 0.1f, 20, "seconds from the throw to the bang"); static const float G_ACC = 14.0f;
 static int roam = 2, thrown = 0, booms = 0, bounces = 0;   // roam: what you carry in free roam between trips; the rest: tests
 static float cd = 0;
 

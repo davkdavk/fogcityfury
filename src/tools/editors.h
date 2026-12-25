@@ -5,7 +5,7 @@
 #define FCF_EDITOR 1
 #include "editor.h"
 #include "evedit.h"
-namespace director { static bool wxScripted() { return career::on || camp::on || evx::testing || g_wxAlways; } }   // (3.7.3 events.h: the editor's test drive plays the script's weather)   // the event editor (fcfedit): trigger lines and scripted events on a track
+namespace director { static bool wxScripted() { return camp::on || evx::testing || g_wxAlways; } }   // (3.7.3 events.h: the editor's test drive plays the script's weather)   // the event editor (fcfedit): trigger lines and scripted events on a track
 static bool selIsCustom() { return state == TRACKSEL && selTrack >= NTRACKS; }
 static bool edTesting() { return ed::testing; } static int edToolNow() { return state == EDIT ? ed::tool : -1; }
 // the editor by touch: one finger is the mouse (on empty map it moves the map); a second finger turns it into moving and
@@ -56,7 +56,7 @@ static void edPadFrame(float dt) {
 }
 #endif
 #ifndef FCF_EDITOR
-namespace director { static bool wxScripted() { return career::on || camp::on || g_wxAlways; } }   // (3.7.3 events.h)
+namespace director { static bool wxScripted() { return camp::on || g_wxAlways; } }   // (3.7.3 events.h)
 #endif
 #ifndef FCF_EDITOR
 // the editor is PC-only; these keep the shared HUD / touch code linking on the 360

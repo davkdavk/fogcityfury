@@ -34,6 +34,7 @@ static void snipe(jetdrop::M& m, float dt) {   // one on its roof: find someone,
 }
 static void downed(const jetdrop::M& m) {   // what it leaves: a good sniper rifle and rounds
     downedN++; const V3 p = m.p; for (int k = 0; k < 2; k++) { Drop d = { p + V3(k ? 0.9f : -0.5f, 0.05f, 0.4f), k ? (int)D_AMMO : (int)G_SNIPER }; d.p.y = W.ground(d.p.x, d.p.z, p.y + 1); d.rar = k ? R_COMMON : R_RARE; d.idx = -1; drops.push_back(d); }
+    if (!br::net) { Drop d = { p + V3(0.2f, 0.05f, -0.8f), (int)D_KEY }; d.p.y = W.ground(d.p.x, d.p.z, p.y + 1); drops.push_back(d); }   // (6.6 and it always has a bunker key)
     br::addFeed("A SNIPER WARDEN IS DOWN", false);
 }
 // a bot with nobody else to fight, one of them near and in its sight: it shoots at it

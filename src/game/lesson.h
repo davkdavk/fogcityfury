@@ -57,7 +57,7 @@ static void skip() { if (step_ >= END) return; skips++; tone(500, 0.08f, 0.3f, 2
 
 static void begin() {
     oldMode = selMode; oldTrack = selTrack; oldWeather = selWeather; oldCourse = selCourse; oldLaps = selLaps;
-    lessonOn = true; doneN = skips = 0; pendingTrack = -1; footReset(); showdownOn = false; champOn = false; selTrack = 0; selMode = 1; selCourse = 0; if (W.id != 0 || W.preview) loadTrack(0);
+    lessonOn = true; doneN = skips = 0; pendingTrack = -1; footReset(); showdownOn = false; selTrack = 0; selMode = 1; selCourse = 0; if (W.id != 0 || W.preview) loadTrack(0);
     selWeather = W_CLEAR; weather = selWeather; startRace(); sayClear(); flash = 0; enterStep(GO);
 }
 static void finish(bool campaign) {   // out of it, everything as it was before

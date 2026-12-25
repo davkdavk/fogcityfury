@@ -379,7 +379,7 @@ static Input autoInput(const Car& c) {
 
 static float padGas = 0, padBrake = 0, cliPedal = -1;   // cliPedal: --pedal K (tests)   // the triggers as last read (0..1 after the curve): the HUD's pedal bars, the 360 log
 static Input readInput() {
-    Input in; const Uint8* k = SDL_GetKeyboardState(nullptr);   // keyboard: still SDL (step 2)
+    Input in; const Uint8* k = con::keys();   // keyboard: still SDL (step 2)
     auto key = [&](int sc) { if (!sc) return false; for (int h : heldKeys) if (h == sc) return true; return k[sc] != 0; };   // heldKeys: --hold (tests)
     auto dn = [&](int b) { return key(binds[b][0]) || key(binds[b][1]) || touchHolds(b); };   // bindings: see the controls screen
     if (dn(B_LEFT)) in.steer += 1; if (dn(B_RIGHT)) in.steer -= 1; if (dn(B_GAS)) in.gas = 1; if (dn(B_BRAKE)) in.brake = 1; in.hb = dn(B_HB); in.nitro = dn(B_NITRO); in.fire = dn(B_FIRE);
@@ -408,7 +408,7 @@ static Input readInput() {
 }
 
 static bool showdownStart(int racePlace);
-namespace career { static void save(); }
+namespace xps { static void save(); }
 static int xpGot = 0; static bool levelledUp = false;   // (2.9.8.3 this race's experience, for the results)
 static void finishRace(bool tu) {
     if (netRace) { nc.finished = true; nc.finishT = raceT; finalPlace = nc.myPlace; timeUp = false; state = RESULTS; resultsT = 0; tone(523, 0.3f, 0.5f, 2); tone(784, 0.6f, 0.5f, 2, 0, 0.2f); writeSave(); return; }
@@ -416,9 +416,8 @@ static void finishRace(bool tu) {
     finalPlace = ahead + 1;
     xpGot = 0; levelledUp = false;
     if (!exploreMode) { int lv = level(); xpGot = xpFor(tu ? 0 : trialMode ? 3 : finalPlace); xp += xpGot; levelledUp = level() > lv;   // 2.9.8.3 experience: more the higher you place
-        if (levelledUp) { char b[64]; snprintf(b, sizeof b, "LEVEL %d: YOU HOLD %d ROCKETS NOW", level(), rocketCap()); say(b, SAY_GOOD, 3); } career::save(); }
+        if (levelledUp) { char b[64]; snprintf(b, sizeof b, "LEVEL %d: YOU HOLD %d ROCKETS NOW", level(), rocketCap()); say(b, SAY_GOOD, 3); } xps::save(); }
     upg::got = 0; if (!tu) racePoints();   // (5.5.0)
-    if (champOn && !tu) champRaceEnd();
     if (rampage && !tu && !(W.def && W.def->water) && showdownStart(finalPlace)) return;   // (3.6.10.36 a water race: no showdown on foot in the sea)
     if (trialMode && !tu) trialNewRecord = trialSave(W.id, raceLaps, raceT);   // rampage: the showdown takes over from here (you fight if you made the top five, and watch if not)
     state = RESULTS; resultsT = 0;

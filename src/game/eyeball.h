@@ -8,7 +8,7 @@
 namespace eyes {
 
 enum St { RISE, LOOK, SINK };
-static const float STARE_R = 60, STARE_T = 2.2f, SIZE = 2.1f, EYE_R = 0.80f, PUPIL_R = 0.38f, HP = 140, FOV = 0.35f, REOPEN = 75;   // (SIZE: its tentacles' reach, metres; FOV: the cosine of half its view)
+static float& STARE_R = cv::f("eye_range", 60, 1, 300, "how far the Eye sees, metres"); static float& STARE_T = cv::f("eye_stare_time", 2.2f, 0.1f, 60, "seconds in its sight before the alarm"); static float& HP = cv::f("eye_health", 140, 1, 5000, "what it takes to blind it"); static float& REOPEN = cv::f("eye_reopen", 75, 1, 3600, "seconds till another opens"); static const float SIZE = 2.1f, EYE_R = 0.80f, PUPIL_R = 0.38f, FOV = 0.35f;   // (SIZE: its tentacles' reach, metres; FOV: the cosine of half its view)
 struct Eye { V3 p; float yaw = 0, t = 0, life = 12, bob = 0, seed = 0; int st = RISE; float growlT = 0, stare = 0, hp = HP, beepT = 0, hurtT = 0; bool warned = false; float floor = 0, calm = 0, sweep = 1; };   // (calm: seconds before it can sound the alarm again)
 static std::vector<Eye> eyes;
 static Rng r;

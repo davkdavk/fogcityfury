@@ -15,10 +15,10 @@ static const float SH_RING0 = net::SD_RING0, SH_RING_MID = net::SD_RING_MID, SH_
 static const float SH_BURN = 6, SH_BURN_EVERY = 0.5f;                                      // health lost each half second outside the ring
 static void nadeStep(float dt); static int nadeMax();   // (grenade.h, 2.9.9.29)
 static_assert(G_LAUNCHER == net::SD_SLOW_KIND, "the server slows the grenade launcher's return by its number");
-enum { D_MED = NGUNS, D_ARMOUR, D_AMMO, D_HELMET, D_BOOTS, D_PANTS, D_HOLO, D_IRSCOPE, D_SUPP, D_GOGGLES };   // (5.8.0 the IR goggles last)   // (5.7.0 the attachments after them)
+enum { D_MED = NGUNS, D_ARMOUR, D_AMMO, D_HELMET, D_BOOTS, D_PANTS, D_HOLO, D_IRSCOPE, D_SUPP, D_GOGGLES, D_KEY };   // (6.6 D_KEY the battle royale's bunker key: offline, yours alone)   // (5.8.0 the IR goggles last)   // (5.7.0 the attachments after them)
 static bool isKit(int k) { return k == D_HOLO || k == D_IRSCOPE || k == D_SUPP || k == D_GOGGLES; }   // (5.6.1 D_ARMOUR is the flak jacket; the helmet, the boots and the kevlar pants after it)
 static bool isGear(int k) { return k == D_ARMOUR || k == D_HELMET || k == D_BOOTS || k == D_PANTS; }
-static const char* dropName(int k) { return k == D_MED ? "MEDKIT  +50" : k == D_ARMOUR ? "FLAK JACKET" : k == D_HELMET ? "HELMET" : k == D_BOOTS ? "BOOTS" : k == D_PANTS ? "KEVLAR PANTS" : k == D_AMMO ? "AMMO" : k == D_HOLO ? "HOLOGRAPHIC SIGHT" : k == D_IRSCOPE ? "IR SCOPE" : k == D_SUPP ? "SUPPRESSOR" : k == D_GOGGLES ? "IR GOGGLES  [H]" : ""; }
+static const char* dropName(int k) { return k == D_MED ? "MEDKIT  +50" : k == D_ARMOUR ? "FLAK JACKET" : k == D_HELMET ? "HELMET" : k == D_BOOTS ? "BOOTS" : k == D_PANTS ? "KEVLAR PANTS" : k == D_AMMO ? "AMMO" : k == D_HOLO ? "HOLOGRAPHIC SIGHT" : k == D_IRSCOPE ? "IR SCOPE" : k == D_SUPP ? "SUPPRESSOR" : k == D_GOGGLES ? "IR GOGGLES  [H]" : k == D_KEY ? "BUNKER KEY" : ""; }
 static V3 gearCol(int k) { return isKit(k) ? V3(2.8f, 0.9f, 2.4f) : k == D_HELMET ? V3(1.2f, 2.6f, 1.0f) : k == D_BOOTS ? V3(2.6f, 1.6f, 0.6f) : k == D_PANTS ? V3(1.0f, 1.8f, 2.6f) : V3(0.6f, 1.6f, 3); }   // (each piece's sparks and its mark on the map)   // (D_AMMO: 2.4, out in the town: a box of rounds for every gun you have)                                                          // pick-ups: a gun (its Gun number), a medkit, body armour
 struct Drop { V3 p; int kind; int idx = -1; float back = 0; int rar = 0; };   // rar: a gun's rarity (2.7, dropRar)   // idx: its number (online, on the server); back: seconds until it is there again (0: it is there)
 static std::vector<Drop> drops;
@@ -31,7 +31,7 @@ static const char* ORD[NFIGHT + 1] = { "", "1ST", "2ND", "3RD", "4TH", "5TH" };
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr);
 static void panel(float x, float y, float w, float h, float a);
 static void fmtTime(char* b, float t);
-static void netShdFrame(float dt); static void netStepRemote(Fighter& f, float dt); static bool netRush = false; static void champShowdownEnd(); static void champRaceEnd();   // netshd.h, champ.h
+static void netShdFrame(float dt); static void netStepRemote(Fighter& f, float dt); static bool netRush = false;   // netshd.h
 // 2.7 a gun's rarity comes from a hash of where it lies and what it is: every game that knows the spot (online, from the
 // server's floats) rolls the same, and nothing is taken from grng
 static int dropRar(const Drop& d) { if (d.kind >= NGUNS) return R_COMMON; unsigned u[3]; memcpy(u, &d.p.x, 4); memcpy(u + 1, &d.p.z, 4); u[2] = (unsigned)d.kind;
@@ -59,7 +59,7 @@ static void shdDrops() {
 }
 // may this fighter take this pick-up? A gun needs its keys; a medkit or armour is only for someone who needs it
 static bool ammoRoom(const Fighter& f) { if (f.on && &f == &me && f.nades < nadeMax()) return true; for (int g = 0; g < NGUNS; g++) if (GUNS[g].clip && (br::on ? f.ammo[g] > 0 : (gunUnlocked(g) || f.ammo[g] > 0)) && f.ammo[g] < GUNS[g].clip * (br::on ? 2 : 3)) return true; return false; }   // (Pub Dick's BG: rounds only for the guns you carry)
-static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 || f.meds < (&f == &me ? MEDS : 1) : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_HELMET ? f.helmet < 60 : d.kind == D_PANTS ? f.pants < 60 : d.kind == D_BOOTS ? !f.boots : d.kind == D_HOLO ? !(f.bag & 1) : d.kind == D_IRSCOPE ? !(f.bag & 2) : d.kind == D_SUPP ? !(f.bag & 4) : d.kind == D_GOGGLES ? !(f.bag & 8) : d.kind == D_AMMO ? ammoRoom(f) : gunUnlocked(d.kind)); }
+static bool canTake(const Fighter& f, const Drop& d) { return d.back <= 0 && (d.kind == D_MED ? f.hp < 100 || f.meds < (&f == &me ? MEDS : 1) : d.kind == D_ARMOUR ? f.armour < 50 : d.kind == D_HELMET ? f.helmet < 60 : d.kind == D_PANTS ? f.pants < 60 : d.kind == D_BOOTS ? !f.boots : d.kind == D_HOLO ? !(f.bag & 1) : d.kind == D_IRSCOPE ? !(f.bag & 2) : d.kind == D_SUPP ? !(f.bag & 4) : d.kind == D_GOGGLES ? !(f.bag & 8) : d.kind == D_AMMO ? ammoRoom(f) : d.kind == D_KEY ? &f == &me && !me.bot && !deep::hasKey() : gunUnlocked(d.kind)); }
 // 2.4: pick-ups out in the town, for when you are on foot in a race or free roam: ammunition and medkits on the paths
 // between the buildings (beside a building, off the road, on dry ground, 40 m or more apart), two boxes of rounds to
 // each medkit, back 40 s after they are taken. Where they lie comes from the track: the same every time
@@ -516,7 +516,6 @@ static FootIn botThink(Fighter& f, float dt) {
 // ---- the match ----
 static void shdFinish() {   // to the results. Anyone still standing is placed by the health they have left
     for (int pl = 1; pl <= NFIGHT; pl++) { int b = -1; for (int i = 0; i < NFIGHT; i++) if (fighters[i].alive && fighters[i].place == 0 && (b < 0 || fighters[i].hp > fighters[b].hp)) b = i; if (b < 0) break; fighters[b].place = pl; }
-    if (champOn) champShowdownEnd();
     shdResult = true; state = RESULTS; resultsT = 0; timeUp = false; footMouseFire = false; writeSave();
 }
 // the computer-driven fighters (the ones this game runs) drive to the ring
@@ -641,6 +640,7 @@ static void stepShowdown(float dt) {
 
 // a fighter takes a pick-up: what it gives them, and the burst of sparks (a remote fighter's own game does the giving)
 static void takeDrop(Fighter& f, const Drop& d) {
+    if (d.kind == D_KEY) { deep::unlock(); rumble(0.4f, 200); return; }
     if (!f.remote) { if (d.kind == D_MED && f.hp > 50 && f.meds < (&f == &me ? MEDS : 1)) { f.meds++; medsKept++; placedSfx(gsfx::S_CHARGE, f.pos + V3(0, 1, 0), &f == &me ? 0.4f : 0.2f); if (&f == &me) say("MEDKIT KEPT  [7]", SAY_GOOD, 1.4f); } else if (d.kind == D_MED) { f.hp = std::min(100.0f, f.hp + 50); placedSfx(gsfx::S_HEAL, f.pos + V3(0, 1, 0), &f == &me ? 0.8f : 0.5f); } else if (d.kind == D_ARMOUR) f.armour = 50;   // (5.8.3 a heal heard)
         else if (d.kind == D_HELMET) f.helmet = 100; else if (d.kind == D_PANTS) f.pants = 100; else if (d.kind == D_BOOTS) f.boots = true;   // (5.6.1)
         else if (d.kind == D_HOLO) f.bag |= 1; else if (d.kind == D_IRSCOPE) f.bag |= 2; else if (d.kind == D_SUPP) f.bag |= 4; else if (d.kind == D_GOGGLES) { f.bag |= 8; if (&f == &me) say("IR GOGGLES  [H]     YOUR SCOPES SEE HEAT TOO", V3(1.0f, 0.35f, 0.25f), 2.4f); }   // (5.8.0 worn, off: H turns them on)   // (5.7.0 an optic replaces the one you had)
@@ -663,7 +663,7 @@ static void footFrame(float dt) {
     { float back = footRecoil * (1 - expf(-7 * dt)); footRecoil -= back; footPitch += back; }   // (the recoil drifts back down)
     for (size_t i = 0; i < dmgNums.size();) { dmgNums[i].age += dt; dmgNums[i].p.y += dt * (1.4f - dmgNums[i].age); if (dmgNums[i].age > 0.95f) dmgNums.erase(dmgNums.begin() + i); else i++; }
     if (sdNow && netRace && state == RACE && countdown <= 0 && !showdownOn) { sdNow = false; netRush = true; player.lap = raceLaps + 1; finishRace(false); }   // tests, online: as if we had just crossed the line
-    if (sdNow && !netRace && state == RACE && countdown <= 0 && !showdownOn && !shdResult) { sdNow = false; finalPlace = sdPlace; champRaceEnd(); if (!showdownStart(sdPlace)) { state = RESULTS; resultsT = 0; } }   // tests: as if you had just finished the race in that place
+    if (sdNow && !netRace && state == RACE && countdown <= 0 && !showdownOn && !shdResult) { sdNow = false; finalPlace = sdPlace; if (!showdownStart(sdPlace)) { state = RESULTS; resultsT = 0; } }   // tests: as if you had just finished the race in that place
     shareRockets(); stepShowdown(dt); mini::step(dt); craft::step(dt); jet::step(dt); stepShells(dt); nadeStep(dt); stepBlood(dt);   // (3.9.6 shareRockets: the launcher's rockets are the car's)
     if (testStick) { tstick.on = me.on; tstick.ox = 170; tstick.oy = 560; tstick.x = 170 + stickX * 70; tstick.y = 560 - stickY * 70; }   // --stick X,Y (tests): a thumb held on the stick
     bool act = state == RACE, canFire = !showdownOn || shdPhase == SH_FIGHT, canMove = act && (!showdownOn || shdPhase != SH_OVER);
@@ -672,7 +672,7 @@ static void footFrame(float dt) {
     if (navWalkPending && act && countdown <= 0) { navWalkPending = false; nav::runTest();   // 4.4 (--navwalk, tests): the walker, at the street end of the way up
         if (nav::testLadder >= 0) { Fighter& w = fighters[navWalkSlot]; bool down = navWalkDown; footSpawn(w, navWalkSlot, down ? nav::testTo : nav::testFrom, 0); if (down) w.pos.y = nav::testTo.y; w.bot = true; w.alive = true; w.hp = 100; navWalkGoal = down ? nav::testFrom : nav::testTo; navWalkOn = true; } }   // (--navwalk down: from the roof to the street)
     for (auto& f : fighters) {
-        if (!f.on) continue; if (f.remote) { if (br::net) br::netStepRemote(f, dt); else if (!f.mini) netStepRemote(f, dt); continue; } FootIn in;   // (a remote mini Warden: netroam.h moves it)
+        if (!f.on) continue; if (f.remote) { if (br::net) br::netStepRemote(f, dt); else if (!f.mini) netStepRemote(f, dt); continue; } const deep::Lend its(f.pos); FootIn in;   // (a remote mini Warden: netroam.h moves it)
         if (act && f.alive) { if (f.mini) in = mini::think(f, dt); else if (f.bot) in = &f == &me && !showdownOn && exploreMode ? mini::youThink(f, dt) : botThink(f, dt); else if (!(simMode && heldKeys.empty() && fingers.empty() && !tstick.on && !taim.on)) in = readFootInput(footTurn, dt); else if (&f == &me && cliAds) { in.ads = in.fire = true; footAdsNow = true; } else if (&f == &me && cliHip) in.fire = true; }   // (--ads, tests: down the sights, firing; --hipfire: firing from the hip, the lock-on aiming)
         if (&f == &me && lz::camT > 0.35f && f.alive && (in.fire || in.jump || in.mx * in.mx + in.mz * in.mz > 0.1f)) lz::letGo();   // (6.2 watching one you lit: anything you press brings you back)
         if (br::air(f.id) || br::maybeChute(f, in)) { br::stepAir(f, in, dt); continue; }   // (in the plane, falling, under the canopy: br.h. 5.2.2 or a canopy opened falling off a roof)
@@ -707,7 +707,7 @@ static void footFrame(float dt) {
         if (d.back <= 0 && (showdownOn ? grng.f() : sr()) < dt * 5 && ((showdownOn && !br::on) || flatDist(d.p, avatarPos()) < (br::on ? 70 : 160)))
             spawn(d.p + (showdownOn ? V3(grng.r(-0.3f, 0.3f), 0.2f, grng.r(-0.3f, 0.3f)) : V3(sr() * 0.6f - 0.3f, 0.2f, sr() * 0.6f - 0.3f)), V3(0, 2.2f, 0), 0.9f, 0.09f, 0,
                     d.kind == D_MED      ? V3(0.6f, 3, 1)
-                    : isGear(d.kind) || isKit(d.kind) ? gearCol(d.kind) : d.kind == D_AMMO ? V3(2.6f, 2.2f, 0.5f)
+                    : isGear(d.kind) || isKit(d.kind) ? gearCol(d.kind) : d.kind == D_AMMO ? V3(2.6f, 2.2f, 0.5f) : d.kind == D_KEY ? V3(4, 2.4f, 0.3f)
                                          : RAR[d.rar].col * 3.2f,
                     0.9f, 1, 0); // a column of sparks marks each one
     // out of the car in a race: the racers do not stop for you
@@ -890,6 +890,7 @@ static void drawDrops(Prog& p, bool lit, int only) {
         const Drop& d = drops[i]; if (only >= 0 && (d.p.y < -1500) != (only == 1)) continue; if (br::on && (d.back > 0 || !br::near(d.p, 150))) continue; float spin = T * 1.6f + i * 1.3f; V3 q = d.p + V3(0, 0.85f + 0.10f * sinf(T * 2.2f + i), 0);
         if (lit) { p.m4("uModel", translate(d.p)); padMesh.draw(); }
         if (d.back > 0) continue;   // taken: only its pad is left until it comes back
+        if (d.kind == D_KEY) { if (lit) p.v3("uPaint", V3(1.0f, 0.70f, 0.12f)); p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(0.55f, 0.55f, 0.55f)))); keyMesh.draw(); continue; }
         if (d.kind == D_MED) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); medMesh.draw(); }
         else if (d.kind == D_ARMOUR) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); vestMesh.draw(); }
         else if (d.kind == D_AMMO) { p.m4("uModel", mul(translate(q), mul(rotY(spin), scale(1.5f, 1.5f, 1.5f)))); ammoMesh.draw(); }
@@ -904,7 +905,7 @@ static void dropBeams(const M4& VP, V3 cam, float hdr, int only) {
     static std::vector<float> rv; rv.clear();
     {   // 2.7 a beam of light in its rarity's colour over every gun lying about: taller and brighter the better it is
         for (const Drop& d : drops) {
-            if (d.back > 0 || d.kind >= NGUNS || flatDist(d.p, cam) > 180 || (only >= 0 && (d.p.y < -1500) != (only == 1))) continue; V3 c = RAR[d.rar].col * (1.2f + 0.5f * d.rar); float h = 2.2f + 1.6f * d.rar, r = 0.30f + 0.06f * d.rar, al = 0.35f + 0.13f * d.rar;
+            if (d.back > 0 || (d.kind >= NGUNS && d.kind != D_KEY) || flatDist(d.p, cam) > 180 || (only >= 0 && (d.p.y < -1500) != (only == 1))) continue; V3 c = d.kind == D_KEY ? V3(3.6f, 1.9f, 0.2f) : RAR[d.rar].col * (1.2f + 0.5f * d.rar); float h = d.kind == D_KEY ? 9.0f : 2.2f + 1.6f * d.rar, r = 0.30f + 0.06f * d.rar, al = 0.35f + 0.13f * d.rar;
             auto bv = [&](float a, float v) { V3 q = d.p + V3(cosf(a) * r, v * h, sinf(a) * r); float e[11] = { q.x, q.y, q.z, a * 3.0f, v, c.x, c.y, c.z, al, r, 0 }; rv.insert(rv.end(), e, e + 11); };
             for (int i = 0; i < 10; i++) { float a0 = 0.6283f * i, a1 = a0 + 0.6283f; bv(a0, 0); bv(a1, 0); bv(a1, 1); bv(a0, 0); bv(a1, 1); bv(a0, 1); }
         }
