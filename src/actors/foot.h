@@ -337,6 +337,9 @@ static const float PING_HEARD = 60;   // (5.7.0 the user: "gunfire needs to only
 static int pingsNear = 0, pingsFar = 0;   // (tests: marks made within it of you, and beyond it)
 static bool pingHeard(V3 p) { if (!me.on) return false; float dx = p.x - me.pos.x, dz = p.z - me.pos.z; return dx * dx + dz * dz <= PING_HEARD * PING_HEARD; }   // (only gunfire within 60 m shows, on the map and the compass)
 static void notePing(const Fighter& f) { if (f.id < 0 || f.id >= 64 || suppressed(f) || T - pingAt[f.id] < 0.5f) return; pingAt[f.id] = T; shotPings.push_back({ f.pos, T, f.id }); if (f.id != 0) ++(pingHeard(f.pos) ? pingsNear : pingsFar); if (shotPings.size() > 200) shotPings.erase(shotPings.begin(), shotPings.begin() + 50); }
+#include "senses.h"   // 6.7 what a bot can see and hear
+static const int G_CHAIN = G_SMG; static float spool[NSLOT] = {}, spoolA[NSLOT] = {}; static float& SPOOL_T = cv::f("warden_spool", 0.5f, 0, 5, "seconds a mini Warden's chaingun takes to spin up"); static float& CHAIN_CD = cv::f("warden_chain_rate", 0.065f, 0.02f, 1, "seconds between its rounds"); static float& CHAIN_DMG = cv::f("warden_chain_damage", 0.4f, 0, 5, "its rounds' damage, of the SMG's");   // 6.7 (the user: "The need to use their chainguns") a mini Warden's six barrels: how fast they turn, 0..1, and how far round they are. It shoots once they are up to speed
+static V3 suppAt[NSLOT]; static float suppT[NSLOT] = {};   // (6.7 a bot shooting at a place, nobody in sight: where, and till when)
 namespace kit { static void step(float dt); static void call(Fighter& f, V3 at); }   // (5.7.0 kit.h, below)
 static float cliKillHead = -1;   // (5.6.0 tests: --killhead S: S seconds in, you shoot the nearest one standing in the head with the sniper)
 static bool cliGear = false;   // (5.6.1 tests: --gear, everyone in all four pieces of armour, once they are on their feet)
@@ -540,6 +543,7 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 
 // ---- shooting ----
 static float glassRay(V3 o, V3 d, float maxT, bool cars, int* what); static void glassShot(V3 o, V3 d, float t); static void glassBlast(V3 p, float r);   // 6.2 the towers' glass (game/glass.h)
+static bool debrisEject(const Fighter& f, int gun, V3 at, V3 fw, V3 rt); static bool debrisStrike(V3 p, V3 d, int what, float big); static void debrisBurst(V3 p, float reach);   // (debris.h)
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     const float rarDmg = RAR[f.rar[(int)(&g - GUNS)]].dmg;   // (2.7: a better gun hits a little harder)
     bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false, chest = false; const bool laser = &g == &GUNS[G_SNIPER]; float bt = glassRay(o, d, g.range, !racers, &what);
@@ -574,31 +578,33 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     else if (tg >= FT_AI) hurtCar(ai[tg - FT_AI], g.carDmg * rarDmg, end);
     else if (tg == FT_CAR) hurtCar(player, g.carDmg * 0.25f, end);
     else if (tg >= 0) { int gi = (int)(&g - GUNS); const GunFeel& fe = FEEL[gi]; float fall = bt <= fe.falloff ? 1.0f : 1 - (1 - fe.fallMin) * clampf((bt - fe.falloff) / std::max(g.range - fe.falloff, 1.0f), 0, 1);   // (falling off with range)
-        float pk = fighters[tg].mini ? plateK(gi, bt, head) : 1.0f, full = g.dmg * rarDmg * fall * brGun(gi) * (&f == &me && !f.bot ? footDmgMul : 1.0f) * (f.mini ? 0.4f : 1.0f);   // (a mini Warden's little gun; 2.9 a mini Warden's plating)
+        float pk = fighters[tg].mini ? plateK(gi, bt, head) : 1.0f, full = g.dmg * rarDmg * fall * brGun(gi) * (&f == &me && !f.bot ? footDmgMul : 1.0f) * (f.mini ? CHAIN_DMG : 1.0f);   // (a mini Warden's little gun; 2.9 a mini Warden's plating)
         if (pk < 0.99f) plated(end, d, full * (1 - pk), tg, &f == &me);
         float dm = full * pk; Fighter& v = fighters[tg];
         if (laser && chest && !head && !v.mini && !f.mini) { const bool kills = v.hp + std::min(v.armour, dm * 0.7f) <= dm; const float ch = lz::cliBurn ? 1.0f : kills ? 0.6f : v.armour < 2 ? 0.25f : 0.0f; if (gore::rr(0, 1) < ch) { lz::burnShot = true; dm = lz::HURT; } }   // 6.2 in the chest: six in ten that would drop them light it, and one in four that would not, if there is no armour over it
         shotGun = gi; headHit = head; damageFighter(v, dm, f.id, d); headHit = false; shotGun = -1; lz::burnShot = false; }
     else if (bt < g.range - 0.01f && !(q2Deep(end) && q2WaterFn && q2WaterFn(end))) {   // (6.2 spent in the water: no sparks)
         if (what == 2 && br::on) br::shotCar(end, g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), f.id);   // (6.2 a battle royale car)
-        for (int i = 0; i < 3; i++) spawn(end, V3(grng.r(-3, 3), grng.r(0.5f, 4), grng.r(-3, 3)) - d * 2.0f, 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9);
-        spawn(end, V3(0, 0.6f, 0) - d * 0.8f, 0.5f, 0.18f, 0.9f, V3(0.42f, 0.40f, 0.38f), 0.5f, 0, 0.5f);
+        V3 sv[3]; for (V3& q : sv) { q.x = grng.r(-3, 3); q.y = grng.r(0.5f, 4); q.z = grng.r(-3, 3); }   // (the dice as ever, whatever is drawn)
+        if (!debrisStrike(end, d, what, g.pellets > 3 ? 0.45f : laser ? 1.8f : 1.0f)) { for (V3 q : sv) spawn(end, q - d * 2.0f, 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9); spawn(end, V3(0, 0.6f, 0) - d * 0.8f, 0.5f, 0.18f, 0.9f, V3(0.42f, 0.40f, 0.38f), 0.5f, 0, 0.5f); }
         if (what == 2) sfx(end, 2400, 0.04f, 0.2f, 2);
     }
 }
 static void fireGun(Fighter& f, float aimYaw) {
-    const GunSpec& g = GUNS[f.gun]; int gi = f.gun; f.cd = g.cd; f.kick = 1; f.shots++;
+    const GunSpec& g = GUNS[f.gun]; int gi = f.gun; f.cd = f.mini && gi == G_CHAIN ? CHAIN_CD : g.cd; f.kick = 1; f.shots++; if (f.mini && gi == G_CHAIN) f.ammo[gi] = 999;
     V3 fw = yawDir(f.yaw), rt = yawRight(f.yaw), o = f.pos + V3(0, 1.40f * bodyK(f), 0) + fw * 0.55f + rt * 0.16f;
+    if (f.mini && gi == G_CHAIN) { const V3 mz = mech::miniMuzzle(f.pos, f.yaw, f.stride, f.run, f.aim, f.id, T); if (canSee(f.pos + V3(0, 1.4f, 0), mz, false) && fabsf(mz.y - f.pos.y - 1.3f) < 0.9f) o = mz; }
     bool ads = &f == &me && !f.bot && footAdsNow;   // down the sights: to the middle of the screen, steadier
     bool tAim = &f == &me && !f.bot && footTouchAim && f.target < 0; if (tAim) touchAimShots++;   // (2.9.1 a finger on the screen: to the finger, unless it is near enough someone to lock on)
     const bool hipMouse = &f == &me && !f.bot && !ads && !tAim && footLookMouse && !footTouchAim;   // 5.1.7 from the hip with a mouse: where the crosshair is, no lock
     const bool settled = f.bot && f.aimT > 1.0f && f.run < FOOT_RUN * 0.35f && f.target >= 0;   // 5.1.7 a bot that has tracked them a second, not running: its aimed shot
-    V3 d = norm((ads || tAim || hipMouse ? footAimPt : f.target >= 0 ? tgtPos(f.target) : o + yawDir(aimYaw) * 40) - o);
+    V3 d = norm((ads || tAim || hipMouse ? footAimPt : f.target >= 0 ? tgtPos(f.target) : f.bot && f.id >= 0 && f.id < NSLOT && suppT[f.id] > T ? suppAt[f.id] : o + yawDir(aimYaw) * 40) - o);
     float s = g.spread * (1 + std::min(f.run, f.slideT > 0 ? 2.0f : 99.0f) / FOOT_RUN * 1.3f + f.bloom * 2.5f) * (f.bot ? (br::on ? BR_BOT[gi] : BOT_SPREAD) : footAimMul) * (ads ? 0.3f : 1.0f) * (1 - 0.35f * f.crouchK) * (f.air ? 1.5f : 1.0f) * RAR[f.rar[gi]].spread;   // (2.8: steadier crouched or sliding, wilder in the air)
     if (ads && f.run < 0.4f && f.bloom < 0.05f && g.pellets == 1) s = 0;
     if (!ads && !settled) s = std::max(s, HIP_SPREAD[gi] * (1 - 0.3f * f.crouchK) * (f.air ? 1.5f : 1.0f) * (f.bot ? 1.0f + 1.2f * expf(-f.aimT / 0.5f) : 1.0f));   // 5.1.7 the hip is the hip (a bot that has just seen them, wilder still)
     shotNoHead = (f.bot && !settled) || (!f.bot && !ads && !tAim && !hipMouse && f.target >= 0);   // (5.1.7 the lock's shot or an unsettled bot's: never the head)   // (settled, still, down the sights: the first shot goes exactly where it points)
     f.bloom = std::min(1.0f, f.bloom + FEEL[gi].bloomAdd * (1 - 0.3f * f.crouchK)); f.sinceShot = 0; f.combat = std::min(1.0f, f.combat + 0.03f); notePing(f);   // (crouched, it opens less)
+    { static const float LOUD[NGUNS] = { 4, 60, 85, 65, 80, 90, 110 }; sense::make(f.pos, LOUD[gi] * (suppressed(f) ? 0.25f : 1.0f), f.id, gi != G_FISTS); }   // 6.7 how far off it is heard
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
         f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
         gunSoundOf(f, gi, o); bool hit = false;
@@ -620,19 +626,21 @@ static void fireGun(Fighter& f, float aimYaw) {
     shotNoHead = false;
     if (usesMag(f) && --f.mag[gi] <= 0) { f.mag[gi] = 0; if (!gsfx::smp[gsfx::S_DRY].empty()) placedSfx(gsfx::S_DRY, o, 0.8f); else sfx(o, 2100, 0.025f, 0.30f, 2, -700, 0.06f); if (&f == &me) dryClicks++; }   // the last round: a dry click (the reload follows by itself)
     if (g.clip && --f.ammo[gi] <= 0) { f.ammo[gi] = 0; f.mag[gi] = 0; selectGun(f, bestGun(f)); }
-    gunSoundOf(f, gi, o);
+    if (!(f.mini && gi == G_CHAIN && (f.shots & 1))) gunSoundOf(f, gi, o);   // (a chaingun's rounds run together: every other one is heard)
     spawn(o + fw * 0.25f, fw * 2.0f, 0.06f, 0.30f + 0.2f * g.kick, 0, V3(5, 3.6f, 1.4f), 1, 1, 0);                                            // muzzle flash
-    spawn(o - fw * 0.2f, rt * grng.r(1.5f, 2.5f) + V3(0, grng.r(1.5f, 2.5f), 0), 0.5f, 0.035f, 0, V3(0.9f, 0.7f, 0.25f), 1, 0, -14);       // spent case
+    { const V3 cv = rt * grng.r(1.5f, 2.5f) + V3(0, grng.r(1.5f, 2.5f), 0); if (!debrisEject(f, gi, o - fw * 0.2f, fw, rt)) spawn(o - fw * 0.2f, cv, 0.5f, 0.035f, 0, V3(0.9f, 0.7f, 0.25f), 1, 0, -14); }
+    if (gi != G_LAUNCHER) spawn(o + fw * 0.3f, fw * 0.7f + V3(0, 0.25f, 0), 0.55f, 0.05f, 0.35f, V3(0.62f, 0.62f, 0.64f), 0.16f, 0, 0.5f);   // (6.7 a wisp of smoke)
+    if (gi == G_CHAIN || gi == G_RIFLE || (f.mini && gi == G_CHAIN)) warp::heat(o, o + fw * 0.35f + V3(0, 0.25f, 0), 0.16f, 0.5f * f.bloom + (f.mini ? 0.5f : 0.1f));       // spent case
     if (&f == &me) { footKick = std::min(1.5f, footKick + g.kick); shake = std::max(shake, 0.07f * g.kick); rumble(0.25f + 0.3f * g.kick, 70);
         if (!f.bot) { float up = FEEL[gi].climb * (ads ? 0.7f : 1.0f); footPitch -= up; footRecoil += up; footYaw += FEEL[gi].side * ((recoilShots++ % 2) ? 1.0f : -0.6f); } }   // the view climbs; it drifts back
 }
 static void explodeShell(V3 p, int by, bool fake) {
     if (q2Deep(p)) q2::waterBlast(p, 1.0f);   // (6.2)
-    glassBlast(p, BLAST_R);   // (6.2)
-    blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
+    glassBlast(p, BLAST_R); debrisBurst(p, BLAST_R); warp::ring(p, BLAST_R * 1.3f);   // (6.2; 6.7)
+    blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; sense::make(p, 100, by, true); float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)
-        const float gib = br::on ? 2.0f : GIB_R; if (L < gib) { damageFighter(t, 1000, by, dir);   // (6.1 in the battle royale nearer: one launcher had five kills to its name)
+        const float gib = br::on ? 2.0f : by > 0 && by < NSLOT && fighters[by].mini ? 1.3f : GIB_R;   /* (6.7 a mini Warden's grenade: you have to be almost on it) */ if (L < gib) { damageFighter(t, 1000, by, dir);   // (6.1 in the battle royale nearer: one launcher had five kills to its name)
             if (!t.alive && !t.remote) gibFighter(t, p); }
         else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (br::on ? 1.3f : 1.0f) * (1 - (L - gib) / (BLAST_R - gib)), by, dir);
     }
@@ -693,6 +701,7 @@ static void footstep(Fighter& f, bool wading, int foot) {
     int k = footSurface(f, wading); bool you = &f == &me && !f.bot; float d = len(f.pos - earPos());
     if (T - f.stepSndT < 0.16f) return; f.stepSndT = T;   // 5.0.7 (the user: "the footstep sound sounds like a machine gun" on stairs) never faster than a fast run's feet
     if (you) ffeel.steps[k]++;
+    sense::make(f.pos, (f.crouch ? 2.0f : f.sprinting ? 17.0f : 9.0f) + (wading ? 4.0f : 0.0f), f.id, false);   // (6.7 and heard: crouch to creep up on someone)
     float v = (you ? 0.55f : 0.40f) * (f.crouch ? 0.45f : 1.0f) * (f.sprinting ? 1.25f : 1.0f) * clampf(f.run / FOOT_RUN, 0.45f, 1.3f);
     if (you || d < 24) { if (!gsfx::smp[gsfx::S_STEP].empty()) placedSfx(gsfx::S_STEP + k * 2 + (foot & 1), f.pos, v); else if (you) tone(wading ? 500.0f : 900.0f, 0.03f, f.crouch ? 0.05f : 0.10f, 1); }
     if (wading) for (int i = 0; i < 3; i++) spawn(V3(f.pos.x, 0.05f, f.pos.z), V3(grng.r(-1, 1), grng.r(1, 2.5f), grng.r(-1, 1)), 0.4f, 0.12f, 0.4f, V3(0.75f, 0.85f, 0.95f), 0.6f, 0, -6);
@@ -799,6 +808,8 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // 2.6 the trigger, for you: a tap just before the gun is ready is kept (a fifth of a second) and fires the moment it is
     static bool prevFire = false; static float tapBuf = 0; bool you = &f == &me && !f.bot;
     if (you) { if (in.fire && !prevFire) tapBuf = 0.2f; else tapBuf = std::max(0.0f, tapBuf - dt); prevFire = in.fire; if (tapBuf > 0 && canFire) in.fire = true; }
+    if (f.mini && f.id >= 0 && f.id < NSLOT) { float& s = spool[f.id]; const bool want = in.fire && canFire && f.alive && f.gun == G_CHAIN; if (want && s < 0.05f) { sfx(f.pos + V3(0, 1.2f, 0), 150, SPOOL_T + 0.1f, 0.35f, 2, 620); sfx(f.pos, 60, SPOOL_T + 0.1f, 0.35f, 0, 120); }
+        s = clampf(s + (want ? dt / std::max(SPOOL_T, 0.01f) : -dt / 0.9f), 0, 1); spoolA[f.id] = fmodf(spoolA[f.id] + s * 34 * dt, 6.2832f); if (want && s < 1) { in.fire = false; f.aimHold = 0.6f; } }
     bool trigger = in.fire && canFire && !rolling && !mantling && f.meleeT <= 0 && !f.swim; float aimYaw = f.bot ? f.yaw : footYaw;
     if (you && footTouchAim) { V3 d = footAimPt - f.pos; aimYaw = atan2f(d.x, d.z); }   // (2.9.1 he turns to the finger)
     bool ads = in.ads && !f.bot && !rolling && !mantling && !f.swim;
@@ -1466,7 +1477,7 @@ static void drawFighter(Prog& p, const Fighter& f0, bool lit, int slot = -1) {  
     const Fighter& f = *fp;
     if (!f.on || f.gibbed || br::hidden(f.id) || br::driving(f.id) || (br::on && len(f.pos - camPos) > 320)) return; float gone = f.alive ? 0.0f : clampf((f.deadT - 8) / 2.5f, 0, 1); if (gone >= 1 || (!lit && gone > 0.5f)) return;   // (Pub Dick's BG: nobody drawn in the plane, nor far off)
     if (lit) { p.v3("uPaint", PAINTS[f.paint]); p.f1("uChrome", f.paint == 7 ? 1.0f : 0.0f); p.f1("uBrake", 0); p.f1("uGone", gone); }   // (a mini Warden: the Wardens' oxide red or deep teal)
-    if (f.mini) { mech::drawMini(f.pos, f.yaw, f.stride, f.run, f.aim, f.alive, f.deadT, f.paint ? V3(0.05f, 0.20f, 0.30f) : V3(0.42f, 0.07f, 0.04f), f.id, p, lit, T); if (lit) { p.f1("uBurnt", 0); p.f1("uBrake", 0); } return; }   // the Warden itself, shrunk (mech.h)
+    if (f.mini) { mech::drawMini(f.pos, f.yaw, f.stride, f.run, f.aim, f.alive, f.deadT, f.paint ? V3(0.05f, 0.20f, 0.30f) : V3(0.42f, 0.07f, 0.04f), f.id, p, lit, T, f.id >= 0 && f.id < NSLOT ? &spoolA[f.id] : nullptr); if (lit) { p.f1("uBurnt", 0); p.f1("uBrake", 0); } return; }   // the Warden itself, shrunk (mech.h)
     Pose P = drawPose(f); BodyMats B; bodyMats(f, P, B);
     Mesh* parts[FB_PARTS] = { &fTorso, &fHead, &fUpperArm, &fForeArm, &fThigh, &fShin };
     const int sl = slot >= 0 ? slot : (int)(&f0 - &fighters[0]);

@@ -30,7 +30,7 @@ static void update(float dt) {
               if (chase) { at(me, p + d * 40); at(b, p - d * 25); b.ammo[G_RIFLE] = 90; b.mag[G_RIFLE] = MAG[G_RIFLE].size; b.gun = G_RIFLE; } else at(b, p + d * 35); swimTest[0] = chase ? 1 : 2; break; } } } }
       if (put) { if (b.swim) swimTest[2]++; if (swimTest[0] == 1 && b.alive && me.alive) swimTest[1] = std::min(swimTest[1], flatDist(b.pos, me.pos)); swimTest[3] = b.swim; swimTest[4] = W.HW(b.pos.x, b.pos.z); swimTest[5] = b.alive; } }
     if (g_noGL && getenv("FCF_CAMTEST") && footView()) { V3 e, t, u; float fv; footCamera(e, t, u, fv, dt); }   // (5.1.8 tests: the on-foot camera placed in a sim too, for camBlk)
-    if (logoT >= 0) { float t0 = logoT; logoT += dt; logoSounds(t0, logoT); if (logoT >= LOGO_LEN) logoT = -1; }
+    if (logoT >= 0) { float t0 = logoT; logoT += dt; logoSounds(t0, logoT); if (logoT >= LOGO_LEN + CREDITS_LEN) logoT = -1; }
     bgbuild::poll();   // (3.6.4 a track built in the background: swapped in when it is ready)
     if (pendingTrack >= 0 && (pendingT -= dt) <= 0) { if (bgbuild::usable()) { bgbuild::want(pendingTrack, true); pendingTrack = -1; } else flushPendingTrack(); }
     netPump(dt, state == NETLOBBY); netTrackPieces(); netEventPieces(); netShareFrame(dt); netVoteFrame(dt); if (!brn::on) netReact(); netRoamFrame(dt);   // (5.1.6 not while on a battle royale server: its lobby is NETLOBBY too, and netReact took the racing side being off for a dropped connection and sent you to the title)
@@ -65,7 +65,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2::hillOn = deep::active(); q2step(dt); deep::step(dt); q2tele::step(dt); q2w::step(dt); physStep(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2::hillOn = deep::active(); q2step(dt); deep::step(dt); q2tele::step(dt); q2w::step(dt); physStep(dt); brass::step(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time

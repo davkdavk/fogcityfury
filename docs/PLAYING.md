@@ -218,6 +218,11 @@ mast over it. Walk up to the door and it opens. The passage behind it leads into
 medkits; the same way leads out. Each leads to a base of its own. On the bigger maps the way
 down is a lift: walk in, the door shuts, and it opens again at the bottom.
 
+**The Wardens down there (6.7)** work together. Two fire to keep your head down while the others move from cover to cover or come round
+the side, and one may throw a grenade (a GRENADE marker shows where). Their chainguns whine for half a second before the first
+round. Get out of sight and they search for you, then go back to their rounds. They hear shots and running feet, so crouch
+(C) to go unheard.
+
 **In battle royale (6.6)** the bunkers are locked. Some crates have a key (a tall gold light stands over it), and a sniper Warden always
 drops one. One key opens all three and marks them on your map. There are no guards then, but the ring still burns you if it passes the door.
 Offline only, solo or duos; a partner waits outside.

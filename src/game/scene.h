@@ -19,6 +19,7 @@ static bool underSea = false, underSeaSeen = false;   // 3.6.10.20 this pass is 
 // 3.7 what the ray tracer lights with this frame: the street lamps, the neon, your headlights and the other cars',
 // as the shaders had them (nightLights, headlights; the same colours and strengths), the nearest that matter most; and
 // the sun's and sky's light, for the bounce
+static float& RT_LAMP = cv::f("rt_bunker_lamps", 3.2f, 0, 10, "ray tracing: how bright the bunkers' lamps are", cv::LOOK);
 static void rtFeed(V3 cam) {
     const TrackDef& d = *W.def; const WxDef& w = wx(); float night = d.night;
     float lum = (d.skyHor.x + d.skyHor.y + d.skyHor.z) / 3; V3 grey(lum * 0.85f, lum * 0.88f, lum * 0.95f);
@@ -40,11 +41,15 @@ static void rtFeed(V3 cam) {
             add(player.pos + V3(0, 0.75f, 0) + hf * 2.4f, 80, V3(1.0f, 0.93f, 0.78f) * night, 1, norm(hf + V3(0, -0.07f + sinf(player.pitch), 0)), 0.78f, 20); }
     }
     for (const Fighter& f : fighters) if (f.on && lz::burning(f)) { const float u = f.burnT / lz::BURN; add(lz::heart(f), 6 + 16 * u, lz::COL[f.burnC] * (0.6f + 2.4f * u), 0, V3(0, -1, 0), 0, 30); }   // (6.2 a chest alight, on what is round it)
+    // 6.7 (the user: "can we ray trace the bsp lighting as well ?") in a level under the ground: its own lamps, the nearest 64 (the last few fading, so none pops), and no sun or sky
+    const bool under = q2Deep(cam) && q2::loaded; rt::setDeep(under); if (under) { std::vector<L> keep; for (const L& l : ls) if (l.v[1] < -1500) keep.push_back(l); ls.swap(keep); rt::setSky(V3(), V3(0.010f, 0.008f, 0.007f));
+        std::vector<std::pair<float, V3>> q; for (const V3& p : q2::lampAt) { const float d = len(p - cam); if (d < 60) q.push_back({ d, p }); } std::sort(q.begin(), q.end(), [](const std::pair<float, V3>& a, const std::pair<float, V3>& b) { return a.first < b.first; }); const size_t room = 64 - std::min<size_t>(ls.size(), 24); const float edge = q.size() > room ? q[room].first : 64.0f;
+        for (size_t i = 0; i < q.size() && i < room; i++) add(q[i].second, 15, V3(1.0f, 0.60f, 0.34f) * (RT_LAMP * clampf((edge - q[i].first) / 4, 0, 1)), 2, V3(), 0, 1); }
     std::sort(ls.begin(), ls.end(), [](const L& a, const L& b) { return a.score > b.score; });
     std::vector<float> flat; for (size_t i = 0; i < ls.size() && i < 64; i++) flat.insert(flat.end(), ls[i].v, ls[i].v + 12);
     rt::setLights(flat.data(), (int)(flat.size() / 12)); rtLightsN = (int)(flat.size() / 12);
-    rt::setNight(night > 0.5f);
-    rt::setSea(!W.space && W.water.n > 0, tideNow(T));   // (3.7.1 the refraction's sea level)
+    rt::setNight(night > 0.5f || under);
+    rt::setSea(!under && !W.space && W.water.n > 0, tideNow(T));   // (3.7.1 the refraction's sea level)
 }
 #endif
 // 4.0 indoors: the rooms nearest the camera and the lamps inside them, for shaders.h's indoorK and indoorLight
@@ -484,6 +489,7 @@ static void traceDraw(const char* group) { prof::mark(group); }
 
 // burnt shells, loose parts, rockets in flight and the pick-up crates
 static void drawWreckage(Prog& p, bool lit) {
+    brass::draw(p, lit);   // (6.7)
     if (lit) p.f1("uBurnt", 1);
     for (auto& w : wrecks) {
         const CarSpec& S = SPECS[w.type]; M4 M = mul(translate(w.pos + V3(0, -0.07f, 0)), mul(rotY(w.yaw), mul(rotX(w.pitch), rotZ(w.roll))));
@@ -998,7 +1004,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         setCommon(pCar, VP, cam, hdr); pCar.v3("uSkyHor", V3(0.03f, 0.20f, 0.27f)); pCar.f1("uFogDen", 0.03f); drawFish(pCar); setCommon(pCar, VP, cam, hdr);
         gfx::blend(gfx::B_ALPHA);
     }
-    if ((DRAW_MASK & DM_EFFECTS) && seenOut && (!parts.empty() || jetdrop::fxOn() || lz::fxOn() || portal::fxOn() || q2fxOn())) {
+    if ((DRAW_MASK & DM_EFFECTS) && seenOut && (!parts.empty() || jetdrop::fxOn() || mini::fxOn() || lz::fxOn() || portal::fxOn() || q2fxOn())) {
         traceDraw("particles");
         V3 R(V.m[0], V.m[4], V.m[8]), U(V.m[1], V.m[5], V.m[9]), F(-V.m[2], -V.m[6], -V.m[10]); static std::vector<float> pv; pv.clear();
         for (auto& p : parts) {
@@ -1016,7 +1022,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
             float vs = p.stretch > 0 ? RAIN_V : 1.0f;
             for (int k = 0; k < 6; k++) { V3 q = p.p + pr * cu[k] + pu * (cv[k] + off); float d[11] = { q.x, q.y, q.z, cu[k], cv[k] * vs, p.col.x, p.col.y, p.col.z, a, p.seed, p.add }; pv.insert(pv.end(), d, d + 11); }
         }
-        jetdrop::fxQuads(pv, R, U, cam); lz::fxQuads(pv, R, U, cam); portal::fxQuads(pv, R, U, cam); q2fx(pv, R, U);   // (3.6.10.45 free roam's portal: its vortex)   // (2.9: the snipers' lasers, the charge at a mini Warden's muzzle)
+        jetdrop::fxQuads(pv, R, U, cam); mini::fxQuads(pv, R, U, cam); lz::fxQuads(pv, R, U, cam); portal::fxQuads(pv, R, U, cam); q2fx(pv, R, U);   // (3.6.10.45 free roam's portal: its vortex)   // (2.9: the snipers' lasers, the charge at a mini Warden's muzzle)
         setCommon(pPart, VP, cam, hdr); gfx::blend(gfx::B_PREMUL); gfx::depthWrite(false);
         gfx::data(partBuf, pv.data(), pv.size() * 4, true);
         gfx::draw(partBuf, 0, (int)(pv.size() / 11)); gfx::depthWrite(true);

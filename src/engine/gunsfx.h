@@ -8,13 +8,15 @@
 // few percent of pitch either way so a burst isn't one sound copied. Fists and a grenade's pin are still made here.
 #pragma once
 #include "../data/sounds_guns.h"
+#include "../data/sounds_voice.h"   // 6.7 the mini Wardens' radio (tools/sounds/fcf_wardenvoice.py)
 #include "../data/sounds_fx.h"   // 5.8.3 the shots from The Free Firearm Sound Library, and explosions, punches, glass, a squelch, sparks, a charge and a heal (CC0: tools/sounds/fcf_fxsounds.py)
 namespace gsfx {
 
 enum { S_FISTS, S_PISTOL, S_RIFLE, S_SMG, S_SHOTGUN, S_LAUNCHER, S_SNIPER, S_DRY, S_PIN,
        S_PISTOL_OUT, S_PISTOL_IN, S_AK_OUT, S_AK_IN, S_308_OUT, S_308_IN, S_SHELL, S_AK_RACK, S_PISTOL_RACK, S_PUMP, S_BOLT,
        S_STEP, S_STEP_END = S_STEP + 10,
-       S_BOOM_BIG = S_STEP_END, S_BOOM, S_BOOM2, S_BLAST, S_PUNCH, S_PUNCH2, S_PUNCH3, S_GLASS, S_GLASS2, S_SQUELCH, S_SPARKS, S_CHARGE, S_HEAL, NS };   // (5.8.3 recorded, sounds_fx.h)   // 3.6.10.64 footsteps: five grounds (hard, grass, sand, water, metal), two each (made here)
+       S_BOOM_BIG = S_STEP_END, S_BOOM, S_BOOM2, S_BLAST, S_PUNCH, S_PUNCH2, S_PUNCH3, S_GLASS, S_GLASS2, S_SQUELCH, S_SPARKS, S_CHARGE, S_HEAL,
+       V_HEARD, V_CONTACT, V_COVER, V_MOVE, V_FLANK, V_NADE, V_LOST, V_FOUND, V_DOWN, V_CLEAR, V_RUSH, NS };   // (5.8.3 recorded, sounds_fx.h)   // 3.6.10.64 footsteps: five grounds (hard, grass, sand, water, metal), two each (made here)
 static std::vector<float> smp[NS]; static float smpRate[NS];   // (each sound's own sample rate: the recordings are 32 kHz)
 struct Voice { int s = -1; double pos = 0; float rate = 1, gL = 0, gR = 0, lpK = 1, lp = 0, lp2 = 0, side = 0; unsigned age = 0; };   // (4.4 side: -1 all left .. 1 all right, for the far ear's lag and shadow)
 static Voice vo[16]; static unsigned ageNow = 0; static int played = 0;   // (played: tests)
@@ -81,6 +83,7 @@ static void build() {
         after(S_SHOTGUN, S_PUMP, 0.42f, 0.32f); after(S_SNIPER, S_BOLT, 0.75f, 0.30f);
         unpack(S_BOOM_BIG, X::boom_big); unpack(S_BOOM, X::boom); unpack(S_BOOM2, X::boom2); unpack(S_BLAST, X::blast); unpack(S_PUNCH, X::punch); unpack(S_PUNCH2, X::punch2); unpack(S_PUNCH3, X::punch3);
         unpack(S_GLASS, X::glass); unpack(S_GLASS2, X::glass2); unpack(S_SQUELCH, X::squelch); unpack(S_SPARKS, X::sparks); unpack(S_CHARGE, X::charge); unpack(S_HEAL, X::heal); }
+    { namespace X = voice_sounds; unpack(V_HEARD, X::heard); unpack(V_CONTACT, X::contact); unpack(V_COVER, X::cover); unpack(V_MOVE, X::move); unpack(V_FLANK, X::flank); unpack(V_NADE, X::nade); unpack(V_LOST, X::lost); unpack(V_FOUND, X::found); unpack(V_DOWN, X::down); unpack(V_CLEAR, X::clear); unpack(V_RUSH, X::rush); }
     const Shot F = { 0.18f, 0.1f, 700, 0.8f, 0.015f, 0.5f, 110, 55, 0.030f, 0.80f, 600, 0.03f, 0.05f, 0.0f };   // fists: a thud (made here)
     smp[S_FISTS] = make(F); finish(smp[S_FISTS], 0.55f); smpRate[S_FISTS] = (float)SR;
     smp[S_PIN] = std::vector<float>((size_t)(0.3f * SR), 0.0f); click(smp[S_PIN], 0.0f, 3800, 0.45f, 0.05f); click(smp[S_PIN], 0.12f, 1400, 0.3f, 0.04f);   // a grenade's pin, and the spoon
@@ -136,7 +139,7 @@ static inline void render(float& L, float& R) {   // (in the audio thread, per s
 // --gunsounds dir: each sound as a WAV (mono, 16-bit), to listen to; and the tests' check that each is there and loud
 static void writeAll(const std::string& dir) {
     static const char* N[NS] = { "fists", "pistol", "rifle", "smg", "shotgun", "launcher", "sniper", "dry", "pin", "pistol_out", "pistol_in", "ak_out", "ak_in", "308_out", "308_in", "shell", "ak_rack", "pistol_rack", "pump", "bolt",
-        "step_hard", "step_hard2", "step_grass", "step_grass2", "step_sand", "step_sand2", "step_water", "step_water2", "step_metal", "step_metal2", "boom_big", "boom", "boom2", "blast", "punch", "punch2", "punch3", "glass", "glass2", "squelch", "sparks", "charge", "heal" };
+        "step_hard", "step_hard2", "step_grass", "step_grass2", "step_sand", "step_sand2", "step_water", "step_water2", "step_metal", "step_metal2", "boom_big", "boom", "boom2", "blast", "punch", "punch2", "punch3", "glass", "glass2", "squelch", "sparks", "charge", "heal", "voice_heard", "voice_contact", "voice_cover", "voice_move", "voice_flank", "voice_nade", "voice_lost", "voice_found", "voice_down", "voice_clear", "voice_rush" };
     build();
     for (int k = 0; k < NS; k++) {
         std::string p = dir + "/" + N[k] + ".wav"; FILE* f = fopen(p.c_str(), "wb"); if (!f) continue;

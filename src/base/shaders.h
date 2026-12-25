@@ -1699,6 +1699,24 @@ vec3 tonemap(vec3 c){ c *= 0.64*(uBright > 0.01 ? uBright : 1.0); c = (c*(2.51*c
 // jagged once it is tone-mapped. This finds such edges in the finished picture and blends along them.
 vec3 fin(vec2 p){ return tonemap(texture(uTex, p).rgb + texture(uBloom, p).rgb*0.38); }
 float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+#ifdef FCF_GLAPI
+// 6.7 bent air (game/warp.h): eight things at most, each a line on the screen (uWarpA: its ends, x times the picture's shape), how wide at each
+// end, how strong and what (uWarpB: 0 a laser's rod of air, 1 a blast's ring, 2 hot air), and one over how far off (uWarpC). How far p's picture is moved
+uniform vec4 uWarpA[8], uWarpB[8], uWarpC[8]; uniform float uWarpN;
+float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))))*43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y) - 0.5; }
+vec2 warpAt(vec2 uv){
+  vec2 P = vec2(uv.x*uAsp, uv.y), s = vec2(0.0); float inv = 0.0;
+  if(uHasDep > 0.5){ vec4 wp = uInvVP*vec4(uv*2.0 - 1.0, texture(uDep, uv).r*2.0 - 1.0, 1.0); inv = 1.0/max(length(wp.xyz/wp.w - uEye), 0.05); }
+  for(int i=0;i<8;i++){ if(float(i) >= uWarpN) break;
+    vec2 a = uWarpA[i].xy, ab = uWarpA[i].zw - a; float h = clamp(dot(P - a, ab)/max(dot(ab, ab), 1e-7), 0.0, 1.0); vec2 v = P - a - ab*h; float d = length(v), r = max(mix(uWarpB[i].x, uWarpB[i].y, h), 1e-4), k = uWarpB[i].z, kind = uWarpB[i].w; vec2 n = v/max(d, 1e-5);
+    float open = 1.0 - smoothstep(1.02, 1.25, inv/max(mix(uWarpC[i].x, uWarpC[i].y, h), 1e-5));   // (nearer than it: in front, not bent)
+    if(kind < 0.5){ float x = d/r; if(x < 1.0){ float e = (1.0 - x*x); s += n*r*k*open*(1.15*x*e*e - 0.10*e*sin(x*16.0 - uWarpC[i].z*42.0)); } }   // (a rod of glass: what is behind is pulled in toward it, with ripples running out)
+    else if(kind < 1.5){ float w = 0.05 + r*0.22, x = (d - r)/w; s += n*w*k*open*0.85*x*exp(-x*x*1.4) + n*w*k*open*0.35*exp(-x*x*2.0); }
+    else { float x = d/r; if(x < 1.0){ vec2 q = P*(5.0/r); float t = uTime*3.2; s += vec2(wNoise(q + vec2(0.0, -t*2.0)), wNoise(q.yx*1.1 + vec2(-t*1.7, 9.0)))*r*k*open*0.22*(1.0 - x)*(1.0 - x)*4.0*(1.0 - 0.6*h); } }
+  }
+  float m = length(s); return s*min(1.0, 0.16/max(m, 1e-5));
+}
+#endif
 uniform float uAmbT, uSeaY, uSeaOn;   // 5.8.1 the heat views: the world's own warmth (night cooler), where the sea is (cold), whether there is one
 float heatAt(vec2 h){   // 5.8.1 (the user: "Should the effect be light dependant?" No): how warm what is at h is, 0 cold to 1 hot, from what
   // it is rather than how lit it is. Solid things wrote their temperature in the alpha (FS_COMMON finish, 0.9 to 0.99), the
@@ -1745,6 +1763,10 @@ void main(){
         uv -= dd*k*0.55/sc; wetm += k*(1.0 - life);
       }
     }
+    vec2 wv = vec2(0.0);
+#ifdef FCF_GLAPI
+    if(uWarpN > 0.5){ wv = warpAt(uv)/vec2(max(uAsp, 0.1), 1.0); uv = clamp(uv + wv, vec2(0.001), vec2(0.999)); wv *= 0.16; }   // (6.7 and the colours part a little where it bends)
+#endif
     vec2 d = uv - vec2(0.5, 0.54); float m = smoothstep(0.10, 0.70, length(d)); vec3 c = vec3(0.0);
     vec2 mv = vec2(0.0); float coc = 0.0;
     if(uMB + uDof > 0.0){
@@ -1759,7 +1781,7 @@ void main(){
     const int N = 10;
     for(int i=0;i<N;i++){ vec2 o = d*uBlur*m*(float(i)/float(N-1)) + mv*(float(i)/float(N-1) - 0.5) + dv*(coc*sqrt((float(i) + 0.5)/float(N)))*vec2(1.0/max(uAsp, 0.1), 1.0);
       dv = vec2(dv.x*-0.7374 - dv.y*0.6755, dv.x*0.6755 + dv.y*-0.7374);   // (the next tap round a golden-angle spiral: the lens's disc)
-      c.r += texture(uTex, uv-o-d*uCA).r; c.g += texture(uTex, uv-o).g; c.b += texture(uTex, uv-o+d*uCA).b; }
+      c.r += texture(uTex, uv-o-d*uCA-wv).r; c.g += texture(uTex, uv-o).g; c.b += texture(uTex, uv-o+d*uCA+wv).b; }
     c /= float(N);
     c += texture(uBloom, uv).rgb*0.38; c *= 1.0 + 0.10*wetm;
     c = tonemap(c);

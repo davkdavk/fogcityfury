@@ -117,6 +117,13 @@ static bool findDir() {
 struct Lump { uint32_t off, len; };
 static V3 toWorld(const float* q) { return AT + V3(q[0] * S, q[2] * S, -q[1] * S); }   // (Quake: z up, y left of x)
 struct Tex { std::string name; int w = 64, h = 64, layer = 0; };
+// 6.7 (the user: "can we ray trace the bsp lighting as well ?") a mesh of the level's to the GPU, and to the ray tracer with colours a bounce can use: its
+// own vertices keep where they are in the lightmap there. By the texture's name: a lamp glows a little (its light is a light of its own: scene.h rtFeed)
+static void rtUp(Mesh& M, const MB& m, const char* label) {
+    auto up = g_rtUpload; g_rtUpload = nullptr; M.upload(m, label); g_rtUpload = up; if (!up || g_noGL || m.idx.empty()) return; std::vector<Vtx> v = m.v; std::vector<V3> c; std::vector<char> lamp;
+    for (const std::string& n : texNames) { auto has = [&](const char* w) { return n.find(w) != std::string::npos; }; const bool l = has("light") || has("lamp") || has("ceil"); lamp.push_back(l); c.push_back(l ? V3(0.22f, 0.12f, 0.055f) : has("conc") || has("rock") || has("brick") || has("stone") ? V3(0.34f, 0.32f, 0.29f) : has("rust") || has("wood") ? V3(0.30f, 0.17f, 0.10f) : has("dark") || has("_dk") ? V3(0.12f, 0.11f, 0.10f) : has("floor") || has("tread") ? V3(0.20f, 0.17f, 0.14f) : V3(0.26f, 0.20f, 0.15f)); }
+    for (Vtx& q : v) { const int id = (int)(q.b + 0.5f); const bool in = id >= 0 && id < (int)c.size(); const V3 k = in ? c[id] : V3(0.26f, 0.20f, 0.15f); q.r = k.x; q.g = k.y; q.b = k.z; q.mat = in && lamp[id] ? 6.0f : 0.0f; }
+    up(M.rtNew(), v.data(), (int)v.size(), m.idx.data(), (int)m.idx.size()); }
 using Ent = std::unordered_map<std::string, std::string>;
 static std::vector<Ent> parseEnts(const std::string& t) {
     std::vector<Ent> out; size_t i = 0;
@@ -324,8 +331,8 @@ static bool load() {
             for (const auto& q : bits) for (size_t k = 1; k + 1 < q.size(); k++) W.addColTri(q[0], q[k], q[k + 1]); }
     }
     if (!g_noGL) {
-        mesh.upload(m, "quake 2 level"); if (!wm.idx.empty()) glassMesh.upload(wm, "quake 2 water");
-        for (int k = 1; k < (int)models.size(); k++) if (moverOf[k] >= 0 && !mm[k].idx.empty()) { movers[moverOf[k]].mesh.upload(mm[k], "quake 2 mover"); movers[moverOf[k]].drawn = true; }
+        rtUp(mesh, m, "quake 2 level"); if (!wm.idx.empty()) glassMesh.upload(wm, "quake 2 water");
+        for (int k = 1; k < (int)models.size(); k++) if (moverOf[k] >= 0 && !mm[k].idx.empty()) { rtUp(movers[moverOf[k]].mesh, mm[k], "quake 2 mover"); movers[moverOf[k]].drawn = true; }
         gfx::Sampler sa; sa.linear = true; sa.mips = true; sa.repeat = true; gfx::tex2DArray(texArr, TW, TW, std::max(1, (int)tx.size()), rgba.data(), sa);
         gfx::Sampler sl; sl.linear = true; gfx::tex2D(lmTex, gfx::RGBA8, LW, LW, lm.data(), sl);
     }
@@ -360,6 +367,8 @@ static void draw(const M4& VP, V3 cam) {
     prog.v3("uOff", V3()); mesh.draw();
     for (auto& mv : movers) if (mv.drawn) { prog.v3("uOff", mv.move * mv.pos); mv.mesh.draw(); }
 }
+// 6.7 its walls and what moves in it, for the ray tracer: what rays can hit, and what the camera sees (a program with VS_MESH's uModel)
+static void rtCast(Prog& p) { if (!loaded || g_noGL) return; p.m4("uModel", ident()); mesh.draw(); for (auto& mv : movers) if (mv.drawn) { p.m4("uModel", translate(mv.move * mv.pos)); mv.mesh.draw(); } p.m4("uModel", ident()); }
 // 3.9.10 what is see-through, over the rest. 6.2 after the people and what lies about (q2water.h draws it, from scene.h): drawn before them, whoever stood behind a window was painted over it
 static void drawGlass(const M4& VP, V3 cam) {
     if (!loaded || g_noGL || cam.y > AT.y + 500 || !progMade || !glassMesh.n) return;

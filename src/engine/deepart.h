@@ -53,7 +53,13 @@ layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2)
 uniform mat4 uVP; uniform vec3 uOff; out vec3 vP, vQ, vN; out vec2 vLM, vH; out float vL, vB;
 void main(){ vQ = aP; vP = aP + uOff; vN = aN; vLM = aC.xy; vL = aC.z; vB = aM; vH = aUV; gl_Position = uVP*vec4(vP, 1.0); }
 )";
-static const char* LFS = R"(
+// 6.7 the lamps' light at a point as the ray tracer has it (Medium and High), with its shadows and what comes off the walls; ok 0: not traced, the baked light
+#ifdef FCF_RT
+#define DEEP_RT_GLSL "vec3 traced(vec3 p, out float ok, out float ao){ vec2 va; ok = 0.0; ao = 1.0; if(uRtShadows != 0 && uRtLights != 0 && shadowRt(p, va)){ ok = 1.0; ao = va.y; return gLit; } return vec3(0.0); }\n"
+#else
+#define DEEP_RT_GLSL "vec3 traced(vec3 p, out float ok, out float ao){ ok = 0.0; ao = 1.0; return vec3(0.0); }\n"
+#endif
+static const char* LFS = DEEP_RT_GLSL R"(
 precision highp sampler2DArray; uniform sampler2DArray uArt; uniform sampler2D uLm; uniform vec4 uKind[8]; uniform vec4 uLampAt[8]; uniform vec4 uHole[8];   // uHole: the doorways cut in its walls, two each (the middle of the sill; which way the passage goes, x and z, half its width, its height). uKind: each of the map's textures' material (8 the vault where the map has sky, 9 a light)
 in vec3 vP, vQ, vN; in vec2 vLM, vH; in float vL, vB;
 float h1(float x){ return fract(sin(x*127.1 + 3.7)*43758.5); }
@@ -82,9 +88,10 @@ void main(){
   vec3 n = normalize(r*nx.x - (wall ? up : -up)*nx.y + g*max(nt.z*2.0 - 1.0, 0.2)), Ld = normalize(g*0.8 + vec3(0.0, 0.75, 0.0) + r*0.25); if(g.y < -0.7) Ld = -vec3(0.2, 1.0, 0.1);
   if(vB > 1.05) l = vec3(vB*0.6); else if(vB > 0.0 && vB < 0.99) l = vec3(vB);
   float sh = clamp(dot(n, normalize(Ld))/max(dot(g, normalize(Ld)), 0.3), 0.0, 1.8), ao = wall && vH.x > 0.0 ? 0.45 + 0.55*smoothstep(0.0, 0.7, vH.y)*smoothstep(0.0, 0.6, vH.x - vH.y + 0.15) : 1.0; float gloss = 0.35 + 0.65*nt.a;
-  vec3 col = a*l*l*vec3(1.25, 0.98, 0.76)*2.0*sh*ao*(0.5 + 0.5*nt.a) + a*l*vec3(0.30, 0.27, 0.28);
-  float lum = dot(l, vec3(0.333)); vec3 R = reflect(-V, n); col += vec3(1.0, 0.72, 0.45)*lum*lum*0.10*gloss*pow(clamp(R.y, 0.0, 1.0), 6.0)*(k > 0.5 ? 1.0 : 0.2);   // (what hangs overhead, in the floor and the bolts)
-  for(int i = 0; i < 8; i++){ if(uLampAt[i].w <= 0.0) continue; vec3 L = uLampAt[i].xyz - vP; float d2 = dot(L, L); L *= inversesqrt(max(d2, 1e-4)); float f = uLampAt[i].w*lum/(0.6 + d2)*smoothstep(64.0, 16.0, d2); vec3 h2 = normalize(V + L); col += vec3(1.0, 0.50, 0.22)*f*(a*max(dot(n, L), 0.0)*2.0 + 0.5*gloss*pow(max(dot(n, h2), 0.0), 40.0)*step(0.0, dot(g, L))); }
+  float rt, rao; vec3 tl = traced(vP, rt, rao); vec3 bk = l*l*vec3(1.25, 0.98, 0.76)*2.0, dir = mix(bk, tl + bk*0.32*rao, rt);   // (6.7 traced: the light that gets here from each lamp, and off the walls, for the baked light)
+  vec3 col = a*dir*sh*mix(ao, 0.6 + 0.4*ao, rt)*(0.5 + 0.5*nt.a) + a*l*vec3(0.30, 0.27, 0.28)*mix(1.0, 0.45*rao, rt);
+  float lum = mix(dot(l, vec3(0.333)), min(sqrt(dot(tl, vec3(0.333))), 1.0), rt); vec3 R = reflect(-V, n); col += vec3(1.0, 0.72, 0.45)*lum*lum*0.10*gloss*pow(clamp(R.y, 0.0, 1.0), 6.0)*(k > 0.5 ? 1.0 : 0.2);   // (what hangs overhead, in the floor and the bolts)
+  for(int i = 0; i < 8; i++){ if(uLampAt[i].w <= 0.0) continue; vec3 L = uLampAt[i].xyz - vP; float d2 = dot(L, L); L *= inversesqrt(max(d2, 1e-4)); float f = uLampAt[i].w*lum/(0.6 + d2)*smoothstep(64.0, 16.0, d2); vec3 h2 = normalize(V + L); col += vec3(1.0, 0.50, 0.22)*f*(a*max(dot(n, L), 0.0)*2.0*(1.0 - rt) + 0.5*gloss*pow(max(dot(n, h2), 0.0), 40.0)*step(0.0, dot(g, L))); }
   float d = length(vP - uCamPos); col = mix(col, vec3(0.034, 0.019, 0.012), 1.0 - exp(-d*0.018)); finish(col, 1.0); }
 )";
 static Prog lev; static float levHdr = 0;

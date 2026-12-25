@@ -2,6 +2,28 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.6
+
+- **Three bunkers, three maps.** Every bunker on an island now has a map of its own behind it: amap3, spirit2dm1 and Grind. Each has
+  its own sniper rifle, guards and Eye.
+  - amap3 you still walk straight into. The bigger maps have a lift down.
+- **Bunkers in battle royale.** They are locked, and some crates have a key. One key opens all three, and shows them on your map. Sniper
+  Wardens always drop one. The ring still closes on you down there. Offline, solo and duos.
+- **Forests, and bigger trees.** Small woods of coast redwoods, oaks and birches stand on open ground outside the towns, with
+  ferns under them. Windows and Linux only.
+- **Settings in files, and a console.** Press `~`. About a hundred numbers can be changed there or in the `config` folder, and changes to a
+  file show at once. `maps.cfg` says which map is behind each bunker and which are in the gauntlet. See
+  [docs/CONFIG.md](docs/CONFIG.md).
+  - Type HJBGOD in free roam for god mode, or HJBALLSTUFF for that and everything you can carry.
+- **Career and Champ are gone** from the track screen. Your level and its points are kept.
+- **Fixed:**
+  - A bunker door on Hilltop Heights, and others, looked like solid wall.
+  - In spirit2dm1 the stairs sent you back to the door, ledges would not let you walk off, and unseen walls stood in the way.
+  - Coming out of a bunker, your car, the fog and the rain appeared only at the door.
+  - The space race, the portal and your car could be set off from the bunker under them.
+  - On the water tracks' choosing screens, cars stood on the sea bed.
+- **Online:** 6.6 plays with 6.5.
+
 ## What's new in 6.5
 
 - **The bunkers hold the sniper rifle.** In free roam it is found nowhere else. Four mini Wardens stand guard over it, and the

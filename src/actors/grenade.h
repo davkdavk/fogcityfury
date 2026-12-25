@@ -22,6 +22,14 @@ static void throwFrom(Fighter& f, V3 dir) {
     N n; n.p = o; n.v = dir * 15.0f + V3(0, 3.5f, 0) + V3(f.vel.x, 0, f.vel.z) * 0.6f; n.by = f.id; n.spin = 0; live.push_back(n);
     f.nades--; thrown++; sfx(o, 320, 0.12f, 0.35f, 2, 400); placedSfx(gsfx::S_PIN, o, 0.7f);   // (a whoosh; the pin and the spoon)
 }
+// 6.7 one lobbed to land on a spot: t seconds in the air. Is the way clear (walls, a ceiling it would hit)?
+static bool lob(V3 o, V3 at, V3& v) { const V3 d = at - o; const float flat = sqrtf(d.x * d.x + d.z * d.z); for (float t : { clampf(flat / 12, 0.45f, 1.5f), clampf(flat / 8, 0.7f, 1.9f) }) { v = d * (1 / t) + V3(0, 0.5f * G_ACC * t, 0); V3 a = o; bool ok = true;
+        for (int k = 1; k <= 8 && ok; k++) { const float s = t * k / 8; const V3 b = o + v * s + V3(0, -0.5f * G_ACC * s * s, 0), u = b - a; const float L = len(u); if (L > 0.01f && (k < 8 ? rayWorld(a, u * (1 / L), L, false) < L || W.ctRay(a, u * (1 / L), L) < L : false)) ok = false; a = b; } if (ok) return true; } return false; }
+static void lobFrom(Fighter& f, V3 v) { N n; n.p = f.pos + V3(0, 1.5f, 0) + yawDir(f.yaw) * 0.3f; n.v = v; n.by = f.id; live.push_back(n); thrown++; sfx(n.p, 320, 0.12f, 0.35f, 2, 400); placedSfx(gsfx::S_PIN, n.p, 1.0f); }
+static void hudWarn() {   // somebody else's, near you: which way, and how near
+    if (!me.on || !me.alive) return; const N* b = nullptr; float bd = 9; for (const N& n : live) if (n.by != 0) { const float d = len(n.p - me.pos); if (d < bd) { bd = d; b = &n; } } if (!b) return;
+    const float a = wrapPi(atan2f(b->p.x - me.pos.x, b->p.z - me.pos.z) - footYaw), r = 96, cx = ui.W / 2, cy = ui.H / 2; const bool lit = fmodf(T * 6, 1) < 0.65f; const V3 c = lit ? V3(1, 0.25f, 0.1f) : V3(1, 0.7f, 0.2f);
+    ui.rect(cx - sinf(a) * r - 9, cy - cosf(a) * r - 9, 18, 18, V3(0, 0, 0)); ui.rect(cx - sinf(a) * r - 7, cy - cosf(a) * r - 7, 14, 14, c); ui.text(cx, cy + r + 26, 2.2f, c, "GRENADE", 1); }
 static void step(float dt) {
     cd = std::max(0.0f, cd - dt);
     for (size_t i = 0; i < live.size();) {

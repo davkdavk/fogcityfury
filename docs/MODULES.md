@@ -37,8 +37,8 @@ A file may use its own layer and those below it. Never one above.
 | Platform | `platform.h` `platform_vk.h` `jobs.h` `prof.h` `simd.h` `glload.h` `paths.h` `vk_loader.h` `gfx.h` `gfx_gl.h` `gfx_vk.h` `gfx_xsdk.h` `progkey.h` |
 | Base | `base.h` `detail.h` `nav_lib.h` `shaders.h` `rt.h` `rt_vk.h` `walltex.h` `facades.h` `watersim.h` `particles.h` |
 | Engine | `a12.h` `world.h` `towers.h` `q2pool.h` `the_world.h` `weather.h` `waves.h` `trackfile.h` `tracks_dir.h` `trackcache.h` `driveprobe.h` `audio.h` `engine_snd.h` `gunsfx.h` `mp3music.h` `radio.h` `net.h` `modelload.h` `gltf.h` `interior.h` `q2tex.h` `q2level.h` `deepart.h` `trees.h` `bt.h` |
-| Actors | `rules.h` `grid.h` `car.h` `carspec.h` `cars.h` `model.h` `driving.h` `fighter.h` `foot.h` `skin.h` `ualbody.h` `kit.h` `gore.h` `grenade.h` `nav.h` `combat.h` `physobj.h` `jetski.h` |
-| The game | `br.h` `brwardens.h` `brcars.h` `glass.h` `q2water.h` `lesson.h` `gauntlet.h` `showdown.h` `minis.h` `mech.h` `wardenfx.h` `campaign.h` `xp.h` `objectives.h` `portal.h` `marine.h` `crafted.h` `upgrades.h` `events.h` `collapse.h` `jetdrop.h` `desert.h` `ice.h` `elemental.h` `eyeball.h` `cactus.h` `dolphin.h` `q2mon.h` `netshd.h` `netroam.h` `netbr.h` `settings.h` `state.h` `camera_state.h` `feel.h` `interior_play.h` `q2walk.h` `q2tele.h` `tune.h` `console.h` `basewatch.h` `complex.h` `lan.h` `netclient.h` `serverlist.h` `ufo.h` `capture.h` `update.h` `scene.h` `hud.h` `input.h` `game.cpp` |
+| Actors | `rules.h` `grid.h` `car.h` `carspec.h` `cars.h` `model.h` `driving.h` `fighter.h` `foot.h` `skin.h` `ualbody.h` `kit.h` `gore.h` `grenade.h` `nav.h` `combat.h` `physobj.h` `jetski.h` `senses.h` |
+| The game | `debris.h` `warp.h` `br.h` `brwardens.h` `brcars.h` `glass.h` `q2water.h` `lesson.h` `gauntlet.h` `showdown.h` `minis.h` `mech.h` `wardenfx.h` `campaign.h` `xp.h` `objectives.h` `portal.h` `marine.h` `crafted.h` `upgrades.h` `events.h` `collapse.h` `jetdrop.h` `desert.h` `ice.h` `elemental.h` `eyeball.h` `cactus.h` `dolphin.h` `q2mon.h` `netshd.h` `netroam.h` `netbr.h` `settings.h` `state.h` `camera_state.h` `feel.h` `interior_play.h` `q2walk.h` `q2tele.h` `tune.h` `console.h` `basewatch.h` `complex.h` `lan.h` `netclient.h` `serverlist.h` `ufo.h` `capture.h` `update.h` `scene.h` `hud.h` `input.h` `game.cpp` |
 | Tools | `editor.h` `evedit.h` `editors.h` `tools/texturize/` |
 | Data | `*_data.h` `model_*.h` `sounds_*.h` `*_bsp.h` `*_spirv.h` `vk_shaders*.h` `anim_ual.h` `font_sdf.h` |
 
@@ -87,3 +87,15 @@ It would take a game change from about a minute to perhaps half that.
 - `src/base/shaders.h` keeps its text exactly: the ready-made Vulkan shaders are found by it.
 - The order of random numbers never changes, or worlds and online matches differ.
 - One step to a branch, and never mixed with a feature.
+
+## Jolt Physics (6.7)
+
+`third_party/jolt` is Jolt 5.7.0, unchanged. The game never includes it: `src/engine/rigid.cpp` does, and is compiled with it into
+`build/jolt/linux.a` or `win.a` (about a minute, once). `src/engine/rigid.h` is all the game sees, a dozen plain functions.
+Without `FCF_JOLT` (Android, the web, `make JOLT=0`) they do nothing.
+
+- Its world is ten times the game's size, because Jolt is made for things of 10 cm and up.
+- `src/game/debris.h` builds the ground under the pieces 4 m at a time, from the triangle collider, the ground's height and what is
+  solid. New things to collide with only have to be in one of those.
+- It is for show. Nothing in it may move the game's own things, or races and online games would come apart. The test
+  `cases_and_dirt_land_and_lie_still` holds that.
