@@ -102,7 +102,7 @@ static void open(bool fromTitle = false) {   // the map: from the title, or back
     loadOnce(); newArmed = false;
     if (fromTitle && !seen && !progress()) { story = STORY_INTRO; page = 0; }   // (a new game: the story first)
     if (endDue) { endDue = false; story = STORY_END; page = 0; }   // (the finale won: the ending)
-    on = true; curD = curE = -1; goalT = -1; footReset(); showdownOn = false; exploreMode = rampage = trialMode = false; champOn = false; sayClear();
+    on = true; curD = curE = -1; goalT = -1; footReset(); showdownOn = false; exploreMode = rampage = trialMode = false; sayClear();
     if (!unlocked(sel)) sel = 0;
     for (int d = 0; d < ND; d++) if (unlocked(d) && !isTaken(d)) sel = d;   // (the furthest district still to take)
     row = 0; for (int e = 0; e < nEvents(sel); e++) if (evOpen(sel, e) && !((done[sel] >> e) & 1)) { row = e; break; }
@@ -157,7 +157,7 @@ static void garageKey(SDL_Keycode k) {
         const int l = upg::lv[selCar][gRow];
         if (l >= upg::MAXLV) { msg = "THAT PART IS AS GOOD AS IT GETS"; msgT = T; tone(300, 0.15f, 0.4f, 2); }
         else if (upg::buy(selCar, gRow)) { char b[96]; snprintf(b, sizeof b, "%s: %s FITTED", upg::PART_NAME[gRow], upg::STAGE[l + 1]); msg = ""; say(b, SAY_GOOD, 2); tone(660, 0.1f, 0.4f, 2); tone(990, 0.2f, 0.4f, 2, 0, 0.1f); msgT = -99; }
-        else { msg = "NOT ENOUGH POINTS - WIN RACES IN THE CAMPAIGN OR THE CAREER"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
+        else { msg = "NOT ENOUGH POINTS - WIN RACES IN THE CAMPAIGN"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
     }
     else if (k == SDLK_ESCAPE) { blip(); garage = false; }
 }
@@ -284,7 +284,6 @@ static void draw(float Wd, float Hd) {
 static float aiLevelNow() {
     if (netRace) return 1.0f;
     if (camp::on && camp::curD >= 0) return 0.93f + 0.02f * camp::curD + 0.006f * std::max(0, camp::curE);
-    if (career::on && career::cur >= 0) return 0.95f + 0.025f * career::cur;
     return 1.0f;
 }
-static void racePoints() { if (!netRace && ((camp::on && camp::curD >= 0) || (career::on && career::cur >= 0))) upg::earn(finalPlace, aiLevelNow()); }
+static void racePoints() { if (!netRace && camp::on && camp::curD >= 0) upg::earn(finalPlace, aiLevelNow()); }

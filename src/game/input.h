@@ -11,7 +11,7 @@ static bool roamAfterOk() {
 #ifdef FCF_EDITOR
     if (ed::testing || evx::testing) return false;
 #endif
-    return !netRace && !nc.on && !champOn && !secret::on;
+    return !netRace && !nc.on && !secret::on;
 }
 static void detailChanged();   // (foot.h: the guns' meshes built again for the new detail)
 static void roamAfter() {
@@ -118,9 +118,9 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             int d = k == SDLK_RIGHT ? 1 : -1; blip();
             if (selRow == 0) { int nt = (int)TRACKS.size(); do selTrack = (selTrack + d + nt) % nt; while (TRACKS[selTrack].deleted); pendingTrack = selTrack; pendingT = 0.2f;   /* (3.6.10.25 0.45 s: a build passed over is now given up at once) */ selWeather = weatherOf[selTrack]; }
             else if (selRow == 1) { selWeather = (selWeather + d + NWX) % NWX; weatherOf[selTrack] = selWeather; writeSave(); }
-            else if (selRow == 2) { selMode = (selMode + d + NMODES) % NMODES; if (selMode == 2) selMode = (selMode + d + NMODES) % NMODES; }   // (5.0 no RAMPAGE)
+            else if (selRow == 2) { selMode = (selMode + d + NMODES) % NMODES; while (selMode == 2 || selMode == 3 || selMode == 5) selMode = (selMode + d + NMODES) % NMODES; }   // (5.0 no RAMPAGE)
             else if (selRow == 4) { if (W.courses() > 1 && (selMode == 0 || selMode == 4)) { selCourse = (selCourse + d + W.courses()) % W.courses(); W.setCourse(selCourse); } }   // (5.0 the course; the map and length show it)
-            else if (selMode != 3) { selLaps = (selLaps - 1 + d + 9) % 9 + 1; saveCfg(); }
+            else { selLaps = (selLaps - 1 + d + 9) % 9 + 1; saveCfg(); }
         }
 #ifdef FCF_EDITOR
         if (delAsk) {   // "DELETE THIS TRACK?": Enter deletes its file, anything else keeps it
@@ -136,14 +136,11 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         if (k == SDLK_F4 || k == SDLK_F6) { ok(); flushPendingTrack(); ed::open(k == SDLK_F6 ? -1 : selTrack, (SDL_GetModState() & KMOD_SHIFT) != 0); break; }
         if (k == SDLK_F7) { ok(); flushPendingTrack(); evx::open(selTrack); break; }   // 2.9.9.9 the track's events (the event editor)   // (2.9.8.4 SHIFT+F4: a copy of a built-in track)
 #endif
-        if (k == SDLK_RETURN && selMode == 5) { flushPendingTrack(); if (selTrack >= NTRACKS) { say("THE CAREER IS ON THE BUILT-IN TRACKS", SAY_WARN, 2.5f); break; } ok(); career::enter(selTrack); break; }   // 2.9.8.3 the track's garage
-        if (k == SDLK_RETURN) { ok(); if (selMode == 3 || selMode == 1 || !bgbuild::raceOnPreview(selTrack)) flushPendingTrack(); else pendingTrack = -1; if (selMode == 3) champBegin(); else startRace(); } if (k == SDLK_ESCAPE) { flushPendingTrack(); state = CARSEL; } break;   // (3.6.4 a race: on the preview, the full map built during the fly-in)
-    case GARAGE: career::key(k); break;
+        if (k == SDLK_RETURN) { ok(); if (selMode == 1 || !bgbuild::raceOnPreview(selTrack)) flushPendingTrack(); else pendingTrack = -1; startRace(); } if (k == SDLK_ESCAPE) { flushPendingTrack(); state = CARSEL; } break;   // (3.6.4 a race: on the preview, the full map built during the fly-in)
     case CAMPMAP: camp::key(k); break;
     case RACE:
         if (lesson::raceKey(k)) break;   // 6.1
         if (k == SDLK_ESCAPE) { state = PAUSED; break; }
-        if (career::toGrid && k == SDLK_RETURN) { career::snapToGrid(); break; }   // 2.9.8.3 straight to your grid spot
         if (introT > 0 && (k == SDLK_RETURN || k == SDLK_SPACE || bindHit(B_GAS, sc))) introT = 0;   // skip the fly-in
         if (bindHit(B_CAM, sc) && shdSpectate && br::net) brn::nextWatch();   // (5.0 the battle royale online, watching: the next one standing)
         else if (bindHit(B_CAM, sc) && shdSpectate && showdownOn) { for (int k = 1; k <= NFIGHT; k++) { int i = (shdWatch + k) % NFIGHT; if (fighters[i].alive && (fighters[i].on || !fighters[shdWatch].on)) { shdWatch = i; camInit = false; break; } } }   // watching: on to the next fighter
@@ -180,9 +177,8 @@ static void onKey(SDL_Keycode k, int sc = 0) {
                 state = TITLE;
                 setupCars(false);
             } else if (camp::backFromPause()) {   // 3.6.10.40 quitting a campaign event: back to the map
-            } else if (career::on) career::openGarage();   // 2.9.8.3 quitting a career race: back to its garage
+            }
             else {
-                champOn = champDone = false;
                 state = TRACKSEL;
                 setupCars(false);
             }
@@ -198,9 +194,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (k == SDLK_ESCAPE) netLeave("");
         } else if ((k == SDLK_RETURN || k == SDLK_ESCAPE) && resultsT > 1) {
             if (camp::backFromResults()) { ok(); return; }   // 3.6.10.40 a campaign event: back to the map
-            if (k == SDLK_RETURN && !champOn && roamAfterOk()) { ok(); roamAfter(); return; }
-            if (career::on && k == SDLK_ESCAPE) { ok(); career::openGarage(); return; }   // 2.9.8.3 back to the garage   // 2.9.3 ENTER: the race's world carries on as roam; ESC: the menus
-            if (champOn) champAdvance(k == SDLK_ESCAPE);
+            if (k == SDLK_RETURN && roamAfterOk()) { ok(); roamAfter(); return; }
             else if (secret::on) {
                 secret::comeBack();
                 state = TITLE;
@@ -423,15 +417,6 @@ static void printJSON(FILE* o) {
     { fprintf(o, "\"selCar\":%d,", selCar);
     fprintf(o, "\"playerCar\":%d,", player.type);
     fprintf(o, "\"carsOpen\":["); for (int t = 0; t < NCARS; t++) fprintf(o, "%s%d", t ? "," : "", (int)carOpen(t)); fprintf(o, "],"); }   // 2.9.8.6 the added cars: which you have
-    fprintf(o, "\"career\":%d,", career::on);
-    fprintf(o, "\"careerRace\":%d,", career::cur);
-    fprintf(o, "\"toGrid\":%d,", career::toGrid);
-    fprintf(o, "\"gridSlot\":%d,", career::slot);
-    fprintf(o, "\"gridArrivals\":%d,", career::gridArrivals);
-    fprintf(o, "\"parks\":%d,", career::parks);
-    fprintf(o, "\"careerQual\":%d,", career::qual[career::track]);
-    fprintf(o, "\"careerBest\":[%d,%d,%d,%d,%d],", career::best[career::track][0], career::best[career::track][1], career::best[career::track][2], career::best[career::track][3], career::best[career::track][4]);
-    fprintf(o, "\"raceName\":\"%s\",", career::cur >= 0 ? career::defs[career::cur].name.c_str() : "");
     fprintf(o, "\"raceFile\":%d,", director::raceFile);
     fprintf(o, "\"finalPlace\":%d,", finalPlace);
     fprintf(o, "\"steerSens\":%d,", optSteerSens);
@@ -802,6 +787,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"skinRestErr\":%.5f,", skin::restErr());
     fprintf(o, "\"skinOn\":%d,", (int)skin::on);
     fprintf(o, "\"eyesMade\":%d,", eyes::made);
+    fprintf(o, "\"selMode\":%d,", selMode);
     fprintf(o, "\"cheat\":[%d,%d,%d,%d,%.0f,%d,%d],", (int)godOn(), me.ammo[G_SNIPER], roamAmmo[G_SNIPER], me.nades, me.armour, me.bag, cv::changed());   // (6.6)
     fprintf(o, "\"eyesNow\":%d,", (int)eyes::eyes.size());
     fprintf(o, "\"eye0\":[%.1f,%.1f,%.1f],", eyes::eyes.empty() ? 0.0f : eyes::eyes[0].p.x, eyes::eyes.empty() ? 0.0f : eyes::eyes[0].p.y, eyes::eyes.empty() ? 0.0f : eyes::eyes[0].p.z);
@@ -1044,11 +1030,6 @@ static void printJSON(FILE* o) {
     deep::json(o);   // 6.5
     fprintf(o, "\"walkMe\":[%d,%d,%d,%d,%d,%d],", walkMe[0], walkMe[1], walkMe[2], walkMe[3], walkMe[4], walkMe[5]); fprintf(o, "\"walkAudit\":["); for (int k = 0; k < 10; k++) fprintf(o, "%s%d", k ? "," : "", walkAudit[k]); fprintf(o, "],"); { int fx = 0, want = (int)interior::doors.size(); for (const auto& d : W.ctDyn) fx += d.fixed; for (const auto& l : interior::lifts) want += 1 + (int)l.gate.size(); fprintf(o, "\"doorSolids\":[%d,%d],", fx, want); }   // 6.4 (doors and lifts solid; what there should be: the same)
     fprintf(o, "\"netError\":\"%s\",", nc.error);
-    fprintf(o, "\"champOn\":%d,", (int)champOn);
-    fprintf(o, "\"champRound\":%d,", champRound);
-    fprintf(o, "\"champDone\":%d,", (int)champDone);
-    fprintf(o, "\"champTotal\":%d,", champTotal());
-    fprintf(o, "\"champYou\":%d,", champPts[0]);
     fprintf(o, "\"shdSiteX\":%.1f,", shdSite.x);
     fprintf(o, "\"shdSiteZ\":%.1f,", shdSite.z);
     fprintf(o, "\"shdPath\":%d,", (int)shdPath.size());

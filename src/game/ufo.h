@@ -50,7 +50,7 @@ static void drawBeam(Prog& p) {   // (p: the world program, already set up; draw
     gfx::blend(gfx::B_ADD); gfx::depthWrite(false); p.m4("uModel", translate(ufoPos() + V3(0, 3.0f, 0))); beam.draw(); p.m4("uModel", ident()); gfx::depthWrite(true); gfx::blend(gfx::B_OFF);
 }
 static void launch() {   // offline: off to space
-    savedTrack = W.id; savedMode = selMode; on = true; launches++; launchT = -1; selMode = 0; champOn = false;
+    savedTrack = W.id; savedMode = selMode; on = true; launches++; launchT = -1; selMode = 0;
     loadTrack(spaceTrack()); startRace(); say("SPACE RACE  -  DON'T FALL OFF", SAY_INFO, 3.5f);
 }
 static void comeBack() {   // offline: the space race is over (or quit): back where we were

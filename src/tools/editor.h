@@ -105,7 +105,7 @@ static void drive(bool race) {
     if (dirty) rebuild(); naming = false; testing = true; debugTop = false; selTrack = slot; int m = selMode; selMode = race ? 0 : 1; selWeather = weatherOf[slot] = def().wx; startRace(); selMode = m;
     say("TEST DRIVE  -  F4 GOES BACK TO THE EDITOR", YEL, 4);
 }
-static void resume() { testing = false; footReset(); champOn = champDone = false; state = EDIT; debugTop = true; setupCars(true); }
+static void resume() { testing = false; footReset(); state = EDIT; debugTop = true; setupCars(true); }
 
 // ---- mouse ----
 static int roadAt(V3 p, float maxD = 45) { if (dirty) rebuild(); int i = W.nearest(p.x, p.z); float dx = W.ts[i].x - p.x, dz = W.ts[i].z - p.z; return dx * dx + dz * dz < maxD * maxD ? i : -1; }

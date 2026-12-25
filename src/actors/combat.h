@@ -368,7 +368,7 @@ static void fillNow() {
 // tracks) built and kept once for this build of the game, in the menus (not in a race: the workers are the game's then)
 static void fill() {
     // (3.6.10.6 only on the quiet screens: not the track select, where it held up the track you flicked to; not a race)
-    if (st != 0 || !tcache::on() || !usable() || !(state == TITLE || state == CARSEL || state == OPTS || state == GARAGE) || fullPending || (wTrack >= 0 && !have(wTrack, wPreview))) return;
+    if (st != 0 || !tcache::on() || !usable() || !(state == TITLE || state == CARSEL || state == OPTS) || fullPending || (wTrack >= 0 && !have(wTrack, wPreview))) return;
     { double f = tcache::freeMB(); if (f >= 0 && f < 220) return; }   // (the 360: only with memory to spare. Its first run with the cache ran out during one)
     for (int t = 0; t < (int)TRACKS.size(); t++) {
         if (!tcache::keeps(t)) continue;
@@ -398,10 +398,10 @@ static bool raceOnPreview(int t) {
 static void flushPendingTrack() { int t = pendingTrack >= 0 ? pendingTrack : bgbuild::st != 0 ? bgbuild::wTrack : W.preview ? W.id : -1; pendingTrack = -1; if (t >= 0) loadTrack(t); }
 static void startRace() {
     netRace = false;
-    raceLaps = champOn ? CHAMP_LAPS[champRound] : selLaps * std::max(1, W.def->lapMul);
+    raceLaps = selLaps * std::max(1, W.def->lapMul);
     weather = selWeather; settleWeather();
     exploreMode = selMode == 1;
-    rampage = false && (selMode == 2 || champOn); trialMode = selMode == 4 && !champOn;   // (5.0 no rampage: a race is a race. 5.1.7 rockets are back, rampage is not. 5.5.0 trialMode had gone into that comment: MANIC was a plain race since 5.1.7)
+    rampage = false; trialMode = selMode == 4;   // (5.0 no rampage: a race is a race. 5.1.7 rockets are back, rampage is not. 5.5.0 trialMode had gone into that comment: MANIC was a plain race since 5.1.7)
     trialLaps.clear(); for (int k = 0; k < 8; k++) trialSplit[k] = trialBestSplit[k] = 0; trialNewRecord = false;
     if (trialMode) { static bool loaded = false; if (!loaded) { loaded = true; loadTrial(); } trialRecord = trialBestFor(W.id, raceLaps); loadGhost(W.id); ghostCur.clear(); }
     setupCars(!exploreMode);
@@ -416,7 +416,6 @@ static void startRace() {
     aiFinished = 0; finalPlace = 0; timeUp = false; wrongT = 0; sayClear(); state = RACE; place = exploreMode ? 1 : NAI + 1; introT = exploreMode ? 0 : INTRO_LEN;   // we start from the back of the grid, after the fly-in
     miniReset();
     if (exploreMode) say("FREE ROAM  -  FIND THE KEYS", SAY_INFO, 3.5f);
-    if (champOn) { char cb[64]; snprintf(cb, sizeof cb, "CHAMPIONSHIP  -  ROUND %d OF 4", champRound + 1); say(cb, SAY_INFO, 3.5f); }
     else if (rampage) say("RAMPAGE  -  TOP 5 GO TO THE SHOWDOWN", SAY_INFO, 3.5f);
     else if (trialMode) say(ghostBest.empty() ? "MANIC  -  SET A LAP FOR YOUR GHOST" : "MANIC  -  BEAT YOUR GHOST", SAY_COOL, 3.5f);
 }

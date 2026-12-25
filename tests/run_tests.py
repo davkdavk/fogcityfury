@@ -1643,15 +1643,6 @@ def net_showdown_server_runs_the_podium_fight():
 
 
 @test
-def championship_runs_four_rounds_with_points():
-    """Offline: four rampage races on tracks 1-4 with 1, 2, 2 and 3 laps; every round scores all ten cars and a showdown winner gets 5 more."""
-    d = sim("--champ", "--seed", 5, "--state", 3, "--sdnow", "--auto", "--footai", "--keys", 5, seconds=2000)
-    check(d["champDone"] == 1 and d["champRound"] == 3, "all four rounds were run", (d["champDone"], d["champRound"]))
-    check(d["track"] == 3 and d["raceLaps"] == 3, "the last round is track 4 over 3 laps", (d["track"], d["raceLaps"]))
-    check(d["champTotal"] == 4 * 101 + 5, "101 race points a round (25 to 1 for the top ten) and 5 for the showdown won (5.1.7 rampage is gone: the one --sdnow starts)", d["champTotal"])
-
-
-@test
 def ring_goes_somewhere_new_each_race():
     spots = []
     for seed in (1, 2, 3):
@@ -3931,6 +3922,14 @@ def numbers_are_tuned_by_file_console_and_code():
 
 
 @test
+def the_race_screens_have_three_modes_and_dry_cars():
+    """6.6 (the user: "Get rid of the career mode and the "Champ" mode as it's not needed"): RACE, ROAM and MANIC, round and round."""
+    seen = []
+    for k in range(4): seen.append(sim("--state", 2, "--press", "0.2:DOWN", "--press", "0.3:DOWN", *[x for i in range(k) for x in ("--press", "%.1f:RIGHT" % (0.5 + i * 0.2))], seconds=2)["selMode"])
+    check(seen == [0, 1, 4, 0], "race, roam, manic, race", seen)
+
+
+@test
 def duos_is_the_last_team_standing():
     """6.5 (the user: "Duos mode as well"): the battle royale in teams of two. Your partner stays by you, a whole match ends with one
     team, and both of a team have the one place."""
@@ -5625,16 +5624,16 @@ def a_door_in_the_hillside_leads_into_a_bsp_and_out():
     """6.4 (the user: "a blending of both BSP and our world", "I thought the door opens into THE BSP", "Cant the bsp be aligned
     or drawn on a different orientation"): every bunker's door, on every island with a hill for one, walked into: you are in the
     level, 2 km down, turned to its walls; and from inside, out again on to the hillside, at the bunker's own angle."""
-    doors = 0
-    for t in (0, 2, 4, 5, 6):
-        d, _ = _roam(t, seconds=1); check(d["deep"][0] >= 1, "island %d has a hillside door" % t, d["deep"])
+    # 6.6 (the user: "I don't see why we can't have 3 bsps in 2026?", "I think an elevator down to the bigger BSP makes more sense"): three
+    # bunkers an island, each with a level of its own; amap3 through the door, the others by a lift
+    for t in range(7):
+        d, _ = _roam(t, seconds=1); check(d["deep"][0] == 3, "island %d has three bunkers" % t, d["deep"]); down = set()
         for i, w in enumerate(d["deepAt"]):
-            sx, sz = math.sin(w[3]), math.cos(w[3]); r, _ = _roam(t, "--footat", w[0] + sx * 10, w[2] + sz * 10, w[3] + math.pi, "--hold", "1.5:W")
-            check(r["deep"][1] == len(d["deepAt"]) and r["deep"][2] == 1 and r["deep"][3] == 1 and r["mePos"][1] < -1900, "island %d door %d: in" % (t, i), (r["deep"], r["mePos"])); doors += 1
-            b = r["deepAt"][i]; turn = (r["footYaw"] - (b[7] + math.pi)) % (2 * math.pi); check(min(turn, 2 * math.pi - turn) < 0.02, "and turned to go straight on in", (r["footYaw"], b[7]))
-        r, _ = _roam(t, "--hold", "1.3:W", seconds=6, env={"FCF_DEEPSEE": "-1"}); w = r["deepAt"][0]
-        check(r["deep"][3] == 0 and math.hypot(r["mePos"][0] - w[0], r["mePos"][2] - w[2]) < 30 and abs(r["footYaw"] - w[3]) < 0.02, "island %d: and out on the hill" % t, (r["deep"], r["mePos"], w))
-    check(doors >= 5, "doors walked", doors)
+            sx, sz = math.sin(w[3]), math.cos(w[3]); r, _ = _roam(t, "--footat", w[0] + sx * 10, w[2] + sz * 10, w[3] + math.pi, "--hold", "1.5:W", seconds=9)
+            check(r["deep"][1] == 3 and r["deep"][2] == 1 and r["deep"][3] == 1 and abs(r["mePos"][1] - r["deepAt"][i][5]) < 12, "island %d door %d: in" % (t, i), (r["deep"], r["mePos"], r["deepAt"][i])); down.add(round(r["mePos"][1] / 600)); check(r["lifts"][0] == 2, "two of the three by lift", r["lifts"])
+            o, _ = _roam(t, "--hold", "1.3:W", seconds=9, env={"FCF_DEEPSEE": "-1", "FCF_DEEPWAY": str(i)})
+            check(o["deep"][3] == 0 and math.hypot(o["mePos"][0] - w[0], o["mePos"][2] - w[2]) < 40, "island %d door %d: and out on the hill" % (t, i), (o["deep"], o["mePos"], w))
+        check(len(down) == 3, "a level each", down)
 
 
 @test
@@ -5649,7 +5648,7 @@ def nothing_on_the_island_reaches_you_in_the_base():
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "base")); shutil.copy(os.path.join(ROOT, "gauntlet", "grind.bsp"), os.path.join(d, "base", "base.bsp")); w = r["deepAt"][0]
         def go(): 
-            p = subprocess.run([BIN, "--sim", "--nosave", "--track", "0", "--state", "3", "--mode", "1", "--press", "0.05:G", "--seconds", "5", "--footat", str(w[0] + math.sin(w[3]) * 10), str(w[2] + math.cos(w[3]) * 10), str(w[3] + math.pi), "--hold", "1.5:W"], capture_output=True, text=True, timeout=200, cwd=d)
+            p = subprocess.run([BIN, "--sim", "--nosave", "--track", "0", "--state", "3", "--mode", "1", "--press", "0.05:G", "--seconds", "9", "--footat", str(w[0] + math.sin(w[3]) * 10), str(w[2] + math.cos(w[3]) * 10), str(w[3] + math.pi), "--hold", "1.5:W"], capture_output=True, text=True, timeout=200, cwd=d)
             return json.loads(p.stdout.strip().splitlines()[-1]), p.stderr
         a, e = go(); check(a["deep"][3] == 1 and a["deepOwn"][0] == 1, "your own map under the hill", (a["deep"], a["deepOwn"], e[-300:]))
         open(os.path.join(d, "base", "hilltop.bsp"), "wb").write(b"IBSP" + bytes(400)); a, e = go(); check(a["deep"][3] == 1 and a["deepOwn"][0] == 0 and "built-in" in e, "one that cannot be read: the built-in one", (a["deep"], e[-300:]))
@@ -5917,29 +5916,6 @@ def fcfedit_places_pickups_and_single_minis():
     f3 = os.path.join(tmp, "events", "track0-r3.fcfe"); t3 = open(f3).read() if os.path.exists(f3) else ""
     check('race "NIGHT RUN"  mode rampage  weather fog  laps 2' in t3 and "pickup ghost" in t3, "2.9.8.3 fcfedit: race 3's own file, its race line and a ghost", t3[:300])
     check(on["miniSpawned"] >= 3 and off["miniSpawned"] == 0 and off["jetDrops"] == 1, "2.9.7 ROAM MINIS OFF: no groups drop in while roaming; the one placed still comes", (on["miniSpawned"], off["miniSpawned"], off["jetDrops"]))
-
-
-@test
-def career_garage_races_and_the_grid():
-    """2.9.8.3 the career: CAREER on the track screen opens the track's race list (five races, each its own event file
-    with a race line: name, mode, weather, laps). Pick one and it starts as any race does (the camera comes down from
-    above), with you on the grid where you finished last time on this track. ESC after the race: back to the list,
-    where the next race starts from your new place."""
-    import tempfile
-    tmp = tempfile.mkdtemp(); os.makedirs(os.path.join(tmp, "events"))
-    open(os.path.join(tmp, "events", "track1.fcfe"), "w").write('race "SHORT ONE"  mode race  weather clear  laps 1\n')
-    open(os.path.join(tmp, "events", "track1-r2.fcfe"), "w").write('race "SHORT TWO"  mode race  weather rain  laps 1\n')
-    def run(*a, seconds):
-        p = subprocess.run([BIN, "--sim", "--seconds", str(seconds), "--track", "1"] + [str(x) for x in a], cwd=tmp, capture_output=True, text=True, timeout=300)
-        return json.loads(p.stdout.strip().splitlines()[-1])
-    g = run("--career", 0, seconds=0.5)
-    check(g["state"] == 11 and g["career"] == 1, "the race list", (g["state"], g["career"]))
-    w = run("--career", 1, "--qual", 3, seconds=1)
-    check(w["toGrid"] == 0 and w["gridSlot"] == 2 and w["introT"] > 0 and w["raceName"] == "SHORT ONE", "race 1: 3rd on the grid, the camera coming down from above", (w["toGrid"], w["gridSlot"], w["introT"], w["raceName"]))
-    r = run("--career", 1, "--auto", "--nobotguns", "--press", "95:ESCAPE", "--press", "97:DOWN", "--press", "98:RETURN", seconds=104)
-    check(r["careerRace"] == 1 and r["raceName"] == "SHORT TWO" and r["weather"] == 1 and r["raceLaps"] == 1, "race 2: its own name, rain, one lap", (r["careerRace"], r["raceName"], r["weather"], r["raceLaps"]))
-    check(r["careerQual"] >= 1 and r["gridSlot"] == r["careerQual"] - 1 and r["careerBest"][0] == r["careerQual"], "you start race 2 where you finished race 1", (r["careerQual"], r["gridSlot"], r["careerBest"]))
-    check(r["xp"] >= 1, "finishing a race earns experience", r["xp"])
 
 
 @test

@@ -65,7 +65,7 @@ static void update(float dt) {
 #ifdef FCF_EDITOR
     evx::tape::stepBegins();   // (fcfedit's preview: a step on its tape)
 #endif
-    Input in; bool go = true; career::step(dt); camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2::hillOn = deep::active(); q2step(dt); deep::step(dt); q2tele::step(dt); q2w::step(dt); physStep(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
+    Input in; bool go = true; camp::step(dt); obj::step(dt); lesson::step(dt); obj::stepAirFlowers(); portal::step(); q2::hillOn = deep::active(); q2step(dt); deep::step(dt); q2tele::step(dt); q2w::step(dt); physStep(dt); interiorStep(dt); panes::step(dt); if (state == RACE) barTrack();   // (2.9.8.3 the career: your grid spot, the result, the garage)
     {   // 3.6.10.42 the fly-in waits at its end until the full map is in AND the frames have settled: swapping the map in
         // (and the first draw of anything new) costs a few long frames, which landed on the countdown. Eight smooth frames
         // in a row (under 50 ms each, by the clock), or 5 s at most of waiting, then 3, 2, 1. Tests keep their own time
@@ -78,7 +78,7 @@ static void update(float dt) {
             introT = std::max(wait ? 0.3f : 0.0f, introT - dt); introHeld = held;
         }
     }
-    if (state == RACE) { if (countdown > 0) { float c0 = countdown; countdown -= ((introT > 0 && !netRace) || career::toGrid) ? 0 : dt;   // offline the countdown waits for the fly-in; online the server's clock runs on
+    if (state == RACE) { if (countdown > 0) { float c0 = countdown; countdown -= (introT > 0 && !netRace) ? 0 : dt;   // offline the countdown waits for the fly-in; online the server's clock runs on
         go = false; for (int k = 3; k >= 1; k--) if (c0 > k - 0.4f + 0.0f && countdown <= k - 0.4f) tone(440, 0.25f, 0.5f, 2); if (countdown <= 0) { tone(880, 0.6f, 0.6f, 2); say("GO!", SAY_GOOD, 1.2f);
             if (gasHold > 0.01f && gasHold < 0.4f) {
                 player.vel = player.vel + V3(sinf(player.yaw), 0, cosf(player.yaw)) * 13;
@@ -114,7 +114,7 @@ static void update(float dt) {
             in.gas = 1;
             in.brake = 0;
         }
-        if (!go && !career::toGrid) {   // (2.9.8.3 driving to your grid spot: the field waits, you drive)
+        if (!go) {
             in.steer = 0;
             in.brake = 0;
         }
@@ -125,7 +125,7 @@ static void update(float dt) {
     bool cruise = state == RESULTS && !player.dead && !me.on && !showdownOn && !netRace;   // 2.9.8.1 after the flag the autopilot drives your car on (a cool-down lap) until you roam on or leave
     if (cruise) { in = autoInput(player); in.gas = std::min(in.gas, 0.75f); in.nitro = false; in.fire = false; }
     if ((state == TITLE || cruise || (state == RACE && autoDrive && go)) && !player.dead && !me.on) { static float stuck = 0; stuck = fabsf(player.vf) < 3 || len(player.vel) < 4 ? stuck + dt : 0; if (stuck > 2) { respawn(player); stuck = 0; } }   // the autopilot cannot reverse (5.0.2 nor get off a race fence it was spun into, scraping along it: by its speed, not only its forward speed)
-    if (state == RESULTS) { if (!cruise) in.brake = player.vf > 1 ? 0.6f : 0; resultsT += dt; if (simMode && champOn && !champDone && resultsT > 3) champAdvance(false); }   // (sims: the rounds go on by themselves)
+    if (state == RESULTS) { if (!cruise) in.brake = player.vf > 1 ? 0.6f : 0; resultsT += dt; }   // (sims: the rounds go on by themselves)
     if (autoDrive && showdownOn && shdPhase == SH_DRIVE && !me.on && !shdSpectate && state == RACE) {   // the autopilot (tests) drives the bots' way: the car map, the farthest point in plain sight
         V3 aim; float left; if (cfAim(player.pos, aim, left)) {
             V3 d = aim - player.pos; float err = wrapPi(atan2f(d.x, d.z) - player.yaw), L = flatDist(aim, player.pos);
@@ -138,8 +138,8 @@ static void update(float dt) {
     if (driving) {
         const int sub = std::max(1, (int)ceilf(dt / (1 / 120.f)));
         for (int s = 0; s < sub; s++) {
-            float h = dt / sub; Input pin = in; if (!go && !career::toGrid) { pin.gas = 0; pin.nitro = false; } else if (!go) pin.nitro = false;   // on the grid: no throttle and no nitro (nitro pushes the car with the throttle up)
-            { PROF("player car"); marine::cliFootTo(); if (marine::onSki()) marine::stepPlayer(pin, h, go || career::toGrid); else { stepPlayer(player, pin, h); if (marine::inCar) marine::idleSki(h); } }   // (3.6.10.44 in your car: it drives; your ski floats where you left it)   // (3.6.10.36 a water race: your jetski)
+            float h = dt / sub; Input pin = in; if (!go) { pin.gas = 0; pin.nitro = false; }   // on the grid: no throttle and no nitro (nitro pushes the car with the throttle up)
+            { PROF("player car"); marine::cliFootTo(); if (marine::onSki()) marine::stepPlayer(pin, h, go); else { stepPlayer(player, pin, h); if (marine::inCar) marine::idleSki(h); } }   // (3.6.10.44 in your car: it drives; your ski floats where you left it)   // (3.6.10.36 a water race: your jetski)
             if (netRace && !ghosting()) for (auto& r : nc.r) {   // other players: push our own car out of theirs (2.9.8.3 not as a ghost)
                 if (!r.present || !r.racing || r.car.dead || player.dead) continue; const Car& a = r.car;
                 Contact k; if (carContact(player, a, k)) bumpPlayer(k, a.vel, 1);   // their own game knocks them about
@@ -161,7 +161,7 @@ static void update(float dt) {
         }
         if ((!exploreMode || state == TITLE) && !nc.on && !showdownOn && !trialMode) { PROF("car contacts"); carContacts(go && state != RESULTS); }
         if (cliKnockK >= 0 && go && raceT > 4 && !ai[cliKnockK].dead) { Car& a = ai[cliKnockK]; float y = a.yaw - a.wob; bumpBot(a, cosf(y), -sinf(y), 0, cliKnockJ, a.pos); cliKnockK = -1; }   // (--knock K,J tests: a side knock to bot K)
-        if (!go && !career::toGrid && in.gas > 0) player.wheelspin = true;   // rev on the line
+        if (!go && in.gas > 0) player.wheelspin = true;   // rev on the line
         if (!go && showAI()) for (int k = 0; k < NAI; k++) tm.gridDrift = std::max(tm.gridDrift, hypotf(ai[k].pos.x - aiGrid[k].x, ai[k].pos.z - aiGrid[k].z));   // test metric: nobody creeps before the start
     }
     const CarSpec& S = SPECS[player.type]; maxAir = std::max(maxAir, player.airT);

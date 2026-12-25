@@ -31,7 +31,7 @@ static const char* ORD[NFIGHT + 1] = { "", "1ST", "2ND", "3RD", "4TH", "5TH" };
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr);
 static void panel(float x, float y, float w, float h, float a);
 static void fmtTime(char* b, float t);
-static void netShdFrame(float dt); static void netStepRemote(Fighter& f, float dt); static bool netRush = false; static void champShowdownEnd(); static void champRaceEnd();   // netshd.h, champ.h
+static void netShdFrame(float dt); static void netStepRemote(Fighter& f, float dt); static bool netRush = false;   // netshd.h
 // 2.7 a gun's rarity comes from a hash of where it lies and what it is: every game that knows the spot (online, from the
 // server's floats) rolls the same, and nothing is taken from grng
 static int dropRar(const Drop& d) { if (d.kind >= NGUNS) return R_COMMON; unsigned u[3]; memcpy(u, &d.p.x, 4); memcpy(u + 1, &d.p.z, 4); u[2] = (unsigned)d.kind;
@@ -516,7 +516,6 @@ static FootIn botThink(Fighter& f, float dt) {
 // ---- the match ----
 static void shdFinish() {   // to the results. Anyone still standing is placed by the health they have left
     for (int pl = 1; pl <= NFIGHT; pl++) { int b = -1; for (int i = 0; i < NFIGHT; i++) if (fighters[i].alive && fighters[i].place == 0 && (b < 0 || fighters[i].hp > fighters[b].hp)) b = i; if (b < 0) break; fighters[b].place = pl; }
-    if (champOn) champShowdownEnd();
     shdResult = true; state = RESULTS; resultsT = 0; timeUp = false; footMouseFire = false; writeSave();
 }
 // the computer-driven fighters (the ones this game runs) drive to the ring
@@ -663,7 +662,7 @@ static void footFrame(float dt) {
     { float back = footRecoil * (1 - expf(-7 * dt)); footRecoil -= back; footPitch += back; }   // (the recoil drifts back down)
     for (size_t i = 0; i < dmgNums.size();) { dmgNums[i].age += dt; dmgNums[i].p.y += dt * (1.4f - dmgNums[i].age); if (dmgNums[i].age > 0.95f) dmgNums.erase(dmgNums.begin() + i); else i++; }
     if (sdNow && netRace && state == RACE && countdown <= 0 && !showdownOn) { sdNow = false; netRush = true; player.lap = raceLaps + 1; finishRace(false); }   // tests, online: as if we had just crossed the line
-    if (sdNow && !netRace && state == RACE && countdown <= 0 && !showdownOn && !shdResult) { sdNow = false; finalPlace = sdPlace; champRaceEnd(); if (!showdownStart(sdPlace)) { state = RESULTS; resultsT = 0; } }   // tests: as if you had just finished the race in that place
+    if (sdNow && !netRace && state == RACE && countdown <= 0 && !showdownOn && !shdResult) { sdNow = false; finalPlace = sdPlace; if (!showdownStart(sdPlace)) { state = RESULTS; resultsT = 0; } }   // tests: as if you had just finished the race in that place
     shareRockets(); stepShowdown(dt); mini::step(dt); craft::step(dt); jet::step(dt); stepShells(dt); nadeStep(dt); stepBlood(dt);   // (3.9.6 shareRockets: the launcher's rockets are the car's)
     if (testStick) { tstick.on = me.on; tstick.ox = 170; tstick.oy = 560; tstick.x = 170 + stickX * 70; tstick.y = 560 - stickY * 70; }   // --stick X,Y (tests): a thumb held on the stick
     bool act = state == RACE, canFire = !showdownOn || shdPhase == SH_FIGHT, canMove = act && (!showdownOn || shdPhase != SH_OVER);

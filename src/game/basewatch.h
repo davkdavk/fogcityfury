@@ -24,7 +24,7 @@ static void settle(const std::vector<V3>& doors) {
     V3 from = doors[0]; { V3 q; if (nav::nearQ2(from, q)) from = q; }
     for (const auto& e : q2::mapEnts) { const std::string c = q2::str(e, "classname"); if (c.compare(0, 11, "info_player") && c.compare(0, 7, "weapon_") && c.compare(0, 5, "ammo_") && c.compare(0, 5, "item_")) continue; float o[3] = {}; if (sscanf(q2::str(e, "origin").c_str(), "%f %f %f", &o[0], &o[1], &o[2]) != 3) continue;
         V3 p = q2::toWorld(o), q; p.y = W.ctFloor(p.x, p.z, p.y); if (!nav::nearQ2(p, q) || flatDist(p, q) > 1.5f || fabsf(p.y - q.y) > 1.5f || !nav::reachQ2(from, q)) continue; bool near = false; for (const V3& s : spots) near = near || len(s - q) < 2; if (!near) spots.push_back(q); }
-    if (spots.empty()) return; bool got = false; for (const Drop& d : drops) if (d.kind == G_SNIPER && q2Deep(d.p)) { prize = d.p; got = true; }
+    if (spots.empty()) return; bool got = false; for (const Drop& d : drops) if (d.kind == G_SNIPER && q2Deep(d.p) && fabsf(d.p.y - q2::AT.y) < 300) { prize = d.p; got = true; }
     if (!got) { prize = spots[0]; for (const V3& p : spots) if (doorDist(p) > doorDist(prize)) prize = p; Drop d = { prize, (int)G_SNIPER }; d.rar = R_EPIC; drops.push_back(d); }
     // the Eye: 2.5 m over open floor, or as high as the roof lets it, with room round it for its tentacles; where it overlooks the most of the places people go, near the rifle, and the rifle itself if it can
     V3 best; float bs = -1, bf = 0; for (const V3& at : spots) for (int k = 0; k < 7; k++) { if (len(at - prize) > 34) break; const float a = k * 2.39996f, r = k ? 1.5f + 0.7f * k : 0.0f; V3 p = at + V3(sinf(a) * r, 0.3f, cosf(a) * r), q; if (!nav::nearQ2(p, q) || flatDist(p, q) > 1.2f || doorDist(q) < 10) continue;

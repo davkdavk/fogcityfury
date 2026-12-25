@@ -10,5 +10,4 @@ static float rpm = 0, camYaw = 0, topH = 900; static V3 camPos, camTgt; static f
 static unsigned keysGot[MAXT] = {}; static float bestLap[MAXT] = {};
 static plat::Pad* pad = nullptr;
 static bool netRace = false; static int raceLaps = LAPS; static M4 lastVP;   // online race in progress; laps this race; last view-projection (name tags)
-static void champRaceEnd(); static void champShowdownEnd(); static void champBegin(); static void champAdvance(bool quit); static void champBar(); static void champDraw();
 static void netHitMe(); static void netHitBot(int id); static void remoteWreck(const Car& c);   // called by the net client: a rocket hit us / another player blew up

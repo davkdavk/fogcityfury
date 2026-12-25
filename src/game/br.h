@@ -931,7 +931,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     static const int POOL[4] = { 0, 1, 5, 4 };   // day tracks with towns: Hilltop Heights, Bayside Breaker, Lagoon Loop, Harbour Deep
     net = seed != 0; netSeed = seed; mode = 0; duos = wantDuos && !net; wantDuos = false; mateLeads = mateHelps = 0; mateFar = mateT = 0; wedged = steered = fielded = unpinned = hopsOut = 0; coverRuns = 0; camps = campShots = campMoves = 0; towerClimbs = towerLoot = towerNests = 0; campSecs = 0; domRoleT = -1; botDriven = 0; wedgedAt.clear(); bfFor = V3(1e9f, 0, 1e9f); bfStage = 0;
     track = t >= 0 ? t : POOL[(int)(grng.f() * 4) % 4];
-    selMode = 0; exploreMode = false; rampage = trialMode = champOn = false; netRace = false;
+    selMode = 0; exploreMode = false; rampage = trialMode = false; netRace = false;
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)
     { float u = wx >= 0 ? 0.0f : grng.f(); weather = wx >= 0 ? wx % NWX : u < 0.15f ? W_CLEAR : u < 0.45f ? W_RAIN : u < 0.75f ? W_FOG : W_STORM; } settleWeather();   // (5.8.3 the user: "rain/fog/stormy and occasionally clear")
     { uint32_t h = net ? netSeed * 2654435761u : grng.s ^ 0x9E3779B9u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;   // (5.7.2 night: from the seed online, so everyone has it; offline without taking a number from grng)

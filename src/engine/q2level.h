@@ -16,7 +16,8 @@ static const char* BUILTIN_GRIND = "(built in) grind.bsp";   // (the gauntlet's 
 static const char* BUILTIN_SPIRIT = "(built in) spirit2dm1.bsp";   // (6.5 the third)
 static const char* BUILTIN_AMAP3 = "(built in) amap3.bsp";   // (5.8.4 the second one built in)
 static const float S = 1.0f / 32;            // Quake units to metres (a player, 56 units, is 1.75 m)
-static const V3 AT(0, -2000, 0);              // where the level is placed: far under the town
+static V3 AT(0, -2000, 0);              // where the level is placed: far under the town. (6.6 an island's bases lie one under another, 600 m apart: complex.h. This is the one in use)
+static float atY() { return AT.y; } static bool moreMaps = false;   // (moreMaps: read beside the last one, whose solids stay)
 static std::vector<std::string> texNames; static std::vector<V3> lampAt; static void (*hillDraw)(const M4&, V3) = nullptr;   // 6.4 the place under the hills is drawn with deepart.h's materials: the level's texture names in order, where its light fittings are, the drawing
 struct HillDoor { float yaw;   /* found: whichever of the four ways its best wall faces */ V3 at; bool ok; float sill = 0; }; static std::vector<HillDoor> hillDoors; static int doorSpots = 0, curves = 0;   // 6.4 where a passage from a hillside comes through a wall of the level (complex.h asks for so many; load() finds the walls and cuts them): the middle of its sill
 static const size_t MOSTDOORS = 4;   // (6.6 the most doorways a level has: deepart.h's uHole. A third had no cut in its wall in 6.5, drawn shut and walked through)
@@ -129,7 +130,7 @@ static float num(const Ent& e, const char* k, float def) { auto it = e.find(k); 
 static std::string str(const Ent& e, const char* k) { auto it = e.find(k); return it == e.end() ? std::string() : it->second; }
 static bool waterAt(V3 w);
 // 6.4 the place under the hills (complex.h) has the game's own map; the shop's portal, the player's Quake 2. on: from now on the first
-static void keepFor(bool hill) { static bool is = false; static std::string d, m; static bool g = false; if (hill == is) return; is = hill; q2tex::hill = hill; loaded = false; tried = false; if (hill) { d = dir; m = mapName; g = mapGiven; if (dir.empty() && !getenv("FCF_Q2")) dir = "gauntlet"; if (const char* e = getenv("FCF_HILLMAP")) mapName = e; else mapName = BUILTIN_AMAP3; mapGiven = true; } else { dir = d; mapName = m; mapGiven = g; } }
+static void keepFor(bool hill) { static bool is = false; static std::string d, m; static bool g = false; if (hill == is) return; is = hill; q2tex::hill = hill; loaded = false; tried = false; if (hill) { d = dir; m = mapName; g = mapGiven; if (dir.empty() && !getenv("FCF_Q2")) dir = "gauntlet"; if (const char* e = getenv("FCF_HILLMAP")) mapName = e; else mapName = BUILTIN_AMAP3; mapGiven = true; } else { dir = d; mapName = m; mapGiven = g; AT.y = -2000; } }
 static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
 static std::vector<uint8_t> rawMap;   // (the map itself, to ask what is where: rawLeaf)
 static uint32_t rawLeaf(V3 w) {   // (0, room, wherever the file has no tree to say)
@@ -144,7 +145,7 @@ static bool solidMap(V3 w) { if (!loaded || rawMap.empty() || !(rawLeaf(w) & (1 
     for (const HillDoor& h : hillDoors) if (h.ok) { const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), d = w - h.at; const float z = dot(d, f); if (z > -0.5f && z < 8 && fabsf(d.x * f.z - d.z * f.x) < 2.0f && d.y > -0.5f && d.y < 3.2f) return false; } return true; }
 static bool load() {
     // 6.4 read again under the same town: the last one's solids first go (they had stayed, one level's walls and shut doors in the next)
-    { static unsigned gen0 = ~0u; static size_t n0 = 0; if (gen0 == W.gen && W.ctris.size() >= n0) { W.ctris.resize(n0); W.ctBuilt = (size_t)-1; for (Mover& m : movers) if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].tris.clear(); } else { gen0 = W.gen; n0 = W.ctris.size(); } }
+    { static unsigned gen0 = ~0u; static size_t n0 = 0; if (moreMaps) {} else if (gen0 == W.gen && W.ctris.size() >= n0) { W.ctris.resize(n0); W.ctBuilt = (size_t)-1; for (Mover& m : movers) if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].tris.clear(); } else { gen0 = W.gen; n0 = W.ctris.size(); } }
     tried = true; movers.clear(); waters.clear(); liqFaces.clear(); ladders.clear(); ladBox.clear(); lfloor.clear(); loadGen = W.gen;
     if (!findDir()) { why = "NO QUAKE 2 FOUND (SET --q2 TO ITS BASEQ2 FOLDER)"; return false; }
     openPaks(); std::vector<uint8_t> b;
@@ -190,7 +191,7 @@ static bool load() {
     std::vector<std::pair<uint32_t, uint32_t>> models; for (uint32_t k = 0; k + 1 <= L[13].len / 48; k++) models.push_back({ le32(B + L[13].off + k * 48 + 40), le32(B + L[13].off + k * 48 + 44) });
     if (models.empty()) models.push_back({ 0, nF });
     std::vector<Ent> ents = parseEnts(std::string((const char*)B + L[0].off, L[0].len));
-    mapEnts = ents; memcpy(mapPal, pal, 768); mapGen++;   // (4.6 kept for q2mon.h: its monsters, items and barrels, and the palette)
+    mapEnts = ents; memcpy(mapPal, pal, 768); { static unsigned n = 0; mapGen = ++n; }   // (4.6 kept for q2mon.h: its monsters, items and barrels, and the palette)
     std::vector<int> modelEnt(models.size(), -1); for (int e = 0; e < (int)ents.size(); e++) { std::string mdl = str(ents[e], "model"); if (mdl.size() > 1 && mdl[0] == '*') { int k = atoi(mdl.c_str() + 1); if (k > 0 && k < (int)models.size()) modelEnt[k] = e; } }
     std::vector<MB> mm(models.size()); std::vector<int> moverOf(models.size(), -1);
     for (int k = 1; k < (int)models.size(); k++) { if (modelEnt[k] < 0) continue; const Ent& e = ents[modelEnt[k]]; std::string c = str(e, "classname");

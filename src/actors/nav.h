@@ -4,7 +4,7 @@
 // way from where they are to any spot: the next corner to make for, round buildings, walls, parked cars' lots and
 // water. Paths are kept per walker and looked up again a few times a second.
 #pragma once
-namespace q2 { static bool ladderBox(int i, V3* lo, V3* hi); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static bool badFloor(V3 fl); }   // (5.0.5 q2level.h; 6.2 q2pool.h: a floor under deep water, slime or lava)
+namespace q2 { static bool ladderBox(int i, V3* lo, V3* hi); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static bool badFloor(V3 fl); static float atY(); }   // (5.0.5 q2level.h; 6.2 q2pool.h: a floor under deep water, slime or lava)
 namespace nav {
 static const float CS = 0.6f, CH = 0.2f, HALF_SIZE = 132.0f, AGENT_R = 0.45f, AGENT_H = 1.9f, CLIMB = 0.8f;
 static dtNavMesh* mesh = nullptr; static dtNavMeshQuery* query = nullptr; static V3 site(1e9f, 0, 1e9f); static bool ok = false;
@@ -30,13 +30,13 @@ static bool build(V3 c, bool cars = false, bool q2 = false) {   // cars: parked 
     float HS = HALF_SIZE;
     if (q2) {   // 5.0.1 the level's solid faces only, the mesh as big as the level. (Its faces are wound the other way round from Recast's: a floor's
         // normal, as cross(b - a, c - a) makes it, points down once Quake's axes are ours. So each goes in as a, c, b: floors up, ceilings down)
-        float a0 = 1e9f, a1 = -1e9f, b0 = 1e9f, b1 = -1e9f; for (const World::CTri& q : W.ctris) if (q.y1 < Q2_UNDER) { a0 = std::min({ a0, q.a.x, q.b.x, q.c.x }); a1 = std::max({ a1, q.a.x, q.b.x, q.c.x }); b0 = std::min({ b0, q.a.z, q.b.z, q.c.z }); b1 = std::max({ b1, q.a.z, q.b.z, q.c.z }); }
+        float a0 = 1e9f, a1 = -1e9f, b0 = 1e9f, b1 = -1e9f; const float mid = q2::atY(); for (const World::CTri& q : W.ctris) if (q.y1 < Q2_UNDER && fabsf(q.y1 - mid) < 300) { a0 = std::min({ a0, q.a.x, q.b.x, q.c.x }); a1 = std::max({ a1, q.a.x, q.b.x, q.c.x }); b0 = std::min({ b0, q.a.z, q.b.z, q.c.z }); b1 = std::max({ b1, q.a.z, q.b.z, q.c.z }); }
         if (a0 > a1) { clear(); return false; } c = V3((a0 + a1) / 2, Q2_UNDER, (b0 + b1) / 2); HS = std::max(a1 - a0, b1 - b0) / 2 + 3; }
     clear(); site = c; builds++; double t0 = plat::nowSec(); ladderLinks = 0;
     const float cS = q2 ? 0.25f : CS, cH = q2 ? 0.1f : CH;   // (5.0.1 the level's finer: its doorways and corridors are two metres wide)
     const float R = HS + 4, x0 = c.x - R, x1 = c.x + R, z0 = c.z - R, z1 = c.z + R;
     Geo g; float lo = 1e9f, hi = -1e9f; std::vector<float> lv; std::vector<int> lid;
-    if (q2) W.ctNear(x0, z0, x1, z1, [&](const World::CTri& q) { if (q.y1 >= Q2_UNDER) return; g.tri(q.a, q.c, q.b); lo = std::min(lo, q.y0); hi = std::max(hi, q.y1); });
+    if (q2) W.ctNear(x0, z0, x1, z1, [&](const World::CTri& q) { if (q.y1 >= Q2_UNDER || fabsf(q.y1 - q2::atY()) >= 300) return; g.tri(q.a, q.c, q.b); lo = std::min(lo, q.y0); hi = std::max(hi, q.y1); });
     else {
     // the ground, every 1.2 m: as it is walked on (roads, kerbs, bridges), none where the water is deep
     { const float GS = 1.2f; const int GN2 = (int)((x1 - x0) / GS) + 1; std::vector<float> gy((size_t)GN2 * GN2); std::vector<uint8_t> dry((size_t)GN2 * GN2);

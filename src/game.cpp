@@ -138,8 +138,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #endif
 #include "game/lan.h"   // 6.3 LAN GAME: host, join
 #include "game/ufo.h"   // the golden UFO and the space race
-#include "game/champ.h"
-#include "game/career.h"   // 2.9.8.3 the career: a track's five races, and where you start
+#include "game/xp.h"   // your level's points, kept
 #include "game/campaign.h"   // 3.6.10.40 the campaign: six districts to take back from the Wardens, then the finale
 #include "game/objectives.h"   // 3.6.10.46 free roam's objectives: three a track; done, the portal opens
 #include "game/portal.h"   // 3.6.10.45 free roam's way out: a portal by the start, to the track screen
@@ -246,8 +245,6 @@ int main(int argc, char** argv) { interior::init();
         } else if (a == "--overlap") { cliOverlap = true;
         } else if (a == "--held" && i + 1 < argc) { cliHeld = atoi(argv[++i]);
         } else if (a == "--xp" && i + 1 < argc) { cliXp = xp = atoi(argv[++i]);   // (tests) your experience: 10 a level
-        } else if (a == "--qual" && i + 1 < argc) { cliQual = atoi(argv[++i]);
-        } else if (a == "--career" && i + 1 < argc) { cliCareer = atoi(argv[++i]);   // (tests) the career: --career 0 opens the garage, 1-5 drives out to that race
         } else if (a == "--auto") autoDrive = true;
         else if (a == "--bright") vidBright = std::max(50, std::min(150, atoi(argv[++i])));
         else if (a == "--autocut") {
@@ -306,7 +303,7 @@ int main(int argc, char** argv) { interior::init();
         } else if (a == "--seed") {
             grng.s = (uint32_t)atoi(argv[++i]) * 2654435761u + 1u;
             grngSeeded = true;
-        } else if (a == "--champ") cliChamp = true;
+        }
         else if (a == "--branchscan") {
             initTracks();
             branchScan(atoi(argv[++i]));
@@ -479,7 +476,7 @@ int main(int argc, char** argv) { interior::init();
     if (!cliServers.empty()) { servers.clear(); for (auto h : cliServers) srvAdd(h); }   // --server: use exactly these (tests)
     if (cliAA >= 0) vidAA = nearestOpt(AA_OPT, 4, cliAA); if (cliAF >= 0) vidAF = nearestOpt(AF_OPT, 5, cliAF); if (fullSet) vidFull = true; if (!sizeSet) { w = vidW; h = vidH; } windowed = !vidFull;
     auto startGame = [&] {
-        if (cliXp < 0) career::loadOnce(); else xp = cliXp;
+        if (cliXp < 0) xps::loadOnce(); else xp = cliXp;
         { static bool upgLoaded = false; if (!upgLoaded) { upgLoaded = true; upg::load(); } }   // 5.5.0 your points and parts   // 2.9.8.3 your level and the career's places
         initTracks(); stockKeep(); if (!noSave || !tracksDirOverride.empty()) stockLoadAll(); loadSave(); chromeUnlocked = allKeys();
         driveprobe::start();   // (3.6.8 the 360: always, on its own thread; a PC: with --driveprobe)
@@ -499,7 +496,7 @@ int main(int argc, char** argv) { interior::init();
         { uint64_t t0 = prof::now(); if (cliViaCache) buildViaCache(selTrack); else buildOrLoad(selTrack); uint64_t t1 = prof::now(); setupCars(true); logLoad(selTrack, t0, t1, prof::now(), true); }
         if (cliSurvey) { survey(); fflush(stdout); exit(0); }
         if (startState == 8) { state = OPTS; findSongs(); optReturn = TITLE; }
-        if (startState == 1) { state = CARSEL; setupCars(false); } if (startState == 2) { state = TRACKSEL; setupCars(false); } if (startState == 3) { if (cliChamp) champBegin(); else startRace(); if (!fullCountdown) { countdown = 0.01f; introT = 0; } }
+        if (startState == 1) { state = CARSEL; setupCars(false); } if (startState == 2) { state = TRACKSEL; setupCars(false); } if (startState == 3) { startRace(); if (!fullCountdown) { countdown = 0.01f; introT = 0; } }
         if (startState == 12) camp::open();   // (3.6.10.40 the district map)
         if (cliCampD >= 0) { camp::loadOnce(); camp::start(cliCampD, cliCampE); if (state == RACE && !fullCountdown && countdown > 0) { countdown = 0.01f; introT = 0; } }
 #ifdef FCF_EDITOR
@@ -521,7 +518,6 @@ int main(int argc, char** argv) { interior::init();
         if (speedSet) player.vel = V3(sinf(player.yaw), 0, cosf(player.yaw)) * speed0;
         if (cliOverlap && state == RACE) { player.pos = ai[0].pos + V3(0, 0.05f, 0); player.yaw = ai[0].yaw; }
         if (wxSet) { weatherOf[selTrack] = selWeather; writeSave(); } else if (cliCampD < 0) { selWeather = weatherOf[selTrack]; weather = selWeather; }   // (5.0 a campaign event keeps its own)   // remember the weather chosen for each track
-        if (cliCareer >= 0) { if (cliQual > 0) career::qual[selTrack] = cliQual; career::enter(selTrack); if (cliCareer > 0) career::startRace_(std::min(cliCareer, 5) - 1); }
         if (lesson::cliAt >= 0) { lesson::begin(); const int at = std::min(lesson::cliAt, (int)lesson::END); if (at == lesson::SHOOT || at == lesson::BACKIN) { footLeaveCar(); me.ammo[G_RIFLE] = 240; fillMags(me); selectGun(me, G_RIFLE); } if (at > 0) lesson::enterStep(at); }
         if (cliBr) { if (cliDom) br::startDom(cliBrTrack); else if (br::wantDuos) br::startDuos(cliBrTrack, getenv("FCF_BRWX") ? atoi(getenv("FCF_BRWX")) : -1); else br::start(cliBrTrack, getenv("FCF_BRWX") ? atoi(getenv("FCF_BRWX")) : -1); }   // (FCF_BRWX: tests, its weather)
         if (netWanted) { nc.skipMenus = true; player.type = selCar; player.paint = selPaint; state = NETJOIN; netConnect(); }   // --connect: straight to the server's lobby
@@ -529,7 +525,7 @@ int main(int argc, char** argv) { interior::init();
     };
     if (sim) {   // headless: no window, no GL, no audio device. Runs the simulation and prints one JSON line.
         g_noGL = true; startGame(); if (dump) { printDump(stdout); return 0; }
-        for (int i = 0; i < skip; i++) { stepFixed(); if (netWanted || nc.on || brn::on || brn::wanted || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }   // online: the server runs in real time, so must we
+        for (int i = 0; i < skip; i++) { stepFixed(); if (getenv("FCF_REALTIME") || netWanted || nc.on || brn::on || brn::wanted || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }   // online: the server runs in real time, so must we
         if (brn::wanted) br::printJSONNet(stdout); else if (cliBr) br::printJSON(stdout); else printJSON(stdout); netClose(""); brn::close(""); return 0;
     }
 #ifdef FCF_GLES
@@ -767,7 +763,7 @@ int main(int argc, char** argv) { interior::init();
 #endif
 
     if (shot) {
-        for (int i = 0; i < skip; i++) { stepFixed(); if (netWanted || nc.on || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }
+        for (int i = 0; i < skip; i++) { stepFixed(); if (getenv("FCF_REALTIME") || netWanted || nc.on || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }
         if (posSet && skip > 0) { player.pos = V3(px, W.H(px, pz) + 0.2f, pz); player.yaw = pyaw; player.vel = V3(); player.vf = 0; for (int i = 0; i < 30; i++) stepFixed(); }   // (2.9.9.16 shots: --pos again once the race is set up, and the camera let settle behind)
         int fw, fh;
         for (int i = 0; i < frames; i++) { stepFixed(); if (fixedCam) { camPos = camPos + cliCamVel * (1 / 60.f); camTgt = camTgt + cliCamVel * (1 / 60.f); } plat::beginFrame(display, fw, fh); render(fw, fh);
@@ -840,7 +836,7 @@ int main(int argc, char** argv) { interior::init();
             }
 #endif
             if (e.type == plat::EV_PAD_DOWN) {
-                padUI = true; switch (e.button) { case SDL_CONTROLLER_BUTTON_START: onKey(state == RACE || state == PAUSED ? SDLK_ESCAPE : SDLK_RETURN); break; case SDL_CONTROLLER_BUTTON_A: if (state != RACE || (lesson::atEnd() && fabsf(player.vf) < 3)) onKey(SDLK_RETURN); else if (career::toGrid) career::snapToGrid(); else showdownSkip(); break;
+                padUI = true; switch (e.button) { case SDL_CONTROLLER_BUTTON_START: onKey(state == RACE || state == PAUSED ? SDLK_ESCAPE : SDLK_RETURN); break; case SDL_CONTROLLER_BUTTON_A: if (state != RACE || (lesson::atEnd() && fabsf(player.vf) < 3)) onKey(SDLK_RETURN); else showdownSkip(); break;
                 case SDL_CONTROLLER_BUTTON_B:
                     if (state != RACE) onKey(SDLK_ESCAPE);
                     break;
