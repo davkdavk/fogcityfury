@@ -491,6 +491,7 @@ static void traceDraw(const char* group) { prof::mark(group); }
 // burnt shells, loose parts, rockets in flight and the pick-up crates
 static void drawWreckage(Prog& p, bool lit) {
     brass::draw(p, lit);   // (6.7)
+    if (!lit) crumble::shadow(p);   // (6.9)
     if (lit) p.f1("uBurnt", 1);
     for (auto& w : wrecks) {
         const CarSpec& S = SPECS[w.type]; M4 M = mul(translate(w.pos + V3(0, -0.07f, 0)), mul(rotY(w.yaw), mul(rotX(w.pitch), rotZ(w.roll))));

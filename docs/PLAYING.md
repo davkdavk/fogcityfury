@@ -211,6 +211,11 @@ course** appears round the lake: stop behind the start gate, in the lane and fac
 
 The bonuses count offline. Online, everyone is equal.
 
+### Bringing buildings down
+
+Four rockets into the same building bring it down (6.9), from the car's launcher or the one you carry. After the third, ONE MORE WILL
+BRING IT DOWN comes up. Everyone inside is lost with it, you too, so stand back. Four buildings a race can fall. Offline only.
+
 ### Hiding in the grass
 
 Crouch (C) in the tall grass and HIDDEN comes up: bots more than 7 metres off cannot see you, though they still hear you

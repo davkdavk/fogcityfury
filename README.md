@@ -88,15 +88,17 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.8
+## What's new in 6.9
 
-- **New grass.** The fields are thick with it now, blade by blade, out to about 120 metres. Wind runs across it in waves, the sun shines
-  through it, and there are wildflowers and seed heads. The hills are greener to match.
-  - It parts round your legs, cars leave flattened tracks, and blasts lay it flat. It stands up again after a while.
-- **Hide in it.** Crouch in the tall grass and bots cannot see you from more than 7 metres. HIDDEN shows on the screen when it works.
-  Standing up or shooting gives you away.
-- GRASS in the video options still sets how thick it grows, for slower cards. The new grass is for Windows and Linux only.
-- **Online:** 6.8 plays with 6.5 to 6.7.
+- **Buildings come down in pieces.** The walls break into panels, windows and all, and the floors into slabs. They fall from the bottom
+  up, smash into each other and pile up on the street. Drive through the heap and it moves.
+- **Your rockets can do it.** Four into the same building bring it down, from the car or on foot, and you are told when one more will
+  do. Anyone inside goes with it. Up to four buildings a race. Offline only.
+- **Ragdolls.** The dead fall the way they were hit: thrown by a shotgun, folded over a ledge, rolling down a hill. Their gun drops
+  beside them. Cars push them about.
+- A fallen building's rooms are gone too. Before, you could still walk on floors that were not there.
+- The pieces and ragdolls are for Windows and Linux only.
+- **Online:** 6.9 plays with 6.5 to 6.8.
 
 ## For developers and AI models
 

@@ -802,7 +802,7 @@ static void stepRockets(float dt) {
         else {
             // it skims the ground like a cruise missile, so crests and dips do not stop it; walls and cliffs do
             V3 q = r.p, vv = r.v; float imp = 0, g = W.ground(r.p.x, r.p.z, r.p.y + 1.5f);
-            if (r.life <= 0 || r.p.y < g - 1.2f || W.collide(q, vv, 0.35f, imp)) { Rng keep = grng; blast(r.p, V3(), nearK(r.p) * 0.7f); if (r.owner == -1) { blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG); } else { if (r.target == TGT_MINI) blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG, -1); blastCar(r.p, 7.0f, 35); } if (r.aimed) grng = keep; if (r.aimed && r.fells) fall::collapse(r.aim); done = true; }
+            if (r.life <= 0 || r.p.y < g - 1.2f || W.collide(q, vv, 0.35f, imp)) { Rng keep = grng; blast(r.p, V3(), nearK(r.p) * 0.7f); if (r.owner == -1 && !r.aimed) fellHit(r.p, 0); if (r.owner == -1) { blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG); } else { if (r.target == TGT_MINI) blastMinis(r.p, ROCKET_BLAST_R, ROCKET_BLAST_DMG, -1); blastCar(r.p, 7.0f, 35); } if (r.aimed) grng = keep; if (r.aimed && r.fells) fall::collapse(r.aim); done = true; }
             else if (r.p.y < g + 0.8f) { r.p.y = g + 0.8f; r.v.y = std::max(r.v.y, 0.0f); }
         }
         if (done) { rockets[i] = rockets.back(); rockets.pop_back(); } else i++;

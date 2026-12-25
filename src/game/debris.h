@@ -8,6 +8,7 @@
 // the ground's height, what is solid), and let go when nothing is left in it. Then the dust, dirt and sparks where a round
 // lands, by what it hit, and what hangs in the air: motes under a base's lamps and the odd lamp spitting sparks, pollen by day and
 // fireflies by night over the grass. For show: its own dice, nothing here decides anything, and only near you.
+static void crumbleClear(); static void crumbleStep(float dt); static bool crumbleAny();   // (crumble.h)
 namespace brass {
 static int& MOST = cv::i("fx_debris", 420, 0, 3000, "cases and chips lying about at once", cv::LOOK); static float& AIR = cv::f("fx_air", 1.0f, 0, 4, "dust, pollen, sparks and fireflies in the air", cv::LOOK);
 static float& HITS = cv::f("fx_impacts", 1.0f, 0, 4, "dirt, dust and sparks where rounds land", cv::LOOK);
@@ -33,7 +34,9 @@ static int build(V3 p) {
     cellsMade++; return f.empty() ? -1 : rigid::ground(f.data(), (int)f.size() / 9);
 }
 static void need(V3 p) { for (int k = 0; k < 5; k++) { const V3 q = p + V3(k == 1 ? 0.8f : k == 2 ? -0.8f : 0, 0, k == 3 ? 0.8f : k == 4 ? -0.8f : 0); auto it = cells.find(keyOf(q)); if (it == cells.end()) cells[keyOf(q)] = { build(q), T }; else it->second.used = T; } const V3 u = p - V3(0, 1.2f, 0); auto it = cells.find(keyOf(u)); if (it == cells.end()) cells[keyOf(u)] = { build(u), T }; else it->second.used = T; }
-static void reset() { rigid::clear(); bits.clear(); cells.clear(); dirty = true; }
+static int walkers[NSLOT], carBox[1 + NAI]; static bool walkMade = false;
+static void reset() { walkMade = false; ualb::doll::clear(); crumbleClear(); rigid::clear(); bits.clear(); cells.clear(); dirty = true; }
+static void sync() { if (worldGen != W.gen) { worldGen = W.gen; reset(); } }
 // ---- one more, the oldest gone if there are too many ----
 static bool put(Kind k, V3 p, V3 v, V3 col, V3 size, float bounce, float grip) {
     if (!ready() || len(p - eyeAt()) > 45) return false; if (worldGen != W.gen) { worldGen = W.gen; reset(); } while ((int)bits.size() >= MOST) { rigid::away(bits.front().id); bits.erase(bits.begin()); }
@@ -88,7 +91,6 @@ static void air(float dt) {
         if (dark) spawn(V3(p0.x, y * 1.0f, p0.z), V3(r(-0.5f, 0.5f), r(-0.1f, 0.3f), r(-0.5f, 0.5f)), r(1.2f, 3.0f), r(0.022f, 0.035f), 0, V3(1.9f, 2.8f, 0.5f), 0.9f, 1, 0); else spawn(V3(p0.x, y, p0.z), V3(r(0.4f, 1.3f), r(-0.15f, 0.2f), r(-0.4f, 0.4f)), r(3, 6), r(0.012f, 0.026f), 0, V3(1.0f, 0.97f, 0.80f), 0.5f, 0, 0); } } }
 }
 // ---- a step ----
-static int walkers[NSLOT]; static bool walkMade = false;
 static float& tuneT() { static float t = getenv("FCF_BURST") ? (float)atof(getenv("FCF_BURST")) : 1e9f; return t; }   // (tests: a blast on the nearest bare earth that many seconds in, then rounds into it; the camera set to see it)
 static void testBurst(float dt) {
     static float t = 0; static V3 at; static bool found = false; if (tuneT() > 1e8f) return; t += dt; if (!found) { found = true; for (float R = 10; R < 400 && at.x == 0; R += 6) for (int k = 0; k < 24; k++) { const float a = k * 0.2618f; const V3 p(player.pos.x + cosf(a) * R, 0, player.pos.z + sinf(a) * R); if (W.H(p.x, p.z) > 1 && stuffAt(V3(p.x, W.H(p.x, p.z), p.z), V3(0, 1, 0), 0) == EARTH && !solidAt(V3(p.x, W.H(p.x, p.z) + 1, p.z), true) && fabsf(W.ground(p.x, p.z, W.H(p.x, p.z) + 1) - W.H(p.x, p.z)) < 0.1f) { at = V3(p.x, W.H(p.x, p.z), p.z); break; } }
@@ -97,10 +99,12 @@ static void testBurst(float dt) {
 }
 static void step(float dt) {
     const auto t0 = std::chrono::steady_clock::now(); struct Took { std::chrono::steady_clock::time_point a; ~Took() { const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(); msSum += ms; msMax = std::max(msMax, ms); msN++; } } took{ t0 }; warp::step(dt); air(dt); testBurst(dt); if (player.boost > 0.5f && !me.on && !player.dead && state == RACE) { const V3 f = yawDir(player.yaw), t = player.pos + V3(0, 0.45f, 0) - f * 2.3f; warp::heat(t, t - f * 2.6f, 0.75f, 0.8f); }
-    if (!rigid::up() || dt <= 0) return; if (worldGen != W.gen) { worldGen = W.gen; reset(); walkMade = false; } if (bits.empty()) { if (!cells.empty() && !walkMade) { for (auto& c : cells) rigid::away(c.second.id); cells.clear(); } return; }
-    if (!walkMade) { walkMade = true; for (int i = 0; i < NSLOT; i++) walkers[i] = -1; }
+    if (g_noGL) { static const bool test = getenv("FCF_DEBRIS") != nullptr; if (test) ualb::doll::headless(); }
+    if (!rigid::up() || dt <= 0) return; if (worldGen != W.gen) { worldGen = W.gen; reset(); walkMade = false; } const bool more = ualb::doll::any() || crumbleAny(); ualb::doll::step(); crumbleStep(dt); if (bits.empty() && !more && !ualb::doll::any()) { if (!cells.empty() && !walkMade) { for (auto& c : cells) rigid::away(c.second.id); cells.clear(); } return; }
+    if (!walkMade) { walkMade = true; for (int i = 0; i < NSLOT; i++) walkers[i] = -1; for (int& b : carBox) b = -1; }
     for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; const bool on = f.on && f.alive && len(f.pos - eyeAt()) < 25; const V3 c = f.pos + V3(0, f.mini ? 0.95f : 0.80f, 0); if (!on) { if (walkers[i] >= 0) { rigid::away(walkers[i]); walkers[i] = -1; } } else if (walkers[i] < 0) walkers[i] = rigid::walker(&c.x, f.mini ? 0.42f : 0.24f, 0.52f); else rigid::walk(walkers[i], &c.x, dt); }
     for (size_t i = 0; i < bits.size();) { rigid::Pose q; if (!rigid::pose(bits[i].id, q)) { bits.erase(bits.begin() + i); continue; } const V3 p(q.p[0], q.p[1], q.p[2]); if (len(p - eyeAt()) > 70 || T < bits[i].born) { fellOut += len(p - eyeAt()) > 70 && T >= bits[i].born; } if (len(p - eyeAt()) > 70 || T < bits[i].born) { rigid::away(bits[i].id); bits.erase(bits.begin() + i); dirty = true; continue; } if (!q.asleep) need(p); else { auto it = cells.find(keyOf(p)); if (it != cells.end()) it->second.used = T; } i++; }
+    for (int i = 0; i < 1 + NAI; i++) { const Car& c = i ? ai[i - 1] : player; const bool on = !c.sunk && !c.dead && state == RACE && len(c.pos - eyeAt()) < 45; const V3 p = c.pos + V3(0, 0.75f, 0); const float q[4] = { 0, sinf(c.yaw * 0.5f), 0, cosf(c.yaw * 0.5f) }, h[3] = { 0.95f, 0.55f, 2.1f }; int& id = carBox[i]; if (!on) { if (id >= 0) { rigid::away(id); id = -1; } } else if (id < 0) id = rigid::slab(&p.x, q, h); else rigid::carry(id, &p.x, q, dt); }   // (6.9 cars go through it all)
     static int sweep = 0; if (++sweep % 120 == 0) for (auto it = cells.begin(); it != cells.end();) { if (T - it->second.used > 6 || T < it->second.used) { rigid::away(it->second.id); it = cells.erase(it); } else ++it; }
     rigid::step(dt); if (rigid::count(true)) dirty = true;
     rigid::Knock k[64]; const int n = rigid::knocks(k, 64); static float last = -1; if (last > T) last = -1; for (int i = 0; i < n; i++) { if (T - last < 0.03f) break; const Bit* b = nullptr; for (const Bit& q : bits) if (q.id == k[i].id) b = &q; const V3 p(k[i].p[0], k[i].p[1], k[i].p[2]); const float d = len(p - earPos()); if (!b || b->k == CLOD || d > 14 || k[i].speed < 0.9f) continue; last = T; tinks++;
@@ -128,4 +132,6 @@ static float lowest() { float y = 1e9f; for (const Bit& b : bits) { rigid::Pose 
 static bool debrisEject(const Fighter& f, int gun, V3 at, V3 fw, V3 rt) { return brass::eject(f, gun, at, fw, rt); }
 static bool debrisStrike(V3 p, V3 d, int what, float big) { return brass::strike(p, d, what, big); }
 static void debrisBurst(V3 p, float reach) { brass::burst(p, reach); }
-static void meadowJson(FILE* o); static void debrisJson(FILE* o) { brass::json(o); meadowJson(o); }
+namespace ualb { static void dollGround(V3 p) { brass::need(p); } static V3 dollEye() { return brass::eyeAt(); } static void dollSync() { brass::sync(); } }
+static void clearCells(V3 p, float r) { for (auto it = brass::cells.begin(); it != brass::cells.end();) { rigid::away(it->second.id); it = brass::cells.erase(it); } (void)p; (void)r; }   // (a building went: the ground is made again where it is wanted)
+static void meadowJson(FILE* o); static void crumbleJson(FILE* o); static void debrisJson(FILE* o) { brass::json(o); meadowJson(o); crumbleJson(o); }

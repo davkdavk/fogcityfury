@@ -471,6 +471,8 @@ static void stepHandling(Fighter& f, float dt) {   // the clocks, and the dip ea
     f.dip += (handDipWant(f) - f.dip) * (1 - expf(-20 * dt));
 }
 namespace gnt { static bool in(int i); }
+namespace ualb { static void dollHit(int i, V3 push, bool head); }   // (6.9 ragdoll.h)
+static void fellHit(V3 p, int by);   // (6.9 collapse.h: a rocket at a building)
 static void killFighter(Fighter& t, int by) {
     t.hp = 0; t.alive = false; t.deadT = 0; t.target = -1; t.rollT = 0; if (by >= 0 && by != t.id) fighters[by].kills++;
     if (br::on && getenv("FCF_BRSTATS")) { const Fighter* k = by >= 0 && by < NSLOT ? &fighters[by] : nullptr; fprintf(stderr, "%s %.1f gun %d dist %.1f vgun %d vhad %.0f up %.1f id %d by %d\n", gnt::in(t.id) ? "DUEL" : "DOWN", T, k ? k->gun : -1, k ? len(k->pos - t.pos) : 0.0f, bestGun(t), t.armour, t.pos.y - W.H(t.pos.x, t.pos.z), t.id, by); }   // (6.1 for balancing: tests/br_balance.py)
@@ -496,6 +498,7 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
         return;
     }
     // (2.6.3: every weapon hurts a mini Warden: fists, every gun, grenades, rockets and a bumper. Before, rifle rounds and grenades sparked off)
+    if (t.id >= 0 && t.id < NSLOT) ualb::dollHit(t.id, norm(dir + V3(0, 0.12f, 0)) * clampf(dmg / 22, 0.4f, 6.0f), headHit);
     if (br::over()) return;   // (Pub Dick's BG: the match is decided)
     if (by > 0 && by < NSLOT && fighters[by].bot && shotGun >= 0) { botGunHits++; if (headHit) botHeads++; }   // (5.1.7 tests: how often a bot's hit is the head)
     if (headHit) dmg *= 2;   // a headshot: double
@@ -636,7 +639,7 @@ static void fireGun(Fighter& f, float aimYaw) {
 }
 static void explodeShell(V3 p, int by, bool fake) {
     if (q2Deep(p)) q2::waterBlast(p, 1.0f);   // (6.2)
-    glassBlast(p, BLAST_R); debrisBurst(p, BLAST_R); meadowBlow(p, BLAST_R); warp::ring(p, BLAST_R * 1.3f);   // (6.2; 6.7)
+    glassBlast(p, BLAST_R); debrisBurst(p, BLAST_R); meadowBlow(p, BLAST_R); warp::ring(p, BLAST_R * 1.3f); if (!fake) fellHit(p, by);   // (6.2; 6.7)
     blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; sense::make(p, 100, by, true); float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)
@@ -1586,8 +1589,8 @@ static void footShadows(std::vector<float>& ao) {
         for (int k = 0; k < 6; k++) { V3 q = s.p + V3(cu[k] * s.r, 0, cv[k] * s.r); q.y = W.ground(q.x, q.z, s.p.y + 0.6f) + 0.035f; if (fabsf(q.y - s.p.y) > 0.6f) q.y = s.p.y + 0.035f;
             float d[11] = { q.x, q.y, q.z, cu[k], cv[k], BLOOD.x, BLOOD.y, BLOOD.z, a, 0, 1 }; ao.insert(ao.end(), d, d + 11); }
     }
-    for (auto& f : fighters) { if (!f.on || f.gibbed || br::air(f.id)) continue; float r = f.alive ? 0.55f : 0.95f;
-        for (int k = 0; k < 6; k++) { V3 q = f.pos + V3(cu[k] * r, 0, cv[k] * r); q.y = W.ground(q.x, q.z, f.pos.y + 0.6f) + 0.03f; if (fabsf(q.y - f.pos.y) > 0.6f) q.y = f.pos.y + 0.03f;
+    for (auto& f : fighters) { if (!f.on || f.gibbed || br::air(f.id)) continue; const V3 fp = ualb::doll::where(f.id); float r = f.alive ? 0.55f : 0.95f;
+        for (int k = 0; k < 6; k++) { V3 q = fp + V3(cu[k] * r, 0, cv[k] * r); q.y = W.ground(q.x, q.z, fp.y + 0.6f) + 0.03f; if (fabsf(q.y - fp.y) > 0.6f) q.y = fp.y + 0.03f;
             float d[11] = { q.x, q.y, q.z, cu[k], cv[k], 0.0f, 0.0f, 0.0f, 0.55f, 0, 1 }; ao.insert(ao.end(), d, d + 11); } }
 }
 

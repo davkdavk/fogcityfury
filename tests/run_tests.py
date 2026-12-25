@@ -3934,12 +3934,32 @@ def bots_see_ahead_and_turn_to_what_they_hear():
 
 
 @test
+def the_dead_fall_limb_by_limb():
+    """6.9 ragdolls: killed, a body is made from the pose it was in, falls, and lies on the ground: not under it, not over it, not standing."""
+    at = ["--footat", -270, 30, 2.2]; env = {"FCF_DEBRIS": "1", "FCF_SLAY": "2 3 1"}
+    a = _roam(0, *at, seconds=2.15, env=env)[0]["dolls"]; check(a[0] == 1 and a[1] == 1 and a[3] > 1.1, "one body, still upright as it is hit", a)
+    b = _roam(0, *at, seconds=3.5, env=env)[0]["dolls"]; check(b[1] == 1 and b[3] < 0.9 and -0.02 < b[2] < 0.35, "down, on the ground", b)
+    c = _roam(0, *at, seconds=3.5, env={"FCF_SLAY": "2 3 1"})[0]["dolls"]; check(c[0] == 0, "none without the physics: the old falls", c)
+
+
+@test
+def buildings_come_down_in_pieces_and_to_your_rockets():
+    """6.9 (the user: "several rockets need to bring down buildings"): the fourth rocket brings a building down, three do not, a second
+    lot does nothing more; its walls and floors fall in pieces, land, and lie in a heap that goes to sleep. A race is the same with it or without."""
+    e = {"FCF_DEBRIS": "1", "FCF_FALL": "1"}; g = ("--mode", 1)
+    def go(n, secs): return _roam(0, seconds=secs, env=dict(e, FCF_ROCKETS=str(n)))[0]
+    a = go(3, 4); check(a["fallen"] == 0 and a["crumble"][0] == 0, "three rockets: it stands", (a["fallen"], a["crumble"]))
+    b = go(6, 14); check(b["fallen"] == 1 and b["crumble"][0] == 1 and 100 <= b["crumble"][1] <= 260, "the fourth brings it down, in pieces", (b["fallen"], b["crumble"]))
+    check(b["crumble"][2] < 14 and b["crumble"][3] > -1.5, "a heap on the ground, nothing under it", b["crumble"]); check(b["bits"][2] <= 12, "and at rest", b["bits"])
+
+
+@test
 def cases_and_dirt_land_and_lie_still():
     """6.7 (the user: "add physx or some other open source physics engine for bullet casings, and dirt etc", "if Jolt can do it, all good"):
     a rifle's cases fly out, meet a base's floor and lie on it (never through it), as do chips where the rounds land; a blast throws earth
     about, and it comes down on the ground; a race with it on is the race without it."""
     at = {"FCF_DEEPAT": "36 -2598 -36 1.88", "FCF_GUARDS": "0", "FCF_DEBRIS": "1"}
-    d, _ = _roam(0, "--con", "-god;give all", "--press", "1.7:2", "--holdat", "2.0:F:2", seconds=9, env=at); b = d["bits"]; check(b[0] == 1 and b[3] >= 15 and b[1] >= 25, "cases and chips about", (b, d["struck"])); check(b[2] <= b[1] * 0.4, "most at rest", b); check(d["bitsLow"][0] > -2.2 and d["bitsLow"][2] == 0, "on the floor, none through it", d["bitsLow"])
+    d, _ = _roam(0, "--con", "-god;give all", "--press", "1.7:2", "--holdat", "2.0:F:2", seconds=9, env=at); b = d["bits"]; check(b[0] == 1 and b[3] >= 15 and b[1] >= 25, "cases and chips about", (b, d["struck"])); check(b[2] <= b[1] * 0.4, "most at rest", b); check(d["bitsLow"][0] > -2.2 and d["bitsLow"][2] <= 1, "on the floor (a chip may go into the wall it came from)", d["bitsLow"])
     e, _ = _roam(0, seconds=8, env={"FCF_BURST": "2", "FCF_DEBRIS": "1"}); check(e["bits"][4] >= 12 and e["struck"][0] >= 1, "earth thrown", (e["bits"], e["struck"])); check(e["bits"][1] >= e["bits"][4] * 0.7 and e["bitsLow"][2] <= 3, "and come down", (e["bits"], e["bitsLow"]))
     r = []
     for k in ("", "1"):

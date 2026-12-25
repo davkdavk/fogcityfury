@@ -2,6 +2,16 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.8
+
+- **New grass.** The fields are thick with it now, blade by blade, out to about 120 metres. Wind runs across it in waves, the sun shines
+  through it, and there are wildflowers and seed heads. The hills are greener to match.
+  - It parts round your legs, cars leave flattened tracks, and blasts lay it flat. It stands up again after a while.
+- **Hide in it.** Crouch in the tall grass and bots cannot see you from more than 7 metres. HIDDEN shows on the screen when it works.
+  Standing up or shooting gives you away.
+- GRASS in the video options still sets how thick it grows, for slower cards. The new grass is for Windows and Linux only.
+- **Online:** 6.8 plays with 6.5 to 6.7.
+
 ## What's new in 6.7
 
 - **Real physics for brass and rubble** (Jolt Physics). Every gun throws out its cases. They bounce, ring, roll and pile up, and they
