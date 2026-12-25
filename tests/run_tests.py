@@ -3915,6 +3915,22 @@ def the_base_has_the_rifle_an_eye_and_guards():
 
 
 @test
+def numbers_are_tuned_by_file_console_and_code():
+    """6.6 (the user: "Maybe a config file for the maps etc. Like to be able to tune things. Also cvars", "HJBGOD for God mode and
+    HJBALLSTUFF For all items and god mode"): a config folder's files set the game's numbers and choose the maps, a mistake in one is
+    said and passed over; --set and the console do the same; the codes are typed, one key after another."""
+    B = {"FCF_DEEPSEE": "0"}; d, _ = _roam(0, seconds=6, env=B); check(d["guards"][0] == 4 and d["cheat"][0] == 0 and d["cheat"][6] == 0, "as it comes", (d["guards"], d["cheat"]))
+    with tempfile.TemporaryDirectory() as t:
+        open(os.path.join(t, "a.cfg"), "w").write("bunker_guards 7   // a remark\nnonsense 4\nfoot_run abc\n"); open(os.path.join(t, "maps.cfg"), "w").write("bunkers hilltop grind\n")
+        e, err = _roam(0, "--config", t, seconds=6, env=B); check(e["guards"][0] == 7 and e["guards"][4] != d["guards"][4], "seven guards, on another map", (e["guards"], d["guards"])); check("nonsense" in err and "not a number: abc" in err, "its mistakes are said", err[-300:])
+    f, _ = _roam(0, "--set", "bunker_guards", 9, seconds=6, env=B); check(f["guards"][0] == 9, "--set", f["guards"])
+    c = sim("--track", 0, "--state", 3, "--mode", 1, "--onfoot", "--con", "-god;give all;foot_run 9", seconds=3)["cheat"]; check(c[0] == 1 and c[1] > 0 and c[3] == 20 and c[6] == 1, "the console", c)
+    keys = lambda w: [x for k, ch in enumerate(w) for x in ("--press", "%.2f:%s" % (1 + k * 0.05, ch))]
+    c = sim("--track", 0, "--state", 3, "--mode", 1, "--onfoot", *keys("HJBGOD"), seconds=3)["cheat"]; check(c[0] == 1 and c[1] == 0, "HJBGOD", c)
+    c = sim("--track", 0, "--state", 3, "--mode", 1, "--onfoot", *keys("HJBALLSTUFF"), seconds=3)["cheat"]; check(c[0] == 1 and c[1] > 0 and c[4] == 100, "HJBALLSTUFF", c)
+
+
+@test
 def duos_is_the_last_team_standing():
     """6.5 (the user: "Duos mode as well"): the battle royale in teams of two. Your partner stays by you, a whole match ends with one
     team, and both of a team have the one place."""

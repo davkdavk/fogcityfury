@@ -47,3 +47,5 @@ __pycache__/
 /build/
 /fogcityfury-dev
 /island
+# 6.6 the folder the game makes beside itself
+/config/

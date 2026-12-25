@@ -14,7 +14,7 @@ struct GunFeel { float bloomAdd, bloomBack, climb, side, falloff, fallMin; };
 static const GunFeel FEEL[NGUNS] = { { 0, 5, 0, 0, 99, 1 }, { 0.22f, 3.0f, 0.020f, 0.006f, 30, 0.7f }, { 0.12f, 2.6f, 0.014f, 0.007f, 70, 0.8f },   /* (2.9.9.30 the AK: each round climbs a little and wanders, so a long burst walks up) */
                                  { 0.10f, 2.6f, 0.012f, 0.009f, 18, 0.55f }, { 0.45f, 2.0f, 0.060f, 0.012f, 9, 0.35f }, { 0.3f, 2, 0.05f, 0, 99, 1 },
                                  { 0.60f, 1.5f, 0.090f, 0.004f, 240, 1.0f } };   // (2.9.9.29 the sniper: a big kick, full damage all the way)
-static const GunSpec GUNS[NGUNS] = {
+static GunSpec GUNS[NGUNS] = {   // (6.6 not const: tune.h)
     { "FISTS",    0.45f,  14, 1.9f, 0,     1,  0,  0, 0.6f,   3 },
     { "PISTOL",   0.30f,  15, 60, 0.012f, 1,  0,  1, 0.5f,  34 },
     { "RIFLE",    0.10f,  12, 90, 0.006f, 1, 60,  2, 0.35f,  9 },   // 2.9.9.30 the AK: automatic, about 600 a minute; less a round (it was 30, every 0.42 s)

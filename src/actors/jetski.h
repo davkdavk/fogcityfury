@@ -713,7 +713,7 @@ static void step(float dt) {
         int n = (int)course::c.size(); V3 tg = course::c[(course::near + 14) % n]; float want = atan2f(tg.x - pos.x, tg.z - pos.z);
         in = Input(); if (course::running) { in.gas = 1; in.steer = clampf(wrapPi(want - yaw) * 2.5f, -1, 1); }
         if (inAir) { const float w = 6, a = hull::AIR_LEAN; in.lean = cliLeanAir <= 1 ? cliLeanAir : clampf(((pitch - waterPitch()) * w * w + pitchRate * 2 * w + hull::AIR_NOSE) / a, -1, 1); } }   // (3.6.10.32 in the air: its nose to the water's slope below, for a flat landing; --jetlean F: held at F)
-    if (riding && pad) { const Uint8* k = SDL_GetKeyboardState(nullptr); auto key = [&](int sc) { if (!sc) return false; for (int h : heldKeys) if (h == sc) return true; return k[sc] != 0; };
+    if (riding && pad) { const Uint8* k = con::keys(); auto key = [&](int sc) { if (!sc) return false; for (int h : heldKeys) if (h == sc) return true; return k[sc] != 0; };
         in.nitro = key(binds[B_NITRO][0]) || key(binds[B_NITRO][1]) || plat::padButton(pad, plat::BT_A); }   // (3.6.10.33 on a pad A boosts: RB fires the gun)
     if (gunOut() && footAdsNow) { in.steer = 0; in.gas = 0; in.nitro = false; in.lean = 0; }   // (3.6.10.33 both hands on the gun: nothing on the bars, it coasts)
     float prevAlong = course::shown && !course::c.empty() ? course::along(course::near) : 0;

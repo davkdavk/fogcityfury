@@ -379,7 +379,7 @@ static Input autoInput(const Car& c) {
 
 static float padGas = 0, padBrake = 0, cliPedal = -1;   // cliPedal: --pedal K (tests)   // the triggers as last read (0..1 after the curve): the HUD's pedal bars, the 360 log
 static Input readInput() {
-    Input in; const Uint8* k = SDL_GetKeyboardState(nullptr);   // keyboard: still SDL (step 2)
+    Input in; const Uint8* k = con::keys();   // keyboard: still SDL (step 2)
     auto key = [&](int sc) { if (!sc) return false; for (int h : heldKeys) if (h == sc) return true; return k[sc] != 0; };   // heldKeys: --hold (tests)
     auto dn = [&](int b) { return key(binds[b][0]) || key(binds[b][1]) || touchHolds(b); };   // bindings: see the controls screen
     if (dn(B_LEFT)) in.steer += 1; if (dn(B_RIGHT)) in.steer -= 1; if (dn(B_GAS)) in.gas = 1; if (dn(B_BRAKE)) in.brake = 1; in.hb = dn(B_HB); in.nitro = dn(B_NITRO); in.fire = dn(B_FIRE);

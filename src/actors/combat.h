@@ -537,6 +537,7 @@ static void shieldPop(Car& c) {   // the shield breaks, taking the hit
             spawn(c.pos + V3(0, 0.8f, 0) + d * 2.4f, c.vel + d * 9, 0.5f, 0.24f, 0, V3(0.6f, 2.4f, 4), 1, 1, 0); } }
 }
 static void explode(Car& c) {
+    if (&c == &player && godOn()) { c.hp = 100; return; }   // (6.6)
     if ((&c == &player || (c.pos.x - player.pos.x) * (c.pos.x - player.pos.x) + (c.pos.z - player.pos.z) * (c.pos.z - player.pos.z) < 3600) && !me.on && crashCam <= 0) { crashCam = 1.0f; crashAt = c.pos; crashCams++;   // (3.6.10.60 seen from the side for a beat)
         V3 v = len(c.vel) > 1 ? norm(V3(c.vel.x, 0, c.vel.z)) : V3(sinf(c.yaw), 0, cosf(c.yaw)); V3 sd(v.z, 0, -v.x); crashSide = dot(sd, player.pos - c.pos) > 0 ? 1.0f : -1.0f; }
     tm.wrecks++; c.dead = true; c.sunk = false; c.deadT = 1.7f; blast(c.pos + V3(0, 0.8f, 0), c.vel, 1); placedSfx((rand() & 1) ? gsfx::S_GLASS : gsfx::S_GLASS2, c.pos + V3(0, 1.0f, 0), 1.0f); leaveWreck(c);   /* (5.8.3 its windows going) */ c.vel = V3(); c.vf = 0; slowT = 0.5f;
@@ -556,7 +557,7 @@ static float carTopK() { return 1 - 0.30f * carWear(); }     // top speed: down 
 static float carAccK() { return 1 - 0.40f * carWear(); }     // pick-up: down to 60%
 static int dmgKindNow = 0; static std::vector<float> g_trouble;   // (4.2 the track audit: what hurt the car (1 a wall, 2 a car, 3 a gun, 0 the rest), where along the lap, how much: 3 floats each)
 static void damageCar(float d) {
-    if (!carDamageOn() || player.dead || me.on || d <= 0 || player.shield > 0) return;
+    if (godOn() || !carDamageOn() || player.dead || me.on || d <= 0 || player.shield > 0) return;
     if (g_trouble.size() < 600) { int br = -1; g_trouble.insert(g_trouble.end(), { W.loopPos(player.pos.x, player.pos.z, player.pos.y, &br), (float)dmgKindNow, d }); }
     d *= carDmgK; player.hp -= d; carDmgTaken += d; carPerfMin = std::min(carPerfMin, carTopK());
     if (player.hp <= 0) { player.hp = 0; carDmgWrecks++; explode(player); }   // (respawn() brings it back whole)

@@ -904,7 +904,7 @@ static void render(int fbw, int fbh) {
     pPost.f1("uThermal", kit::thermalView && (kit::cliHeat || me.on && me.alive) ? kit::thermalK : 0.0f); { V3 hc = kit::heatCentre(); pPost.v3("uHeat", V3(hc.x, hc.y, kit::heatR())); } { const float d = kit::VM_EYE + 0.0215f, s = P.m[5] * 0.5f / d; pPost.f1("uIRK", haveDep ? kit::irK : 0.0f); pPost.f1("uAmbT", kit::ambT); pPost.f1("uSeaOn", W.space ? 0.0f : 1.0f); pPost.f1("uSeaY", seaY(eye.x, eye.z, T, W.seaAmp(eye.x, eye.z))); pPost.v4("uIRApex", kit::irApex.x, kit::irApex.y, kit::irApex.z, kit::IR_RANGE); pPost.v4("uIRDir", kit::irDir.x, kit::irDir.y, kit::irDir.z, kit::IR_COS); pPost.f1("uHoloK", kit::holoK); pPost.v4("uHolo", 0.5f, 0.5f, kit::HOLO_HW * s, kit::HOLO_HH * s); }   // (5.7.2 the window of the holo at your eye, from the projection: its glass at the front of the hood)   // (5.7.0 the IR scope's heat)
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
-    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
+    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); con::draw(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
     gfx::gpuMark("end");
 }
 

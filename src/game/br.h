@@ -27,8 +27,9 @@ static const int PLAYERS_DEF = 16;   // the 360: fewer bots, for its CPU
 static const int PLAYERS_DEF = NSLOT;
 #endif
 static int players = PLAYERS_DEF;   // you and the bots (--brplayers N)
-static const float PLANE_V = 64, FALL_V = 46, DIVE_V = 64, FALL_H = 26, CHUTE_V = 6.0f, CHUTE_DIVE = 9.0f, CHUTE_H = 12, CHUTE_AUTO = 95, CHUTE_MIN = 22;
-static const float SIGHT = 75;   // how far a bot looks for someone to fight
+static const float PLANE_V = 64; static float& FALL_V = cv::f("br_fall", 46, 5, 200, "metres a second, falling"); static float& DIVE_V = cv::f("br_dive", 64, 5, 300, "metres a second, diving"); static float& FALL_H = cv::f("br_fall_steer", 26, 0, 200, "metres a second across, falling"); static float& CHUTE_V = cv::f("br_chute", 6, 0.5f, 60, "metres a second down, under a canopy"); static float& CHUTE_DIVE = cv::f("br_chute_dive", 9, 0.5f, 90, "and pushing forward"); static float& CHUTE_H = cv::f("br_chute_steer", 12, 0, 100, "metres a second across, under a canopy"); static const float CHUTE_AUTO = 95, CHUTE_MIN = 22;
+static float& BR_NIGHT = cv::f("br_night", 75, 0, 100, "how many matches in a hundred are at night");
+static float& SIGHT = cv::f("bot_sight", 75, 5, 400, "how far a battle royale bot looks for a fight, metres");   // how far a bot looks for someone to fight
 static const char* NAMES[NSLOT] = { "YOU", "BAZZA", "SHAZZA", "KEVO", "DAZZA", "TRACE", "MICK", "BRUCE", "SHEILA", "WAZZA", "GAZZA", "STEVO", "JONNO",
                                     "THOMMO", "ROBBO", "NUGGET", "SKIP", "DIGGER", "CHOOK", "SPUD", "MACCA", "HAZZA", "TOFFY", "FITZY", "COOPS",
                                     "MATTO", "DUSTY", "CURLY", "DUKESY", "SMITHY", "JACKO", "MOZZA", "BROWNY", "LACHIE", "BAZZER", "TEZZA", "LEGGO", "NIPPER",
@@ -64,7 +65,7 @@ static std::vector<Feed> feed;
 static int mode = 0;   // 0 the battle royale, 1 domination
 static int stashFloat = 0;   // (5.4.1 tests: roof stashes with no floor under them)
 static int botDrives = 0; static float botDriven = 0; static int carHits = 0, carReverses = 0, carBails = 0, carArrived = 0; static float carDriveT = 0;   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went. 5.4.1 frames a bot's car hit something, times it backed out, got out stuck, got out there, seconds driven)   // (5.0 bots that got in a car: tests. 5.0.5 botDriven: metres their cars went)
-static const int DOM_WIN = 300; static const float DOM_BACK = 6, CAP_R = 12, CAP_TIME = 15, SCORE_EVERY = 4, DOM_R = 240;   // (a flag from theirs to yours: 15 s, down then up; a point a flag every 4 s; the ring's radius)
+static int& DOM_WIN = cv::i("dom_score", 300, 10, 5000, "the score that wins domination"); static float& DOM_BACK = cv::f("dom_back", 6, 0, 60, "seconds before you are back in"); static const float CAP_R = 12, CAP_TIME = 15, SCORE_EVERY = 4, DOM_R = 240;   // (a flag from theirs to yours: 15 s, down then up; a point a flag every 4 s; the ring's radius)
 struct Flag { V3 p; int owner = -1; float prog = 0; };   // prog: -1 (RED's) .. 1 (BLUE's)
 static Flag flags[3]; static int score[2] = {}, domWinner = -1, domCaps = 0, domBacks = 0; static float scoreT = 0, backAt[NSLOT];
 static int team(int i) { return i & 1; }
@@ -79,7 +80,7 @@ static int mateOf(int i) { const int m = i ^ 1; return on && duos && i >= 0 && m
 static bool ally(int a, int b) { if (!on || a < 0 || b < 0 || a >= NSLOT || b >= NSLOT || a == b) return false; return mode == 1 ? team(a) == team(b) : duos && (a ^ 1) == b; }
 struct Phase { float wait, shrink, r, dmg; };   // seconds before the fog moves, seconds it takes, the radius it closes to, health lost each half second in it
 // (1.1: the waits and closes four fifths of 1.0's, for Fog City Fury 3.6's automatic AK, grenades and quicker feet: fights end sooner, so the fog moves sooner)
-static const Phase PHASES[] = { { 210, 80, 560, 1 }, { 100, 60, 330, 2 }, { 58, 44, 190, 3 }, { 36, 32, 105, 5 }, { 26, 25, 50, 8 }, { 24, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (6.2 the user: "the rounds are too short and theres not enough exploration time": 12 minutes to the last ring, not 9; the time is before the first two)   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
+static Phase PHASES[] = { { 210, 80, 560, 1 }, { 100, 60, 330, 2 }, { 58, 44, 190, 3 }, { 36, 32, 105, 5 }, { 26, 25, 50, 8 }, { 24, 23, 18, 11 }, { 18, 29, 0, 15 } };   // (6.2 the user: "the rounds are too short and theres not enough exploration time": 12 minutes to the last ring, not 9; the time is before the first two)   // (5.8.3 the user: "put slightly more time on the rings": each wait and shrink a fifth longer)
 static const int NPHASE = sizeof(PHASES) / sizeof(PHASES[0]);
 
 static int stage = S_OFF, phase = 0, track = 0, winner = -1, supplies = 0, cratesOpened = 0, fogDeaths = 0, landedN = 0, waterSaves = 0;
@@ -934,7 +935,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     loadTrack(track);   // (builds the world if it is a new one; setupCars: everything reset, footReset among it)
     { float u = wx >= 0 ? 0.0f : grng.f(); weather = wx >= 0 ? wx % NWX : u < 0.15f ? W_CLEAR : u < 0.45f ? W_RAIN : u < 0.75f ? W_FOG : W_STORM; } settleWeather();   // (5.8.3 the user: "rain/fog/stormy and occasionally clear")
     { uint32_t h = net ? netSeed * 2654435761u : grng.s ^ 0x9E3779B9u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;   // (5.7.2 night: from the seed online, so everyone has it; offline without taking a number from grng)
-      night = cliNight >= 0 ? cliNight == 1 : h % 4 != 0;   // (5.8.3 the user: "make night BR 75 likelyhood")
+      night = cliNight >= 0 ? cliNight == 1 : (float)(h % 100) < BR_NIGHT;   // (5.8.3 the user: "make night BR 75 likelyhood")
       skyBack(); if (night) skyNight(track); wxTurns = 0; wxNextT = 90 + (float)(h >> 8 & 63); }
     raceT = 0; countdown = 0; introT = 0; timeUp = false; wrongT = 0; sayClear(); state = RACE; mech::on = false;
     for (auto& a : ai) { a.dead = true; a.deadT = 1e9f; }   // (no racers: an island of people)

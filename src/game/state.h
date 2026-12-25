@@ -97,3 +97,9 @@ static bool champOn = false, champDone = false, cliChamp = false; static int cha
 static const int CHAMP_COURSE[4] = { 0, 1, 2, 0 };   // (5.0 the road, gravel, the rally, the road)
 static const int CHAMP_TRACK[4] = { 0, 1, 2, 3 }, CHAMP_LAPS[4] = { 1, 2, 2, 3 }, CHAMP_PTS[10] = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 static bool rampage = false, showdownOn = false;
+
+namespace con { static bool open = false;   // 6.6 the console is down (console.h): the keys are its own
+static const Uint8* keys() { static const Uint8 none[512] = {}; return open ? none : SDL_GetKeyboardState(nullptr); } }
+static bool god = false; static bool godOn() { return god && !cv::online_; }   // 6.6 HJBGOD (console.h)
+static float& gameSpeed = cv::f("game_speed", 1, 0.05f, 4, "how fast time goes, offline");
+static void con_runCli();   // (console.h)

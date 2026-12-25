@@ -26,7 +26,7 @@ static int kerbHops = 0, givenUp = 0, gapJumps = 0, escapes = 0;   // (givenUp, 
    // (5.8.3 tests: kerbs jumped by bots)
 static int duels = 0, redeploys = 0, outs = 0, pathed = 0, straight = 0, unreachable = 0;   // (tests; pathed / straight: bot steps the way was found on the mesh / not)
 static uint8_t lastG[net::BR_MAX] = {}; static int laidDuel = 0;   // (online: each place's gauntlet as the server said last; the duels whose guns are laid)
-static const float COUNT = 3, DUEL_MAX = 90, SUDDEN = 45; static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
+static const float COUNT = 3; static float& DUEL_MAX = cv::f("gauntlet_most", 90, 10, 900, "seconds a duel can last"); static float& SUDDEN = cv::f("gauntlet_sudden", 45, 5, 900, "seconds before sudden death"); static bool sudden = false;   // (5.0 no one hurt by SUDDEN: both set down face to face, pistols; at DUEL_MAX the one with less health is out, level: both)
 static int cliNow = 0, cliMap = -1; static void setCli(int n) { cliNow = n; } static void setMap(int n) { cliMap = n; }   // (--gauntletmap N: that map, of them sorted by name)   // (--gauntlet N, tests and shots: you straight in at the start; 2: a bot too, a duel)
 static bool closed = false; static int closedAtPhase = -1, refused = 0;   // 5.8.1 (the user: "gauntlet has to close on second to last phase"): shut when the zone's second-to-last phase begins (refused: downed after, out as usual)
 static bool queued(int i) { return std::find(wq.begin(), wq.end(), i) != wq.end(); }
@@ -47,7 +47,7 @@ static void findMaps() {
     { std::string h = savePath(); size_t s = h.find_last_of("/\\"); if (s != std::string::npos) {   // (and gauntlet beside your tracks: the one place a phone has)
         homes.push_back(h.substr(0, s + 1) + (h.find("/.fogcityfury.sav") != std::string::npos ? ".fogcityfury/" : h.find("\\fogcityfury.sav") != std::string::npos ? "fogcityfury\\" : "")); } }
     auto same = [](const std::vector<uint8_t>& b, const uint8_t* d, size_t n) { return b.size() == n && !memcmp(b.data(), d, n); };
-    for (const auto& h : homes) for (const char* sub : { "gauntlet", "Gauntlet", "" }) {   // ("": beside the game itself, a duel map only: a Quake 2 level left there is not one)
+    for (const auto& h : homes) for (const char* sub : { "gauntlet", "Gauntlet", "maps", "" }) {   // ("": beside the game itself, a duel map only: a Quake 2 level left there is not one)
         if (!*sub && &h == &homes.back() && homes.size() > 1) continue;
         const std::string d = h + sub; DIR* dp = opendir(d.empty() ? "." : d.c_str()); if (!dp) continue; std::vector<std::string> here;
         while (dirent* e = readdir(dp)) { std::string n = e->d_name; if (n.size() > 4 && lower(n.substr(n.size() - 4)) == ".bsp") here.push_back(n); }
@@ -93,7 +93,7 @@ static void begin() {
     closed = false; closedAtPhase = -1; refused = 0;
     for (bool& u : used) u = false; for (auto& g : lastG) g = 0; laidDuel = 0; pathed = straight = unreachable = 0; wq.clear(); turns = maxQ = 0; qWatch = false; duel[0] = duel[1] = -1; countT = duelT = 0; duels = redeploys = outs = 0; ready = false;
     looked = false; findMaps(); if (maps.empty()) return;   // (5.8.7 looked for again each match: one put in the folder since is found)
-    { const int n = br::net ? nBuiltIn : (int)maps.size(); mapNo = (int)(grng.f() * n) % n; }   // (6.0 online one everyone has: folders differ, and the players of a duel must be in the same map)
+    { const int n = br::net ? nBuiltIn : (int)maps.size(); mapNo = (int)(grng.f() * n) % n; mapcfg::read(); if (!br::net && !mapcfg::duels.empty()) { std::vector<int> ok; for (int i = 0; i < n; i++) { std::string b = maps[i]; const size_t c = b.find_last_of("/\\"); if (c != std::string::npos) b = b.substr(c + 1); if (b.compare(0, 11, "(built in) ") == 0) b = b.substr(11); for (const auto& d : mapcfg::duels) if (mapcfg::low(b) == d) { ok.push_back(i); break; } } if (!ok.empty()) mapNo = ok[mapNo % ok.size()]; } }   // (6.6 maps.cfg's own list)   // (6.0 online one everyone has: folders differ, and the players of a duel must be in the same map)
     { const int c = br::net ? -1 : chosen(); if (c >= 0) mapNo = c; } if (cliMap >= 0) mapNo = cliMap % (int)maps.size();
     if (q2::dir.empty() && !getenv("FCF_Q2")) q2::dir = "gauntlet";   // (no Quake 2: the loader finds no textures there and makes stand-ins)
     q2::mapName = maps[mapNo]; q2::mapGiven = true; q2::loaded = false; q2::load();

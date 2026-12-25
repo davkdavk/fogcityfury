@@ -8,7 +8,7 @@
 // its fists, the others shoot. They never leave the base, and stand still while you are out of it.
 #pragma once
 namespace guard {
-static const int POSTED = 4, MOST = 7; static const float SEE_R = 24, REST = 120;   // (how many stand there; the most at once; how far one sees; seconds before the dead are replaced, and only while you are out)
+static int& POSTED = cv::i("bunker_guards", 4, 0, 20, "mini Wardens standing guard over the rifle"); static int& MOST = cv::i("bunker_most", 7, 0, 24, "the most there at once, with those the alarm brings"); static int& ALARM = cv::i("bunker_alarm", 3, 0, 20, "how many an alarm brings"); static float& SEE_R = cv::f("bunker_sight", 24, 1, 100, "how far a guard sees you, metres"); static float& REST = cv::f("bunker_rest", 120, 1, 3600, "seconds you must be away before the dead are replaced");   // (how many stand there; the most at once; how far one sees; seconds before the dead are replaced, and only while you are out)
 static std::vector<V3> spots, doorsIn; static V3 prize; static bool set = false; static float emptyT = 0, navMs = 0; static int called = 0, woken = 0, shotsN = 0; static bool cliOff = false;
 static bool awake[NSLOT] = {}; static float lookT[NSLOT] = {}, lookY[NSLOT] = {}, seenT[NSLOT] = {};
 static bool one(const Fighter& f) { return f.on && f.mini && q2Deep(f.pos); }
@@ -39,7 +39,7 @@ static void step(float dt) {
 namespace eyes { static int alarm(V3 from) {   // every guard after you; three more come running in from places you can't see
     using namespace guard; int n = 0; for (int i = 1; i < NSLOT; i++) if (one(fighters[i])) rouse(i); std::vector<V3> s; const V3 at = me.pos + V3(0, 1.4f, 0);
     for (const V3& p : spots) { const float d = len(p - me.pos); if (d > 9 && !canSee(at, p + V3(0, 1.2f, 0), false) && !canSee(at, p + V3(0, 0.3f, 0), false)) s.push_back(p); } std::sort(s.begin(), s.end(), [](V3 a, V3 b) { return len(a - me.pos) < len(b - me.pos); });
-    for (const V3& p : s) { if (n >= 3 || guard::alive() >= MOST) break; if (!miniNear(p + V3(0, 1, 0), 1.5f)) n += put(p, true); } called += n; (void)from; return n; } }
+    for (const V3& p : s) { if (n >= ALARM || guard::alive() >= MOST) break; if (!miniNear(p + V3(0, 1, 0), 1.5f)) n += put(p, true); } called += n; (void)from; return n; } }
 namespace mini { static FootIn baseThink(Fighter& f, float dt) {
     using namespace guard; FootIn in; const int k = f.id; f.target = -1; if (!me.on || !q2In || !me.alive) { f.wantMove = false; return in; }
     const V3 eye = f.pos + V3(0, 1.4f, 0), to = me.pos - f.pos; const float d = len(to), flat = flatDist(f.pos, me.pos); const bool see = d < 60 && canSee(eye, me.pos + V3(0, me.crouchK > 0.5f ? 0.8f : 1.2f, 0), false);

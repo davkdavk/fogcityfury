@@ -27,6 +27,9 @@
 #endif
 #include <ctime>   // (3.7.6 the captures' time stamps: the Windows cross-compiler has them nowhere else)
 #include "base/base.h"
+#include "base/cvar.h"   // 6.6 the numbers you can tune, and the files they are in
+#include "engine/mapcfg.h"   // 6.6 which map is where
+static std::vector<std::pair<std::string, float>> cliSet; static std::string cliConfig;   // (6.6 --set, --config)
 #include "base/shaders.h"
 #include "base/detail.h"   // how fine the picture is made: LEAN or HIGH
 #include "engine/world.h"
@@ -164,6 +167,8 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 // screen, saves this frame's picture and a text file: the command line that draws it again (track, mode, weather, ray
 // tracing, detail, the camera's place and aim, the size) and the whole report
 static V3 capEye, capTgt; static bool capWant = false; static int capFingers = 0, capsMade = 0;
+#include "game/tune.h"   // 6.6 the guns and the rings as tunables
+#include "game/console.h"   // 6.6 the console
 #include "game/hud.h"   // the 2D layer and the frame: map, logo, HUD and menus drawn, render()
 #include "game/input.h"   // menus and input: keys, touch, the --sim JSON report and dump, scripted test input, boot colours, branch scans
 #include "game/capture.h"   // F12: a frame saved with all it takes to draw it again; and the cars' meshes built
@@ -430,6 +435,9 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--norefr") wsim::cliNoRefr = true;   // (3.6.10.13 the sea without its refraction and fish)
         else if (a == "--nowsim") wsim::cliOff = true;   // (3.6.10.3 the sea without the simulated ripples and tessellation, to compare)
         else if (a == "--eyeshots") eyes::cliShots = atoi(argv[++i]);
+        else if (a == "--set" && i + 2 < argc) { const char* n = argv[++i]; if (!cv::set(n, (float)atof(argv[++i]))) fprintf(stderr, "--set: nothing is called %s\n", n); cliSet.push_back({ n, (float)atof(argv[i]) }); }   // (6.6 a tunable, for this run)
+        else if (a == "--con" && i + 1 < argc) con::cli = argv[++i];   // (6.6 tests: a second in, the console opened and these run, ; between them; a - first: run and not opened)
+        else if (a == "--config" && i + 1 < argc) cliConfig = argv[++i];
         else if (a == "--noeyes") eyes::cliOff = true;
         else if (a == "--groundat" && i + 2 < argc) { cliGroundAt.push_back((float)atof(argv[i + 1])); cliGroundAt.push_back((float)atof(argv[i + 2])); i += 2; }   // (3.6.10.66 tests: the ground's height at x z, reported)
         else if (a == "--rtview" && i + 1 < argc) rtView = atoi(argv[++i]);   // (3.6.10.73 debug: 1 the sun's visibility, traced or the shadow map's; 2 the traced occlusion)
@@ -458,6 +466,9 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--help") { printf("fogcityfury [--fullscreen] [--size W H]\n"); return 0; }
     }
     radio::init();   // (music/radio.txt: a station, unless --radio gave one)
+    {   // 6.6 the numbers' files: config beside the game, or beside your saves (a phone, or a folder it may not write in)
+        std::vector<std::string> d; if (!cliConfig.empty()) d.push_back(cliConfig); else if (!noSave) { d.push_back("config"); if (char* b = SDL_GetBasePath()) { d.push_back(std::string(b) + "config"); SDL_free(b); } const std::string p = savePath(); const size_t c = p.find_last_of("/\\"); d.push_back(p.substr(0, c + 1) + "fogcityfury-config"); }
+        if (!d.empty()) { cv::start(d, cliConfig.empty()); mapcfg::make(); } for (const auto& q : cliSet) cv::set(q.first, q.second); }
     loadCfg(); applyAudio();   // key bindings and video settings; command-line flags win for this run without being saved
 #ifdef FCF_GFX_XSDK
     xsdk_log_write("boot: loadCfg complete");
@@ -802,6 +813,7 @@ int main(int argc, char** argv) { interior::init();
         plat::pollEvents(evs);
         for (const plat::Event& e : evs) {
             if (e.type == plat::EV_QUIT) quit = true;
+            if (con::event(e)) continue;   // (6.6)
             if (logoT >= 0 && (e.type == plat::EV_KEY_DOWN || e.type == plat::EV_PAD_DOWN || e.type == plat::EV_FINGER_DOWN || e.type == plat::EV_MOUSE_DOWN)) { logoT = -1; continue; }   // skip the logo
             if (e.type == plat::EV_KEY_DOWN && !e.repeat) {
                 if (!padOnly) padUI = false; handleKey(e.key, e.scancode);
@@ -915,7 +927,7 @@ int main(int argc, char** argv) { interior::init();
 #ifdef FCF_EDITOR
         if (onTape) evx::tape::frameStep(dt); else
 #endif
-        update(dt); int fw, fh;
+        if (!con::open || netRace || nc.on || br::net) update(cv::online_ ? dt : dt * gameSpeed); quit = quit || con::wantQuit; int fw, fh;   // (6.6 offline the game waits for the console)
 #ifdef FCF_GFX_XSDK
         uint64_t updateTicks = plat::ticks() - updateBegin;
         uint64_t drawBegin = plat::ticks(), drawRenderTicks = 0;

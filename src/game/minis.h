@@ -7,10 +7,10 @@
 static bool netRoamNearest(V3 from, int& id, V3& pos, bool& onFoot); static V3 netRoamAnchor();   // (netroam.h) online roam: other players
 static bool objNeedWardens();   // (3.6.10.48 objectives.h)
 namespace mini {
-static const int MAXN = 3;                                     // at most this many about at once
+static int& MAXN = cv::i("mini_most", 3, 0, 24, "the most mini Wardens near you on an island");                                     // at most this many about at once
 static const float JET_CD = 12;                                // a jetpack burst, then this long to recharge
-static const float FIRST = 25, GAP_MIN = 45, GAP_MAX = 80;     // seconds to the first landing, then between landings: a group of three each time
-static const int GROUP = 3;
+static float& FIRST = cv::f("mini_first", 25, 0, 3600, "seconds to the first landing in free roam"); static float& GAP_MIN = cv::f("mini_gap_least", 45, 1, 3600, "seconds between landings, at least"); static float& GAP_MAX = cv::f("mini_gap_most", 80, 1, 3600, "seconds between landings, at most");     // seconds to the first landing, then between landings: a group of three each time
+static int& GROUP = cv::i("mini_group", 3, 1, 12, "how many land together");
 struct Perk { int need; const char* name; const char* what; };
 static const int NPERK = 8;
 static const Perk PERKS[NPERK] = {

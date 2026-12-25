@@ -802,6 +802,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"skinRestErr\":%.5f,", skin::restErr());
     fprintf(o, "\"skinOn\":%d,", (int)skin::on);
     fprintf(o, "\"eyesMade\":%d,", eyes::made);
+    fprintf(o, "\"cheat\":[%d,%d,%d,%d,%.0f,%d,%d],", (int)godOn(), me.ammo[G_SNIPER], roamAmmo[G_SNIPER], me.nades, me.armour, me.bag, cv::changed());   // (6.6)
     fprintf(o, "\"eyesNow\":%d,", (int)eyes::eyes.size());
     fprintf(o, "\"eye0\":[%.1f,%.1f,%.1f],", eyes::eyes.empty() ? 0.0f : eyes::eyes[0].p.x, eyes::eyes.empty() ? 0.0f : eyes::eyes[0].p.y, eyes::eyes.empty() ? 0.0f : eyes::eyes[0].p.z);
     fprintf(o, "\"eyesPopped\":%d,", eyes::popped);
@@ -1102,6 +1103,7 @@ static bool typeCode(SDL_Keycode k) {   // true: the key was part of a code (two
     return false;
 }
 static void handleKey(SDL_Keycode k, int sc) {
+    if (cheat::key(k)) return;   // (6.6)
     if (k == SDLK_AC_BACK) k = SDLK_ESCAPE;   // Android's back button
     if (state == TITLE && typeCode(k)) return;
     if (k == SDLK_F11) { vidFull = !vidFull; applyVideo(); saveCfg(); return; }

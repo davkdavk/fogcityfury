@@ -19,6 +19,8 @@ static void update(float dt) {
     secret::step(dt);
     rippleWakes();
     T += dt; frameNo++;
+    con_runCli();
+    cv::online(netRace || nc.on || br::net); if (!noSave && !g_noGL && cv::watch(plat::nowSec())) {}   // (6.6 online everyone's numbers are the same; and the files, if you have saved one)
     if (g_noGL && getenv("FCF_FEETTEST")) for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || (!q2Deep(f.pos) && !getenv("FCF_FEETALL"))) continue; float b, a; ualb::feetDepth(f, drawPose(f), b, a); feetN++; if (b > 0.05f) feetDeepB++; if (a > 0.05f) feetDeepA++; feetMaxA = std::max(feetMaxA, a); }   // (5.1.9 tests: feet under a Quake 2 level's floor, drawn without and with the plant)
     if (g_noGL && br::on && getenv("FCF_SWIMTEST")) { Fighter& b = fighters[1]; static bool put = false;   // 5.4.0 tests: once you and bot 1 are down, 1: you out in the sea and the bot on the beach behind you; 2: the bot out in the sea alone
       if (!put && me.alive && b.on && b.alive && b.bot && !br::air(0) && !br::air(1) && !me.air && !b.air) { put = true; const bool chase = atoi(getenv("FCF_SWIMTEST")) == 1;

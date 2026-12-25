@@ -44,6 +44,7 @@ static bool camOn() { return camT >= 0; }
 static float cliAt = -1; static bool cliMe = false;   // (tests: --killchest S: S seconds in, you light the chest of the nearest one standing; --chestme S: they light yours)
 static void letGo() { camT = -1; camWho = -1; slowOn = false; slowLeft = 0; }
 static void ignite(Fighter& t, int by) {
+    if (&t == &me && godOn()) return;
     t.burnT = 0; t.burnBy = by; t.burnC = (uint8_t)((by < 0 ? 1 : by) % 8); lit++; t.combat = 1; const bool you = mine(t), yours = by == 0 && !shdSpectate;
     sfx(t.pos, 140, BURN, 0.55f, 0, 420); sfx(t.pos, 900, BURN, 0.22f, 2, 1500); spawn(heart(t), V3(), 0.25f, 0.6f, 1.5f, COL[t.burnC] * 5.0f, 1, 1, 0);
     if (!you && !yours) return; const bool slow = !online() && (cliBurn > 1 || gore::rr(0, 1) < (you ? 0.5f : 0.35f));
