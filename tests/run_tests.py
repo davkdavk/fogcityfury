@@ -3843,6 +3843,18 @@ def the_editor_makes_a_track_you_can_race():
 
 
 @test
+def tall_grass_hides_you_crouching():
+    """6.8 (the user, with a picture of a windy green hillside: "Could we do grass like this ?"): crouched in the tall grass you are hidden;
+    standing, in short grass, or just after a shot you are not. The battle royale's bots go by it, and hide from each other by it."""
+    def at(x, z, *a, **k): return _roam(0, "--footat", x, z, 0.6, *a, seconds=k.get("s", 4))[0]["meadow"]
+    tall = at(-260, 40, "--holdat", "0.5:C:9"); check(tall[0] > 0.8 and tall[1] == 1, "crouched in the tall grass: hidden", tall)
+    up = at(-260, 40); check(up[0] > 0.8 and up[1] == 0, "standing: seen", up)
+    shot = at(-260, 40, "--con", "-god;give all", "--holdat", "0.5:C:9", "--holdat", "3:F:0.3"); check(shot[1] == 0, "a shot gives you away", shot)
+    town = at(-300, -60, "--holdat", "0.5:C:9"); check(town[0] < 0.3 and town[1] == 0, "no hiding in the street", town)
+    src = open(os.path.join(ROOT, "src/game/br.h")).read(); check("inGrass(o)" in src, "the bots' eyes go by it")
+
+
+@test
 def grass_grows_in_the_fields_only():
     """Open grassland has tufts of grass; the town, the road and its verge have none; --nograss turns it off."""
     field = sim("--track", 3, "--state", 3, "--mode", 1, "--pos", -420, -285, 0, seconds=1)

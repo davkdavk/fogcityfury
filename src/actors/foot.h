@@ -543,7 +543,7 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 
 // ---- shooting ----
 static float glassRay(V3 o, V3 d, float maxT, bool cars, int* what); static void glassShot(V3 o, V3 d, float t); static void glassBlast(V3 p, float r);   // 6.2 the towers' glass (game/glass.h)
-static bool debrisEject(const Fighter& f, int gun, V3 at, V3 fw, V3 rt); static bool debrisStrike(V3 p, V3 d, int what, float big); static void debrisBurst(V3 p, float reach);   // (debris.h)
+static bool debrisEject(const Fighter& f, int gun, V3 at, V3 fw, V3 rt); static bool debrisStrike(V3 p, V3 d, int what, float big); static void debrisBurst(V3 p, float reach); static void meadowBlow(V3 p, float reach); static bool inGrass(const Fighter& f);   // (debris.h)
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
     const float rarDmg = RAR[f.rar[(int)(&g - GUNS)]].dmg;   // (2.7: a better gun hits a little harder)
     bool racers = racersAreTargets(); int what = 0, tg = -1; bool head = false, chest = false; const bool laser = &g == &GUNS[G_SNIPER]; float bt = glassRay(o, d, g.range, !racers, &what);
@@ -636,7 +636,7 @@ static void fireGun(Fighter& f, float aimYaw) {
 }
 static void explodeShell(V3 p, int by, bool fake) {
     if (q2Deep(p)) q2::waterBlast(p, 1.0f);   // (6.2)
-    glassBlast(p, BLAST_R); debrisBurst(p, BLAST_R); warp::ring(p, BLAST_R * 1.3f);   // (6.2; 6.7)
+    glassBlast(p, BLAST_R); debrisBurst(p, BLAST_R); meadowBlow(p, BLAST_R); warp::ring(p, BLAST_R * 1.3f);   // (6.2; 6.7)
     blast(p, V3(), clampf(1.1f - len(p - earPos()) / 60, 0.1f, 0.8f)); if (fake) return; sense::make(p, 100, by, true); float rk = by >= 0 && by < NSLOT ? RAR[fighters[by].rar[G_LAUNCHER]].dmg : 1.0f;
     for (auto& t : fighters) {   // close: killed outright and blown apart. Further out: hurt
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)

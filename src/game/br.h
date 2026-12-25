@@ -805,7 +805,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
         for (int i = 0; i < players; i++) {
             const Fighter& o = fighters[i]; if (i == f.id || (!o.on && !driving(i)) || !o.alive || air(i) || ally(f.id, i)) continue; float d = flatDist(f.pos, o.pos);
             if (d > 7 && d < bd && !(f.bag & 8) && darkRooms) { const int r = roomAt(o.pos); if (r >= 0 && rooms[r].dark) continue; }   // (6.1 nobody sees far into a dark room without goggles)
-            if (d < bd && fabsf(o.pos.y - f.pos.y) < 30) { if (!(i == b.tg && T - b.seenT < 2.5f) && !sense::sees(f.pos, looking, o.pos, bd)) { unseen++; continue; } if (d < 3 || canSee(eye, tgtPos(i), true)) { bd = d; best = i; } }
+            if (d < bd && fabsf(o.pos.y - f.pos.y) < 30) { if (!(i == b.tg && T - b.seenT < 2.5f) && !sense::sees(f.pos, looking, o.pos, bd)) { unseen++; continue; } if (d > 7 && inGrass(o)) { sense::hidden++; continue; } if (d < 3 || canSee(eye, tgtPos(i), true)) { bd = d; best = i; } }
         }
         if (f.hitBy >= 0 && f.hitBy < players && f.hitByT < 3 && !ally(f.id, f.hitBy) && fighters[f.hitBy].alive && !air(f.hitBy) && flatDist(f.pos, fighters[f.hitBy].pos) < (nested ? 150.0f : SIGHT * 1.3f)) best = f.hitBy;
         if (const int m = mateOf(f.id); m >= 0 && fighters[m].alive && fighters[m].hitBy >= 0 && fighters[m].hitBy < players && fighters[m].hitByT < 3 && !ally(f.id, fighters[m].hitBy)) { const int e = fighters[m].hitBy; if (e != best && fighters[e].alive && !air(e) && flatDist(f.pos, fighters[e].pos) < SIGHT * 1.2f && canSee(eye, tgtPos(e), true)) { best = e; mateHelps++; } }   // (6.5 whoever is on its partner)

@@ -1150,6 +1150,12 @@ struct World {
         float sx = H(x + 1.5f, z) - H(x - 1.5f, z), sz = H(x, z + 1.5f) - H(x, z - 1.5f); if (sx * sx + sz * sz > 1.1f) return false;   // steeper than about 19 degrees: rock
         float nz = fbm(x * 0.02f, z * 0.02f, 3); col = V3(0.20f, 0.36f, 0.12f) * (1 - nz) + V3(0.42f, 0.40f, 0.18f) * nz; if (mow) *mow = verge ? 0.5f : 1.0f; return true;
     }
+    // 6.8 how tall the grass stands at a spot, in metres (0: none): short by the road and in town, knee high in the fields, and in places
+    // tall enough to hide in (game/meadow.h draws it so; the bots' eyes go by it too)
+    float grassTall(float x, float z) const {
+        V3 c; float y, mow = 1; if (!grassAt(x, z, c, y, &mow)) return 0; if (mow < 0.9f) return 0.16f; const float edge = clampf((RD(x, z) - ROADW - 6) / 7, 0, 1), n = vnoise(x * 0.034f + 7, z * 0.034f), m = vnoise(x * 0.13f, z * 0.13f);
+        const float deep = clampf((n - 0.52f) / 0.16f, 0, 1); return (0.24f + 0.20f * m + 0.62f * deep * deep * (3 - 2 * deep)) * (0.35f + 0.65f * edge);
+    }
     // one tuft: blades leaning apart, dark at the root and light at the tip, lit like the ground under it. k: a number
     // for this tuft, which fixes its shape. Plain colour (material 3). mode 0: one flat triangle a blade, normal up
     // (Xbox 360: baked into the world, no sway). 1: each blade bends over in two steps (three triangles). 2: flat, for

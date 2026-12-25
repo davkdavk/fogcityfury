@@ -128,4 +128,4 @@ static float lowest() { float y = 1e9f; for (const Bit& b : bits) { rigid::Pose 
 static bool debrisEject(const Fighter& f, int gun, V3 at, V3 fw, V3 rt) { return brass::eject(f, gun, at, fw, rt); }
 static bool debrisStrike(V3 p, V3 d, int what, float big) { return brass::strike(p, d, what, big); }
 static void debrisBurst(V3 p, float reach) { brass::burst(p, reach); }
-static void debrisJson(FILE* o) { brass::json(o); }
+static void meadowJson(FILE* o); static void debrisJson(FILE* o) { brass::json(o); meadowJson(o); }

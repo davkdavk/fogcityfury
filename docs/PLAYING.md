@@ -211,6 +211,11 @@ course** appears round the lake: stop behind the start gate, in the lane and fac
 
 The bonuses count offline. Online, everyone is equal.
 
+### Hiding in the grass
+
+Crouch (C) in the tall grass and HIDDEN comes up: bots more than 7 metres off cannot see you, though they still hear you
+run. It ends when you stand up, and for a moment after each shot. Short grass by the roads hides nobody.
+
 ### The doors in the hills
 
 Every island has three concrete bunkers, dug into a hillside (on Bayside and Midnight Mile, under a mound), with a lamp on a
