@@ -5622,6 +5622,37 @@ def a_door_in_the_hillside_leads_into_a_bsp_and_out():
 
 
 @test
+def nothing_on_the_island_reaches_you_in_the_base():
+    """6.4.1 (the user: "There are invisible wardens that attack"): a mini Warden on the grass over the base had punched you 2 km
+    below it (a punch looked at the map, not the height). Dead down there, you had come back in the middle of the island. And the
+    base takes your own map: base/base.bsp, or one for an island; one with no wall for the door, the built-in one instead."""
+    for t, st in ((0, 0), (5, 3), (5, 6)):
+        r, _ = _roam(t, "--seed", st, seconds=300, env={"FCF_DEEPSEE": str(st)}); check(r["mePos"][1] < -1900 and r["meHp"] == 100, "five minutes in the base, unhurt", (t, r["mePos"], r["meHp"]))
+    r, _ = _roam(0, seconds=10, env={"FCF_DEEPSEE": "4", "FCF_DEEPDIE": "1"}); b = r["deepAt"]
+    check(r["meHp"] == 100 and r["mePos"][1] < -1900 and min(math.hypot(r["mePos"][0] - w[4], r["mePos"][2] - w[6]) for w in b) < 6, "dead there, back in the passage", (r["mePos"], b))
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "base")); shutil.copy(os.path.join(ROOT, "gauntlet", "grind.bsp"), os.path.join(d, "base", "base.bsp")); w = r["deepAt"][0]
+        def go(): 
+            p = subprocess.run([BIN, "--sim", "--nosave", "--track", "0", "--state", "3", "--mode", "1", "--press", "0.05:G", "--seconds", "5", "--footat", str(w[0] + math.sin(w[3]) * 10), str(w[2] + math.cos(w[3]) * 10), str(w[3] + math.pi), "--hold", "1.5:W"], capture_output=True, text=True, timeout=200, cwd=d)
+            return json.loads(p.stdout.strip().splitlines()[-1]), p.stderr
+        a, e = go(); check(a["deep"][3] == 1 and a["deepOwn"][0] == 1, "your own map under the hill", (a["deep"], a["deepOwn"], e[-300:]))
+        open(os.path.join(d, "base", "hilltop.bsp"), "wb").write(b"IBSP" + bytes(400)); a, e = go(); check(a["deep"][3] == 1 and a["deepOwn"][0] == 0 and "built-in" in e, "one that cannot be read: the built-in one", (a["deep"], e[-300:]))
+
+
+@test
+def there_is_no_way_out_of_the_base_but_its_doors():
+    """6.4.1 (the user: "You can jump to the window and then out of the map on top of the bsp rooms", "There is a pillar you can clip
+    through"): a window's glass was no wall, and the climb went through walls in a Quake 2 level. You run and jump about the base any
+    way at all, and are never in anything solid; rays from every room find a wall and a face wherever the map has one (all but the
+    doorways cut in it); and put outside, you are back in the passage."""
+    for s in (3, 4):
+        r, e = _roam(0, "--hold", "1:Space", "--hold", "1:W", seconds=2000, env={"FCF_BSPROAM": str(s), "FCF_BSPTHRU": "1", "FCF_DEEPSEE": "1"}); check(r["deepRoam"][0] > 1500 and r["deepRoam"][1:] == [0, 0] and "BSPTHRU" not in e, "running about", (r["deepRoam"], e[-400:]))
+    r, e = _roam(0, seconds=2, env={"FCF_BSPAUDIT": "1", "FCF_DEEPSEE": "1"}); m = re.search(r"rays (\d+) no wall (\d+) no face (\d+)", e); h = [l for l in e.splitlines() if l.startswith("HOLE") and " leaf 1:" in l]
+    check(int(m.group(1)) > 3000 and int(m.group(3)) == 0 and len(h) < 15, "every wall there and drawn", (m.group(0), h[:5]))
+    r, _ = _roam(0, seconds=5, env={"FCF_DEEPAT": "48.75 -2000 -31.25 0"}); check(r["deepRoam"][2] >= 1 and r["mePos"][1] > -2001 and r["mePos"][1] < -1990, "outside: brought back", (r["deepRoam"], r["mePos"]))
+
+
+@test
 def you_can_walk_through_every_door():
     """6.4 (the user: "The Doors open, but you can't walk in", "cant get into some elevators", on Lagoon): you, by the game's
     own walking, through every inner door both ways, every tower's front door and every shop's, and into every lift at its first

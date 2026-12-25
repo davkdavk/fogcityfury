@@ -160,6 +160,7 @@ static void build() {
         if (c == "misc_explobox") { t.kind = K_BARREL; t.def = 0; }
         if (t.def < 0) continue;
         if (t.kind == K_MON) { const MDef& M = MONS[t.def]; t.model = modelOf(M.model); t.skin = M.skin; t.hp = t.maxHp = M.hp; t.pos = o - V3(0, M.feet * q2::S, 0); t.deathtarget = q2::str(e, "deathtarget"); monsters++;
+            if (q2tex::hill && !g_noGL && (t.model < 0 || !models[t.model].ok)) { monsters--; continue; }   // (6.4.1 under the hills, one whose art is not here would be there unseen)
             if (!M.fly) { float g = W.ctFloor(t.pos.x, t.pos.z, t.pos.y + 0.5f); if (g > -1e8f && t.pos.y - g < 3) t.pos.y = g; } }
         else if (t.kind == K_ITEM) { t.model = modelOf(ITEMS[t.def].model); t.pos = o; float g = W.ctFloor(o.x, o.z, o.y + 0.3f); if (g > -1e8f && o.y - g < 2) t.pos.y = g; items++; }
         else { t.model = modelOf("objects/barrels"); t.hp = t.maxHp = 10; t.pos = o; float g = W.ctFloor(o.x, o.z, o.y + 0.3f); if (g > -1e8f && o.y - g < 2) t.pos.y = g; barrels++; }
@@ -294,7 +295,7 @@ static void step(float dt) {
     for (int k = 0; k < (int)th.size(); k++) { Thing& t = th[k]; if (t.kind == K_MON) stepMon(t, k, dt); else if (t.kind == K_ITEM) stepItem(t, dt); else t.flash = std::max(0.0f, t.flash - dt); }
     stepBolts(dt);
     // dead in the level: back at its start after a moment (out of it, the car would be far above), as you came in
-    if (me.on && !me.alive) { if ((respawnT += dt) > 2.5f) { respawnT = 0; footSpawn(me, 0, q2::start, q2::startYaw); me.name = "YOU"; footYaw = q2::startYaw; respawns++; say("BACK AT THE START", SAY_INFO, 1.5f); } } else respawnT = 0;
+    if (me.on && !me.alive) { if ((respawnT += dt) > 2.5f) { respawnT = 0; footSpawn(me, 0, q2::start, q2::startYaw); me.pos = me.lastPos = q2::start; me.name = "YOU"; footYaw = q2::startYaw; respawns++; say(q2tex::hill ? "BACK AT THE DOOR" : "BACK AT THE START", SAY_INFO, 1.5f); } } else respawnT = 0;
 }
 
 // ---- drawing: each model's frame now (between two frames, as Quake 2 does at 10 a second), lit by the floor under it

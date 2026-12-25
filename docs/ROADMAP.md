@@ -140,6 +140,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 6.2.2 | Simpler keys on foot, medkits you carry, goggles that follow the mouse, camera rumble, rain round the plane | kit.h, foot.h, feel.h, showdown.h, input.h | done |
 | 6.3 | LAN games: host and join from the title screen | lan.h, server.cpp, brserver.cpp | done |
 | 6.4 | Doors in the hillsides into a BSP and out; grown trees on the PC; lifts and doors on foot | complex.h, deepart.h, trees.h, world.h, interior_play.h | done |
+| 6.4.1 | The base: nothing reaches you from above, your own map in it | complex.h, minis.h, foot.h | done |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |
 | 3.9.15 | Quake 2 maps never lit | evenly lit, not rainbow noise | done |

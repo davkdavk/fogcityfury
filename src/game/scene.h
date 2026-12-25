@@ -457,7 +457,7 @@ static void drawCars(Prog& p, bool lit, bool withPlayer) {
         float y = v.rider < 0 ? seaY(v.p.x, v.p.z, T, W.seaAmp(v.p.x, v.p.z)) - 0.2f : v.p.y; p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", mul(translate(V3(v.p.x, y, v.p.z)), rotY(v.yaw))); jet::mesh.draw(); } marine::drawCourse(p, lit); portal::draw(p, lit); q2drawPortals(p, lit); physDraw(p, lit); interiorDraw(p, lit); panes::draw(p, lit); q2drawPortals(p, lit);   /* (6.2 the crates and the interiors' doors were drawn twice over) */
     netRoamDraw(p, lit);
     for (int u = 0; u < mech::count(); u++)
-        if (!lit || len(mech::unit[u].at - camPos) < 900) mech::draw(mech::unit[u], u, p, lit, mechT);
+        if (!lit || deep::outPass || len(mech::unit[u].at - camPos) < 900) mech::draw(mech::unit[u], u, p, lit, mechT);
     if (mech::on) wfx::draw(p, lit, mechT);
     secret::drawUfo(p, lit);
     dolphin::draw(p, lit);

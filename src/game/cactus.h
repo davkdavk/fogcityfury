@@ -86,7 +86,7 @@ static void step(float dt) {
     if (!active()) { if (st != GONE) st = GONE; spines.clear(); return; }
     if (countdown > 0) return;
     t += dt; hurtT = std::max(0.0f, hurtT - dt); roarT = std::max(0.0f, roarT - dt);
-    V3 tg = target(); V3 to = tg - at; to.y = 0; float far = len(to);
+    V3 tg = target(); V3 to = tg - at; const float up = fabsf(to.y); to.y = 0; float far = up > 200 ? 1e6f : len(to);
     switch (st) {
     case GONE:
         if ((want || cliNow) && place()) { cliNow = false; st = RISE; t = 0; hp = HP; rise = -DEPTH; rises++; yaw = atan2f(to.x, to.z); volleyT = 4; slamCD = 6;

@@ -2,6 +2,23 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.4
+
+- **Doors in the hillsides.** Concrete bunkers stand in the hills of Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles.
+  Walk up in free roam and the door slides open on to a passage, with an underground base at the far end: rusted steel, low
+  light, good guns. Walk in, and walk out again, with no loading and no fade. The base is a real Quake 2 format map (BSP),
+  and the game joins it to the hill whichever way the hill faces.
+  - Offline free roam for now. The two flattest islands, Bayside and Midnight Mile, have none.
+- **Real trees.** Trunks, branches and leaves in place of the old cones, in five kinds that suit each island, with simpler
+  ones far off. On Windows and Linux; phones keep the old trees.
+- **Doors and lifts on foot.**
+  - A lift comes, and opens, for whoever stands in front of it. You don't have to find the button.
+  - Doors are out of your way from the moment they start to open.
+  - You can no longer climb through a building's back wall into its stairwell.
+  - Glass offices keep the same windows from far off as close up.
+- **Gauntlet:** a bot that steps on to a map's small lift finds its way back, instead of running at the wall.
+- **Online:** the islands have changed, so 6.4 plays only with 6.4. Servers need updating too.
+
 ## What's new in 6.3
 
 - **LAN games, hosted from the game itself.** Pick LAN GAME on the title screen (or press L). One player hosts a race, free

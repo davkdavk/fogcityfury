@@ -63,6 +63,7 @@ void main(){
   vec3 l = texture(uLm, vLM).rgb*2.0; bool wall = abs(g.y) < 0.7; vec3 r = wall ? normalize(vec3(g.z, 0.0, -g.x)) : vec3(1.0, 0.0, 0.0), up = wall ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   vec2 uv = wall ? vec2(dot(vQ, r), -vQ.y) : vQ.xz; float emis = 0.0, bump = 0.0, tone = 1.0; vec3 lampC = vec3(1.0, 0.50, 0.20);
   float bay = floor(uv.x/4.0), bx = uv.x - bay*4.0, hb = h1(bay + floor(dot(vQ, g)*0.5 + 0.0731)*17.0);
+  if(k > 9.5) k = wall ? 2.0 : g.y > 0.0 ? 3.0 : 6.0;
   if(k > 8.5){ emis = 1.0; k = 7.0; }
   else if(k > 7.5){ k = 6.0; vec2 c = vec2(fract(uv.x/4.0), fract(uv.y/6.0)); if(!wall){ float e = max(abs(c.x - 0.5)*4.0 - 0.16, abs(c.y - 0.5)*6.0 - 2.1); if(e < 0.0) emis = 1.0; else if(e < 0.14) k = 1.0; else tone = 0.6 + 1.6*exp(-e*1.6); if(abs(c.y - 0.5) > 0.47){ k = 1.0; tone = 0.8; } } l = vec3(0.35, 0.28, 0.22); }
   else if(wall && vH.x < 0.0){ float top = -vH.x - vH.y; k = 6.0; tone = 1.5; if(top < 0.055){ k = 1.0; tone = 2.6; } else if(top < 0.075) tone = 0.4; }   // a step: a dark riser under a worn steel nosing
@@ -87,8 +88,8 @@ void main(){
 static Prog lev; static float levHdr = 0;
 static void levelDraw(const M4& VP, V3 cam) {
     using namespace q2; if (!made) { made = true; textures(); prog = makeProg("deep", VS, FS_COMMON, FS); } if (!lev.id) lev = makeProg("deeplev", LVS, FS_COMMON, LFS); if (!lev.id) return;
-    static unsigned at = ~0u; static float kd[32]; if (at != mapGen) { at = mapGen; for (int i = 0; i < 32; i++) { kd[i] = PANEL; if (i >= (int)texNames.size()) continue; const std::string& n = texNames[i]; auto has = [&](const char* w) { return n.find(w) != std::string::npos; };
-        kd[i] = has("sky") ? 8 : has("ceil") || has("light") ? 9 : has("wood06") || has("wood02") || has("floor") ? TREAD : has("stone") || has("flat") ? CONC : has("_dk") ? DARK : has("metal") || has("wood05") ? RUST : has("wood08") ? CONC : PANEL; } }
+    static unsigned at = ~0u; static float kd[32]; if (at != mapGen) { at = mapGen; for (int i = 0; i < 32; i++) { kd[i] = 10; if (i >= (int)texNames.size()) continue; const std::string& n = texNames[i]; auto has = [&](const char* w) { return n.find(w) != std::string::npos; };
+        kd[i] = has("sky") ? 8 : has("ceil") || has("light") ? 9 : has("wood06") || has("wood02") || has("floor") ? TREAD : has("stone") || has("flat") ? CONC : has("_dk") ? DARK : has("metal") || has("wood05") ? RUST : has("wood08") ? CONC : has("panel") || has("wood") || has("door") ? PANEL : has("conc") || has("rock") || has("brick") ? CONC : has("rust") ? RUST : has("tread") || has("grate") ? TREAD : has("grille") || has("vent") ? GRILLE : has("hazard") || has("stripe") ? HAZARD : has("dark") ? DARK : has("lamp") ? 9 : 10; } }   // (by their names; 10: none of these, so by what it is: a floor, a wall, a ceiling)
     setCommon(lev, VP, cam, levHdr); gfx::bind(10, tex); lev.i1("uArt", 10); gfx::bind(14, lmTex); lev.i1("uLm", 14); lev.v4n("uKind", 8, kd);
     std::vector<std::pair<float, int>> near8; for (int i = 0; i < (int)lampAt.size(); i++) near8.push_back({ len(lampAt[i] - cam), i }); std::sort(near8.begin(), near8.end()); float l[32] = {}; const float far8 = near8.size() > 8 ? near8[8].first : 1e9f;
     for (int i = 0; i < 8 && i < (int)near8.size(); i++) { const V3 p = lampAt[near8[i].second]; l[i * 4] = p.x; l[i * 4 + 1] = p.y; l[i * 4 + 2] = p.z; l[i * 4 + 3] = clampf((far8 - near8[i].first) / 2, 0, 1); } lev.v4n("uLampAt", 8, l);   // (the eighth fades out before the ninth takes its place)

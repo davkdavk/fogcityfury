@@ -5,6 +5,8 @@
 #pragma once
 
 static const float FOOT_RUN = 5.2f, FOOT_SPRINT = 7.8f, FOOT_AIM = 3.4f, FOOT_ROLL = 9.5f, FOOT_R = 0.38f;   // speeds in m/s; body radius
+static V3 q2Under;   // 6.4.1 where on the island the door is that you went under the hills by (complex.h): what looks for you up there looks there
+static bool (*q2SolidFn)(V3) = nullptr;   // 6.4.1 inside a Quake 2 level's solid parts (q2level.h solidMap)
 static bool q2In = false;   // 4.6 you are in the Quake 2 level now (q2level.h)
 static float q2BotClimb = 0; static int q2BotLifts = 0;   // (5.0.5 tests: metres the bots have climbed the level's ladders)
 namespace q2 { static float surfaceOf(V3 p, float top); static float swimRoof(V3 p); static float shotStop(V3 o, V3 d, float maxT); static bool shotRing(V3 o, V3 end, V3* at); static void waterBlast(V3 p, float k); }   // (6.2 q2pool.h: its water, for swimmers, rounds and blasts)
@@ -246,6 +248,7 @@ static bool ledgeAhead(const Fighter& f, V3 dir, float lo, float hi, V3& to) {
         // 6.4 (the user: "can jump through the back wall in buildings into the elevator stairwell") a landing beyond a wall is not a ledge: from
         // over your head and from your chest, nothing between you and the air above it
         { bool wall = false; const V3 e = q - f.pos; const float L = len(V3(e.x, 0, e.z)); const V3 fl = V3(e.x, 0, e.z) * (1 / std::max(L, 0.01f)); for (float y : { std::max(top + 0.35f, f.pos.y + 1.1f), top + 1.2f }) { const V3 o(f.pos.x, y, f.pos.z); int w = 0; if (rayTowers(o, fl, L) < L - 0.01f || (!q2Deep(q) && W.ctRay(o, fl, L) < L - 0.01f)) wall = true; (void)w; } if (wall) return false; }
+        if (q2Deep(q) && q2SolidFn) { const V3 e = q - f.pos; const float L = len(V3(e.x, 0, e.z)); for (float y : { std::max(top + 0.35f, f.pos.y + 1.1f), top + 1.2f }) for (float k = 0; k <= 1.001f; k += 0.1f) if (q2SolidFn(V3(f.pos.x + e.x * k, y, f.pos.z + e.z * k))) return false; (void)L; }   // 6.4.1 (the user: "There is a pillar you can clip through"): nor in a Quake 2 level, through its walls and pillars or on to a ceiling
         V3 s = q + dir * 0.25f; if (fabsf(footGround(s, top + 0.5f) - top) > 0.2f) s = q;   // (a thin wall: stand on its edge)
         for (float h = 0.2f; h < 1.8f; h += 0.4f) if (solidAt(V3(s.x, top + h, s.z), false) || solidAt(V3(f.pos.x, f.pos.y + 1.7f + h * 0.3f, f.pos.z) + dir * 0.3f, false)) return false;
         to = V3(s.x, top, s.z); return true;
@@ -598,8 +601,8 @@ static void fireGun(Fighter& f, float aimYaw) {
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
         f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
         gunSoundOf(f, gi, o); bool hit = false;
-        for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; dd.y = 0; float L = len(dd);
-            if (L < g.range && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; placedSfx(gsfx::S_PUNCH + f.punchN % 3, t.pos + V3(0, 1.2f, 0), 1.2f); hit = true; } }   // (5.8.3 a recorded punch, one of three by turns)
+        for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; const float up = fabsf(dd.y); dd.y = 0; float L = len(dd);   // (6.4.1 the user: "There are invisible wardens that attack": a mini Warden on the grass had punched you in the base 2 km under it)
+            if (L < g.range && up < 2.0f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; placedSfx(gsfx::S_PUNCH + f.punchN % 3, t.pos + V3(0, 1.2f, 0), 1.2f); hit = true; } }   // (5.8.3 a recorded punch, one of three by turns)
         if (!hit) for (int k = 0; k < jetdrop::count(); k++) { V3 dd = jetdrop::posOf(k) - f.pos; float L = flatDist(jetdrop::posOf(k), f.pos);   // (a mini Warden that jetted down: a punch too)
             if (L < g.range + 0.3f && fabsf(dd.y) < 1.5f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { jetdrop::hurt(k, g.dmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), L > 0.01f ? V3(dd.x, 0, dd.z) * (1 / L) : fw); sfx(f.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; break; } }
         { float t2; int k2; if (!hit && q2mon::hitLine(f.pos + V3(0, 1.1f, 0), fw, g.range + 0.4f, t2, k2)) { q2mon::hurt(k2, g.dmg * footDmgMul, fw, &f == &me); hit = true; } }   // (4.6 a Quake 2 monster)
@@ -872,6 +875,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         V3 np = f.pos + hv * dt; float imp = 0; np.y = f.pos.y; bool hitWall = W.collide(np, hv, FOOT_R, imp); if (!f.mini && W.ctPush(np, FOOT_R, hv, bodyK(f))) hitWall = true; { V3 b4 = np; pushFromCars(np, hv, FOOT_R); if (f.bot && !f.mini && showdownOn) { if (hitWall) botWallT += dt; if (flatDist(b4, np) > 1e-4f) botCarT += dt; } }
         float g = fGround(f, np, f.pos.y + 0.6f);
         if ((!vyJet && !q2Deep(np) && W.HW(np.x, np.z) < -1.0f && (f.mini || (f.bot && !botMaySwim(f)))) || g > f.pos.y + 0.8f || (q2Deep(np) && g < f.pos.y - 200 && g0 > f.pos.y - 200)) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (5.0.5 in a Quake 2 level: no step to where there is no floor under you at all, inside a wall the collider missed)
+        if (q2Deep(np) && q2SolidFn && q2SolidFn(np + V3(0, 0.95f, 0)) && !q2SolidFn(f.pos + V3(0, 0.95f, 0))) { np.x = f.pos.x; np.z = f.pos.z; hv = V3(); g = g0; }   // (6.4.1 whatever the walls let by, the map itself does not)
         if (sliding && len(hv) < 2.0f) f.slideT = 0;   // (slid into something)
         float y = f.pos.y, vy = f.vel.y; bool wasAir = f.air; if (vyJet) vy += 19 * dt;   // the jet nearly holds it up
         float moved = flatDist(np, f.pos), slopeOK = 0.05f + 0.75f * moved;   // (3.6.10.64 a kerb or a step, not a slope: the body drawn takes it over a few frames, stepOff)

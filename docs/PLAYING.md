@@ -220,6 +220,13 @@ Hilltop, Summit, Harbour Deep, Lagoon and Twin Isles each have a concrete bunker
 mast over it. Walk up to the door and it opens. The passage behind it leads into an underground base with good guns, armour and
 medkits; the same way leads out. Where an island has two bunkers, both lead to the same base. Offline free roam only.
 
+**Your own base (6.4.1).** Make a folder called `base` beside the game and put a Quake 2 format map in it: `base.bsp` for every
+island, or `hilltop.bsp`, `summit.bsp`, `harbour.bsp`, `lagoon.bsp`, `twin.bsp` for one. The game finds the wall for the door
+itself: flat, 3 m wide and 2.5 m high, on an outside edge of the map (nothing for 7 m behind it), with 2.5 m of level floor before
+it. If there is none, it says so and uses the built-in map. The map's shape, light, lifts, doors, water, weapons and health are
+kept; its surfaces are drawn in the base's own materials, picked by the texture's name (rust, panel, conc, tread, grille,
+hazard, dark, lamp; any other: panel walls, tread floors). Leave the island and come back to load a changed map.
+
 ### The golden UFO and the space race
 
 Somewhere off the road on every track, a **golden UFO** hovers over a clearing, with a beam of light going

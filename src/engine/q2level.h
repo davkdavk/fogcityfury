@@ -128,6 +128,15 @@ static bool waterAt(V3 w);
 // 6.4 the place under the hills (complex.h) has the game's own map; the shop's portal, the player's Quake 2. on: from now on the first
 static void keepFor(bool hill) { static bool is = false; static std::string d, m; static bool g = false; if (hill == is) return; is = hill; q2tex::hill = hill; loaded = false; tried = false; if (hill) { d = dir; m = mapName; g = mapGiven; if (dir.empty() && !getenv("FCF_Q2")) dir = "gauntlet"; if (const char* e = getenv("FCF_HILLMAP")) mapName = e; else mapName = BUILTIN_AMAP3; mapGiven = true; } else { dir = d; mapName = m; mapGiven = g; } }
 static std::vector<Ent> mapEnts; static uint8_t mapPal[768]; static unsigned mapGen = 0;   // (4.6 the last map's entities and palette; mapGen counts loads)
+static std::vector<uint8_t> rawMap;   // (the map itself, to ask what is where: rawLeaf)
+static uint32_t rawLeaf(V3 w) {   // (0, room, wherever the file has no tree to say)
+    const size_t N = rawMap.size(); if (N < 160) return 0; const uint8_t* B = rawMap.data(); auto F = [&](size_t at) { float v; memcpy(&v, B + at, 4); return v; }; auto off = [&](int k) { return (size_t)le32(B + 8 + k * 8); }; auto cnt = [&](int k, size_t sz) { return (int32_t)(le32(B + 12 + k * 8) / sz); };
+    const int32_t nn = cnt(4, 28), nl = cnt(8, 28), np = cnt(1, 20); if (nn < 1 || nl < 1 || cnt(13, 48) < 1) return 0; const V3 r = (w - AT) * (1 / S); const float q[3] = { r.x, -r.z, r.y }; int32_t n = (int32_t)le32(B + off(13) + 36);
+    for (int g = 0; n >= 0 && g < 4096; g++) { if (n >= nn) return 0; const size_t o = off(4) + (size_t)n * 28; const int32_t pi = (int32_t)le32(B + o); if (pi < 0 || pi >= np) return 0; const size_t po = off(1) + (size_t)pi * 20; const float d = F(po) * q[0] + F(po + 4) * q[1] + F(po + 8) * q[2] - F(po + 12); n = (int32_t)le32(B + o + (d >= 0 ? 4 : 8)); }
+    const int32_t l = -1 - n; return n >= 0 || l >= nl ? 0 : le32(B + off(8) + (size_t)l * 28); }
+// 6.4.1 is this inside the map's solid parts, its glass, or outside it (all solid)? What nobody may walk or climb into, whatever the walls we made of its faces say. The passages from the hills are cut through it
+static bool solidMap(V3 w) { if (!loaded || rawMap.empty() || !(rawLeaf(w) & (1 | 2 | 0x10000))) return false;
+    for (const HillDoor& h : hillDoors) if (h.ok) { const V3 f(sinf(h.yaw), 0, cosf(h.yaw)), d = w - h.at; const float z = dot(d, f); if (z > -0.5f && z < 8 && fabsf(d.x * f.z - d.z * f.x) < 2.0f && d.y > -0.5f && d.y < 3.2f) return false; } return true; }
 static bool load() {
     // 6.4 read again under the same town: the last one's solids first go (they had stayed, one level's walls and shut doors in the next)
     { static unsigned gen0 = ~0u; static size_t n0 = 0; if (gen0 == W.gen && W.ctris.size() >= n0) { W.ctris.resize(n0); W.ctBuilt = (size_t)-1; for (Mover& m : movers) if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].tris.clear(); } else { gen0 = W.gen; n0 = W.ctris.size(); } }
@@ -142,9 +151,11 @@ static bool load() {
     if (!got) { why = "NO " + mn + ".BSP FOUND: PUT IT BESIDE THE GAME"; fprintf(stderr, "quake 2: no %s.bsp in %s/maps, %s or the game's folder\n", mn.c_str(), dir.c_str(), dir.c_str()); return false; }
     if (b.size() < 160 || memcmp(b.data(), "IBSP", 4) != 0 || le32(b.data() + 4) != 38) { why = memcmp(b.data(), "QBSP", 4) == 0 ? "THE REMASTER'S MAPS ARE NOT READ YET" : "NOT A QUAKE 2 MAP"; return false; }
     Lump L[19]; for (int i = 0; i < 19; i++) { L[i].off = le32(b.data() + 8 + i * 8); L[i].len = le32(b.data() + 12 + i * 8); if ((size_t)L[i].off + L[i].len > b.size()) { why = "A BROKEN MAP"; return false; } }
-    const uint8_t* B = b.data();
+    const uint8_t* B = b.data(); rawMap = b;
     auto F = [&](size_t at) { float v; memcpy(&v, B + at, 4); return v; };
     auto U16 = [&](size_t at) { return (uint32_t)B[at] | (uint32_t)B[at + 1] << 8; };
+    // what the map itself has at a point (its tree): 1 solid, 2 window, 8 | 16 | 32 lava, slime, water, 0x10000 a wall for players only; 0 room
+    auto leafAt = [&](V3 w) { return rawLeaf(w); };
     // the palette (pics/colormap.pcx: its last 768 bytes); without it, grey
     uint8_t pal[768]; for (int i = 0; i < 256; i++) pal[i * 3] = pal[i * 3 + 1] = pal[i * 3 + 2] = (uint8_t)i;
     { std::vector<uint8_t> pc; if (readFile("pics/colormap.pcx", pc) && pc.size() > 769) memcpy(pal, pc.data() + pc.size() - 768, 768); }
@@ -252,7 +263,8 @@ static bool load() {
             else if (&dstM == &m && fabsf(n.y) < 0.7f) walls.push_back({ i0, (unsigned)q.size(), mid, n }); if (&dstM == &m && fabsf(n.y) >= 0.7f) for (size_t k = 1; k + 1 < q.size(); k++) flats.push_back({ q[0], q[k], q[k + 1] });
             if (fl & 0x1) { bool had = false; for (const V3& l : lampAt) had = had || len(l - mid) < 1.2f; if (!had) lampAt.push_back(mid + n * 0.25f); } } }
         const bool solidM = mi == 0 || (modelEnt[mi] >= 0 && str(ents[modelEnt[mi]], "classname") == "func_wall");
-        if (!(fl & (0x8 | 0x10 | 0x20))) {   // (solid: not water, nor see-through)
+        bool glass = false; if ((fl & (0x10 | 0x20)) && !(fl & 0x8)) { V3 c; for (const V3& p : q) c = c + p * (1.0f / q.size()); glass = moverOf[mi] < 0 && ((leafAt(c + nrm * 0.02f) | leafAt(c - nrm * 0.02f)) & (1 | 2 | 0x10000)) != 0; }   // 6.4.1 a window is a wall you see through (you had walked through the glass, and out of the map)
+        if (!(fl & (0x8 | 0x10 | 0x20)) || glass) {   // (solid: not water, nor any other see-through thing)
             if (moverOf[mi] >= 0) { Mover& mv = movers[moverOf[mi]]; if (mv.dyn < 0) { mv.dyn = (int)W.ctDyn.size(); W.ctDyn.push_back({ {}, V3(), mv.lo - V3(0.1f, 0.1f, 0.1f), mv.hi + V3(0.1f, 0.1f, 0.1f) }); }
                 for (size_t k = 1; k + 1 < q.size(); k++) { V3 n = cross(q[k] - q[0], q[k + 1] - q[0]); float l = len(n); if (l > 1e-6f) W.ctDyn[mv.dyn].tris.push_back({ q[0], q[k], q[k + 1], n * (1 / l) }); } }
             else if (solidM && q2tex::hill) hard.push_back(q);   // (the doorways cut first)
@@ -272,8 +284,7 @@ static bool load() {
             const float y = u * t[0].y + v * t[1].y + (1 - u - v) * t[2].y; if (y <= p.y && (!a || y > lo)) { lo = y; a = true; } if (y > p.y && (!b || y < hi)) { hi = y; b = true; } }
         for (unsigned k = 0; k < w.k; k++) { Vtx& v = m.v[w.i0 + k]; v.u = hi - lo; v.v = v.py - lo; } wallLo.push_back(a ? lo : 1e9f); }
     if (q2tex::hill) {   // the doorways: a flat stretch of wall with floor and room before it and nothing at all behind it, that a passage can come through
-        auto full = [&](V3 w) { const V3 r = (w - AT) * (1 / S); const float q[3] = { r.x, -r.z, r.y }; int32_t n = (int32_t)le32(B + L[13].off + 36); for (int g = 0; n >= 0 && g < 4096; g++) { const size_t o = L[4].off + (size_t)n * 28; if (o + 28 > b.size()) return true; const size_t po = L[1].off + (size_t)le32(B + o) * 20; const float d = F(po) * q[0] + F(po + 4) * q[1] + F(po + 8) * q[2] - F(po + 12); int32_t c; memcpy(&c, B + o + (d >= 0 ? 4 : 8), 4); n = c; }
-            const size_t lo = L[8].off + (size_t)(-1 - n) * 28; return lo + 4 > b.size() || (le32(B + lo) & 1) != 0; };
+        auto full = [&](V3 w) { return (leafAt(w) & 1) != 0; };
         std::vector<V3> had; doorSpots = 0;
         for (HillDoor& h : hillDoors) { h.ok = false; float bs = -1; for (int way = 0; way < 4; way++) { const float yw = way * 1.5707963f; const V3 f((float)((way == 1) - (way == 3)), 0, (float)((way == 0) - (way == 2))), u(f.z, 0, -f.x); for (size_t i = 0; i < walls.size(); i++) { const Wall& w = walls[i]; if (dot(w.n, f) > -0.99f || wallLo[i] > 1e8f) continue;
                 for (float s = -4.8f; s < 4.81f; s += 0.4f) { V3 p = w.mid + u * s; p.y = wallLo[i]; bool ok = true, kerb = false;   // (kerb: a low ledge along the foot of the wall, stepped over: only if there is nowhere without)
@@ -297,7 +308,15 @@ static bool load() {
         gfx::Sampler sa; sa.linear = true; sa.mips = true; sa.repeat = true; gfx::tex2DArray(texArr, TW, TW, std::max(1, (int)tx.size()), rgba.data(), sa);
         gfx::Sampler sl; sl.linear = true; gfx::tex2D(lmTex, gfx::RGBA8, LW, LW, lm.data(), sl);
     }
-    lmCPU = lm; loaded = true; q2Have = true; q2WaterFn = waterAt; why = "LOADED " + mapName; return true;
+    if (getenv("FCF_BSPAUDIT")) {   // 6.4.1 tests (the user: "You can jump to the window and then out of the map ... Some of it isn't drawn properly and you can clip through it"): rays from every room, down the map's own tree, against our walls and against our faces
+        std::vector<std::array<V3, 3>> dr; for (const MB* x : { &m, &wm }) for (size_t k = 0; k + 2 < x->idx.size(); k += 3) { std::array<V3, 3> t; for (int c = 0; c < 3; c++) { const Vtx& v = x->v[x->idx[k + c]]; t[c] = V3(v.px, v.py, v.pz); } dr.push_back(t); }
+        unsigned sd = 12345; auto rnd = [&]() { sd = sd * 1664525u + 1013904223u; return (sd >> 8) * (1.0f / 16777216.0f); }; int rays = 0, noWall = 0, noFace = 0; const uint32_t HARD = 1 | 2 | 0x10000;
+        for (size_t lf = 0; lf < L[8].len / 28; lf++) { const size_t lo = L[8].off + lf * 28; if (le32(B + lo) & HARD) continue; float a[3], c[3]; for (int k = 0; k < 3; k++) { a[k] = (float)(int16_t)U16(lo + 8 + k * 2); c[k] = (float)(int16_t)U16(lo + 14 + k * 2); } if (c[0] <= a[0]) continue;
+            for (int k = 0; k < 12; k++) { float q[3]; for (int e = 0; e < 3; e++) q[e] = a[e] + (c[e] - a[e]) * (0.02f + 0.96f * rnd()); const V3 o = toWorld(q); if (leafAt(o) & HARD) continue; bool door = false; for (const HillDoor& h : hillDoors) door = door || (h.ok && len(h.at - o) < 3); if (door) continue; const float z = rnd() * 2 - 1, an = rnd() * 6.2832f, h = sqrtf(std::max(0.0f, 1 - z * z)); const V3 d(cosf(an) * h, z, sinf(an) * h);
+                float t = 0; while (t < 60 && !(leafAt(o + d * t) & HARD)) t += 0.03f; if (t >= 60) continue; rays++; const float w = W.ctRay(o, d, 64); float f = 64; for (const auto& r : dr) { const V3 e1 = r[1] - r[0], e2 = r[2] - r[0], p = cross(d, e2); const float det = dot(e1, p); if (fabsf(det) < 1e-9f) continue; const V3 s = o - r[0]; const float u = dot(s, p) / det; if (u < -1e-4f || u > 1.0001f) continue; const V3 qv = cross(s, e1); const float v = dot(d, qv) / det; if (v < -1e-4f || u + v > 1.0001f) continue; const float tt = dot(e2, qv) / det; if (tt > 1e-3f && tt < f) f = tt; }
+                const bool bw = w > t + 0.12f, bf = f > t + 0.12f; noWall += bw; noFace += bf; if ((bw || bf) && noWall + noFace < 400) { const V3 e = o + d * t; const V3 r = (e - AT) * (1 / S); fprintf(stderr, "HOLE %s%s at %.1f %.1f %.1f (map %.0f %.0f %.0f) leaf %x: map %.2f wall %.2f face %.2f from %.1f %.1f %.1f\n", bw ? "wall " : "", bf ? "face" : "", e.x, e.y, e.z, r.x, -r.z, r.y, leafAt(o + d * (t + 0.02f)), t, w, f, o.x, o.y, o.z); } } }
+        fprintf(stderr, "BSPAUDIT %s rays %d no wall %d no face %d\n", mapName.c_str(), rays, noWall, noFace); }
+    lmCPU = lm; loaded = true; q2Have = true; q2WaterFn = waterAt; q2SolidFn = solidMap; why = "LOADED " + mapName; return true;
 }
 
 // ---- drawn: its texture, times its light (Quake 2 lights at twice: its 128 is full)
