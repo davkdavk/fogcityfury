@@ -63,6 +63,8 @@ void main(){
   vec3 l = texture(uLm, vLM).rgb*2.0; bool wall = abs(g.y) < 0.7; vec3 r = wall ? normalize(vec3(g.z, 0.0, -g.x)) : vec3(1.0, 0.0, 0.0), up = wall ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   vec2 uv = wall ? vec2(dot(vQ, r), -vQ.y) : vQ.xz; float emis = 0.0, bump = 0.0, tone = 1.0; vec3 lampC = vec3(1.0, 0.50, 0.20);
   float bay = floor(uv.x/4.0), bx = uv.x - bay*4.0, hb = h1(bay + floor(dot(vQ, g)*0.5 + 0.0731)*17.0);
+  bool whole = true, bayOk = true; if(vB < -1900.0){ float q = floor(-vB - 2000.0 + 0.5), q1 = floor(q/1024.0); vec2 e = vec2(q - q1*1024.0, q1)*0.25 - 128.0, b = vec2(bay*4.0, bay*4.0 + 4.0); whole = e.x < b.x + 0.9 && e.y > b.y - 0.9; bayOk = e.x < b.x + 0.3 && e.y > b.y - 0.3; }   // (a flat wall: from where to where it runs)
+  else if(vB < -100.0){ uv.x = -1000.0 - vB; bx = 2.0; hb = 0.3; }   // (a curve: as far round it as this; one plain sheet, no ribs, no vents)
   if(k > 9.5) k = wall ? 2.0 : g.y > 0.0 ? 3.0 : 6.0;
   if(k > 8.5){ emis = 1.0; k = 7.0; }
   else if(k > 7.5){ k = 6.0; vec2 c = vec2(fract(uv.x/4.0), fract(uv.y/6.0)); if(!wall){ float e = max(abs(c.x - 0.5)*4.0 - 0.16, abs(c.y - 0.5)*6.0 - 2.1); if(e < 0.0) emis = 1.0; else if(e < 0.14) k = 1.0; else tone = 0.6 + 1.6*exp(-e*1.6); if(abs(c.y - 0.5) > 0.47){ k = 1.0; tone = 0.8; } } l = vec3(0.35, 0.28, 0.22); }
@@ -71,8 +73,8 @@ void main(){
     if(rib < 0.20 && y > 0.0){ k = 1.0; bump = smoothstep(0.20, 0.17, rib); tone = rib > 0.165 ? 0.35 : 1.15; uv.x = rib + 0.3; }
     else if(y < 0.32){ k = 6.0; tone = y > 0.29 ? 1.9 : 1.0; }
     else if(top < 0.42){ k = 1.0; tone = top > 0.39 ? 0.35 : 0.95; }
-    else if(y < 1.35){ k = 2.0; if(hb > 0.72) k = 5.0; tone = y < 0.36 ? 0.4 : 1.0; uv.y = -(y - 0.32)*0.97; if(y > 1.27){ k = 4.0; uv *= 2.2; } }
-    else { if(y < 1.42) tone = 0.45; else if(hb < 0.22 && k != 5.0 && y < 2.45 && bx > 1.0 && bx < 3.0){ k = 5.0; } else if(rib < 0.28) tone = 0.7; if(hb > 0.45 && hb < 0.62 && y > 1.75 && y < 1.95 && bx > 1.4 && bx < 2.6){ emis = 0.8; lampC = vec3(1.0, 0.16, 0.05); } } }
+    else if(y < 1.35){ k = 2.0; if(hb > 0.72 && bayOk) k = 5.0; tone = y < 0.36 ? 0.4 : 1.0; uv.y = -(y - 0.32)*0.97; if(y > 1.27){ k = 4.0; uv *= 2.2; } }
+    else { if(y < 1.42) tone = 0.45; else if(whole && hb < 0.22 && k != 5.0 && y < 2.45 && bx > 1.0 && bx < 3.0){ k = 5.0; } else if(rib < 0.28) tone = 0.7; if(whole && hb > 0.45 && hb < 0.62 && y > 1.75 && y < 1.95 && bx > 1.4 && bx < 2.6){ emis = 0.8; lampC = vec3(1.0, 0.16, 0.05); } } }
   else if(!wall && g.y < 0.0){ float a = abs(fract(uv.x/2.0) - 0.5)*2.0; if(a > 0.86){ k = 1.0; tone = 1.1; } else if(a > 0.82) tone = 0.35; }
   else if(!wall && vH.x > 0.0){ vec2 f = abs(fract(uv/4.0) - 0.5)*4.0; float e = 2.0 - max(f.x, f.y); if(e < 0.16){ k = 5.0; tone = 0.8; } else if(e < 0.20) tone = 1.6; }
   if(emis > 0.0){ finish(lampC*emis*2.4*(0.85 + 0.15*fract(uv.x*2.0)), 1.0); return; }
