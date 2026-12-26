@@ -73,7 +73,7 @@ static bool takesOptic(int g) { return g == G_PISTOL || g == G_SMG || g == G_SHO
 static void drawOn(Prog& p, const Fighter& f, int g, const M4& gunM, bool eyeView = false) {
     if (g == G_FISTS || g == G_LAUNCHER) return; build();
     if (opticOn(f) && takesOptic(g)) { p.m4("uModel", mul(gunM, translate(V3(0, gunTopY[g] - 0.004f, gunMidZ[g] + (g == G_PISTOL ? -0.02f : 0.0f))))); (opticOn(f) == 1 ? (eyeView ? holoVM : holoM) : irM).draw(); }
-    if (suppressed(f)) { const float y = gunSightY[g] > -1 ? gunSightY[g] - 0.018f : 0.035f; p.m4("uModel", mul(gunM, translate(V3(0, y, gunEndZ[g] - 0.005f)))); suppM.draw(); }
+    if (suppressed(f)) { p.m4("uModel", mul(gunM, translate(gunBore[g] - V3(0, 0, 0.022f)))); suppM.draw(); }
 }
 // the view: how much more zoom it adds aiming down the sights; whether you see in heat
 static float adsZoom(const Fighter& f, int g) { return scoped(g) ? 1.0f : opticOn(f) == 1 ? 0.86f : opticOn(f) == 2 ? 0.5f : 1.0f; }
