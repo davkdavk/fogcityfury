@@ -13,11 +13,7 @@
 // moves the car, and the ski goes where the car went. ai[k]'s ski is skis[k] (trail k + 1).
 namespace marine {
 // 3.6.10.41 the 360: each step a water race takes, logged the first time it is taken (Marine Mayhem locked it up)
-#ifdef FCF_GFX_XSDK
-#define MM_ONCE(what) do { static bool said = false; if (!said) { said = true; xsdk_log_write("marine: %s", what); } } while (0)
-#else
 #define MM_ONCE(what) do {} while (0)
-#endif
 static bool on() { State st = viewState(); return W.def && W.def->water && !W.space && (st == RACE || st == RESULTS || st == TITLE || st == PAUSED); }   // (3.6.10.38 paused too: the skis stay skis)
 // 3.6.10.38 your own car, parked on the shore nearest the start: shown on the menus (not on the seabed under the grid)
 // and left there through the race while you ride. The nearest dry ground to the start line, a few metres up the bank,

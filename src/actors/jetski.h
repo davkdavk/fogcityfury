@@ -10,11 +10,7 @@
 // free roam ends or the track changes; then it is back at its mooring.
 // Offline free roam only for now (online, the others' games would not show it).
 // 3.6.10.41 the 360: each jetski step logged the first time it is taken (Bayside Breaker and Marine Mayhem locked it up)
-#ifdef FCF_GFX_XSDK
-#define JET_ONCE(what) do { static bool said = false; if (!said) { said = true; xsdk_log_write("jetski: %s", what); } } while (0)
-#else
 #define JET_ONCE(what) do {} while (0)
-#endif
 namespace jet {
 static const int TRACK = 1;   // Bayside Breaker
 static bool have = false, riding = false; static int worldGen = -1;

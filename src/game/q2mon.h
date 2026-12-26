@@ -7,7 +7,6 @@
 // Models are Quake 2's own format (.md2: a mesh in frames, each frame every vertex as three bytes scaled into a box);
 // their frames' names (stand01, run03, attak112, pain201, death105...) say which animation each belongs to.
 #pragma once
-#ifndef FCF_GFX_XSDK
 namespace q2mon {
 // ---- what each is: a monster's model, skin, health, speed and way of fighting; an item's model and what it gives
 enum Atk { A_NONE, A_BOLT, A_SHOT, A_MG, A_RAIL, A_ROCKET, A_MELEE };
@@ -345,7 +344,3 @@ static void draw(const M4& VP, V3 cam) {
         gfx::meshStream(h.b, kv.second.v.data(), nv, kv.second.idx.data(), ni, h.nv == nv && h.ni == ni); h.nv = nv; h.ni = ni; gfx::drawMesh(h.b, (int)kv.second.idx.size()); drawnTris += (int)kv.second.idx.size() / 3; }
 }
 }  // namespace q2mon
-#else
-namespace q2mon { static int count() { return 0; } static bool alive(int) { return false; } static bool isFoe(int) { return false; } static V3 posOf(int) { return V3(); } static float midOf(int) { return 1; }
-static bool hitLine(V3, V3, float, float&, int&) { return false; } static void hurt(int, float, V3, bool) {} static void blastAt(V3, float, float) {} static void step(float) {} static void draw(const M4&, V3) {} }
-#endif

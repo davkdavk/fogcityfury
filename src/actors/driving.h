@@ -384,9 +384,7 @@ static Input readInput() {
     auto dn = [&](int b) { return key(binds[b][0]) || key(binds[b][1]) || touchHolds(b); };   // bindings: see the controls screen
     if (dn(B_LEFT)) in.steer += 1; if (dn(B_RIGHT)) in.steer -= 1; if (dn(B_GAS)) in.gas = 1; if (dn(B_BRAKE)) in.brake = 1; in.hb = dn(B_HB); in.nitro = dn(B_NITRO); in.fire = dn(B_FIRE);
     if (cliPedal >= 0 && in.gas > 0) { in.gas = cliPedal; in.pedal = true; }
-#ifndef FCF_GFX_XSDK
     if (key(SDL_SCANCODE_I)) in.lean += 1; if (key(SDL_SCANCODE_K)) in.lean -= 1;   // (3.6.10.32 the jetski rider: I forward, K back)
-#endif
     if (cliTouchSteer > -2 && state == RACE && (!me.on || jet::isRiding())) { tsteer.on = true; tsteer.ox = 230; tsteer.x = 230 + cliTouchSteer * touchSteerR(); tsteer.y = 600; }   // (--touchsteer, tests)
     if (tsteer.on && state == RACE && (!me.on || jet::isRiding())) { float v = clampf((tsteer.x - tsteer.ox) / touchSteerR(), -1, 1), a = fabsf(v); if (a > 0.06f) in.steer = clampf(in.steer - copysignf(steerCurve((a - 0.06f) / 0.94f), v), -1, 1); }
     if (tsteer.on && state == RACE && jet::isRiding()) { float v = clampf((tsteer.oy - tsteer.y) / touchSteerR(), -1, 1), a = fabsf(v); if (a > 0.25f) in.lean = clampf(in.lean + copysignf((a - 0.25f) / 0.75f, v), -1, 1); }   // (3.6.10.65 on the jetski the stick pushed up leans forward, down back: past a quarter, so steering alone doesn't)   // 2.9.5 the touch stick: right of where the thumb went down steers right
@@ -396,10 +394,6 @@ static Input readInput() {
         // the triggers are analog: a little dead zone, then a gentle curve so the first part of the pull is fine control (2.7.1)
         auto trig = [&](plat::PadAxis t) { float v = plat::padAxisRaw(pad, t) / 32767.f; v = clampf((v - 0.06f) / 0.94f, 0, 1); return v * (0.55f + 0.45f * v); };
         padGas = trig(plat::AX_TRIG_R); padBrake = trig(plat::AX_TRIG_L); if (padGas > in.gas) { in.gas = padGas; in.pedal = true; } in.brake = std::max(in.brake, padBrake);
-#ifdef FCF_GFX_XSDK
-        { static int lastL = -1, lastR = -1; static float nextLog = 0; int l = plat::padAxisRaw(pad, plat::AX_TRIG_L) * 255 / 32767, r = plat::padAxisRaw(pad, plat::AX_TRIG_R) * 255 / 32767;   // (dbgprint: the raw triggers, to see that they move through their range)
-          if ((abs(l - lastL) > 12 || abs(r - lastR) > 12) && T >= nextLog) { nextLog = T + 0.25f; lastL = l; lastR = r; xsdk_log_write("pad: triggers raw L=%d R=%d  brake=%.2f gas=%.2f", l, r, padBrake, padGas); } }
-#endif
         if (plat::padButton(pad, plat::BT_A)) in.gas = 1; if (plat::padButton(pad, plat::BT_X)) in.hb = true; if (plat::padButton(pad, plat::BT_B)) in.brake = 1;
         if (plat::padButton(pad, plat::BT_RB)) in.nitro = true;   // the left shoulder fires rockets
         if (plat::padButton(pad, plat::BT_LB)) in.fire = true;     // ...or, on foot, the gun (held for the SMG)

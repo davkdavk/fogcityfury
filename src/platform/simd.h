@@ -23,13 +23,8 @@ static inline I4 floorI(F4 x) { I4 t = toI(x); return t + (I4)(toF(t) > x); }   
 static __attribute__((noinline)) int hashLane(int x, int y) {   // (noinline: so the compiler can't make the four of them one vector multiply again)
     unsigned n = (unsigned)x * 374761393u + (unsigned)y * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; n ^= n >> 16; return (int)(n & 0xffffffu); }
 static inline F4 hash2x4(I4 x, I4 y) {
-#if defined(FCF_GFX_XSDK) || defined(__PPC__) || defined(__powerpc__) || defined(FCF_SIMD_LANE_HASH)
-    I4 m; for (int k = 0; k < 4; k++) m[k] = hashLane(x[k], y[k]);
-    return toF(m) / splatF(16777215.f);
-#else
     U4 n = (U4)x * 374761393u + (U4)y * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; n ^= n >> 16;
     return toF((I4)(n & 0xffffffu)) / splatF(16777215.f);
-#endif
 }
 // base.h's vnoise, four points at once
 static inline F4 vnoise4(F4 x, F4 y) {

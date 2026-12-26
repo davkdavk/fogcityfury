@@ -8,7 +8,6 @@ software under the GNU General Public License, version 3 or (at your option) any
 | What | Used for | Licence |
 | --- | --- | --- |
 | [SDL 2](https://www.libsdl.org) | windows, input and sound on PC and Android | zlib |
-| [xsdk](https://github.com/xenosworks/xsdk) by Mena / xenosworks and contributors | the Xbox 360 build (no Microsoft tooling, no leaked SDK material) | MIT |
 | "Dolphin" by Tarnyloo (Blend Swap #83681) | the dolphins: see [models/dolphin/README.md](models/dolphin/README.md) | CC-BY 3.0 |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (Pro) by Quaternius | the people on foot: the mannequin and its animation clips (3.9.0; the Pro pack's eight-way clips 3.9.3), baked by [tools/bake_anims.py](tools/bake_anims.py) into src/data/anim_ual.h | CC0 1.0 |
 | [Rajdhani](https://fonts.google.com/specimen/Rajdhani) Bold, (c) 2014 Indian Type Foundry | every word on screen (3.6.10.61): [assets/fonts](assets/fonts), baked by tools/bake_font.py into src/data/font_sdf.h | SIL Open Font License 1.1 ([assets/fonts/Rajdhani-OFL.txt](assets/fonts/Rajdhani-OFL.txt)) |

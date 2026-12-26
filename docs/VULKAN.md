@@ -1,7 +1,6 @@
 # The Vulkan renderer (5.1)
 
-A third backend behind `gfx.h`, beside `gfx_gl.h` (OpenGL, the default until this one matches it) and `gfx_xsdk.h`
-(the 360). Built with `-DFCF_GFX_VK` (`make vulkan`, the binary `fogcityfury-vk`). Desktop only (Linux, Windows).
+A second backend behind `gfx.h`, beside `gfx_gl.h` (OpenGL, the default until this one matches it). Built with `-DFCF_GFX_VK` (`make vulkan`, the binary `fogcityfury-vk`). Desktop only (Linux, Windows).
 Why: the ray tracer is Vulkan already, and today OpenGL and Vulkan hand each frame across with semaphores; one API
 lets the trace overlap the raster, costs less CPU a draw, and can record draws on several threads.
 

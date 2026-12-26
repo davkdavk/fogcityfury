@@ -139,9 +139,6 @@ static bool draw(Prog& p, int k, const BodyMats& B, float now) {
     if (gpu) { build(); if (!on || !packable(bind)) { gpu = false; } else {
         if (!gpuUp) { upload(gpuMesh, bind, idx); gpuUp = true; }
         M4 S[NB]; for (int i = 0; i < NB; i++) S[i] = mul(B.m[i], inv[i]); gpuDraw(p, gpuMesh, S, NB); skinnedThisFrame++; return true; } }
-#ifdef FCF_GFX_XSDK
-    (void)now; return false;   // (the 360: no sending meshes each frame; the rigid parts)
-#else
     if (len(V3(B.m[0].m[12], B.m[0].m[13], B.m[0].m[14]) - camPos) > FAR_M) return false;   // (far off: the rigid parts, which look the same from there and cost nothing)
     build(); if (!on) return false;
     if ((int)meshes.size() <= k) { meshes.resize(k + 1); doneAt.resize(k + 1, -1); }
@@ -149,7 +146,6 @@ static bool draw(Prog& p, int k, const BodyMats& B, float now) {
         pose(B); gfx::mesh(meshes[k].buf, scratch.data(), (int)scratch.size(), idx.data(), (int)idx.size()); meshes[k].n = (int)idx.size(); doneAt[k] = now; skinnedThisFrame++;
     }
     p.m4("uModel", ident()); meshes[k].draw(); return true;
-#endif
 }
 // tests: posed, how far a vertex that's all one bone's lands from where that bone's rigid part puts it (none), and
 // how far the two sides of each joint's seam are apart (the rigid parts' gap, which the blend closes)
@@ -202,12 +198,8 @@ struct Body {
             if (!gup) { upload(gmesh, bind, idx); gup = true; }
             M4 S[GPU_NB]; for (size_t i = 0; i < B.size(); i++) S[i] = mul(B[i], inv[i]); gpuDraw(p, gmesh, S, (int)B.size()); return true;
         }
-#ifdef FCF_GFX_XSDK
-        (void)now; return false;
-#else
         if (doneAt != now) { pose(B); gfx::mesh(mesh.buf, out.data(), (int)out.size(), idx.data(), (int)idx.size()); mesh.n = (int)idx.size(); doneAt = now; }
         p.m4("uModel", ident()); mesh.draw(); return true;
-#endif
     }
 };
 }  // namespace skin

@@ -12,25 +12,16 @@ static Prog pTree, pGrass, pWorld, pCar, pSky, pWater, pPart, pDepth, pUI;
 static Prog pGbuf;   // 3.6.10.73 the ray-tracing G-buffer (rt.h; FCF_RT builds)
 static gfx::Target refrFBO = 0; static gfx::Tex refrTex = 0, refrDep = 0;   // 3.6.10.13 what is behind the sea, for its refraction (HIGH, OpenGL 4.x)
 static gfx::Target camDepFBO = 0; static gfx::Tex camDep = 0;   // 3.6.10.56 the scene's depth each frame, for motion blur and depth of field (OpenGL 4.x)
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__)
 static bool depthCopyOK() { return gl4on; }
 #else
 static bool depthCopyOK() { return false; }
 #endif
 static Prog pCarT;     // 3.6.10.24 the cars' bodies tessellated (HIGH, OpenGL 4.x)
 static Prog pWaterT;   // 3.6.10.3 the sea tessellated, with the simulated ripples (HIGH, OpenGL 4.x)
-#ifdef FCF_XENOS_LEAN
-
-static Prog pGround, pRoad, pRoadWet, pWall, pMisc, pGroundN, pRoadN, pRoadWetN, pWallN, pMiscN;   // (3.3 ...N: the night programs, with the headlights)
-// (the 360's own world shaders, one per kind of surface: xenon/lean_shaders.py)
-static Prog pSkySpace;   // 3.3 the space sky
-static Prog pSlime, pPlanet;   // the space track's see-through road and its planet (xenon/lean_shaders.py)
-#endif
 static UI ui;
 static gfx::Target shadowFBO = 0, cubeFBO = 0; static gfx::Tex shadowTex = 0, cubeTex = 0, cubeDepth = 0; static gfx::Buf partBuf = 0;   // shadow map, reflection cube, particles (and anything else drawn as L_PART triangles)
-#ifdef FCF_GFX_XSDK  // keep each eDRAM pass within Xenos's 2048-tile memory
-static const int CUBE = 64, SHADOW = 512, CUBE_FACES = 1;
-#elif defined(FCF_MOBILE)   // phones (and `make gles`, which tests the same settings): smaller shadow and reflection maps, one reflection face a frame
+#if   defined(FCF_MOBILE)   // phones (and `make gles`, which tests the same settings): smaller shadow and reflection maps, one reflection face a frame
 static const int CUBE = 128, SHADOW = 1024, CUBE_FACES = 1;
 #else
 static const int CUBE = 256, SHADOW = 2048, CUBE_FACES = 2;
@@ -44,7 +35,7 @@ static M4 lightVP;
 // shadow map covers ~105 m round the car (46 m on foot); past it everything was sunlit, so in a hill's or a building's
 // shadow the light switched on in a line. A second map, coarse (0.4 m a texel) and 840 m across round where you look,
 // takes over where the near one ends. A PC only (FCF_HIGH shaders); on unit 3, the menu font's, free while the scene is drawn
-#if !defined(FCF_GFX_XSDK) && !defined(FCF_MOBILE) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(FCF_GLES)
+#if !defined(FCF_MOBILE) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(FCF_GLES)
 #define FCF_FAR_SHADOW 1
 #endif
 static gfx::Target farFBO = 0; static gfx::Tex farTex = 0; static M4 lightVPFar; static bool farOn = false, g_noFar = false;
@@ -59,11 +50,7 @@ static bool lessonOn = false;   // 6.1 the HOW TO PLAY lesson is on (lesson.h)
 static int selCourse = 0;   // 5.0 the course raced on the track: 0 the road, 1 gravel, 2 the rally circuit (World::setCourse)
 static int selCar = 0, selPaint = 0, selTrack = 0, selMode = 0, camMode = 0, aiFinished = 0, finalPlace = 0, place = 1, gear = 1, cubeFace = 0, frameNo = 0;
 static bool noSave = false; static float maxAir = 0; static int gasOnly = 0;
-#ifdef FCF_GFX_XSDK
-static int xsdkPasses = 0;   // debug bring-up: 0 direct, 1 post, 2 shadows, 3 reflection cube
-#else
 static int xsdkPasses = 3;
-#endif
 static const int NMODES = 6;   // 0 race, 1 roam, 2 rampage (race with guns, then the showdown), 3 and 5 gone (6.6: the championship and the career), 4 manic; once: 5 career (2.9.8.3: a track's garage and its five races)
 // Manic (2.5; 2.6.1: against your own ghost): a time trial, your laps against the clock, alone on the track from the
 // middle of the start line. A see-through ghost car drives your best lap on this track (kept in the save's .ghostN file,

@@ -3301,9 +3301,8 @@ def the_buildings_line_the_road():
         check(d["frontRow"] >= least, "track %d: a row of buildings along the road" % tr, d["frontRow"])
     w = open(os.path.join(ROOT, "src", "engine", "world.h")).read()
     check("cityBuilding(p.x, p.z, p.hx, p.hz, p.ht, p.col, p.ct, p.uOff, outs[k], p.front, p.ang)" in w, "each built turned to the road")
-    sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); lean = open(os.path.join(ROOT, "xenon", "lean_shaders.py")).read()
+    sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read()
     check("smoothstep(46.5, 47.5, vUV.y)" in sh and "abs(vUV.y - 44.0)" in sh, "the backstreets start behind the service lane, which follows the road")
-    check("abs(vUV.y - 44.0)" in lean, "the 360 paints the lane too")
 
 
 @test
@@ -3983,6 +3982,15 @@ def buildings_come_down_in_pieces_and_to_your_rockets():
 
 
 @test
+def the_xbox_360_is_gone():
+    """6.9.9 (the user: "Is there anything to cleanup and optimise in the codebase?"): its back end, its tools and its switches in 56 files. What every
+    other build compiles was the same text before and after, line numbers apart. And everybody credited is on the credits' screen."""
+    left = [os.path.relpath(os.path.join(d, n), ROOT) for d, _, fs in os.walk(os.path.join(ROOT, "src")) for n in fs if n.endswith((".h", ".cpp")) and "FCF_GFX_XSDK" in open(os.path.join(d, n), errors="replace").read()]
+    check(not left and not os.path.exists(os.path.join(ROOT, "xenon")), "no switch or tool of it left", left[:5])
+    h = open(os.path.join(ROOT, "src/game/hud.h")).read(); check("column(CODE, (int)std::size(CODE)" in h and "column(ART, (int)std::size(ART)" in h, "the credits' screen shows all of its list")
+
+
+@test
 def ray_tracing_does_not_stop_the_card():
     """6.9.8 (the user, on low: "is there a way of improving RT?"): a mesh streamed in or out as you move neither stops the graphics card, nor sends
     every triangle's look again, nor throws the denoiser's history away; a tower that is down is not looked past by every ray; a body for the
@@ -4578,34 +4586,6 @@ def the_ronin_120_comes_from_blender_and_races():
     _race(0, 4)
 
 @test
-def every_xbox_program_gets_the_vertex_layout_of_its_vertex_shader():
-    """The 360 build's shader table (xenon/transform.py) carries each program's vertex layout, and makeProg sets it from
-    there. Every program the game makes is in the table, with the layout of the vertex shader the game gives it (a mesh
-    program without the mesh layout draws nothing or garbage: in 2.22-2.23 the space track's planet and road)."""
-    import os, re, json, subprocess, tempfile
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    want = {"VS_MESH": "mesh", "VS_PART": "part", "VS_UI": "ui", "VS_SKY": "none"}
-    game = open(os.path.join(root, "src", "game.cpp")).read()
-    made = {n: want[v] for n, v in re.findall(r'FCF_MAKE_PROG\(\w+, "(\w+)", (VS_\w+),', game) if v in want}
-    out = tempfile.mkdtemp()
-    subprocess.run(["python3", os.path.join(root, "xenon", "transform.py"), out], check=True, capture_output=True)
-    table = {n: json.load(open(os.path.join(out, n + ".uniforms.json")))["layout"] for n in open(os.path.join(out, "programs.txt")).read().split()}
-    check(set(made) <= set(table), "every program the 360 makes is in its shader table", sorted(set(made) - set(table)))
-    check(all(table.get(n) == l for n, l in made.items()), "each with its vertex shader's layout", {n: (l, table.get(n)) for n, l in made.items() if table.get(n) != l})
-    src = open(os.path.join(root, "src", "platform", "gfx_xsdk.h")).read()
-    check("switch(p.meta->layout)" in src and 'strcmp(name,"world")||!strcmp(name,"car")' not in src, "makeProg sets the layout from the table", None)
-
-
-def find_xsdk():
-    """xsdk (xenosworks/xsdk, the 360's SDK), with its shader compiler built for this PC: $XSDK, ~/xsdk or /tmp/xsdk_dl/xsdk.
-    Setting it up here: bash xenon/get_xsdk.sh"""
-    import os
-    for d in (os.environ.get("XSDK"), os.path.expanduser("~/xsdk"), "/tmp/xsdk_dl/xsdk"):
-        if d and os.path.isdir(os.path.join(d, "xenos-toolchain")) and os.path.exists(os.path.join(d, "build", "host", "libxsc.so")): return d
-    return None
-
-
-@test
 def no_code_is_swallowed_by_a_comment():
     """3.6.10.20: twice a note written at the end of a statement took the rest of the line with it (calls that set shader
     values, silently gone; once every sea undrawn, once every picture without its brightness and shadows). No line of the
@@ -4625,65 +4605,6 @@ def no_code_is_swallowed_by_a_comment():
             elif re.search(r'\)\s+[A-Za-z_][\w.]*\s*[-+*/]?=\s*[^;=]+;.*;\s*$', c): bad.append("%s:%d" % (os.path.basename(f), k))
             # 3.9.1 and a compound one: `(3.9.0 it keeps up with you) pv.x += ...;` took the camera's follow with it (the user: it moved in chunks)
     check(not bad, "no calls inside a trailing comment", bad[:5])
-
-
-@test
-def every_360_shader_compiles_with_the_real_xsc():
-    """Every 360 shader, through the 360's own compiler (xsdk's xsc, exactly as the 360 build does it): any instruction it
-    can't lower, or a shader over its 64 registers (2.9.9.27's scope was 70), fails here, not on the 360 build. Each
-    stage's register use is printed, with a warning when one has 4 or fewer to spare."""
-    import os, re, subprocess, tempfile
-    x = find_xsdk()
-    if not x:
-        print("      (no xsdk with libxsc.so here: see find_xsdk in tests/run_tests.py; the 360 shaders were NOT checked)"); return
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); out = tempfile.mkdtemp()
-    env = dict(os.environ, XSDK=x, FCF_SHADER_OUT=out)
-    r = subprocess.run(["bash", os.path.join(root, "xenon", "build_shaders.sh")], env=env, capture_output=True, text=True, timeout=1200)
-    fails = [l for l in r.stdout.splitlines() if "FAIL" in l]
-    check(not fails and "ALL STAGES COMPILED" in r.stdout, "every 360 shader stage compiles with xsc", fails[:4] or r.stdout[-300:])
-    tight = []
-    for p in open(os.path.join(out, "programs.txt")).read().split():
-        for st in ("vert", "frag"):
-            log = os.path.join(out, "%s.%s.xsc.log" % (p, st))
-            if not os.path.exists(log): continue
-            regs = [int(n) for n in re.findall(r"\br(\d+)\b", open(log).read())]
-            used = max(regs) + 1 if regs else 0
-            print("      %-8s %s  %2d of 64 registers" % (p, st, used))
-            if used > 60: tight.append("%s.%s %d" % (p, st, used))
-    if tight: print("      WARNING, near the 64-register limit: " + ", ".join(tight))
-    # 3.3 the plain sky covers the whole screen every frame: it must stay short (it was 215 instructions and 5 texture
-    # reads while the space track's stars were a branch in it; the 360 runs both sides of a branch)
-    sky = open(os.path.join(out, "sky.frag.xsc.log")).read(); n = len(re.findall(r"(?m)^/\*\s+\d+\s+\*/", sky)); tf = sky.count("tfetch")
-    print("      sky frag: %d instructions, %d texture reads" % (n, tf))
-    check(0 < n <= 70 and tf <= 1, "the 360's plain sky stays short", (n, tf))
-    # 3.3 the world by day: no headlights in its pixel shaders (the block, inside an if that xsc flattens, cost as much
-    # again: ground 113 with it, 49 without). The night programs (..._n) carry them without the if (ground 64)
-    # 3.6.10.66 the wall 100: the façades (one look into their texture a pixel, its layer picked by arithmetic) cost 48 more,
-    # about 4% of the GPU at 720p with the depth pre-pass (each wall pixel shaded once). Two looks and branches were 130
-    for prog, cap in (("ground", 60), ("road", 64), ("wall", 100), ("misc", 46), ("roadwet", 120)):
-        src = open(os.path.join(out, prog + ".frag.xsc.log")).read(); n = len(re.findall(r"(?m)^/\*\s+\d+\s+\*/", src))
-        night = os.path.join(out, prog + "_n.frag.xsc.log"); nn = len(re.findall(r"(?m)^/\*\s+\d+\s+\*/", open(night).read())) if os.path.exists(night) else 0
-        print("      %-8s frag: %d instructions by day, %d by night" % (prog, n, nn))
-        check(0 < n <= cap, "the 360's %s shader by day stays short (no headlight branch)" % prog, n)
-        check(n < nn <= n + 20, "its night program (%s_n) has the headlights, and no branch round them (a few instructions more)" % prog, (n, nn))
-
-
-@test
-def the_360_post_shader_uses_only_what_its_compiler_takes():
-    """The 360 compiles the game's own post shader (FS_POST). Its compiler lowers only some GLSL.std.450 instructions;
-    2.9.9.27's scope first used atan(y, x) (#25 Atan2) and the 360 build failed. Every instruction post.frag uses must
-    be one the 360 already compiles (from its other shaders and the post shader before)."""
-    import os, re, subprocess, tempfile, shutil
-    if not (shutil.which("glslangValidator") and shutil.which("spirv-dis")): return   # (needs glslangValidator and spirv-dis)
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); out = tempfile.mkdtemp()
-    subprocess.run(["python3", os.path.join(root, "xenon", "transform.py"), out], check=True, capture_output=True)
-    f = os.path.join(out, "post.frag"); spv = f + ".spv"
-    subprocess.run(["glslangValidator", "-V", "-S", "frag", f, "-o", spv], check=True, capture_output=True)
-    dis = subprocess.run(["spirv-dis", spv], check=True, capture_output=True, text=True).stdout
-    used = set(re.findall(r"ExtInst %\w+ %\w+ (\w+)", dis))
-    ok = {"Exp", "FAbs", "FClamp", "FMax", "FMin", "FMix", "Floor", "Fract", "Length", "Normalize", "Pow", "Sin", "SmoothStep", "Step", "Sqrt", "Reflect"}
-    check(used <= ok, "post.frag: only instructions the 360 compiles", sorted(used - ok))
-    check("return;" not in open(f).read().split("void main")[1], "post.frag: no early return from main", None)
 
 
 @test

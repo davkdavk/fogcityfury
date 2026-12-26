@@ -53,13 +53,7 @@ static const char* intern(const std::string& s) {   // (a recipe's kind: a name 
     static std::deque<std::string> pool; for (const std::string& q : pool) if (q == s) return q.c_str(); pool.push_back(s); return pool.back().c_str();
 }
 static void prep(Ar& a, gfx::MeshPrep& m) {
-#ifdef FCF_GFX_XSDK
-    a.pod(m.indexCount); uint32_t n = (uint32_t)m.chunks.size(); a.pod(n); if (!a.out) m.chunks.resize(a.ok ? std::min<uint32_t>(n, 1u << 16) : 0);
-    for (auto& c : m.chunks) { a.vec(c.v); a.vec(c.i); a.pod(c.first); }
-    if (!a.out) { m.done = 0; m.started = false; }
-#else
     a.pod(m.nv); a.pod(m.ni); a.vec(m.v); a.vec(m.i);
-#endif
 }
 static const char* const LABELS[] = { "terrain", "props", "small-props", "planet" };
 static void world(Ar& a, World& w) {
@@ -151,9 +145,6 @@ static uint64_t key(int id, const TrackDef& d, bool preview, bool flat) {
 #ifdef FCF_XENOS_CULL
     h = fnv((const uint8_t*)"cells", 5, h);
 #endif
-#ifdef FCF_GFX_XSDK
-    h = fnv((const uint8_t*)"xsdk", 4, h);
-#endif
     uint8_t pf[3] = { (uint8_t)preview, (uint8_t)flat, (uint8_t)g_noGL }; h = fnv(pf, 3, h); h = fnv((const uint8_t*)&id, 4, h);   // (g_noGL: a run with no graphics keeps no meshes. id: a stock track's build can go by its place; 5.5.0 that went into the comment in 3.7.6)
     auto F = [&](const void* p, size_t n) { h = fnv((const uint8_t*)p, n, h); };
     auto V = [&](const std::vector<float>& v) { uint32_t n = (uint32_t)v.size(); F(&n, 4); if (n) F(v.data(), n * 4); };
@@ -167,10 +158,6 @@ static uint64_t key(int id, const TrackDef& d, bool preview, bool flat) {
 
 // the 360's free memory in MB (-1 elsewhere): logged round each cache read, the lowest it went
 static double freeMB() {
-#ifdef FCF_GFX_XSDK
-    MM_QUERY_STATISTICS_RESULT st; memset(&st, 0, sizeof st); st.size = sizeof st;
-    if (MmQueryStatistics(&st) == 0) return st.title.available_pages * 4096.0 / (1024 * 1024);
-#endif
     return -1;
 }
 static double lowFree = -1; static void noteFree() { double f = freeMB(); if (f >= 0 && (lowFree < 0 || f < lowFree)) lowFree = f; }
@@ -264,20 +251,14 @@ static bool readFile(const std::string& path, std::vector<uint8_t>& b) {
 // while (the world, its meshes ready to upload, the packed copy) out of 512 shared with the graphics, and the first
 // console run with it ended in a crash. Previews (a third the size) are kept there; full maps wait for its memory figures
 static bool fulls() {
-#ifdef FCF_GFX_XSDK
-    return false;
-#else
     return true;
-#endif
 }
 static bool cli = false;   // --trackcache
 static int cliBudgetMB = 0;   // --cachebudget (tests)
 static std::string dir; static const char* SEP = "/";
 // how much of the drive it may take (3.6.9.1, the user's figures): the seven tracks always stay; a server's tracks
 // go least recently used first when it is over
-#if defined(FCF_GFX_XSDK)
-static uint64_t BUDGET = 800ull << 20;   // (where the XEX runs, the eMMC: 800 MB; the hard disk if that fails: 4 GB of its 8+ free, init)
-#elif defined(__ANDROID__) || defined(FCF_MOBILE)
+#if   defined(__ANDROID__) || defined(FCF_MOBILE)
 static uint64_t BUDGET = 2048ull << 20;
 #else
 static uint64_t BUDGET = 4096ull << 20;
@@ -330,9 +311,7 @@ static void used(uint64_t k, uint64_t bytes) {
 }
 static void init(bool noSave) {
     std::vector<std::string> roots;
-#if defined(FCF_GFX_XSDK)
-    (void)noSave; roots = { "game:\\", "\\Device\\Harddisk0\\Partition1\\" }; SEP = "\\";
-#elif defined(__EMSCRIPTEN__)
+#if   defined(__EMSCRIPTEN__)
     (void)noSave; return;
 #else
     if (noSave && !cli) return;
@@ -342,9 +321,6 @@ static void init(bool noSave) {
         std::string d = r + "fcfcache";
         if (driveprobe::makeDir(d) && driveprobe::makeDir(d + SEP + "stock") && driveprobe::makeDir(d + SEP + "remix")) { dir = d; break; }
     }
-#if defined(FCF_GFX_XSDK)
-    if (!dir.empty() && dir.compare(0, 5, "game:") != 0) BUDGET = 4096ull << 20;
-#endif
     if (cliBudgetMB > 0) BUDGET = (uint64_t)cliBudgetMB << 20;
     if (!dir.empty() && !fulls()) { char b[64]; for (int t = 0; t < NTRACKS; t++) { snprintf(b, sizeof b, "%sstock%strack%d-full.trk", SEP, SEP, t); remove((dir + b).c_str()); } }   // (whole maps an earlier build kept)
     char m[300];

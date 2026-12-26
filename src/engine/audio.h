@@ -2,11 +2,7 @@
 #pragma once
 #include "../base/base.h"
 
-#ifdef FCF_GFX_XSDK
-static const int SR = 48000;
-#else
 static const int SR = 44100;
-#endif
 struct Tone { float f, slide, dur, t, vol; int type; int grp; };   // (grp: 0 an effect, 1 the weather: thunder)
 #include "mp3music.h"
 #include "engine_snd.h"   // (2.9.9.14 the engines)

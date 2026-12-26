@@ -117,16 +117,16 @@ static void drawLogo(float t) {
 static void drawCredits(float t) {
     struct C { const char *what, *who, *use; };
     static const C CODE[] = { { "SDL", "SAM LANTINGA AND CONTRIBUTORS", "WINDOWS, INPUT AND SOUND" }, { "JOLT PHYSICS", "JORRIT ROUWE", "BULLET CASES, RUBBLE AND DIRT" }, { "RECAST & DETOUR", "MIKKO MONONEN AND CONTRIBUTORS", "HOW BOTS FIND THEIR WAY" },
-        { "QUAKE III ARENA BOT AI", "ID SOFTWARE", "HOW BOTS CHOOSE THEIR FIGHTS" }, { "XSDK", "MENA / XENOSWORKS", "THE XBOX 360 BUILD" }, { "MINIMP3", "LIEFF", "YOUR OWN MUSIC" }, { "STB_IMAGE", "SEAN BARRETT", "READING PICTURES" }, { "ESPEAK NG", "THE ESPEAK NG PROJECT", "THE WARDENS' RADIO VOICES" } };
+        { "QUAKE III ARENA BOT AI", "ID SOFTWARE", "HOW BOTS CHOOSE THEIR FIGHTS" }, { "MINIMP3", "LIEFF", "YOUR OWN MUSIC" }, { "STB_IMAGE", "SEAN BARRETT", "READING PICTURES" }, { "ESPEAK NG", "THE ESPEAK NG PROJECT", "THE WARDENS' RADIO VOICES" } };
     static const C ART[] = { { "UNIVERSAL ANIMATION LIBRARY", "QUATERNIUS", "EVERYONE ON FOOT" }, { "GRIND", "HEADSHOT", "GAUNTLET MAP" }, { "SPIRIT2DM1", "TIM \"SPIRIT\" SCHAEFER", "BUNKER AND GAUNTLET MAP" }, { "EYEBALL MONSTER", "NATE_003", "THE EYE" },
         { "DOLPHIN, CC-BY 3.0", "TARNYLOO", "THE DOLPHINS" }, { "GUNS AND EXPLOSIVES", "3DMODELSCC0", "THE GUNS" }, { "FREE FIREARM SOUND LIBRARY", "B. JASZCZAK, B. NELSON, K. HERAS, M. NANNEY", "GUNSHOTS" }, { "KENNEY SOUND PACKS", "KENNEY", "FOOTSTEPS, HITS, DOORS, MENUS" }, { "150 COMBAT SOUNDS", "UNTAMEDPIXELS, KENNEY, COMIGO, KRONBITS, LENTIKULA", "BLASTS AND PUNCHES" } };
     const float Wd = ui.W, H = ui.H; auto ease = [](float x) { x = clampf(x, 0, 1); return 1 - (1 - x) * (1 - x) * (1 - x); };
     for (int i = 0; i < 24; i++) { const float k = i / 23.0f; ui.rect(0, H * i / 24, Wd, H / 24 + 1, V3(0.02f + 0.05f * (1 - k), 0.03f + 0.07f * (1 - k), 0.10f + 0.16f * (1 - k)), 1); }   // (the logo's own sky)
     const V3 gold(1.0f, 0.78f, 0.28f), white(0.94f, 0.96f, 1.0f), soft(0.66f, 0.73f, 0.88f); const float in = ease(t / 0.5f), L = Wd / 2 - 560, R = Wd / 2 + 40;
     ui.text(L, 44, 5.0f, gold, "FOG CITY FURY", 0, in); ui.text(L, 96, 2.4f, white, "MADE BY DAVE (DAVKDAVK), WITH THE WORK OF THESE PEOPLE", 0, in);
-    auto column = [&](const C* c, int n, float x, float t0) { for (int i = 0; i < n; i++) { const float a = ease((t - t0 - i * 0.09f) / 0.45f); if (a <= 0) continue; const float y = 156 + i * 62 + (1 - a) * 14; ui.rect(x, y + 1, 3, 44, gold, 0.85f * a);
+    auto column = [&](const C* c, int n, float x, float t0) { for (int i = 0; i < n; i++) { const float a = ease((t - t0 - i * 0.09f) / 0.45f); if (a <= 0) continue; const float y = 156 + i * 55 + (1 - a) * 14; ui.rect(x, y + 1, 3, 44, gold, 0.85f * a);
         ui.text(x + 14, y, 2.6f, white, c[i].what, 0, a); const float w = ui.textW(c[i].who, 2.0f); ui.text(x + 14, y + 26, 2.0f, gold, c[i].who, 0, a); const float room = 520 - w - 28; const float s2 = std::min(2.0f, 2.0f * room / std::max(1.0f, ui.textW(c[i].use, 2.0f))); if (s2 > 1.75f) ui.text(x + 14 + w + 14, y + 26 + (2.0f - s2) * 3, s2, soft, c[i].use, 0, a); else ui.text(x + 14 + ui.textW(c[i].what, 2.6f) + 14, y + 4, 2.0f, soft, c[i].use, 0, a); } };
-    column(CODE, 8, L, 0.35f); column(ART, 8, R, 0.75f);
+    column(CODE, (int)std::size(CODE), L, 0.35f); column(ART, (int)std::size(ART), R, 0.75f);   // (6.9.9 all of them: the ninth had never been drawn)
     const float e = ease((t - 1.6f) / 0.5f); ui.text(L, H - 52, 2.0f, soft, "FREE SOFTWARE UNDER THE GNU GPL, VERSION 3. EVERY SOURCE AND ITS LICENCE: CREDITS.MD", 0, e); if (t > 1.6f) ui.text(Wd / 2 + 560, H - 52, 2.0f, white, P("ANY KEY: GO ON", "{A} GO ON"), 2, e * (0.65f + 0.35f * sinf(t * 3)));
     if (t < 0.3f) ui.rect(0, 0, Wd, H, V3(0, 0, 0), 1 - t / 0.3f); else if (t > CREDITS_LEN - 0.5f) ui.rect(0, 0, Wd, H, V3(0, 0, 0), clampf((t - (CREDITS_LEN - 0.5f)) / 0.5f, 0, 1));
 }
@@ -669,9 +669,6 @@ static void sceneSize(int fbw, int fbh, int& rw, int& rh) {
 }
 static void render(int fbw, int fbh) {
     PROF("render (all)"); struct EndMarks { ~EndMarks() { prof::mark(nullptr); } } endMarks;   // (3.6.3 a section started here ends here)
-#ifdef FCF_GFX_XSDK
-    static int traceFrames = 0; traceDrawGroups = traceFrames++ == 0;
-#endif
     float asp = fbw / (float)fbh, fov = 62; V3 eye, upv(0, 1, 0); bool chase = false;
     if (logoT >= 0) {   // the start-up logo replaces the whole frame: no world drawn behind it
         gfx::use(0, fbw, fbh); gfx::clear(true, true); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA);
@@ -739,13 +736,6 @@ static void render(int fbw, int fbh) {
     gfx::bind(0, shadowTex); gfx::bind(1, cubeTex); gfx::bind(2, W.htex);
 #ifdef FCF_FAR_SHADOW
     gfx::bind(3, 0);   // (3.7.1 the far shadow map goes here once drawn; not bound while it is drawn into)
-#endif
-#ifdef FCF_GFX_XSDK
-    if (xsdkPasses == 0) {
-        if (DRAW_MASK == 0) traceDraw("clear only");
-        gfx::use(0, fbw, fbh); gfx::clear(true, true);
-        drawScene(V, P, eye, true);
-    } else
 #endif
     {
     // ---- shadow map ----
@@ -837,7 +827,7 @@ static void render(int fbw, int fbh) {
         gfx::renderbuffer(sceneCol, cf, rw, rh, aa); gfx::renderbuffer(sceneDep, gfx::DEPTH24, rw, rh, aa); gfx::target(sceneFBO, sceneCol, -1, sceneDep);
         gfx::Tex* tx[3] = { &resTex, &blTex[0], &blTex[1] }; gfx::Target* fb[3] = { &resFBO, &blFBO[0], &blFBO[1] };
         for (int i = 0; i < 3; i++) { gfx::tex2D(*tx[i], cf, i ? std::max(1, rw / 4) : rw, i ? std::max(1, rh / 4) : rh, nullptr, gfx::Sampler()); gfx::target(*fb[i], *tx[i], -1, 0); }
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__)
         if (gl4on) { gfx::Sampler cd; cd.linear = false; gfx::tex2D(camDep, gfx::DEPTH24, rw, rh, nullptr, cd); gfx::target(camDepFBO, 0, -1, camDep); }   // (3.6.10.56)
         if (gl4on) { gfx::tex2D(refrTex, cf, rw, rh, nullptr, gfx::Sampler()); gfx::Sampler ds; ds.linear = false; gfx::tex2D(refrDep, gfx::DEPTH24, rw, rh, nullptr, ds); gfx::target(refrFBO, refrTex, -1, refrDep); }   // (3.6.10.13 the sea's refraction)
 #endif
@@ -845,7 +835,6 @@ static void render(int fbw, int fbh) {
     // 2.9.9.27 through the AK's scope, the world round the scope as your eye sees it past the eyepiece: drawn again small
     // at your eye's own width of view, then blurred (it's out of focus while you look down the scope)
     bool wideOn = false; static gfx::Tex wideTex = 0;
-#ifndef FCF_GFX_XSDK
     if (scopeK() > 0.55f) {
         static gfx::Target wFBO[2]; static gfx::Tex wTex[2], wDep; static int ww0 = 0, wh0 = 0; int ww = std::max(8, rw / 5), wh = std::max(8, rh / 5);
         if (ww != ww0 || wh != wh0) { ww0 = ww; wh0 = wh; gfx::Fmt cf = hdrOK ? gfx::RGBA16F : gfx::RGBA8; gfx::renderbuffer(wDep, gfx::DEPTH24, ww, wh, 0);
@@ -855,9 +844,8 @@ static void render(int fbw, int fbh) {
         for (int it = 0; it < 3; it++) { gfx::use(wFBO[1], ww, wh); gfx::bind(4, wTex[0]); pPost.f2("uDir", (1.0f + it) / ww, 0); gfx::drawFull(); gfx::use(wFBO[0], ww, wh); gfx::bind(4, wTex[1]); pPost.f2("uDir", 0, (1.0f + it) / wh); gfx::drawFull(); }
         gfx::depthTest(true); wideTex = wTex[0]; wideOn = true;
     }
-#endif
     // 3.6.10.66 the volumetric fog (FS_VOLFOG): on HIGH where the GPU can copy the depth (GL 4) and the sun's shadow map is drawn
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
     const bool volOn = gl4on && camDepFBO && pVol.id && pVolC.id && detailHigh() && xsdkPasses >= 2 && !debugTop && !volPassOff;
 #else
     const bool volOn = false;
@@ -866,7 +854,7 @@ static void render(int fbw, int fbh) {
     if (!rtEarly) rtNow = rtTracePass(P, V, eye, rw, rh);   // (3.6.10.73 here, between the reflections and the main pass, unless 5.2.0's split frame traced first)
 #endif
     rt::joinMain(); rtFrameOn = rtNow; rtFogOK = rtNow;   // (5.2.0 the graphics queue waits for the ray tracing here; the passes before did not use it)
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
     auto layFog = [&](gfx::Target onto, const M4& VPm, V3 from, bool rtOK) { PROF("volumetric fog"); gfx::gpuMark("fog");   // half the screen's size: the air, then laid over the scene (light added, the banks dimming what's behind)
         static gfx::Target vFBO; static gfx::Tex vTex = 0; static int vw0 = 0, vh0 = 0; int vw = std::max(1, rw / 2), vh = std::max(1, rh / 2);
         if (vw != vw0 || vh != vh0) { vw0 = vw; vh0 = vh; gfx::tex2D(vTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, vw, vh, nullptr, gfx::Sampler()); gfx::target(vFBO, vTex, -1, 0); }
@@ -878,25 +866,23 @@ static void render(int fbw, int fbh) {
         gfx::use(onto, rw, rh); pVolC.use(); gfx::bind(4, vTex); pVolC.i1("uVolT", 4); gfx::blend(gfx::B_FOG); gfx::drawFull(); gfx::blend(gfx::B_OFF); gfx::depthTest(true); volFrames++;
     };   // (6.6 a function: the picture through a doorway wants it too)
 #endif
-#ifndef FCF_GFX_XSDK
     { const bool out = deep::lookingOut(eye); if (out) volPass = volOn; deep::views(V, P, eye, rw, rh);   // (6.4 what is seen through a hillside's door, from either side)
       volPass = false;
 #if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
       if (out && volOn && deep::viewWay >= 0) { copyDepth(deep::viewFBO, camDepFBO, rw, rh); deep::outPass = true; layFog(deep::viewFBO, mul(deep::viewP, deep::viewV), deep::viewE, false); deep::outPass = false; gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }   // (6.6 the fog and its light out there, as they will be when you step out)
 #endif
     }
-#endif
     gfx::use(sceneFBO, rw, rh); gfx::clear(true, true); gfx::gpuMark("main scene");
     if (!rtFrameOn) rtFogOK = false;
     gfx::keepAlpha(kit::heatOut);   // (5.8.1 the scene's alpha holds temperatures: blended things leave it)
     volPass = volOn; kit::mainPass = true; drawScene(V, P, eye, true); kit::mainPass = false; volPass = false; rtFrameOn = false;   // (5.7.2 mainPass: the holo at your eye is drawn in this one only)
     gfx::resolve(sceneFBO, resFBO, rw, rh);
     bool haveDep = false;
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__)
     if (gl4on && camDepFBO && (optMB || optDof || volOn || kit::heatOut || !warp::all.empty())) {   // (5.8.0 and the IR goggles' cone, found in the world from the depth)
         copyDepth(sceneFBO, camDepFBO, rw, rh); haveDep = true; }   // (3.6.10.56)
 #endif
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
     if (volOn && haveDep) layFog(resFBO, mul(P, V), eye, true);
 #endif
     gfx::keepAlpha(false);   // (5.8.1 the scene drawn: blending as ever again)

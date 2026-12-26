@@ -1,7 +1,6 @@
 // deepart.h - 6.4 how the places under the hills look from outside and in the lift: one set of materials (a level's own are made by the
 // same hand, q2tex.h), a shader that has the game's sun, shadow and fog and the lift's lamps, and the shapes. complex.h uses them.
 #pragma once
-#ifndef FCF_GFX_XSDK
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr);
 namespace deepart {
 enum Layer { CONC, RUST, PANEL, TREAD, HAZARD, GRILLE, DARK, LAMP, NLAYER };
@@ -127,4 +126,3 @@ static void box(MB& m, float x0, float x1, float y0, float y1, float z0, float z
 static void taper(MB& m, float x0, float x1, float y0, float y1, float z0, float z1, float ix0, float ix1, float iz1, V3 c, int l) { V3 p[8]; for (int k = 0; k < 8; k++) p[k] = V3(k & 1 ? x1 - (k & 2 ? ix1 : 0) : x0 + (k & 2 ? ix0 : 0), k & 2 ? y1 : y0, k & 4 ? z1 - (k & 2 ? iz1 : 0) : z0); hexa(m, p, c, l); }   // (drawn in at the top by so much at the left, the right and the front)
 static void pipe(MB& m, V3 a, V3 b, float r, V3 c, int l) { const V3 d = norm(b - a), s = norm(cross(d, fabsf(d.y) < 0.9f ? V3(0, 1, 0) : V3(1, 0, 0))), t = cross(d, s); const int N = 12; const unsigned k = (unsigned)m.v.size(); const float L = len(b - a); for (int i = 0; i <= N; i++) { const float u = i * 6.2831853f / N; const V3 n = s * cosf(u) + t * sinf(u); for (int e = 0; e < 2; e++) { const V3 p = (e ? b : a) + n * r; Vtx v; v.px = p.x; v.py = p.y; v.pz = p.z; v.nx = n.x; v.ny = n.y; v.nz = n.z; v.r = c.x; v.g = c.y; v.b = c.z; v.u = u * r; v.v = e * L; v.mat = (float)l; m.v.push_back(v); } } for (int i = 0; i < N; i++) for (unsigned e : { 0u, 1u, 3u, 0u, 3u, 2u }) m.idx.push_back(k + i * 2 + e); }
 }   // namespace deepart
-#endif

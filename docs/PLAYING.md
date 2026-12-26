@@ -32,7 +32,6 @@ Download the version for your system from the **Releases** page on GitHub
 | Windows (64-bit) | `fogcityfury.exe` | Double-click it. Needs a graphics driver with OpenGL 3.3 (any PC from the last ten years) |
 | Linux (64-bit) | the Linux client | `./fogcityfury` in a terminal (add `--fullscreen`). Needs glibc 2.31 or newer |
 | Android | the `.apk` | Open it on your phone and allow installing from this source. Android 5.0 or later |
-| Xbox 360 | the 360 release (`.xex`) | Homebrew: a modded (RGH/JTAG) console only. Copy it over and launch it from your dashboard (Aurora, FreeStyle, XeXMenu) |
 
 Windows may warn that the program is from an unknown publisher: choose **More info**, then **Run anyway**.
 
@@ -308,7 +307,7 @@ saved as `events/trackN.fcft`; F8 in the editor brings the original back, SHIFT+
 On a phone, tap **EDIT** or **NEW** on the track screen: the tools are buttons along the bottom, one finger
 drags and taps, two fingers move the map and pinch to zoom. With a gamepad, **X** edits and **Back** starts a
 new track; the left stick moves a pointer and **A** clicks. The full list is in
-[EDITOR.md](EDITOR.md). (The Xbox 360 version has no editor.)
+[EDITOR.md](EDITOR.md).
 
 Press **Enter** to drive your track at once and **F4** to come back to the editor. You can also pick the sky,
 the weather and the song. Your tracks save automatically and appear in the track list. **Del** on the track
@@ -329,8 +328,7 @@ Press **F1** on the title screen or in the pause menu. **Tab** switches between 
 - **Draw distance** (on the Video page). How far off grass, flowers, trees, rooms and small things are drawn. 100% is everything; turn it down on a slow machine.
 - **Effects** (on the Video page). **Water rings**: the size of the rings cars and splashes leave on the water
   (off up to 300%). **Splash mist**: how much spray goes up when something lands in the water (off up to 200%).
-  **Grass**: how thick the grass grows (off up to 150%; turn it down on a slow machine). The Xbox 360 keeps its
-  own fixed grass and has no water rings.
+  **Grass**: how thick the grass grows (off up to 150%; turn it down on a slow machine).
 
 ## Where your progress is saved
 
@@ -339,7 +337,6 @@ Press **F1** on the title screen or in the pause menu. **Tab** switches between 
 | Windows | `%APPDATA%\fogcityfury.sav` | `%APPDATA%\fogcityfury.cfg` | `%APPDATA%\fogcityfury\tracks\` |
 | Linux | `~/.fogcityfury.sav` | `~/.fogcityfury.cfg` | `~/.fogcityfury/tracks/` |
 | Android | inside the app | inside the app | inside the app |
-| Xbox 360 | not saved yet | not saved yet | not saved yet |
 
 To type `%APPDATA%` paths, paste them into the address bar of a File Explorer window.
 
@@ -385,4 +382,3 @@ is blocking UDP port 27015.
 
 **A shared track didn't start.** The lobby voted no, or you shared another one less than two minutes ago.
 
-**Xbox 360: progress is lost.** The 360 version does not save yet.

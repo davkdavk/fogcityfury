@@ -16,8 +16,8 @@ Read `AGENTS.md` first (axes, headings, units and the conventions every sign dep
 
 ## What the A12 Engine gives you
 
-- **Runs on** Linux, Windows, Android, the browser, and the Xbox 360 (homebrew, xsdk toolchain). It needs SDL2 and
-  OpenGL, OpenGL ES or Vulkan; the 360 uses none of them.
+- **Runs on** Linux, Windows, Android and the browser. It needs SDL2 and
+  OpenGL, OpenGL ES or Vulkan.
 - **A generated world.** An island from a short description (road points, hills, islands, colours, sky):
   terrain, a road with kerbs, a town on a street grid, trees, sea, bridges, undersea tunnels, shortcuts,
   jumps, weather, day and night.
@@ -37,7 +37,7 @@ Read `AGENTS.md` first (axes, headings, units and the conventions every sign dep
 
 | Folder | What is in it | Part of the A12 Engine? |
 |---|---|---|
-| `src/platform/` | `platform.h` (window, input, timing, threads, audio device, files), `gfx.h` (the graphics interface) with OpenGL, Vulkan and 360 behind it | Yes: keep as is |
+| `src/platform/` | `platform.h` (window, input, timing, threads, audio device, files), `gfx.h` (the graphics interface) with OpenGL and Vulkan behind it | Yes: keep as is |
 | `src/base/` | `base.h` (maths, mesh builder `MB`, `Mesh`, text and the `UI` batch), `shaders.h` (all GLSL), ray tracing, particles, wall materials | Yes: change the looks in `shaders.h` |
 | `src/engine/` | `world.h` (generator, colliders, `ground()`, `collide()`), weather and waves, `audio.h` (`tone()`, the `mus` music engine), `net.h`, track files, models, Quake 2 maps | Yes: reskin; write your own sounds and tunes |
 | `src/actors/` | cars and driving, people on foot, guns, bots | Keep what fits |
@@ -51,14 +51,12 @@ There is no A12 library to link: a game includes `engine/a12.h` and is compiled 
 
 - **Determinism.** Simulation code uses `grng` and fixed 1/60 s steps, never `rand()` or the clock. That is
   what makes two `--sim` runs identical, and the tests depend on it.
-- **Everything goes through `gfx.h`.** Never call OpenGL from game code, or the 360 build breaks.
+- **Everything goes through `gfx.h`.** Never call OpenGL from game code, or the Vulkan build breaks.
 - **Materials are a per-vertex number** (`mat`) picked in the fragment shader (see `AGENTS.md`). A new kind of
   surface is a new number and a new branch in the shader, not a new texture.
 - **Few asset files.** Most meshes are built in code from boxes, quads and grids (`MB::box`, `quad`, `tri`, and
   `emitGrid` in `cars.h` for smooth shapes); most sounds are synthesised. The models,
   pictures and recorded sounds there are lie in `src/data/` as arrays, so nothing has to be found at run time.
-- **The 360 has its own shaders.** If you change a scene shader in `shaders.h`, make the same change to its
-  lean version in `xenon/lean_shaders.py`, or the 360 build keeps the old look. Build the 360 with xsdk only.
 - **Tests stay green.** `make all && python3 tests/run_tests.py`. Delete tests for features you remove; add a
   test, and a report field, for each one you add.
 
@@ -221,4 +219,4 @@ state you send (`CarState` in `net.h`) to fit your player. Bump `PROTO` whenever
 6. Sound and music.
 7. Menus, title, settings.
 8. Online, if you keep it: new `CarState`, bump `PROTO`.
-9. Build every platform you want (`docs/ANDROID.md`, `xenon/PORT.md`).
+9. Build every platform you want (`docs/ANDROID.md`).

@@ -112,11 +112,7 @@ static const float RATE = 22, BURST = 1.45f, SPIN_UP = 2.3f, TRACER_V = 700;
 // where they stop until they fade. Only drawn near the camera; never more than MAXCASE at once
 struct Case { V3 p, v; float yaw, ang, w, age; int bounces; };
 static std::vector<Case> cases;
-#ifdef FCF_GFX_XSDK
-static const int MAXCASE = 48;
-#else
 static const int MAXCASE = 220;
-#endif
 static void stepCases(float dt) {
     for (size_t i = 0; i < cases.size();) {
         Case& c = cases[i]; c.age += dt;

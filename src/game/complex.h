@@ -8,7 +8,6 @@
 // through the door (views(): the other place drawn into a picture first). No lift, no fade, no loading at the door.
 // Free roam only so far; anywhere else the doors stay shut.
 #pragma once
-#ifndef FCF_GFX_XSDK
 static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr);
 static void drawScene(const M4& V, const M4& P, V3 cam, bool mainPass);
 namespace deep {
@@ -228,6 +227,3 @@ static void hud() { nade::hudWarn(); if (active() && me.on && q2In) guard::hud()
 static void brJson(FILE* o) { int n = 0; for (const auto& c : br::crates) n += c.key; fprintf(o, "\"bunker\":[%d,%d,%d,%d,%d,%d,%d],\"bunkerAt\":[%.1f,%.1f,%.1f],", (int)key, (int)below(), cur, trips, nLevs, n, keysTaken, me.pos.x, me.pos.y, me.pos.z); }
 static void json(FILE* o) { guard::json(o); fprintf(o, "\"lifts\":[%d,%d],", (int)std::count_if(ways.begin(), ways.end(), [](const Way& w) { return w.lift; }), rides); fprintf(o, "\"deep\":[%d,%d,%d,%d,%.0f],", (int)ways.size(), (int)std::count_if(ways.begin(), ways.end(), [](const Way& w) { return w.ok; }), trips, q2Deep(me.pos) ? 1 : 0, loadMs); fprintf(o, "\"deepRoam\":[%.0f,%d,%d],", roamed, roamOuts, rescued); fprintf(o, "\"deepOwn\":[%d],", (int)own); fprintf(o, "\"deepLevs\":[%d,%d,%d],", nLevs, cur, swaps); fprintf(o, "\"deepKey\":[%d,%d],", (int)key, keysTaken); fprintf(o, "\"deepDoors\":[%d,%d,%d],", q2::doorSpots, viewsIn, viewsOut); if (!ways.empty()) { fprintf(o, "\"deepAt\":["); for (size_t i = 0; i < ways.size(); i++) { const Way& w = ways[i]; fprintf(o, "%s[%.2f,%.2f,%.2f,%.3f,%.2f,%.2f,%.2f,%.3f]", i ? "," : "", w.top.x, w.top.y, w.top.z, w.yaw, w.bot.x, w.bot.y, w.bot.z, w.yawB); } fprintf(o, "],"); } }
 }   // namespace deep
-#else
-namespace deep { static void step(float) {} static void hud() {} static void json(FILE*) {} static int lend(V3) { return -1; } static void giveBack(int) {} static bool below() { return false; } static void matchStart() {} static void unlock() {} static void onMap(float, float, float) {} static bool hasKey() { return false; } static void brJson(FILE*) {} static bool outPass = false, inPass = false; static bool cropped = false; static M4 cullVP; static bool through(V3, float) { return true; } static float feetOut = 0; static M4 viewV, viewP; static V3 viewE; static bool lookingOut(V3) { return false; } static V3 weatherAt(V3 p) { return p; } static bool sealed(V3) { return false; } static bool looking(V3) { return false; } static V3 outside(V3, V3 p) { return p; } static float light(V3&) { return 0; } static void draw(const M4&, V3, float) {} static void shadow(Prog&, V3) {} }
-#endif

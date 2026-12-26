@@ -40,7 +40,7 @@ program beside the lobbies, `fogcityfury-wsbridge`, passes each packet to the lo
     browser  --wss://thadav.com/fcf/lobby/27019-->  Apache  --ws://LOBBY-MACHINE:27080/lobby/27019-->  wsbridge  --UDP-->  lobby 5
 
 The lobby servers are unchanged; to them a browser player is a player like any other (from the bridge's machine).
-Desktop, Android and 360 players keep coming straight in over UDP, and everyone races together.
+Desktop and Android players keep coming straight in over UDP, and everyone races together.
 
 1. **Run the bridge with the lobbies.** Put `FogCityFury-WSBridge-ARM64` (from the release, or `make
    fogcityfury-wsbridge-arm64`) in the folder with the lobby server and `lobbies.sh`, then `./lobbies.sh restart`:

@@ -18,11 +18,7 @@ struct TouchBtn { const char* label; float x, y, w, h; int hold; int act; SDL_Ke
 struct Finger { SDL_FingerID id; int btn; float sx = 0; bool swiped = false; };   // sx: where it came down (2.7: a swipe across GUN changes guns either way)
 // Prompts name controller buttons ("{A} OK", drawn as buttons by UI::text) once the last thing pressed was on a
 // controller, and keys after a key press; the Xbox 360 has only controllers.
-#ifdef FCF_GFX_XSDK
-static const bool padOnly = true; static bool padUI = true;
-#else
 static const bool padOnly = false; static bool padUI = false;
-#endif
 static const char* P(const char* key, const char* pad) { return padUI ? pad : key; }
 static float logoT = -1; static bool noLogo = false;                                   // seconds into the logo; < 0 when it isn't showing
 static const float LOGO_LEN = 4.6f, CREDITS_LEN = 9.0f;   // (6.7 the credits after it: hud.h drawCredits)
@@ -44,11 +40,7 @@ static int optMB = 1, optDof = 1;   // 3.6.10.56 motion blur 0 off, 1 low, 2 hig
 // (2.29.1) the water sliders do three times what they did: the rings' waves stand 3x higher, a splash throws 3x the spray;
 // the 360 draws its spray at 1.5x (overlapping see-through puffs are what its GPU likes least)
 static const float RINGS_GAIN = 3.0f;
-#ifdef FCF_GFX_XSDK
-static const float MIST_GAIN = 1.5f;
-#else
 static const float MIST_GAIN = 3.0f;
-#endif
 static int optLens = 1, cliLens = -1;   // 4.5.3 the chase camera's lens: 0 wide (the old look), 1 normal, 2 narrow. A narrower lens from further back: the car the same size on the screen, the town round it bigger
 static int optShoulder = 0;   // 2.9.9.26 on foot, the camera over your right shoulder (0: you on the left of the screen) or your left (1: you on the right)
 static int optAI = 1;   // 2.9.9.3 the AI drivers: 0 easy, 1 medium, 2 hard (how they drove before); their speed x AI_PACE
@@ -62,7 +54,7 @@ static std::vector<std::string> songList;   // (the mp3s in music/, found when t
 static void applyAudio() { snd.master = 0.5f * optVol[0] / 100; snd.music = 0.6f * optVol[1] / 100; snd.vEng = optVol[2] / 100.0f; snd.vFx = optVol[3] / 100.0f; snd.vWx = optVol[4] / 100.0f; }
 static void findSongs() {
     songList.clear();
-#if !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(__EMSCRIPTEN__)
     if (DIR* dp = opendir("music")) { while (dirent* e = readdir(dp)) { std::string n = e->d_name; if (n.size() > 4) { std::string x = n.substr(n.size() - 4); for (char& c : x) c = (char)tolower((unsigned char)c); if (x == ".mp3") songList.push_back(n.substr(0, n.size() - 4)); } } closedir(dp); }
     std::sort(songList.begin(), songList.end());
 #endif
@@ -294,9 +286,6 @@ static int nearestOpt(const int* o, int n, int v) { int b = 0; for (int i = 0; i
 static bool lobbiesAdd = false;
 static void loadCfg() {
     bindDefaults(); servers.clear(); for (auto h : DEFAULT_SERVERS) srvAdd(h);
-#ifdef FCF_GFX_XSDK
-    return;
-#endif
     if (noSave) return; FILE* f = fopen(cfgPath().c_str(), "r"); if (!f) return;
     int ver = 0, a[6]; if (fscanf(f, "v%d", &ver) == 1 && ver == 1 && fscanf(f, " video %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) {
         vidFull = a[0] != 0; vidW = clampf((float)a[1], 640, 7680); vidH = clampf((float)a[2], 360, 4320); vidAA = nearestOpt(AA_OPT, 4, a[3]); vidAF = nearestOpt(AF_OPT, 5, a[4]); vidVsync = a[5] != 0;
@@ -358,9 +347,6 @@ static void saveGhost(int t) {
     for (const GhostS& g : ghostBest) fprintf(f, "%.2f %.2f %.2f %.4f %.4f %.4f\n", g.x, g.y, g.z, g.yaw, g.pitch, g.roll); fclose(f);
 }
 static void saveCfg() {
-#ifdef FCF_GFX_XSDK
-    return;
-#endif
     if (noSave) return; FILE* f = fopen(cfgPath().c_str(), "w"); if (!f) return;
     fprintf(f, "v1\nvideo %d %d %d %d %d %d\n", (int)vidFull, vidW, vidH, vidAA, vidAF, (int)vidVsync); for (int i = 0; i < NBIND; i++) fprintf(f, "bind %d %d %d\n", i, binds[i][0], binds[i][1]);
     fprintf(f, "servers %d\n", (int)servers.size()); for (auto& e : servers) fprintf(f, "server %s\n", e.host.c_str()); fprintf(f, "name %s\nlaps %d\nflowers %d\nflowersever %d\njetbest %.3f\n", nc.name, selLaps, roamFlowers, roamFlowersEver, jetBestSaved);
@@ -392,9 +378,6 @@ static void applyVideo() {
     if (detailTex && maxAF > 1) gfx::aniso(detailTex, std::max(1, vidAF));
 }
 static void loadSave() {
-#ifdef FCF_GFX_XSDK
-    return;
-#endif
     if (noSave) return; FILE* f = fopen(savePath().c_str(), "r"); if (!f) return;
     int ver = 0; bool ok = fscanf(f, "v%d", &ver) == 1 && (ver == 2 || ver == 3);
     int got = 0;   // a save from before the two undersea tracks has four: keep those, and start the new two fresh
@@ -404,9 +387,6 @@ static void loadSave() {
     fclose(f);
 }
 static void writeSave() {
-#ifdef FCF_GFX_XSDK
-    return;
-#endif
     if (noSave) return; FILE* f = fopen(savePath().c_str(), "w"); if (!f) return; fprintf(f, "v3"); for (int t = 0; t < NTRACKS; t++) fprintf(f, " %u %f %d", keysGot[t], bestLap[t], weatherOf[t]); fprintf(f, "\n"); fclose(f);
 }
 static bool allKeys();

@@ -137,9 +137,6 @@ static float loadStall = 0;   // --loadstall S (tests): online, each track build
 static bool cliLoadLog = false;
 static void logLoad(int track, uint64_t t0, uint64_t tWorld, uint64_t tEnd, bool built) {
     if (!cliLoadLog
-#ifdef FCF_GFX_XSDK
-        && false
-#endif
         ) { char ck[160]; jobs::chunkReport(ck, sizeof ck); return; }
     const double ms = 1000.0 / prof::freq(); char line[1024]; size_t p = 0;
     p += snprintf(line + p, sizeof line - p, "load: track %d %.0f ms: world %.0f", track, (tEnd - t0) * ms, (tWorld - t0) * ms);
@@ -151,19 +148,7 @@ static void logLoad(int track, uint64_t t0, uint64_t tWorld, uint64_t tEnd, bool
     }
     char ck[160]; jobs::chunkReport(ck, sizeof ck);
     p += snprintf(line + p, sizeof line - p, ", cars %.0f; threads %d, chunks %s", (tEnd - tWorld) * ms, jobs::threads(), ck);
-#ifdef FCF_GFX_XSDK
-    {   // the 360's memory (512 MB in all): what is free, and what the game holds (pages of 4 KB)
-        MM_QUERY_STATISTICS_RESULT st; memset(&st, 0, sizeof st); st.size = sizeof st;
-        if (MmQueryStatistics(&st) == 0) { const MM_QUERY_STATISTICS_SECTION& g = st.title; const double mb = 4096.0 / (1024 * 1024);
-            snprintf(line + p, sizeof line - p, "; memory free %.0f MB, game %.0f MB (code %.0f, heap %.0f, allocated %.0f, stacks %.0f)", g.available_pages * mb,
-                     (g.image_pages + g.heap_pages + g.virtual_pages + g.stack_pages + g.pool_pages) * mb, g.image_pages * mb, g.heap_pages * mb, g.virtual_pages * mb, g.stack_pages * mb); }
-    }
-#endif
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("%s", line);
-#else
     fprintf(stderr, "%s\n", line);
-#endif
 }
 namespace bgbuild { static void settle(int t); }
 // 3.6.9 a track wanted now, at once: read from the cache if it's kept there, else built (the cache is filled in the
@@ -233,9 +218,6 @@ static void fill();
 static bool bRam = false;   // (3.6.10.25 the preview came from memory)
 static double bReadMs = 0, bUnpackMs = 0, bPackMs = 0, bWriteMs = 0, bFreeBefore = -1; static size_t bBytes = 0;
 static void body() {
-#ifdef FCF_GFX_XSDK
-    xsdk_thread_move(2);   // (off the game's hardware thread)
-#endif
     bFrom = 0; bRam = false; bReadMs = bUnpackMs = bPackMs = bWriteMs = 0; bBytes = 0; tcache::lowFree = -1; tcache::noteFree(); bFreeBefore = tcache::freeMB();
     if (tcache::keeps(bTrack) && (bPreview || tcache::fulls())) {
         uint64_t k = tcache::key(bTrack, TRACKS[bTrack], bPreview, spare->flat); std::string p = tcache::path(bTrack, k, bPreview);
@@ -274,9 +256,7 @@ static void logCache(const char* what) {
     if (bFreeBefore >= 0) { size_t n = strlen(m); snprintf(m + n, sizeof m - n, "; memory free %.0f MB before, %.0f MB at the lowest", bFreeBefore, tcache::lowFree); }
     plat::logLine(m);
 }
-#if defined(FCF_GFX_XSDK)
-static std::thread th;
-#elif !defined(__EMSCRIPTEN__)
+#if   !defined(__EMSCRIPTEN__)
 static SDL_Thread* th = nullptr;
 static int run(void*) { body(); return 0; }
 #endif
@@ -288,23 +268,16 @@ static bool usable() {
 #endif
 }
 static void join() {
-#if defined(FCF_GFX_XSDK)
-    if (th.joinable()) th.join();
-#elif !defined(__EMSCRIPTEN__)
+#if   !defined(__EMSCRIPTEN__)
     if (th) { SDL_WaitThread(th, nullptr); th = nullptr; }
 #endif
 }
 static bool have(int t, bool preview) { return W.id == t && (!W.preview || preview); }   // (a full world will do for a preview)
 static void launch(int t, bool preview) {
     if (!spare) spare = new World();
-#ifdef FCF_GFX_XSDK
-    gfx::upStats = gfx::UpStats();   // (counted from here to the handover)
-#endif
     bFill = false;
     bTrack = t; bPreview = preview; spare->preview = preview; spare->stopFlag = &stop; stop = false; spare->deferGPU = true; st = 1; t0 = prof::now();
-#if defined(FCF_GFX_XSDK)
-    th = std::thread(body);
-#elif !defined(__EMSCRIPTEN__)
+#if   !defined(__EMSCRIPTEN__)
     th = SDL_CreateThread(run, "fcf-build", nullptr); if (!th) body();
 #endif
 }
@@ -328,15 +301,7 @@ static void adopt() {
     char msg[256]; snprintf(msg, sizeof msg, "load: %s of track %d built in the background; uploads over %d frames before (%.0f ms in all, at most %.0f a frame), then one frame of %.0f ms (uploads %.0f)",
         W.preview ? "the preview" : "the full map", W.id, spreadN, spreadMs, spreadMax, last, (b - a) * 1000.0 / prof::freq());
     spreadMs = spreadMax = 0; spreadN = 0;
-#ifdef FCF_GFX_XSDK
-    { const double f = 1000.0 / prof::freq(); auto& u = gfx::upStats;
-      xsdk_log_write("load: the uploads: %.1f MB in %u allocations; asking for memory %.0f ms, copying %.0f ms, flushing %.0f ms", u.bytes / 1048576.0, (unsigned)u.allocs, u.alloc * f, u.copy * f, u.inval * f); u = gfx::UpStats(); }
-#endif
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("%s", msg);
-#else
     if (cliLoadLog) fprintf(stderr, "%s\n", msg);
-#endif
 }
 static void poll() {   // each frame: take a finished build in, or start the one wanted since (or fill the cache)
     tcache::ramCheck();

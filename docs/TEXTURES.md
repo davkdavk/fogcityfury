@@ -1,7 +1,7 @@
 # Textures on models (stage 3.3: groundwork)
 
 Until now every model has its textures baked into vertex colours (`tools/blender/fcf_*.py`). Stage 3.3 keeps that as
-the **Lean** tier (Xbox 360, low-end phones) and adds a **High** tier where the model keeps its real textures.
+the **Lean** tier (low-end phones) and adds a **High** tier where the model keeps its real textures.
 This is the converter, the header format and a checker. **Nothing in the game reads the new header yet.**
 
 | File | What |
@@ -116,16 +116,12 @@ without a normal or mr map (`w == 0`) binds a flat 1x1 texture instead (normal: 
 baked colours are sRGB values used as linear ones. To make High match Lean, upload `base` as plain RGB (not an sRGB
 format). Making both tiers properly linear is a separate decision (it changes how every model looks).
 
-**Rule 7.** Any edit to `src/base/shaders.h` must pass `python3 tests/run_tests.py every_360_shader`, even though the 360
-does not compile `FS_CAR` (it has its own `misc` program in `xenon/lean_shaders.py`). Leave the 360's shaders alone.
-
 ## The Lean fallback
 
 Draw `p, n, c, idx` exactly as `gunModelMB` does today and ignore `uv` and the `Tex` fields. For the three converted
 guns the result is the same triangle list as `model_guns.h` (same `ni`, every corner's position, normal and colour
-equal), with 1.4 to 6 % more vertices. Build with `FCF_TEX_LEAN` on the 360 (and wherever High will never run) so
-the texture text is not compiled in. Lean needs no shader change, which keeps to the 360 standard in
-`xenon/PORT.md` ("Shaders and models on the 360").
+equal), with 1.4 to 6 % more vertices. Build with `FCF_TEX_LEAN` wherever High will never run so
+the texture text is not compiled in. Lean needs no shader change.
 
 ## Memory (per gun at the default sizes; proposals, not measurements on devices)
 
@@ -135,7 +131,6 @@ the texture text is not compiled in. Lean needs no shader change, which keeps to
 | Browser, desktop (WebGL 2 with `WEBGL_compressed_texture_s3tc`) | High | 0.29 MiB | 0.41 MiB of wasm |
 | Android / mobile browser without S3TC | High, decoded | 2.0 MiB as RGBA8 (base 1.33, normal 0.33, mr 0.33); base only: 1.33 MiB, or 0.67 as RGB565 | 0.41 MiB |
 | Low-end phones | Lean | none | none with `FCF_TEX_LEAN` |
-| Xbox 360 | Lean | none | none with `FCF_TEX_LEAN` |
 
 Six guns on High: about 1.8 MiB of DXT and 2.4 MiB of executable; decoded to RGBA8, 12 MiB. The base64 text stays in
 the executable after the textures are uploaded (it costs a third more than the bytes; hex, as `sounds_guns.h` uses,
@@ -156,10 +151,8 @@ would cost double). The unpacked bytes are needed only during the upload.
    -0.74); the grenade's own test was weak (y -0.03), so its name decided. In a trial run of the other guns the
    pistol's and SMG's plain `_Normal` tested as OpenGL and were turned over. If bumps look pressed in under a moving
    light, set `"normal_dx"` for that model in the table.
-6. **DXT5nm or BC5.** GL 3.3 has RGTC2 in core and the 360 has DXN; both give better normals than DXT5nm at the same
+6. **DXT5nm or BC5.** GL 3.3 has RGTC2 in core and gives better normals than DXT5nm at the same
    size. WebGL needs `EXT_texture_compression_rgtc` for it.
-7. **The 360, if it ever gets textures.** Its DXT upload path (byte order of the 16-bit words, tiling) is not looked
-   at here; `gfx_xsdk.h` keeps ten texture slots (units 0 to 9), most of them in use.
 8. **Linear colour** (see "Colour space"): keep matching Lean, or go sRGB-correct on High?
 9. **The lighting model for roughness and metal** in `FS_CAR` is only sketched above; its look against the cars'
    paint materials needs tuning by eye.
@@ -178,13 +171,13 @@ would cost double). The unpacked bytes are needed only during the upload.
   from both sides; the normal-mapped row shows the magazine ribs).
 - The Lean data against `model_guns.h`, corner by corner: no differences for the three guns.
 - The header compiles with g++, clang++ and MinGW g++ (syntax check), with and without `FCF_TEX_LEAN`.
-- **Not checked:** any GPU upload or GLSL; the game build with the header included; the 360; S3TC-less devices;
+- **Not checked:** any GPU upload or GLSL; the game build with the header included; S3TC-less devices;
   the normal maps' green direction by eye.
 
 ## In the game (3.4)
 
 - `settings.h`: `optDetail` (the VIDEO page's DETAIL row, the settings line `detail`, `--detail N`) and `detailHigh()`.
-  The 360, phones and the web define `FCF_TEX_LEAN`: the texture data is not compiled in and `detailHigh()` is false.
+  Phones and the web define `FCF_TEX_LEAN`: the texture data is not compiled in and `detailHigh()` is false.
 - `foot.h` `gtex`: on High each texture's top level is unpacked (DXT1 / DXT5 to RGBA8, so no S3TC support is asked
   of the driver) and uploaded with mips the card makes; bound on units 11 (base), 12 (normal), 13 (roughness, metal)
   just before the gun is drawn. `gunTexMB` builds the mesh with its UVs and material 6.

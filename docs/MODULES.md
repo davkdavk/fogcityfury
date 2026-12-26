@@ -28,13 +28,13 @@ Steps 1, 2, 3, 4, 5 and 7 below are done; step 6 is not.
        |
     base           maths, meshes, text, shaders, ray tracing
        |
-    platform       window, input, files, threads, OpenGL / Vulkan / 360
+    platform       window, input, files, threads, OpenGL / Vulkan
 
 A file may use its own layer and those below it. Never one above.
 
 | Layer | Files |
 |---|---|
-| Platform | `platform.h` `platform_vk.h` `jobs.h` `prof.h` `simd.h` `glload.h` `paths.h` `vk_loader.h` `gfx.h` `gfx_gl.h` `gfx_vk.h` `gfx_xsdk.h` `progkey.h` |
+| Platform | `platform.h` `platform_vk.h` `jobs.h` `prof.h` `simd.h` `glload.h` `paths.h` `vk_loader.h` `gfx.h` `gfx_gl.h` `gfx_vk.h` `progkey.h` |
 | Base | `base.h` `detail.h` `nav_lib.h` `shaders.h` `rt.h` `rt_vk.h` `walltex.h` `facades.h` `watersim.h` `particles.h` |
 | Engine | `a12.h` `world.h` `towers.h` `q2pool.h` `the_world.h` `weather.h` `waves.h` `trackfile.h` `tracks_dir.h` `trackcache.h` `driveprobe.h` `audio.h` `engine_snd.h` `gunsfx.h` `mp3music.h` `radio.h` `net.h` `modelload.h` `gltf.h` `interior.h` `q2tex.h` `q2level.h` `deepart.h` `trees.h` `bt.h` |
 | Actors | `rules.h` `grid.h` `car.h` `carspec.h` `cars.h` `model.h` `driving.h` `fighter.h` `foot.h` `skin.h` `ualbody.h` `kit.h` `gore.h` `grenade.h` `nav.h` `combat.h` `physobj.h` `jetski.h` `senses.h` `ragdoll.h` |
@@ -78,11 +78,10 @@ It would take a game change from about a minute to perhaps half that.
 - **Splitting every header into its own compiled file.** The shared state would have to be opened up everywhere, for a
   gain step 6 mostly gives already.
 - **A plug-in system, scripting or a scene editor.** Months each, and no game here needs one yet.
-- **Rewriting the 360's part.** It stays working by construction and is parked.
 
 ## Rules for whoever does it
 
-- Android, Windows, the web and the 360 compile `src/game.cpp` as one file. That stays true through step 5; a split
+- Android, Windows and the web compile `src/game.cpp` as one file. That stays true through step 5; a split
   build is an extra way to build, for working on the game here, until step 6 is proven on all of them.
 - `src/base/shaders.h` keeps its text exactly: the ready-made Vulkan shaders are found by it.
 - The order of random numbers never changes, or worlds and online matches differ.

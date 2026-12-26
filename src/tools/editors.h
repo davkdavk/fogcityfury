@@ -1,7 +1,7 @@
 // editors.h - the editors, where they are built in (fcfedit), and by touch and controller; what stands in for them in the game itself
 // 6.0 out of game.cpp, word for word. Part of the one translation unit: it uses what is included above it (docs/MODULES.md).
 #pragma once
-#if !defined(FCF_GFX_XSDK) && defined(FCF_EVEDIT_APP)
+#if defined(FCF_EVEDIT_APP)
 #define FCF_EDITOR 1
 #include "editor.h"
 #include "evedit.h"

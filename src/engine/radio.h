@@ -92,12 +92,6 @@ static int dial(const std::string& host, int port) {
     bool ok = connect(s, res->ai_addr, (int)res->ai_addrlen) == 0; freeaddrinfo(res); if (!ok) { net::closeSock(s); return -1; } return s;
 }
 static int recvT(int s, char* b, int k, int ms) {   // -1 closed or broken, 0 nothing yet
-#ifdef FCF_GFX_XSDK
-    // (the 360: a non-blocking socket, asked every 10 ms)
-    { int fl = fcntl(s, F_GETFL, 0); if (fl >= 0 && !(fl & O_NONBLOCK)) fcntl(s, F_SETFL, fl | O_NONBLOCK); }
-    for (int w = 0; ; w += 10) { int got = (int)recv(s, b, k, 0); if (got > 0) return got; if (got == 0) return -1;
-        if (errno != EAGAIN && errno != EWOULDBLOCK) return -1; if (w >= ms) return 0; net::sleepMs(10); }
-#endif
     fd_set fs; FD_ZERO(&fs); FD_SET(s, &fs); timeval tv; tv.tv_sec = ms / 1000; tv.tv_usec = (ms % 1000) * 1000;
     int r = select(s + 1, &fs, nullptr, nullptr, &tv); if (r < 0) return -1; if (r == 0) return 0;
     int got = (int)recv(s, b, k, 0); return got > 0 ? got : -1;
@@ -130,9 +124,6 @@ static void playList(const std::string& body, int me, int depth) {   // each ent
     std::vector<std::string> us = bestFirst(body); if (us.empty()) { state = 3; return; }
     for (auto& v : us) { if (gen != me) return; played = false; stream(v, me, depth + 1); if (played) return; }
 }
-#ifdef FCF_GFX_XSDK
-static void streamCurl(const std::string&, int, int) { state = 5; }   // (the 360 has no https: an http address, or a relay)
-#else
 #ifdef _WIN32
 // (not _popen: from a window app that starts cmd.exe, and its console flashes up. curl itself, hidden, its output a pipe)
 static HANDLE curlProc = nullptr;
@@ -168,7 +159,6 @@ static void streamCurl(const std::string& u, int me, int depth) {
     while (gen == me && (k = fread(b, 1, 4096, p)) > 0) put((const uint8_t*)b, k);
     FCF_PCLOSE(p); if (gen == me) state = 3;
 }
-#endif
 static void stream(const std::string& u, int me, int depth) {   // until the station is lost or the radio is turned off
     if (u.compare(0, 8, "https://") == 0 || getenv("FCF_CURL")) { streamCurl(u, me, depth); return; }   // (FCF_CURL: the tests, curl on a plain http station)
     std::string host, path; int port; if (!split(u, host, port, path)) { state = 3; return; }
@@ -205,11 +195,7 @@ static int fetch(void* p) {
 static bool fromCli = false;   // (--radio: that station, the files not read)
 static std::string fileText;   // (5.1.9 what the station's file held when it was last read)
 static std::string readStationFile() {   // the first of radio.txt, .pls, .m3u in music/ where the game was started, else beside the game itself
-#ifdef FCF_GFX_XSDK
-    std::vector<std::string> dirs = { "game:\\music\\" };
-#else
     std::vector<std::string> dirs = { "music/" }; if (char* b = SDL_GetBasePath()) { dirs.push_back(std::string(b) + "music/"); SDL_free(b); }   // 5.1.9 (it was only where the game was started from: from a shortcut, not found)
-#endif
     for (const std::string& d : dirs) for (const char* n : { "radio.txt", "radio.pls", "radio.m3u" }) {
         FILE* f = fopen((d + n).c_str(), "rb"); if (!f) continue; char c[4096]; size_t k = fread(c, 1, sizeof c - 1, f); c[k] = 0; fclose(f); return std::string(c, k); }
     return "";

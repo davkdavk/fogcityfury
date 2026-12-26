@@ -1,7 +1,6 @@
 // q2walk.h - a Quake 2 level at play: the portals to it and back, its doors, buttons and lifts, its light on you
 // 6.0 part of the one translation unit: it uses what is included above it (docs/MODULES.md).
 #pragma once
-#ifndef FCF_GFX_XSDK
 namespace q2 {
 // ---- the portals: one in the first shop (inside its door), one behind you at the level's start
 static V3 shopPortal() { const float* d = W.shopDoor; return V3(d[0] + d[3] * 2.2f, d[1] + 1.25f, d[2] + d[4] * 2.2f); }
@@ -160,11 +159,3 @@ static bool q2light(V3& c) { if (!q2::inside || !q2::loaded) return false; c = q
 static void q2drawPortals(Prog& p, bool lit) { q2::drawPortals(p, lit); }
 static bool q2fxOn() { return q2::shopShown() || q2::backShown(); }
 static void q2fx(std::vector<float>& pv, V3 R, V3 U) { q2::fx(pv, R, U); }
-#else
-static void q2step(float) {}
-static void q2draw(const M4&, V3) {}
-static bool q2light(V3&) { return false; }
-static void q2drawPortals(Prog&, bool) {}
-static bool q2fxOn() { return false; }
-static void q2fx(std::vector<float>&, V3, V3) {}
-#endif
