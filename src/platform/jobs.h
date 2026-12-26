@@ -13,16 +13,8 @@
 #pragma once
 #include <atomic>
 #include <functional>
-#ifdef FCF_GFX_XSDK
-#include <mutex>
-#include <condition_variable>
-#include <thread>
-#endif
 namespace jobs {
-#if defined(FCF_GFX_XSDK)
-struct Mx { std::mutex m; void lock() { m.lock(); } void unlock() { m.unlock(); } };
-struct Cv { std::condition_variable_any c; void wait(Mx& m) { c.wait(m.m); } void all() { c.notify_all(); } };
-#elif !defined(__EMSCRIPTEN__)
+#if   !defined(__EMSCRIPTEN__)
 struct Mx { SDL_mutex* m = SDL_CreateMutex(); void lock() { SDL_LockMutex(m); } void unlock() { SDL_UnlockMutex(m); } };   // (SDL's, not std::thread: MinGW's win32 thread model has none)
 struct Cv { SDL_cond* c = SDL_CreateCond(); void wait(Mx& m) { SDL_CondWait(c, m.m); } void all() { SDL_CondBroadcast(c); } };
 #else
@@ -44,10 +36,6 @@ static void chunkReport(char* out, size_t cap) {   // "main 12 w1 9 w2 11 ...", 
     for (auto& c : chunks) c.store(0);
 }
 static void workerMain(int idx) {
-#ifdef FCF_GFX_XSDK
-    { NTSTATUS mv = xsdk_thread_move((uint32_t)(idx + 1));   // (its own hardware thread: 1 to 5; the game's is 0)
-      xsdk_log_write("jobs: worker %d started, move to hardware thread %d %s (0x%08X), now on %u", idx + 1, idx + 1, mv == 0 ? "ok" : "FAILED", (unsigned)mv, (unsigned)xsdk_thread_hardware_thread()); }   // (3.6.4 proof in dbgprint.txt)
-#endif
     (void)idx; Pool& P = *pool; int seen = 0;
     for (;;) {
         P.mx.lock(); while (P.gen == seen) P.wake.wait(P.mx); seen = P.gen; P.mx.unlock();
@@ -55,7 +43,7 @@ static void workerMain(int idx) {
         P.mx.lock(); if (--P.running == 0) P.done.all(); P.mx.unlock();
     }
 }
-#if !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(__EMSCRIPTEN__)
 static int sdlWorker(void* p) { workerMain((int)(intptr_t)p); return 0; }
 #endif
 static void start() {
@@ -63,24 +51,12 @@ static void start() {
 #if defined(__EMSCRIPTEN__)
     return;
 #else
-#ifdef FCF_GFX_XSDK
-    int hw = 6;
-#else
     int hw = SDL_GetCPUCount();
-#endif
     int n = (want > 0 ? want : hw) - 1; n = std::max(0, std::min(n, 7));
-#ifdef FCF_GFX_XSDK
-    n = std::min(n, 5);
-#endif
     if (n == 0) return;
     pool = new Pool();
     for (int i = 0; i < n; i++) {
-#ifdef FCF_GFX_XSDK
-        std::thread([i] { workerMain(i); }).detach(); nWorkers++;
-        xsdk_log_write("jobs: starting worker %d of %d", i + 1, n);
-#else
         SDL_Thread* t = SDL_CreateThread(sdlWorker, "fcf-job", (void*)(intptr_t)i); if (!t) break; SDL_DetachThread(t); nWorkers++;
-#endif
     }
 #endif
 }

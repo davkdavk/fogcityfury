@@ -4,7 +4,7 @@ An arcade street racer with big air, exploding wrecks, shortcuts, hidden keys, a
 you, and weather that turns mid-race. Online lobbies for up to ten, a track and event editor, your own music or an
 internet radio station in the races. Original code, names, tracks and cars. The islands are made as they load.
 
-Runs on **Linux, Windows, Android, the Xbox 360** and **in the browser** (online only). C++17 and SDL2, OpenGL 3.3
+Runs on **Linux, Windows, Android** and **in the browser** (online only). C++17 and SDL2, OpenGL 3.3
 (WebGL 2 in the browser), on the in-house A12 Engine.
 
 - **Just want to play?** The **[Player's Guide](docs/PLAYING.md)**: downloads, controls, modes, online play, the
@@ -16,8 +16,8 @@ Runs on **Linux, Windows, Android, the Xbox 360** and **in the browser** (online
 
 Fog City Fury runs on the **A12 Engine**, which is in this repository too: generated island worlds with roads,
 towns and weather, a track editor, vehicle and on-foot physics, sound and music, online play, and
-a headless test harness. No dependencies beyond SDL2 and OpenGL, and it runs on Linux, Windows, Android and the
-Xbox 360. To make a different game from it, start with `examples/island` and `docs/ENGINE.md`.
+a headless test harness. No dependencies beyond SDL2 and OpenGL, and it runs on Linux, Windows and Android.
+To make a different game from it, start with `examples/island` and `docs/ENGINE.md`.
 
 ## Build and run
 
@@ -88,15 +88,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.8
+## What's new in 6.9.9
 
-- **Ray tracing no longer hitches as you move.** Each building or tree that loaded in or out made the graphics card stop and wait, and
-  threw away the smoothing of every shadow: a stutter and a flash of grain. Neither happens now.
-- **Less work for ray tracing** after a building has fallen, and for the shadows of people in the distance.
-- **Try Medium on a fast card.** `rt_scale 0.5` in the console traces it at half size, so you get lamp shadows and contact shadows
-  for about a quarter of the rays.
-- **Gauntlet monsters, giant eyeballs and doors** cost less too.
-- **Online:** 6.9.8 plays with 6.5 to 6.9.7.
+- **The Xbox 360 code is gone.** That version stopped being a target in 6.4. Its code still ran through 56 of the game's files, which made
+  every change harder. The game itself plays the same: what every other version is built from was checked and is identical.
+- **Credits:** the makers of the 150 Combat Sounds were on the list, but never on the screen. Now they are.
+- **Online:** 6.9.9 plays with 6.5 to 6.9.8.
 
 ## For developers and AI models
 
@@ -116,5 +113,5 @@ You may copy, change and share it, as long as what you share stays under the sam
 
 - "Dolphin" by **Tarnyloo** (Blend Swap #83681), CC-BY 3.0: the dolphins. See [models/dolphin/README.md](models/dolphin/README.md).
 - **Rajdhani** Bold by Indian Type Foundry, SIL Open Font License 1.1: the game's text. See [assets/fonts](assets/fonts).
-- SDL 2 (zlib) and xsdk (MIT) carry the PC, Android and Xbox 360 builds. Recast & Detour (zlib) finds the way on foot; minimp3 (CC0) plays your mp3s; the showdown bots' fighting is adapted from Quake III Arena's bots (Id Software, GPL).
+- SDL 2 (zlib) carries the PC and Android builds. Recast & Detour (zlib) finds the way on foot; minimp3 (CC0) plays your mp3s; the showdown bots' fighting is adapted from Quake III Arena's bots (Id Software, GPL).
 - Everything the game is built on, and the rules for bringing in other projects' code, are in [CREDITS.md](CREDITS.md).

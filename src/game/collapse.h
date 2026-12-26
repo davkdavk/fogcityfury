@@ -10,7 +10,7 @@
 static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static bool crumbleOn(int k); static void crumbleDraw(int k, Prog& p, const M4* VP); static void clearCells(V3 p, float r); static void fellStuff(int lot, bool pieces);   // (6.9 crumble.h: in pieces, on a PC)
 namespace fall {
 
-#if defined(FCF_GLES) || defined(FCF_GFX_XSDK)
+#if defined(FCF_GLES)
 static const int MAXFALL = 4;   // (the shaders take four)
 #else
 static const int MAXFALL = 255;   // 6.9.7 (the user: "It's a bit silly not being able to down buildings all of a sudden"): as many as there are rockets for
@@ -102,13 +102,7 @@ static void step(float dt) {
     (void)dt;
     for (int k = 0; k < n; k++) {
         Fall& c = f[k]; const World::Lot& l = W.lots[c.lot]; float t = now - c.t0; if (t > DUST || g_noGL) continue;
-#ifdef FCF_GFX_XSDK
-        // 2.9.8.4 the 360: a tenth of the puffs, a little bigger. The PC's ~900 big see-through puffs a building (one
-        // every 0.06 s, twelve at a time) piled up on screen and choked the console's fill rate and CPU.
-        const float every = 0.2f, big = 1.35f; const int m = 4;
-#else
         const float every = 0.10f, big = 1.55f; const int m = (int)(4 * optMist * 0.01f + 1.5f);   // (6.9.4 a third as many, bigger: there had been 900 on screen at once)
-#endif
         if (t - c.lastDust < every) continue; c.lastDust = t;
         float h = (l.top - l.gy) * (1 - sunk(t));   // dust boils up round the base and out of the top as it goes down
         for (int i = 0; i < m && parts.size() < 5200; i++) {
@@ -122,7 +116,7 @@ static void step(float dt) {
 
 // the shaders' uniforms: every program that draws the world sets them (scene.h setCommon, and both depth passes)
 static bool isDown(int k) { return !(crumbleOn(k) && !crumbleDrawn(k)); }   // (not while it is being cracked: the building itself still stands)
-#if defined(FCF_GLES) || defined(FCF_GFX_XSDK)
+#if defined(FCF_GLES)
 static void setHide(Prog& p) {
     if (!p.has("uHideN")) return;
     p.f1("uHideN", (float)n); float gy[4] = { 0, 0, 0, 0 }, an[4] = { 0, 0, 0, 0 };

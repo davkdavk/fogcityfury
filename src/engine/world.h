@@ -440,18 +440,13 @@ struct World {
             PendingUp& p = pendingUp[pendingAt];
             p.m->n = p.n;
             if (!g_noGL) {
-#ifndef FCF_GFX_XSDK
 #ifdef FCF_XENOS_CULL
                 if (g_rtUpload && p.m == &terrain && p.prep.ni == p.n && terrainLod0.count > 0 && terrainLod0.first + terrainLod0.count <= p.prep.ni)   // 5.1.6 (the user: "the ray tracing shadows dont even look like the shape of the buildings"): the cell build's ground buffer holds every LOD stacked; the ray tracer gets the finest only, as the shadow map does, or the coarser copies of the hills stood above the ground and cast blobs
                     g_rtUpload(p.m->rtNew(), (const Vtx*)p.prep.v.data(), p.prep.nv, p.prep.i.data() + terrainLod0.first, terrainLod0.count);
                 else
 #endif
                 if (g_rtUpload && p.prep.ni == p.n && !p.prep.i.empty()) g_rtUpload(p.m->rtNew(), (const Vtx*)p.prep.v.data(), p.prep.nv, p.prep.i.data(), p.prep.ni);   // (3.6.10.73 rt.h: before the commit empties prep)
-#endif
                 if (!gfx::meshCommitSome(p.m->buf, p.prep, budget > 0 ? 2 : 1 << 30)) { if (budget > 0 && prof::now() >= end) return false; continue; }
-#ifdef FCF_GFX_XSDK
-                if (p.label) gfx::meshChunkCheck(p.m->buf, p.label, p.n);
-#endif
             }
             pendingAt++;
             if (budget > 0 && prof::now() >= end && pendingAt < pendingUp.size()) return false;
@@ -1959,7 +1954,6 @@ struct World {
               S.triTags.push_back(S.cellTag); S.triTags.push_back(S.cellTag);
 #endif
             }
-#ifndef FCF_GFX_XSDK
             {
                 V3 dn(0, -1, 0), lo = up * -0.9f;
                 unsigned q = S.add(pa - sa * SW + lo, dn, gc * 0.7f, -SW, (float)i, SM);
@@ -1971,7 +1965,6 @@ struct World {
               S.triTags.push_back(S.cellTag); S.triTags.push_back(S.cellTag);
 #endif
             }
-#endif
             for (int sd = -1; sd <= 1; sd += 2) {   // the rock each side: its top, its outer face, its underside, its face under the slime; a glowing line along the edge
                 V3 ia = pa + sa * (SW * sd), oa = pa + sa * (E * sd), ib = pb + sb * (SW * sd), ob = pb + sb * (E * sd), t0(0, -0.02f, 0), lo(0, -1.6f, 0), out = sa * (float)sd;
                 V3 rc = rock * (0.8f + 0.4f * vnoise(i * 0.11f, sd * 5.0f + 1)) + V3(0.02f, 0, 0.03f) * vnoise(i * 0.5f, sd * 3.0f);
@@ -1987,14 +1980,7 @@ struct World {
         for (int c = 0; c < NCP; c++) gate(c * n / NCP, c == 0);
         paintGrid();
         {   // the planet: a globe of sea and ice, then the islands on it
-#ifdef FCF_XENOS_LEAN
-            MB keep; std::swap(keep, mb);   // (built on its own, then mb is the props again)
-#endif
-#ifdef FCF_GFX_XSDK
-            const int SEG = 160, RING = 80, NI = 7, NG = 48;
-#else
             const int SEG = 240, RING = 120, NI = 14, NG = 96;
-#endif
             V3 pc(0, SPACE_Y, 0); unsigned base = (unsigned)mb.v.size();
             for (int j = 0; j <= RING; j++) for (int i = 0; i <= SEG; i++) {
                 float la = -1.5708f + 3.14159f * j / RING, lo = 6.28318f * i / SEG; V3 d(cosf(la) * cosf(lo), sinf(la), cosf(la) * sinf(lo));
@@ -2013,9 +1999,6 @@ struct World {
             static const float ISL[14][4] = { {0,0,0,0}, {1,8,51,0.6f}, {2,-6,103,1.2f}, {3,4,154,2.0f}, {4,-8,206,2.7f}, {5,6,257,3.3f}, {6,-4,308,4.1f},
                                               {0,38,25,1.0f}, {1,-40,77,2.2f}, {2,42,128,3.0f}, {3,-35,180,0.4f}, {4,36,231,1.7f}, {5,-38,283,2.9f}, {6,40,334,0.9f} };
             for (int k = 0; k < NI; k++) planetIsland((int)ISL[k][0], ISL[k][1], ISL[k][2], ISL[k][3], NG);
-#ifdef FCF_XENOS_LEAN
-            upMesh(planetM, mb, "planet"); hasPlanet = true; std::swap(keep, mb);
-#endif
         }
 #ifdef FCF_XENOS_CULL
         { V3 far(0, -20000, 0); smallMb.tri(far, far + V3(1, 0, 0), far + V3(0, 0, 1), V3(0, 0, 0), 3); }   // (the small props are never empty)
@@ -2446,11 +2429,7 @@ struct World {
     int kinds[7] = {}, propTris = 0, propPc = 0;   // (3.8.2 propPc: of the props, the PC's alone: shopfronts, real windows)   // (tests) how many of each kind this track has; the props' triangles
     // 3.7.3 real shops behind the street-level windows (the user: build the real interior, so the glass can be seen
     // through and traced). A PC only: the 360's props have a budget, a phone's GPU and the web too little to spare
-#if !defined(FCF_GFX_XSDK)
     static constexpr bool SHOPS = true;   // (3.8.5 phones and the web too, lighter: LITE)
-#else
-    static constexpr bool SHOPS = false;
-#endif
     // 3.8.5 phones and the web (the user: "phones and 360 too"): the shops, their doors and the real windows, lighter. One
     // real floor of windows, the shops' rooms in the façade's squares (drawn near you only, as the chunked world is),
     // their shelves without the rows of goods on them
@@ -2752,11 +2731,7 @@ struct World {
     void scatter() {
         scattered[0] = scattered[1] = scattered[2] = 0;
         Rng pr; pr.s = def->seed * 7919u + 13u;
-#ifdef FCF_GFX_XSDK
-        const float few = 0.5f;   // (the 360: half as many)
-#else
         const float few = 1.0f;
-#endif
 #ifdef FCF_XENOS_CULL
         MB& dst = smallMb;
 #else
@@ -3009,12 +2984,10 @@ struct World {
             // 4.0 an interior made for a shop this size, if there is one: its shell's textures over the room, its fittings in
             // place of the made ones (picked by the shop's place, not its dice, so the rest of the town comes out as before)
             const InteriorTpl* tp = nullptr;
-#ifndef FCF_GFX_XSDK
             { std::vector<const InteriorTpl*> fit; for (const InteriorTpl& q : g_interiors) if (q.kind == "shop" && q.fitW <= W + 0.05f && q.fitD <= D + 0.05f && q.fitH <= cy - fy + 0.1f) fit.push_back(&q);
               float wmax = 0; for (const InteriorTpl* q : fit) wmax = std::max(wmax, q->fitW);   // (4.1 the widest that fits: a wide shop is not left half empty)
               fit.erase(std::remove_if(fit.begin(), fit.end(), [&](const InteriorTpl* q) { return q->fitW < wmax - 0.01f; }), fit.end());
               if (!fit.empty()) { V3 c = P((sA + sB) * 0.5f, t0, 0); uint32_t h = (uint32_t)(int)floorf(c.x * 7.1f) * 73856093u ^ (uint32_t)(int)floorf(c.z * 7.1f) * 19349663u; tp = fit[(h >> 7) % fit.size()]; } }
-#endif
             auto tv = [&](V3 p, V3 n, V3 c, float u, float v, float mtl) { Vtx x; x.px = p.x; x.py = p.y; x.pz = p.z; x.nx = n.x; x.ny = n.y; x.nz = n.z; x.r = c.x; x.g = c.y; x.b = c.z; x.u = u; x.v = v; x.mat = mtl; room.v.push_back(x); };
             auto tq = [&](V3 a0, V3 b0, V3 c0, V3 d0, float u0, float v0, float u1, float v1, float mtl, V3 c) {   // (a textured quad: uvs in metres over its two sides)
                 V3 n = norm(::cross(b0 - a0, d0 - a0)); unsigned k = (unsigned)room.v.size(); tv(a0, n, c, u0, v0, mtl); tv(b0, n, c, u1, v0, mtl); tv(c0, n, c, u1, v1, mtl); tv(d0, n, c, u0, v1, mtl);
@@ -3120,11 +3093,7 @@ struct World {
         if (desert()) ht = std::min(ht, 7.0f + br.f() * 15.0f);   // (2.9.9.17 ruins: nothing stands tall)
         const float y0 = mn - 1.5f, ref = (mn + mx) * 0.5f, gy = mx; float top = mx + ht;
         bo.lots.push_back({ x, z, hx, hz, gy, top, col });
-#ifdef FCF_GFX_XSDK
-        const bool rich = false;   // (the Xbox 360: no balconies, less roof plant)
-#else
         const bool rich = true;
-#endif
 #ifdef FCF_XENOS_CULL
         int oldTag = setCellTag(bo.mb, x, z), oldSmall = setCellTag(bo.small, x, z); MB& S = bo.small;
 #else
@@ -3676,11 +3645,9 @@ struct World {
           std::vector<BOut> furn(plan.size()); for (size_t k = 0; k < plan.size(); k++) { furniture(plan[k].x, plan[k].z, plan[k].hx, plan[k].hz, plan[k].ct, furn[k]); if (plan[k].ang != 0) turnOut(furn[k], plan[k].x, plan[k].z, plan[k].ang); }   // (its numbers in lot order)
           std::vector<const BOut*> parts; parts.reserve(plan.size() * 2 + 1); for (size_t k = 0; k < plan.size(); k++) { parts.push_back(&outs[k]); parts.push_back(&furn[k]); }
           BOut sky;   // (3.9.4 ladders and boardwalks, from every building's boxes; not on the 360, whose props budget they'd break)
-#ifndef FCF_GFX_XSDK
           towersBuild(outs, furn);   // (6.1 before the ladders and lobbies, which go by what stands there. On Vulkan and phones too: they had none of the lobbies either, a different town from everyone else's online)
           skyways(outs, sky); sky.pcTris = (int)(sky.mb.idx.size() / 3);
           walkInsBuild(outs, furn);   // (4.4 a ground floor to walk into in every building that isn't shops)
-#endif
           parts.push_back(&sky);
           joinAll(parts);
           hullsFind(); hullsGrid(); }   // (6.1 the towers' pieces)

@@ -18,7 +18,6 @@
 /web/fcf.js
 /web/fcf.wasm
 /fcf-web-*.zip
-xenon/build/
 android/app/build/
 android/.gradle/
 __pycache__/

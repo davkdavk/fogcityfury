@@ -761,9 +761,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"acoustics\":[%d,%.2f,%.2f,%.3f,%.2f,%.0f,%.1f,%.0f],", acou.kind, acou.wet, acou.t60, acou.echoT, acou.echoG, acouRays[0], acouRays[1], acouRays[2]);   // (4.4 the place: kind, wet, t60, echo delay, echo gain, walls hit, their distance, a roof)
     fprintf(o, "\"sndOccluded\":%d,", sndOccluded);
     if (const char* e = getenv("FCF_SOLID_AT")) { float x, y, z; if (sscanf(e, "%f %f %f", &x, &y, &z) == 3) { fprintf(o, "\"solidAt\":["); for (int k = 0; k < 8; k++) fprintf(o, "%s%d", k ? "," : "", solidAt(V3(x + k * 0.25f, y, z), true)); fprintf(o, "],"); if (getenv("FCF_SOLID_TRIS")) W.ctNear(x - 0.6f, z - 0.6f, x + 0.6f, z + 0.6f, [&](const World::CTri& q) { if (q.y1 > y - 0.4f && q.y0 < y + 0.6f && std::max({ q.a.x, q.b.x, q.c.x }) > x - 0.6f && std::min({ q.a.x, q.b.x, q.c.x }) < x + 0.6f && std::max({ q.a.z, q.b.z, q.c.z }) > z - 0.6f && std::min({ q.a.z, q.b.z, q.c.z }) < z + 0.6f) fprintf(stderr, "tri (%.2f %.2f %.2f) (%.2f %.2f %.2f) (%.2f %.2f %.2f)\n", q.a.x, q.a.y, q.a.z, q.b.x, q.b.y, q.b.z, q.c.x, q.c.y, q.c.z); }); } }   // (4.4 tests: what is solid along +x from there)
-#ifndef FCF_GFX_XSDK
     { float mx = 0, sky = 0; for (int i = 0; i < g_probeN * 24; i++) { mx = std::max(mx, g_probe[i * 4] + g_probe[i * 4 + 1] + g_probe[i * 4 + 2]); sky = std::max(sky, g_probe[i * 4 + 3]); } fprintf(o, "\"probes\":[%d,%.3f,%.3f],", g_probeN * 4, mx, sky); }   // (4.4 the rooms' light probes near the camera: how many, the brightest bounce, the most sky)
-#endif
     { fprintf(o, "\"walkIns\":[%d,%d", W.walkInRooms[0], W.walkInRooms[1]); for (int q = 0; q < 6; q++) fprintf(o, ",%.2f", W.walkIns.size() >= 6 ? W.walkIns[q] : 0.0f); fprintf(o, "],"); }   // (4.4 lobbies, halls, the first one's doorway x y z, way in x z, kind)
     fprintf(o, "\"walkInWorst\":%.3f,", W.walkInWorst);
     if (getenv("FCF_TOWERS_ALL")) { fprintf(o, "\"towersAll\":["); for (size_t k = 0; k < W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; fprintf(o, "%s[%.2f,%.2f,%.2f,%.3f,%.3f,%d,%.1f,%.1f,%d,%d,%d,%.1f]", k ? "," : "", t.O.x, t.fy, t.O.z, -t.n.x, -t.n.z, t.N, t.A, t.D, t.look, t.shop, t.up[0], t.in[1]); } fprintf(o, "],"); }   // (6.1 tests: every tower: door x y z, way in, storeys, half width, depth, look, a shop, its first step)
@@ -982,12 +980,10 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"vkAsync\":[%d,%d],", vkp::d.async, gfx::vk::asyncFrames);   // (5.2.0 the ray tracing's queue: 0 the graphics queue, 1 a compute queue of its own, 2 forced split on one; split frames submitted)
 #endif
     fprintf(o, "\"rtFrames\":%d,\"rtResets\":%d,\"rtLooks\":%d,", rtFrames, rt::resets(), rt::looks());   // (3.9.7 rtResets: frames whose denoised history was thrown away)
-#ifndef FCF_GFX_XSDK
     fprintf(o, "\"q2\":[%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f],", (int)q2::loaded, q2::faces, q2::tris, q2::texs, q2::entered, q2::left, (int)q2::inside, q2::start.x, q2::start.y, q2::start.z);
     { int awake = 0, aliveN = 0; for (const auto& t : q2mon::th) if (t.kind == q2mon::K_MON && t.st != q2mon::S_DEAD) { aliveN++; if (t.st != q2mon::S_IDLE) awake++; }
       fprintf(o, "\"q2mon\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],", q2mon::monsters, aliveN, awake, q2mon::kills, q2mon::items, q2mon::taken, q2mon::barrels, q2mon::shotsAt, q2mon::hitsOn, q2mon::modelsRead, q2mon::skinsRead, q2mon::drawnTris, q2mon::respawns); }   // (4.6 monsters, alive, after you, killed; items, taken; barrels; shots at you, hits; models and skins read; triangles drawn; 4.6.1 times back at its start)
     fprintf(o, "\"q2parts\":[%d,%d,%d,%d,%d,%d],", (int)q2::movers.size(), q2::opened, q2::pressed, (int)q2::waters.size(), (int)me.swim, q2::beaconN);   // (3.9.10 its moving parts, doors opened, buttons pressed, water volumes; you swimming)   // (3.9.9 the Quake 2 level: loaded, faces, triangles, textures, times in, times out, inside now, its start)
-#endif
     { const phys::Body* s0 = nullptr; const phys::Body* s1 = nullptr; int mv = 0; for (const auto& b : phys::bodies) if (b.in) { if (!s0) s0 = &b; if (!s1 && fabsf(b.home.y - s0->home.y) > 0.5f && flatDist(b.home, s0->home) < 0.1f) s1 = &b; mv += len(b.p - b.home) > 0.3f; }
       fprintf(o, "\"towerStock\":[%d,%d,%.2f,%.2f,%.2f,%.2f],", phys::upstairs(), mv, s0 ? s0->home.x : 0.0f, s0 ? s0->home.y : 0.0f, s0 ? s0->home.z : 0.0f, s1 ? s1->p.y - s1->home.y : 0.0f); }   // 6.1 the crates and drums up the towers: how many, how many moved; the first's place; how far the one on it has come down
     { const phys::Body* b0 = phys::bodies.empty() ? nullptr : &phys::bodies[0]; fprintf(o, "\"phys\":[%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f],", (int)phys::bodies.size(), phys::awakeN, phys::moved(), phys::toppled(), phys::carHits, phys::kicks, phys::blasts, phys::shots,
@@ -1195,26 +1191,6 @@ static void stepFixed() { static const float hz = getenv("FCF_HZ") ? std::max(5.
     update(d); stepGlassTest(); stepLiftTest(d);
 }
 
-#ifdef FCF_GFX_XSDK
-static bool bootColorFrame(uint32_t argb) {
-    uint32_t address = 0;
-    if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) return false;
-    xsdk_gpu_set_target((uint32_t)display.width, (uint32_t)display.height);
-    xsdk_gpu_resolve(address, (uint32_t)display.width, (uint32_t)display.height, argb);
-    xsdk_gpu_resolve(address, (uint32_t)display.width, (uint32_t)display.height, argb);
-    xsdk_present_end();
-    return true;
-}
-// Start-up colour stages (red ... white, half a second each) and the five black/white seconds after them show how far a
-// hanging boot got. They are for debugging only: build with -DFCF_XSDK_BOOT_COLORS to see them.
-static void bootColor(uint32_t argb) {
-#ifndef FCF_XSDK_BOOT_COLORS
-    (void)argb; return;
-#endif
-    uint64_t until = plat::ticks() + (uint64_t)(plat::tickFreq() * 0.5);
-    do { if (!bootColorFrame(argb)) return; } while (plat::ticks() < until);
-}
-#endif
 
 
 // --branchscan T (tools): where a shortcut on track T would be worth having. Every stretch [a, b] inside one checkpoint

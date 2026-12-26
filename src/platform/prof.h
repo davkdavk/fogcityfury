@@ -13,36 +13,13 @@ namespace prof {
 // the profiler's own clock. On the 360, plat::ticks() (KeQuerySystemTime) moves only once a millisecond, too coarse to
 // time a part of a frame; the CPU's time base counts at about 50 MHz. Its rate is measured against the system clock
 // over the first quarter second (until then, Xenon's 49.875 MHz).
-#ifdef FCF_GFX_XSDK
-static inline uint64_t tbNow() {
-    uint32_t hi, lo, hi2;
-    do { __asm__ volatile("mftbu %0" : "=r"(hi)); __asm__ volatile("mftb %0" : "=r"(lo)); __asm__ volatile("mftbu %0" : "=r"(hi2)); } while (hi != hi2);
-    return ((uint64_t)hi << 32) | lo;
-}
-static double tbFreq = 49875000.0; static uint64_t tb0 = 0, sys0 = 0; static bool tbSet = false;
-static inline uint64_t now() {
-    uint64_t t = tbNow();
-    if (!tbSet) {
-        uint64_t s = plat::ticks();
-        if (!tb0) { tb0 = t; sys0 = s; }
-        else if (s - sys0 >= 2500000) { tbFreq = (double)(t - tb0) / ((double)(s - sys0) / 1e7); tbSet = true; xsdk_log_write("prof: time base %.0f Hz", tbFreq); }
-    }
-    return t;
-}
-static inline double freq() { return tbFreq; }
-#else
 static inline uint64_t now() { return plat::ticks(); }
 static inline double freq() { return plat::tickFreq(); }
-#endif
 static const int MAXS = 64;
 struct Slot { const char* name; uint64_t t, tAll; uint32_t n, nAll; };
 static Slot slot[MAXS]; static int nSlots = 0;
 static bool on =
-#ifdef FCF_GFX_XSDK
-    true;
-#else
     false;   // (--prof)
-#endif
 static int frames = 0, framesAll = 0;
 static int find(const char* name) {
     for (int i = 0; i < nSlots; i++) if (!strcmp(slot[i].name, name)) return i;

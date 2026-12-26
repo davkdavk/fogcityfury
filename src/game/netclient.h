@@ -56,11 +56,6 @@ static void netLoadingNotice() {
 }
 // receive, send, and move the remote cars. Game-level reactions to phase changes are in netReact() in game.cpp.
 static void netPump(float dt, bool inLobby) {
-#ifdef FCF_GFX_XSDK
-    static double nextAlive = 0;
-    double now = plat::nowSec();
-    if (nc.on && now >= nextAlive) { xsdk_log_write("net loop alive"); nextAlive = now + 1.0; }
-#endif
     if (!nc.on) return;
     uint8_t buf[2048]; sockaddr_in from;
     for (int guard = 0; guard < 200; guard++) {
@@ -115,9 +110,6 @@ static void netPump(float dt, bool inLobby) {
     if (!nc.connected) {
         nc.sinceJoin += dt; nc.connectT += dt;
         if (nc.connectT > 6) {
-#ifdef FCF_GFX_XSDK
-            xsdk_log_write("net: join timeout host=%s after %.1f seconds", nc.host, nc.connectT);
-#endif
             netClose("NO RESPONSE FROM SERVER"); return;
         }
         if (nc.sinceJoin > 0.4f) {
@@ -133,9 +125,6 @@ static void netPump(float dt, bool inLobby) {
         return;
     }
     if (nc.sinceRecv > 6) {
-#ifdef FCF_GFX_XSDK
-        xsdk_log_write("net: receive timeout host=%s after %.1f seconds", nc.host, nc.sinceRecv);
-#endif
         netClose("CONNECTION LOST"); return;
     }
     if (nc.sinceSend >= 1 / 30.f) {

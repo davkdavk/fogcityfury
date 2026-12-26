@@ -21,11 +21,7 @@ namespace br {
 static bool night = false;   // (5.7.2 this match is at night: start)
 enum Ph { P_PLANE, P_FALL, P_CHUTE, P_GROUND };
 enum Stage { S_OFF, S_PLANE, S_FIGHT, S_OVER };
-#ifdef FCF_GFX_XSDK
-static const int PLAYERS_DEF = 16;   // the 360: fewer bots, for its CPU
-#else
 static const int PLAYERS_DEF = NSLOT;
-#endif
 static int players = PLAYERS_DEF;   // you and the bots (--brplayers N)
 static const float PLANE_V = 64; static float& FALL_V = cv::f("br_fall", 46, 5, 200, "metres a second, falling"); static float& DIVE_V = cv::f("br_dive", 64, 5, 300, "metres a second, diving"); static float& FALL_H = cv::f("br_fall_steer", 26, 0, 200, "metres a second across, falling"); static float& CHUTE_V = cv::f("br_chute", 6, 0.5f, 60, "metres a second down, under a canopy"); static float& CHUTE_DIVE = cv::f("br_chute_dive", 9, 0.5f, 90, "and pushing forward"); static float& CHUTE_H = cv::f("br_chute_steer", 12, 0, 100, "metres a second across, under a canopy"); static const float CHUTE_AUTO = 95, CHUTE_MIN = 22;
 static int& KEYS = cv::i("br_keys", 24, 0, 300, "how many of a match's crates have a bunker key in them"); static float& BR_NIGHT = cv::f("br_night", 75, 0, 100, "how many matches in a hundred are at night");

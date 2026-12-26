@@ -212,27 +212,15 @@ static void buildWalls(std::vector<uint8_t>& all) {
 
 static void build() {
     if (built) return; built = true;
-#ifdef FCF_GFX_XSDK
-    const int NL = N;
-#else
     const int NL = N + NWALL + (int)g_interiorLayers.size();   // (3.8.3 the walls' textures after the façades')   // (4.0 then the interiors', interior.h)
-#endif
     std::vector<uint8_t> all((size_t)S * S * 4 * NL, 0); Rng r; r.s = 0x5f3759dfu;
     for (int L = 0; L < N; L++) { Img m;
         switch (L) { case GRIME: grime(m, r); break; case GRAFFITI: graffiti(m, r); break; case POSTERS: posters(m, r); break; case SHOP: shop(m, r); break;
                      case SHUTTER: shutter(m, r); break; case AIRCON: aircon(m, r); break; case IVY: ivy(m, r); break; case CRACKS: cracks(m, r); break;
                      case PIPES: pipes(m, r); break; case WINBOX: winbox(m, r); break; case GHOST: ghost(m, r); break; case DAMP: damp(m, r); break; }
         memcpy(&all[(size_t)S * S * 4 * L], m.p.data(), m.p.size()); layersMade++; }
-#ifdef FCF_GFX_XSDK
-    {   // 3.6.10.66 the 360 has no texture arrays: the layers packed four by four in one texture (the lean wall shader's fac())
-        const int A = 4; std::vector<uint8_t> at((size_t)S * A * S * A * 4, 0);
-        for (int L = 0; L < N; L++) { int tx = L % A, ty = L / A; for (int y = 0; y < S; y++) memcpy(&at[(((size_t)(ty * S + y)) * S * A + tx * S) * 4], &all[((size_t)S * S * L + (size_t)y * S) * 4], (size_t)S * 4); }
-        gfx::Sampler s; s.mips = false; s.repeat = false; gfx::tex2D(tex, gfx::RGBA8, S * A, S * A, at.data(), s);
-    }
-#else
     buildWalls(all);
     for (size_t k = 0; k < g_interiorLayers.size(); k++) memcpy(&all[(size_t)S * S * 4 * (INT0 + k)], g_interiorLayers[k].data(), (size_t)S * S * 4);
     gfx::Sampler s; s.mips = true; s.repeat = true; gfx::tex2DArray(tex, S, S, NL, all.data(), s);
-#endif
 }
 }  // namespace facade

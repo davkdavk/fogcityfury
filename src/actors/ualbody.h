@@ -489,7 +489,6 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     // 3.9.4 (the user: "the shadow only shows the gun shadow"). The ray tracer keeps only meshes sent to it whole: the body bent
     // on the graphics card never reached it. While its instances are being recorded (the shadow-map pass), a body near the
     // camera is bent here and sent, so it casts its traced shadow
-#ifndef FCF_GFX_XSDK
     if (g_rtRec && g_rtUpload && len(f.pos - camPos) < 90) {
         // 6.9.8 past 35 m its shadow is bent every other frame: a hand's width there is less than a pixel of it
         static int bentAt[SLOTS]; Mesh& was = rtMesh[slot]; if (was.n && was.rtKey && &f != &me && bentAt[slot] == frameNo - 1 && len(f.pos - camPos) > 35 && f.alive) { p.m4("uModel", ident()); was.draw(); stats.rtBodies++; stats.drawn++; return true; } bentAt[slot] = frameNo;
@@ -502,7 +501,6 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         if (g_rtUpload) { const void* key = rm.rtKey ? (const void*)(uintptr_t)rm.rtKey : rm.rtNew(); g_rtDynamic = true; g_rtUpload(key, rb.v.data(), (int)rb.v.size(), rb.idx.data(), rm.n); g_rtDynamic = false; }
         p.m4("uModel", ident()); rm.draw(); stats.rtBodies++; stats.drawn++; return true;
     }
-#endif
     if (skin::gpu) {   // 3.9.2 on the graphics card, every platform the 360 too: two halves of ten bones (what the shaders take), the mesh sent once
         buildGpu(); M4 S[NJ]; for (int j = 0; j < NJ; j++) S[j] = mul(G[j], invB[j]);
         for (int h = 0; h < 2; h++) { M4 S10[skin::GPU_NB]; for (int i = 0; i < skin::GPU_NB; i++) S10[i] = S[HALF[h][i]]; skin::gpuDraw(p, gm[h], S10, skin::GPU_NB);
@@ -529,9 +527,6 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
         }
         stats.drawn++; stats.gpu++; return true;
     }
-#ifdef FCF_GFX_XSDK
-    return false;   // (the 360 bends bodies only on its graphics card)
-#endif
     if (doneAt[slot] != T || !lit) {
         M4 S[NJ]; for (int j = 0; j < NJ; j++) S[j] = mul(G[j], invB[j]);
         scratch.resize(bindV.size());

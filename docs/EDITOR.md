@@ -7,7 +7,7 @@ The code is `src/tools/editor.h` (the editor) and `src/engine/trackfile.h` (the 
 
 Open **fcfedit** (since 2.9.9.12 the editors are in fcfedit only, not the game). On its track screen: **F4** edits the track shown and **F6** starts a new one. On a built-in track F4 edits
 the track itself: it saves as `events/trackN.fcft` (beside its race files) and the game reads that over the built-in
-shape at start, on the 360 too; **F8** in the editor puts the original back, and **SHIFT+F4** edits a copy instead.
+shape at start; **F8** in the editor puts the original back, and **SHIFT+F4** edits a copy instead.
 Online, everyone races the originals. Custom tracks appear in the track list after the six
 built-in ones. They are offline only. Their keys are the ones you hide with the KEYS tool (which keys you have found
 on each is kept with your settings). **Del** on the track screen deletes one of your own tracks (its file goes).
@@ -52,7 +52,6 @@ moves the map; the triggers zoom. **LB/RB** change tool, the d-pad is + and - (u
 (left/right), **X** deletes, **Back** undoes, **Y** or **Start** drives the track, **B** is done. Click the
 sticks for sky (left) and weather (right). While test-driving, pause and press **Y** to come back.
 
-The editor is not in the Xbox 360 version: tracks cannot be saved there.
 
 ### Ground
 
@@ -143,4 +142,3 @@ cannot crash the game; a file with fewer than four usable road points is not loa
 - Tests drive the editor without a window: `--ednew` / `--edit` open it, `--edscript "tool 1;down X Z;move X Z;up;key plus;wait"`
   works the mouse in map metres (see `ed::script`). The tests are `track_files_round_trip`,
   `track_files_cannot_crash_the_game` and `the_editor_makes_a_track_you_can_race`.
-- Not on the Xbox 360 build (`FCF_GFX_XSDK`): no folder scan and no editor there.

@@ -195,27 +195,7 @@ static void load(int track) {
     else if (!overridePath.empty()) { if (readFile(overridePath, body)) loadedFrom = overridePath; }
     else {
         std::string p = pathFor(track);
-#ifndef FCF_GFX_XSDK
         if (!p.empty() && readFile(p, body)) loadedFrom = p;   // (the PC reads events/ itself, so the editor's saves show at once)
-#else
-        if (track < NTRACKS && !p.empty()) {   // 2.9.8 the 360: an events folder beside the XEX, if there is one, over the built-in files
-            // (2.9.8.2 the console has no working folder, so "events\\" alone finds nothing. "game:" is the folder the
-            // XEX was started from, wherever it is kept (HDD, USB, any folder): the kernel maps it when a title launches.
-            // Depending on the C library underneath, it is reached as game:\\... or through the object manager as
-            // \\??\\game:\\...; the first that opens is kept, and the first race logs every try)
-            std::string k = keyFor(track), f = "\\events\\" + k + ".fcfe", fp = "events/" + k + ".fcfe";
-            static const char* roots[] = { "game:", "\\??\\game:", "GAME:", "", "" };   // (the last is xsdk's own form for dbgprint.txt: a bare relative POSIX name, '/' between the names)
-            static int good = -1; static bool tried = false;
-            if (good >= 0) { std::string q = std::string(roots[good]) + (roots[good][0] ? f : (good == 4 ? fp : f.substr(1))); if (readFile(q, body)) loadedFrom = q; }
-            else for (int r = 0; r < (int)(sizeof roots / sizeof roots[0]); r++) {
-                std::string q = std::string(roots[r]) + (roots[r][0] ? f : (r == 4 ? fp : f.substr(1))); FILE* h = fopen(q.c_str(), "rb");
-                if (!tried) xsdk_log_write("events: try %s -> %s", q.c_str(), h ? "OPEN" : "no");
-                if (h) { fclose(h); if (readFile(q, body)) { loadedFrom = q; good = r; break; } }
-            }
-            tried = true;
-            static int logged = -1; if (logged != track) { logged = track; xsdk_log_write("events: %s from %s", k.c_str(), loadedFrom.empty() ? "built in" : loadedFrom.c_str()); }
-        }
-#endif
         if (loadedFrom.empty()) for (const Builtin* b = BUILTIN; b->key; b++) if (keyFor(track) == b->key) { body = b->body; loadedFrom = "built in"; }
     }
     parse(body); loadedKey = keyFor(track);

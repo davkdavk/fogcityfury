@@ -22,12 +22,6 @@
 #include <fcntl.h>
 #include <unistd.h>
 #endif
-#ifdef FCF_GFX_XSDK
-#include "xsdk/thread.h"
-#include "xsdk/net.h"
-#include "xsdk/log.h"
-#include <errno.h>
-#endif
 
 namespace net {
 const uint32_t MAGIC = 0x59464346;   // bytes "FCFY"
@@ -256,33 +250,6 @@ inline void prepare(int s) {
     u_long nb = 1; ioctlsocket((SOCKET)s, FIONBIO, &nb);
     DWORD off = 0, ret = 0; WSAIoctl((SOCKET)s, _WSAIOW(IOC_VENDOR, 12), &off, sizeof off, nullptr, 0, &ret, nullptr, nullptr);   // SIO_UDP_CONNRESET off: an ICMP "port unreachable" must not break recvfrom
 }
-#elif defined(FCF_GFX_XSDK)
-#include <pthread.h>
-inline void init() {
-    static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER; static bool started = false, ipLogged = false;
-    pthread_mutex_lock(&mutex);
-    if (!started) {
-        started = true; uint32_t link = 0; int error = xsdk_net_link(&link);
-        if (error) xsdk_log_write("net: xsdk_net_link failed: %d", error);
-        else xsdk_log_write("net: Ethernet link=0x%08X", (unsigned)link);
-    }
-    if (!ipLogged) {
-        struct in_addr ip; int error = xsdk_net_address(&ip);
-        if (!error) {
-            char text[INET_ADDRSTRLEN];
-            if (inet_ntop(AF_INET, &ip, text, sizeof text)) xsdk_log_write("net: console IP %s", text);
-            else xsdk_log_write("net: console IP format failed: %d", errno);
-            ipLogged = true;
-        } else if (error != EAGAIN) { xsdk_log_write("net: console IP unavailable: %d", error); ipLogged = true; }
-    }
-    pthread_mutex_unlock(&mutex);
-}
-inline void closeSock(int s) { if (s >= 0) close(s); }
-inline void sleepMs(int ms) { xsdk_thread_sleep((uint32_t)ms); }
-inline void prepare(int s) {
-    int flags = fcntl(s, F_GETFL, 0);
-    if (flags < 0 || fcntl(s, F_SETFL, flags | O_NONBLOCK) < 0) xsdk_log_write("net: non-blocking socket setup failed: %d", errno);
-}
 #else
 inline void init() {}
 inline void closeSock(int s) { close(s); }
@@ -305,16 +272,9 @@ inline bool resolve(const char* hostport, sockaddr_in& out) {
     addrinfo hints; memset(&hints, 0, sizeof hints); hints.ai_family = AF_INET; hints.ai_socktype = SOCK_DGRAM; addrinfo* res = nullptr;
     int error = getaddrinfo(host[0] ? host : "127.0.0.1", nullptr, &hints, &res);
     if (error != 0 || !res) {
-#ifdef FCF_GFX_XSDK
-        xsdk_log_write("net: getaddrinfo(%s) failed: %d", host, error);
-#endif
         return false;
     }
     memcpy(&out, res->ai_addr, sizeof out); out.sin_port = htons((uint16_t)port); freeaddrinfo(res);
-#ifdef FCF_GFX_XSDK
-    char text[INET_ADDRSTRLEN];
-    if (inet_ntop(AF_INET, &out.sin_addr, text, sizeof text)) xsdk_log_write("net: resolved %s -> %s:%d", host, text, port);
-#endif
     return true;
 }
 #endif
@@ -411,34 +371,18 @@ inline int recvFrom(int s, void* buf, int cap, sockaddr_in& from) {
 }
 #else
 inline void sendTo(int s, const sockaddr_in& to, const void* data, int len) {
-#ifdef FCF_GFX_XSDK
-    uint8_t type = len > (int)offsetof(Header, type) ? ((const uint8_t*)data)[offsetof(Header, type)] : 0;
-#endif
     int sent;
     if (BIG_ENDIAN_HOST) {
         uint8_t wire[2048]; if (len < 0 || len > (int)sizeof wire) {
-#ifdef FCF_GFX_XSDK
-            xsdk_log_write("net: send type=%u len=%d result=-1 errno=%d", (unsigned)type, len, EMSGSIZE);
-#endif
             return;
         }
         memcpy(wire, data, (size_t)len); turnPacket(wire, len);
         sent = (int)sendto(s, (const char*)wire, len, 0, (const sockaddr*)&to, sizeof to);
     } else sent = (int)sendto(s, (const char*)data, len, 0, (const sockaddr*)&to, sizeof to);
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("net: send type=%u len=%d result=%d errno=%d", (unsigned)type, len, sent, sent < 0 ? errno : 0);
-#else
     (void)sent;
-#endif
 }
 inline int recvFrom(int s, void* buf, int cap, sockaddr_in& from) {
     socklen_t fl = sizeof from; int n = (int)recvfrom(s, (char*)buf, cap, 0, (sockaddr*)&from, &fl);
-#ifdef FCF_GFX_XSDK
-    if (n > 0) {
-        uint8_t type = n > (int)offsetof(Header, type) ? ((uint8_t*)buf)[offsetof(Header, type)] : 0;
-        xsdk_log_write("net: recv type=%u len=%d", (unsigned)type, n);
-    } else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) xsdk_log_write("net: recvfrom error errno=%d", errno);
-#endif
     if (BIG_ENDIAN_HOST && n > 0) turnPacket((uint8_t*)buf, n);
     return n;
 }

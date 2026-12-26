@@ -25,11 +25,7 @@ static std::atomic<int> done{ 0 };     // 1 when it has run (tests)
 static std::string summary;            // its last line (tests)
 static void say(const char* fmt, ...) {
     char b[300]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("probe: %s", b);
-#else
     fprintf(stderr, "probe: %s\n", b);
-#endif
     summary = b;
 }
 static double ms(uint64_t a, uint64_t b) { return (b - a) * 1000.0 / prof::freq(); }
@@ -89,14 +85,8 @@ static void run(std::vector<std::string> roots, const char* sep) {
     done = 1;
 }
 static void start() {
-#ifdef FCF_GFX_XSDK
-    // (where the XEX runs from first, then the hard disk by its device path: xsdk names only game:, docs/scope/54)
-    std::vector<std::string> roots = { "game:\\", "\\Device\\Harddisk0\\Partition1\\" };
-    std::thread([roots] { run(roots, "\\"); }).detach();
-#else
     if (!cli) return;
     std::string sp = savePath(); size_t k = sp.find_last_of("/\\"); std::string root = k == std::string::npos ? "./" : sp.substr(0, k + 1);
     run({ root }, "/");   // (on the PC in place: the tests read the result straight after)
-#endif
 }
 }  // namespace driveprobe

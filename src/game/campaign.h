@@ -71,7 +71,6 @@ static int wins = 0, podiums = 0;   // (5.0 every campaign race: firsts, and top
 
 static std::string path() { std::string p = savePath(); return p.substr(0, p.size() - 3) + "campaign"; }
 static void load() {
-#ifndef FCF_GFX_XSDK
     if (noSave) return; FILE* f = fopen(path().c_str(), "r"); if (!f) return; int d, m; char w[24];
     while (fscanf(f, "%23s", w) == 1) {
         if (!strcmp(w, "district")) { if (fscanf(f, "%d %d", &d, &m) != 2) break; if (d >= 0 && d < ND) done[d] = m & 7; }
@@ -81,15 +80,12 @@ static void load() {
         else break;
     }
     fclose(f);
-#endif
 }
 static void save() {
-#ifndef FCF_GFX_XSDK
     if (noSave) return; FILE* f = fopen(path().c_str(), "w"); if (!f) return;
     for (int d = 0; d < ND; d++) fprintf(f, "district %d %d\n", d, done[d]);
     fprintf(f, "story %d %d\nwardens %d\nresults %d %d\n", (int)seen, (int)ended, kills, wins, podiums);
     fclose(f);
-#endif
 }
 static bool noLoad = false;   // (--campdone: tests set the progress)
 static void loadOnce() { static bool loaded = false; if (!loaded) { loaded = true; if (!noLoad) load(); } }

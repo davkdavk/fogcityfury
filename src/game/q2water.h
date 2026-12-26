@@ -6,7 +6,6 @@
 //   - bots: none steps off into deep water, slime or lava, and one that is in swims for the nearest way out. (The level's
 //     walking mesh leaves those floors out too: nav.h.)
 #pragma once
-#ifndef FCF_GFX_XSDK
 namespace q2w {
 static const float LAVA_HP = 24, SLIME_HP = 7, BITE = 0.25f;   // (a second, at each of the three depths; a bite this often)
 struct Who { bool in = false; float y = 0, biteT = 0, exitT = 0, inT = 0, best = 1e9f, spray = 0; int exit = -1, pool = -1; };
@@ -90,6 +89,3 @@ static void json(FILE* o, bool lead = false) {   // (lead: the comma goes in fro
     fprintf(o, "%s\"q2pool\":[%.4f,%.4f,%.4f,%.4f,%.1f,%d,%.2f,%.1f,%.2f]%s", a, early, quiet, echo, wall, still, (int)fin, most, after, back, z);
 }
 }   // namespace q2w
-#else
-namespace q2w { static void step(float) {} static void json(FILE*, bool = false) {} }
-#endif

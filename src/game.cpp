@@ -121,7 +121,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/netshd.h"
 #include "game/netroam.h"
 #include "game/netbr.h"   // 5.0 the battle royale online (from Pub Dick's BG)
-#if !defined(__EMSCRIPTEN__) && !defined(FCF_GFX_XSDK)
+#if !defined(__EMSCRIPTEN__)
 #define FCF_LAN   // 6.3 a LAN game hosted from the game: the servers' own code, built in (lan.h runs it)
 #include <chrono>
 #include <csignal>
@@ -204,17 +204,6 @@ int main(int argc, char** argv) { interior::init();
 #ifdef FCF_EVEDIT_APP
     raceGuns = true;   // (5.0 the editor places the race's crates and shields as before: a track's events still name them)
 #endif
-#endif
-#ifdef FCF_GFX_XSDK
-    // 3.6.10.41 the 360 takes no command line: fcf-args.txt beside the XEX, if it is there, gives one (whitespace
-    // between the options), so Xenia can be started straight into a race to find what goes wrong there. E.g.
-    // "--campdone 7,7,7,7,7,0 --camp 5 0" for Marine Mayhem's first race
-    static std::vector<std::string> fileArgs; static std::vector<char*> fileArgv;
-    if (argc <= 1) if (FILE* af = fopen("fcf-args.txt", "r")) {
-        fileArgs.push_back("fogcityfury"); char tok[256]; while (fscanf(af, " %255s", tok) == 1) fileArgs.push_back(tok); fclose(af);
-        for (auto& x : fileArgs) fileArgv.push_back(&x[0]); fileArgv.push_back(nullptr); argc = (int)fileArgs.size(); argv = fileArgv.data();
-        xsdk_log_write("boot: %d options from fcf-args.txt", argc - 1);
-    }
 #endif
     std::vector<const char*> cliServers;
     bool netWanted = false, wxSet = false;
@@ -416,14 +405,12 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--oldbody") ualb::off = true;   // (3.9.0 the old body, its parts posed by code, to compare)
         else if (a == "--oldmove") footOldMove = true;
         else if (a == "--aimhold") footTestAim = true;   // (3.9.3 your gun held up the whole time: strafing and backing away, for tests)
-#ifndef FCF_GFX_XSDK
         else if (a == "--brconnect" && i + 1 < argc) { brn::wanted = true; snprintf(brn::host, sizeof brn::host, "%s", argv[++i]); } else if (a == "--brready") brn::autoReady = true; else if (a == "--brnearveh" && i + 1 < argc) br::cliNearVeh = atoi(argv[++i]);
         else if (a == "--br") cliBr = true; else if (a == "--brnight" && i + 1 < argc) br::cliNight = atoi(argv[++i]); else if (a == "--duos") { cliBr = true; br::wantDuos = true; } else if (a == "--dom") { cliBr = true; cliDom = true; } else if (a == "--gauntlet" && i + 1 < argc) gnt::setCli(atoi(argv[++i])); else if (a == "--gauntletmap" && i + 1 < argc) gnt::setMap(atoi(argv[++i])); else if (a == "--brend" && i + 1 < argc) br::endAt = (float)atof(argv[++i]); else if (a == "--brtrack" && i + 1 < argc) cliBrTrack = atoi(argv[++i]); else if (a == "--brplayers" && i + 1 < argc) br::players = std::max(1, std::min(NSLOT, atoi(argv[++i])));
         else if (a == "--q2" && i + 1 < argc) { q2::dir = argv[++i]; }   // (3.9.9 your Quake 2's baseq2 folder)
         else if (a == "--q2map" && i + 1 < argc) { q2::mapName = argv[++i]; q2::mapGiven = true; }   // (3.9.9 which of its maps: base1 if not said)
         else if (a == "--q2at" && i + 3 < argc) { q2::goNow = true; q2::goAt[0] = (float)atof(argv[i + 1]); q2::goAt[1] = (float)atof(argv[i + 2]); q2::goAt[2] = (float)atof(argv[i + 3]); i += 3; }   // (3.9.10 tests: there in the level)
         else if (a == "--q2go") { q2::goNow = true; }   // (3.9.9 tests: into the level as soon as you're on foot)
-#endif
         else if (a == "--footy" && i + 1 < argc) { footAtY = (float)atof(argv[++i]); }   // (4.0 tests: --footat on the floor near this height)
         else if (a == "--navwalk") { navWalkPending = true; if (i + 1 < argc && std::string(argv[i + 1]) == "down") { navWalkDown = true; i++; } }   // (4.4 tests: with --navat, a bot walks the way it finds, up the ladder onto the roof)
         else if (a == "--sndat" && i + 3 < argc) { sndTestAt = V3((float)atof(argv[i + 1]), (float)atof(argv[i + 2]), (float)atof(argv[i + 3])); i += 3; }   // (4.4 tests: a shot from there, heard through a wall or not)
@@ -460,7 +447,7 @@ int main(int argc, char** argv) { interior::init();
             if (p[used] == ',' && sscanf(p + used + 1, "%d%n", &nos, &u2) == 1) { k.nitro = nos; used += 1 + u2; }
             script.push_back(k); p += used; if (*p == ';') p++; } }
         else if (a == "--wav") {
-#if !defined(__EMSCRIPTEN__) && !defined(FCF_GFX_XSDK)
+#if !defined(__EMSCRIPTEN__)
             if (!radio::url.empty()) {   // (2.9.9.6 the tests: --radio URL --wav FILE S records the station over the song)
                 radio::want = true; radio::start(); for (int w = 0; w < 100 && !(radio::state == 2 && radio::avail() >= 48 * 1024); w++) net::sleepMs(100);
             }
@@ -473,9 +460,6 @@ int main(int argc, char** argv) { interior::init();
         std::vector<std::string> d; if (!cliConfig.empty()) d.push_back(cliConfig); else if (!noSave) { d.push_back("config"); if (char* b = SDL_GetBasePath()) { d.push_back(std::string(b) + "config"); SDL_free(b); } const std::string p = savePath(); const size_t c = p.find_last_of("/\\"); d.push_back(p.substr(0, c + 1) + "fogcityfury-config"); }
         if (!d.empty()) { cv::start(d, cliConfig.empty()); mapcfg::make(); } for (const auto& q : cliSet) cv::set(q.first, q.second); }
     loadCfg(); applyAudio();   // key bindings and video settings; command-line flags win for this run without being saved
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: loadCfg complete");
-#endif
 #ifdef __ANDROID__
     vidFull = true; touchOn = true;   // a phone has no windows, and no keyboard to bring the buttons up with
 #endif
@@ -551,24 +535,16 @@ int main(int argc, char** argv) { interior::init();
         return 1; }
 #ifdef FCF_GFX_VK
     fprintf(stderr, "vk: Vulkan %d.%d (%s)\n", (int)VK_API_VERSION_MAJOR(vkp::d.props.apiVersion), (int)VK_API_VERSION_MINOR(vkp::d.props.apiVersion), vkp::d.props.deviceName);   // (5.1 docs/VULKAN.md)
-#elif !defined(FCF_GFX_XSDK)
+#else
     { const char* ren = (const char*)glGetString(GL_RENDERER); fprintf(stderr, "gl: OpenGL %d.%d (%s)\n", plat::glVersion / 10, plat::glVersion % 10, ren ? ren : "?"); }
     { const char* ve = (const char*)glGetString(GL_VENDOR); const char* vs = (const char*)glGetString(GL_VERSION); fprintf(stderr, "gl: vendor %s, driver %s, compute and tessellation %s\n", ve ? ve : "?", vs ? vs : "?", plat::glVersion >= 45 ? "on" : "off"); }   // (5.6.3 for a driver that draws it wrong: whose, which version)
 #endif
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: game thread hardware_thread=%u", (unsigned)xsdk_thread_hardware_thread());
-    xsdk_log_write("boot: openDisplay complete (%d x %d)", display.width, display.height);
-    bootColor(0xFFFF0000);   // red: openDisplay returned
-#endif
-#if !defined(FCF_GFX_XSDK) && !defined(FCF_GFX_VK)
+#if !defined(FCF_GFX_VK)
     if (!loadGL()) { plat::errorBox("Fog City Fury", "This graphics driver does not provide OpenGL 3.3."); return 1; }
 #endif
     plat::setVsync(vidVsync);
 #ifdef FCF_GLES
     hdrOK = plat::displayExtension("GL_EXT_color_buffer_half_float") || plat::displayExtension("GL_EXT_color_buffer_float");   // nearly every GLES 3 phone; without it the scene is drawn into 8-bit targets
-#endif
-#ifdef FCF_GFX_XSDK
-    hdrOK = false;   // 720p RGBA16F plus depth exceeds Xenos's EDRAM budget
 #endif
     if (forceLDR) hdrOK = false;
 #ifdef __EMSCRIPTEN__
@@ -587,26 +563,16 @@ int main(int argc, char** argv) { interior::init();
 
 #ifdef FCF_GFX_VK
     gl4on = vkp::d.tess;   // (5.1 tessellation, depth copies and the volumetric fog on Vulkan too; not the water's compute: watersim.h)
-#elif !defined(FCF_GLES) && !defined(FCF_GFX_XSDK)
+#elif !defined(FCF_GLES)
     gl4on = plat::glVersion >= 45 && loadGL4();   // (3.6.10.3 tessellation and compute for HIGH)
 #endif
     gfx::init();
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: gfx::init complete");
-    bootColor(0xFFFF8000);   // orange: gfx::init returned
-#endif
 #define FCF_MAKE_PROG(var, name, vs, common, fs) do { var = makeProg(name, vs, common, fs); \
     /* each program is logged separately to isolate shader-load failures */ \
     FCF_XSDK_PROG_LOG(name); } while (0)
-#ifdef FCF_GFX_XSDK
-#define FCF_XSDK_PROG_LOG(name) xsdk_log_write("boot: makeProg %s complete", name)
-#else
 #define FCF_XSDK_PROG_LOG(name) ((void)0)
-#endif
     FCF_MAKE_PROG(pWorld, "world", VS_MESH, FS_COMMON, FS_WORLD);
-#ifndef FCF_GFX_XSDK
     FCF_MAKE_PROG(pGrass, "grass", VS_GRASS, FS_COMMON, FS_WORLD);
-#endif
 #ifdef FCF_TREES
     static const std::string FS_TREE = std::string("#define FCF_TREE 1\n") + FS_WORLD;   // (6.4)
     pTree = makeProg("tree", VS_TREE, FS_COMMON, FS_TREE.c_str());   // (not FCF_MAKE_PROG: the PC alone)
@@ -620,7 +586,6 @@ int main(int argc, char** argv) { interior::init();
     if (gl4on) pCarT = makeProgTess(VS_CAR_T, TCS_CAR, TES_CAR, FS_COMMON, FS_CAR_TEX.c_str());
 #endif
 #endif
-#ifndef FCF_GFX_XSDK
 #if defined(FCF_GLES) || defined(__EMSCRIPTEN__)
     static const std::string FS_WATER_RIP = std::string("#define FCF_RIPPLE 1\n#define FCF_NOWAKE 1\n") + FS_WATER;   // (3.6.10.34 a phone or the web: the wake drawn as strips, scene.h, not worked out on every pixel)
 #else
@@ -630,9 +595,6 @@ int main(int argc, char** argv) { interior::init();
 #ifndef FCF_GLES
     static const std::string FS_WATER_SIM = std::string("#define FCF_WSIM 1\n") + FS_WATER;   // (3.6.10.3 the ripples simulated: no drawn rings)
     if (gl4on) pWaterT = makeProgTess(VS_WATER_T, TCS_WATER, TES_WATER, FS_COMMON, FS_WATER_SIM.c_str());
-#endif
-#else
-    FCF_MAKE_PROG(pWater, "water", VS_WATER, FS_COMMON, FS_WATER);
 #endif
     FCF_MAKE_PROG(pSky, "sky", VS_SKY, FS_COMMON, FS_SKY);
     FCF_MAKE_PROG(pPart, "part", VS_PART, FS_COMMON, FS_PART);
@@ -649,48 +611,20 @@ int main(int argc, char** argv) { interior::init();
     FCF_MAKE_PROG(pRing, "ring", VS_PART, FS_COMMON, FS_RING);
     FCF_MAKE_PROG(pGlass, "glass", VS_PART, FS_COMMON, FS_GLASS);
     FCF_MAKE_PROG(pPost, "post", VS_SKY, "", FS_POST);
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(FCF_MOBILE)
     pVol = makeProg("volfog", VS_SKY, FS_COMMON, FS_VOLFOG); pVolC = makeProg("volcomp", VS_SKY, "", FS_VOLCOMP);   // (3.6.10.66 the PC alone: not FCF_MAKE_PROG, which every_xbox_program_gets_the_vertex_layout_of_its_vertex_shader reads as the 360's list)
-#endif
-#ifdef FCF_XENOS_LEAN
-    FCF_MAKE_PROG(pSkySpace, "skyspace", VS_SKY, FS_COMMON, FS_SKY);   // (3.3 the space track's sky, a program of its own on the 360)
-    FCF_MAKE_PROG(pGround, "ground", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pRoad, "road", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pRoadWet, "roadwet", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pWall, "wall", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pMisc, "misc", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pGroundN, "ground_n", VS_MESH, FS_COMMON, FS_WORLD);   // (3.3 by night: the same with the headlights)
-    FCF_MAKE_PROG(pRoadN, "road_n", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pRoadWetN, "roadwet_n", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pWallN, "wall_n", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pMiscN, "misc_n", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pSlime, "slime", VS_MESH, FS_COMMON, FS_WORLD);
-    FCF_MAKE_PROG(pPlanet, "planet", VS_MESH, FS_COMMON, FS_WORLD);
 #endif
 #undef FCF_MAKE_PROG
 #undef FCF_XSDK_PROG_LOG
-#ifdef FCF_GFX_XSDK
-    bootColor(0xFFFFFF00);   // yellow: all makeProg calls returned
-#endif
     ui.init();
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: ui.init complete");
-    bootColor(0xFF00FF00);   // green: ui.init returned
-#endif
     gfx::buffer(partBuf, gfx::L_PART); gfx::buffer(markBuf, gfx::L_PART);
     // shadow map
     { gfx::Sampler s; s.compare = true; gfx::tex2D(shadowTex, gfx::DEPTH24, SHADOW, SHADOW, nullptr, s); } gfx::target(shadowFBO, 0, -1, shadowTex);
 #ifdef FCF_FAR_SHADOW
     if (!g_noGL) { gfx::Sampler s; s.compare = true; gfx::tex2D(farTex, gfx::DEPTH24, 2048, 2048, nullptr, s); gfx::target(farFBO, 0, -1, farTex); }   // (3.7.1)
 #endif
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: shadow texture complete");
-#endif
     // reflection cubemap (HDR)
     { gfx::Sampler s; s.mips = true; gfx::texCube(cubeTex, hdrOK ? gfx::RGBA16F : gfx::RGBA8, CUBE, s); } gfx::renderbuffer(cubeDepth, gfx::DEPTH24, CUBE, CUBE, 0); gfx::target(cubeFBO, cubeTex, 0, cubeDepth); gfx::use(0, 1, 1);
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: cube texture complete");
-#endif
     {   // ground detail texture: tileable asphalt grain (red) and stone speckle (green), mipmapped. This is what anisotropic filtering works on.
         const int N = 512; std::vector<unsigned char> px(N * N * 3); Rng dr; dr.s = 99;
         auto lat = [](int x, int y, int per, int o) { unsigned h = (unsigned)((x % per + per) % per) * 374761393u + (unsigned)((y % per + per) % per) * 668265263u + (unsigned)o * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0f; };
@@ -704,45 +638,19 @@ int main(int argc, char** argv) { interior::init();
     }
 #ifdef FCF_PERF_NOISE
     { std::vector<unsigned char> px(256 * 256 * 4);
-#ifdef FCF_XENOS_LEAN
-      // r, g: two four-octave value noises that repeat across the texture (8 lattice cells wide at the coarsest, so
-      // texture(uNoise, p/8).r stands in for the shaders' fbm(p)); b: white noise; a: one smooth octave, 16 cells wide
-      auto lat = [](int x, int y, int period, uint32_t seed) { uint32_t h = (uint32_t)(x & (period - 1)) * 374761393u + (uint32_t)(y & (period - 1)) * 668265263u + seed * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return (float)((h ^ (h >> 16)) & 0xFFFFu) / 65535.0f; };
-      auto vn = [&](float x, float y, int period, uint32_t seed) { int xi = (int)floorf(x), yi = (int)floorf(y); float fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-          float a = lat(xi, yi, period, seed), b = lat(xi + 1, yi, period, seed), c = lat(xi, yi + 1, period, seed), d = lat(xi + 1, yi + 1, period, seed), top = a + (b - a) * fx, bot = c + (d - c) * fx; return top + (bot - top) * fy; };
-      for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) { unsigned char* q = &px[(size_t)(y * 256 + x) * 4];
-          for (int ch = 0; ch < 2; ch++) { float sum = 0, amp = 0.5f; int cells = 8; for (int o = 0; o < 4; o++) { sum += amp * vn(x * cells / 256.0f, y * cells / 256.0f, cells, 17u + ch * 101u + o); amp *= 0.5f; cells *= 2; } q[ch] = (unsigned char)(clampf(sum / 0.9375f, 0, 1) * 255.0f); }
-          q[2] = (unsigned char)(lat(x, y, 256, 7u) * 255.0f); q[3] = (unsigned char)(vn(x / 16.0f, y / 16.0f, 16, 9u) * 255.0f); }
-#else
       Rng nr; nr.s = 0x4E4F4953u;
       for (size_t i = 0; i < 256u * 256u; i++) { unsigned char v = (unsigned char)(nr.f() * 256.0f); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = v; }
-#endif
       gfx::Sampler s; s.linear = true; s.repeat = true;
-#ifdef FCF_XENOS_LEAN
-      gfx::tex2D(hashTex, gfx::RGBA8, 256, 256, px.data(), s); gfx::bind(8, hashTex);   // without mip maps, for lookups that jump from cell to cell (rain rings)
-      s.mips = true;                                                                    // with them, for everything else: quicker for the GPU far away, and no shimmer
-#endif
       gfx::tex2D(noiseTex, gfx::RGBA8, 256, 256, px.data(), s); gfx::bind(7, noiseTex); }
     xsdk_log_write("boot: perf noise texture complete");
-#endif
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: detail texture complete");
-    bootColor(0xFF00FFFF);   // cyan: texture setup returned
 #endif
 
     { unsigned char w[4] = { 255, 255, 255, 255 }; gfx::Sampler s; gfx::tex2D(whiteTex, gfx::RGBA8, 1, 1, w, s); }
     buildCarMeshes();   // (3.6.10.5 the cars and the wheel)
     walltex::build();   // (5.5.1)
     { uint64_t t0 = prof::now(); facade::build(); facadeMs = (float)((prof::now() - t0) / 1e6);   // (3.6.10.57 the façades' layers; 3.6.10.66 the 360 too, packed in one texture)
-#ifdef FCF_GFX_XSDK
-      xsdk_log_write("boot: facades %d ms", (int)facadeMs);
-#endif
     }
     dolphin::init();
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: car meshes complete");
-    bootColor(0xFF0000FF);   // blue: car meshes returned
-#endif
     { MB m; buildKey(m); keyMesh.upload(m); } buildShowdownMeshes(); br::build();
     { MB m; V3 c(0.5f, 0.5f, 0.5f); m.box(0, 0, 1, 1, 0, -1, 1, c, 0, c, 0); boxMesh.upload(m); } polar::build(); sandel::build(); nade::build();
     { MB m; V3 g(0.16f, 0.30f, 0.14f), y(0.95f, 0.72f, 0.05f); m.box(0, 0, 1, 1, 0, -1, 1, g, 0, g, 0); m.box(0, 0, 1.04f, 0.16f, 0, -0.16f, 0.16f, y, 0, y, 0); m.box(0, 0, 0.16f, 1.04f, 0, -0.16f, 0.16f, y, 0, y, 0); crateMesh.upload(m); }
@@ -761,12 +669,6 @@ int main(int argc, char** argv) { interior::init();
     if (mech::on) { mech::build(); wfx::build(); }
     buildFish();
     startGame();
-#ifdef FCF_GFX_XSDK
-    xsdk_log_write("boot: startGame complete");
-    bootColor(0xFF8000FF);   // purple: startGame returned
-    bootColor(0xFFFFFFFF);   // white: startup complete
-    const uint64_t bootLoopStart = plat::ticks();
-#endif
 
     if (shot) {
         for (int i = 0; i < skip; i++) { stepFixed(); if (getenv("FCF_REALTIME") || netWanted || nc.on || state == NETJOIN || state == NETLOBBY) net::sleepMs(16); }
@@ -794,12 +696,6 @@ int main(int argc, char** argv) { interior::init();
     if (!simMode && !grngSeeded) grng.s = (uint32_t)plat::ticks() * 2654435761u + 1u;
     if (startState == 0 && !noLogo && logoT < 0) logoT = 0;   // a real start: the logo first   // a real game: a new ring each time (sims and tests stay the same)
     uint64_t last = plat::ticks();
-#ifdef FCF_GFX_XSDK
-    uint64_t lastRuntimeLog = last;
-    uint64_t runtimeFrames = 0, runtimeSlowFrames = 0, runtimeUpdateTicks = 0, runtimeDrawTicks = 0, runtimeBeginTicks = 0, runtimeEndTicks = 0, runtimeMaxFrame = 0, runtimeMaxUpdate = 0, runtimeMaxDraw = 0;
-    uint64_t lastFrameDone = 0;
-    bool runtimeLogging = false;
-#endif
     while (!quit) {
         frameT0 = plat::nowSec();   // (5.0.4 the F3 timer's CPU)
 #ifdef __EMSCRIPTEN__
@@ -923,68 +819,11 @@ int main(int argc, char** argv) { interior::init();
 #endif
         if (!onTape && slowT > 0) { slowT -= dt; dt *= 0.3f; }   // slow motion on a wreck
         if (!onTape) dt *= lz::clock(dt);   // (6.2 bullet time)
-#ifdef FCF_GFX_XSDK
-        uint64_t updateBegin = plat::ticks();
-#endif
 #ifdef FCF_EDITOR
         if (onTape) evx::tape::frameStep(dt); else
 #endif
         if (!con::open || netRace || nc.on || br::net) update(cv::online_ ? dt : dt * gameSpeed); quit = quit || con::wantQuit; int fw, fh;   // (6.6 offline the game waits for the console)
-#ifdef FCF_GFX_XSDK
-        uint64_t updateTicks = plat::ticks() - updateBegin;
-        uint64_t drawBegin = plat::ticks(), drawRenderTicks = 0;
-#endif
-#ifdef FCF_GFX_XSDK
-        uint64_t bootElapsed = now - bootLoopStart, bootSecond = (uint64_t)plat::tickFreq();
-#ifdef FCF_XSDK_BOOT_COLORS
-        if (bootElapsed < bootSecond * 5) bootColorFrame(((bootElapsed / bootSecond) & 1) ? 0xFF000000 : 0xFFFFFFFF);
-        else
-#else
-        (void)bootElapsed; (void)bootSecond;
-#endif
-        {
-            // Three spans: beginFrame waits for the GPU to free the frame's stream memory, render is CPU work building
-            // and sending draws, endFrame waits for the present (vsync) and resolves.
-            uint64_t t0 = plat::ticks(); plat::beginFrame(display, fw, fh); uint64_t t1 = plat::ticks();
-            if (fw > 0 && fh > 0) { render(fw, fh); if (capWant) { capWant = false; doCapture(fw, fh); } }
-            uint64_t t2 = plat::ticks(); plat::endFrame(display); uint64_t t3 = plat::ticks();
-#if defined(FCF_GFX_VK) && defined(__ANDROID__)
-            { static bool okSaid = false; if (!okSaid && display.frameCount > 300) { okSaid = true; if (const char* dir = SDL_AndroidGetInternalStoragePath()) { std::string p = std::string(dir) + "/vk_trying"; remove(p.c_str()); } } }   // 5.3.0 five seconds drawn: Vulkan works on this phone (the app's Java side tries the OpenGL ES game next time if this file is still there: it crashed or hung)
-#endif
-            runtimeBeginTicks += t1 - t0; runtimeEndTicks += t3 - t2; drawRenderTicks = t2 - t1;
-        }
-#else
         plat::beginFrame(display, fw, fh); if (fw > 0 && fh > 0) { render(fw, fh); if (capWant) { capWant = false; doCapture(fw, fh); } } plat::endFrame(display);
-#endif
-#ifdef FCF_GFX_XSDK
-        uint64_t frameDone = plat::ticks(); (void)drawBegin;
-        double tickFrequency = plat::tickFreq();
-        if (display.frameCount >= 3) {
-            if (!runtimeLogging) { runtimeLogging = true; lastRuntimeLog = frameDone; }
-            // A frame is slow when it took longer than one 60 Hz refresh (with a little slack), measured end to end.
-            uint64_t frameTicks = lastFrameDone ? frameDone - lastFrameDone : 0;
-            runtimeFrames++; runtimeUpdateTicks += updateTicks; runtimeDrawTicks += drawRenderTicks;
-            runtimeMaxFrame = std::max(runtimeMaxFrame, frameTicks); runtimeMaxUpdate = std::max(runtimeMaxUpdate, updateTicks); runtimeMaxDraw = std::max(runtimeMaxDraw, drawRenderTicks);
-            if (frameTicks > (uint64_t)(tickFrequency * 0.0175)) runtimeSlowFrames++;
-        }
-        if (runtimeLogging && frameDone - lastRuntimeLog >= (uint64_t)tickFrequency) {
-            double elapsed = (frameDone - lastRuntimeLog) / tickFrequency;
-            // Averages per frame (ms) and the worst frame of the second. update and render are CPU time on the game
-            // thread; gpu_wait is beginFrame waiting for the GPU, vsync_wait is endFrame waiting for the present.
-            // CPU-bound: update+render near 16.7 with small waits. GPU-bound: gpu_wait large.
-            double ms = 1000.0 / tickFrequency, n = runtimeFrames ? (double)runtimeFrames : 1.0;
-            xsdk_log_write("perf: fps=%.1f slow=%u/%u update=%.2f(max %.2f) render=%.2f(max %.2f) gpu_wait=%.2f vsync_wait=%.2f worst_frame=%.2f state=%d",
-                runtimeFrames / elapsed,(unsigned)runtimeSlowFrames,(unsigned)runtimeFrames,
-                runtimeUpdateTicks * ms / n, runtimeMaxUpdate * ms, runtimeDrawTicks * ms / n, runtimeMaxDraw * ms,
-                runtimeBeginTicks * ms / n, runtimeEndTicks * ms / n, runtimeMaxFrame * ms, (int)state);
-            { char top[256]; prof::top(top, sizeof top, 6); xsdk_log_write("perf-top: %s", top); }   // (3.6.10.3 the game thread's slowest parts, ms a frame)
-            if (adev) { XsdkAudioStats a; xsdk_audio_stats(&a); xsdk_log_write("audio: played=%u silent=%u",(unsigned)a.played,(unsigned)a.silent); }
-            lastRuntimeLog = plat::ticks(); runtimeFrames = runtimeSlowFrames = runtimeUpdateTicks = runtimeDrawTicks = runtimeBeginTicks = runtimeEndTicks = runtimeMaxFrame = runtimeMaxUpdate = runtimeMaxDraw = 0;
-        }
-        lastFrameDone = frameDone; prof::frameDone();
-        static int bootFrames = 0;
-        if (bootFrames < 3) xsdk_log_write("boot: frame %d complete", ++bootFrames);
-#endif
     }
     netClose(""); writeSave(); if (adev) plat::audioClose(adev); plat::closeDisplay(display); return 0;
 }

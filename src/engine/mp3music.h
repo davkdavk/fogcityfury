@@ -12,9 +12,6 @@
 #pragma once
 #include "../base/base.h"
 #include <atomic>
-#ifdef FCF_GFX_XSDK
-#define MINIMP3_NO_SIMD
-#endif
 #define MINIMP3_IMPLEMENTATION
 #include "../../third_party/minimp3/minimp3.h"
 #ifdef __EMSCRIPTEN__
@@ -65,7 +62,7 @@ static Song* make(const std::string& name, std::vector<uint8_t>&& bytes) {
 }
 static bool readAll(const std::string& path, std::vector<uint8_t>& out) {
     FILE* f = fopen(path.c_str(), "rb");
-#if !defined(FCF_GFX_XSDK) && !defined(FCF_SERVER)
+#if !defined(FCF_SERVER)
     if (!f) {   // (Android: the app's own files, or the APK's assets)
         SDL_RWops* rw = SDL_RWFromFile(path.c_str(), "rb"); if (!rw) return false;
         Sint64 n = SDL_RWsize(rw); if (n <= 0 || n > (256 << 20)) { SDL_RWclose(rw); return false; }
@@ -79,11 +76,7 @@ static bool readAll(const std::string& path, std::vector<uint8_t>& out) {
 }
 static std::string fileOf(const std::string& name) {
     std::string n = name; if (n.size() < 4 || n.compare(n.size() - 4, 4, ".mp3") != 0) n += ".mp3";
-#ifdef FCF_GFX_XSDK
-    return "game:\\music\\" + n;
-#else
     return "music/" + n;
-#endif
 }
 static bool isMissing(const std::string& n) { for (auto& m : missing) if (m == n) return true; return false; }
 static void loadDone(const std::string& name, Song* s) { if (!s) missing.push_back(name); loaded.store(s ? s : &STOP); }

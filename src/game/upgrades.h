@@ -46,20 +46,16 @@ static int award(int place, float aiLevel) {
 
 static std::string path() { std::string p = savePath(); return p.substr(0, p.size() - 3) + "upgrades"; }
 static void save() {
-#ifndef FCF_GFX_XSDK
     if (noSave) return; FILE* f = fopen(path().c_str(), "w"); if (!f) return;
     fprintf(f, "pts %d\n", pts);
     for (int c = 0; c < NALLCARS; c++) fprintf(f, "car %d %d %d %d %d\n", c, lv[c][0], lv[c][1], lv[c][2], lv[c][3]);
     fclose(f);
-#endif
 }
 static void load() {
-#ifndef FCF_GFX_XSDK
     if (noSave) return; FILE* f = fopen(path().c_str(), "r"); if (!f) return; int x = 0;
     if (fscanf(f, " pts %d", &x) == 1) pts = std::max(0, x);
     int c, a, b, d, e; while (fscanf(f, " car %d %d %d %d %d", &c, &a, &b, &d, &e) == 5) if (c >= 0 && c < NALLCARS) { int v[4] = { a, b, d, e }; for (int p = 0; p < NPART; p++) lv[c][p] = (uint8_t)std::max(0, std::min(MAXLV, v[p])); }
     fclose(f);
-#endif
 }
 static void earn(int place, float aiLevel) { got = award(place, aiLevel); pts += got; gotTotal += got; save(); }
 static bool buy(int car, int p) {

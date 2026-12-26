@@ -210,7 +210,6 @@ static int trackAdd(const TrackDef& d) { bool sp = false; for (const TrackDef& t
     TRACKS.push_back(d); trackNames(TRACKS.back()); return (int)TRACKS.size() - 1; }
 
 #include "../data/tracks_bundled.h"
-#ifndef FCF_GFX_XSDK
 #include <sys/stat.h>
 #include <dirent.h>
 #ifdef _WIN32
@@ -241,22 +240,6 @@ static void tracksLoadDir(const std::string& dir) {
     std::sort(names.begin(), names.end());
     for (const std::string& n : names) { TrackDef d; if (trackLoad((dir + "/" + n).c_str(), d, TRACKS[0])) trackAdd(d); }
 }
-#else
-static void trackMkdir(const std::string&) {}
-// 2.9.9.21 the Xbox 360 can read and write files but can't list or make folders. Its tracks: the bundled ones straight
-// from the game itself, then those it kept from online races, which sit beside the save file and are named, one a
-// line, in fcf-tracks.txt (netroam.h netKeepTrack adds to it)
-static std::string trackListPath(const std::string& dir) { return dir + "/fcf-tracks.txt"; }
-static void tracksLoadDir(const std::string& dir) {
-    for (const BundledTrack& b : BUNDLED) { TrackDef d; if (trackParse(b.text, d, TRACKS[0])) { d.file = b.file; trackAdd(d); } }
-    if (FILE* l = fopen(trackListPath(dir).c_str(), "r")) {
-        char line[256]; while (fgets(line, sizeof line, l)) { std::string n = line; while (!n.empty() && (n.back() == '\n' || n.back() == '\r' || n.back() == ' ')) n.pop_back();
-            if (n.empty()) continue; TrackDef d; if (trackLoad((dir + "/" + n).c_str(), d, TRACKS[0])) trackAdd(d); }
-        fclose(l);
-    }
-}
-static void tracksInstallBundled(const std::string&) {}
-#endif
 // a file name for a new track that is not taken yet
 static std::string trackNewFile(const std::string& dir, const std::string& name) {
     std::string stem; for (char c : name) stem += (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (c >= '0' && c <= '9') ? c : '-'; if (stem.empty()) stem = "track";
@@ -284,15 +267,8 @@ static bool stockApply(int t, const TrackDef& in, const std::string& path) {
 static int stockLoadAll() {
     stockKeep(); int n = 0;
     for (int t = 0; t < NTRACKS; t++) {
-#ifdef FCF_GFX_XSDK
-        // (as the race files: the events folder beside the XEX, by the first of these that opens; see events.h)
-        std::string k = "track" + std::to_string(t) + ".fcft";
-        const std::string tries[] = { "game:\\events\\" + k, "\\??\\game:\\events\\" + k, "GAME:\\events\\" + k, "events\\" + k, "events/" + k };
-        for (const std::string& p : tries) { TrackDef d; if (trackLoad(p.c_str(), d, STOCK_KEEP[t])) { if (stockApply(t, d, p)) { n++; xsdk_log_write("track: %s from %s", k.c_str(), p.c_str()); } break; } }
-#else
         std::string p = stockFile(t); TrackDef d;
         if (trackLoad(p.c_str(), d, STOCK_KEEP[t]) && stockApply(t, d, p)) { n++; fprintf(stderr, "track %d: %s\n", t, p.c_str()); }
-#endif
     }
     return n;
 }

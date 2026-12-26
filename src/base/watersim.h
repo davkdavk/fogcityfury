@@ -9,7 +9,7 @@
 //     or a person moving through it (a wake).
 // The swell (the rolling waves, VS_WATER / seaY) is not part of this and is unchanged: the game's physics reads that.
 // The ripples are looks only. Drawn by pWaterT: tessellated near the camera, displaced by the swell and this.
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)   // (5.1 and on Vulkan: gfx::texStorageR32F and gfx::dispatch)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__)   // (5.1 and on Vulkan: gfx::texStorageR32F and gfx::dispatch)
 namespace wsim {
 static const int N = 512; static const float CELL = 0.5f;
 static gfx::Tex tex[3] = {}; static int org[3][2] = {}; static int cur = 1, prev = 0;

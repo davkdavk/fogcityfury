@@ -20,7 +20,7 @@
 #include "../platform/simd.h"   // 3.2 wide maths
 #include "../platform/prof.h"   // 3.7 named timers round the parts of a frame (--prof; the 360's perf log)
 static bool cliBuildMs = false;   // (--buildms: the report gives how long the world took to build)
-#if !defined(FCF_GFX_XSDK) && !defined(FCF_GFX_VK)
+#if !defined(FCF_GFX_VK)
 #include "../platform/glload.h"
 #endif
 #include <cctype>
@@ -132,12 +132,7 @@ static void fatal(const char* what, const char* detail) {
 #if defined(__ANDROID__) || defined(_WIN32)
     plat::errorBox("Fog City Fury", msg);
 #endif
-#ifdef FCF_GFX_XSDK
-    const int64_t delay = -10000000;
-    for (;;) KeDelayExecutionThread(0, 0, &delay);
-#else
     exit(1);
-#endif
 }
 // 3.6.10.73 ray-tracing hooks (rt.h). Null unless ray tracing started: every mesh upload hands its triangles over, and
 // while g_rtRec is set (the shadow-map pass) every Mesh::draw becomes a ray-tracing instance at the uModel last set
@@ -222,11 +217,7 @@ struct Mesh {
         n = (int)b.idx.size(); if (g_noGL) return;
         gfx::mesh(buf, b.v.data(), (int)b.v.size(), b.idx.data(), n);
         if (g_rtUpload) g_rtUpload(rtNew(), b.v.data(), (int)b.v.size(), b.idx.data(), n);
-#ifdef FCF_GFX_XSDK
-        if (label) gfx::meshChunkCheck(buf, label, n);
-#else
         (void)label;
-#endif
     }
     void draw() { if (!n) return; if (g_rtRec && g_rtDraw && rtKey) g_rtDraw((const void*)(uintptr_t)rtKey); gfx::drawMesh(buf, n); }
 };
@@ -271,11 +262,6 @@ struct UI {
         if (ch <= 32 || ch > 126) { if (ch != 32 && ch > 0) ch = '?'; else return; }
         const FntGlyph& g = fg(ch); float u0 = g.u0, v0 = g.v0, u1 = g.u1, v1 = g.v1;
         if (shadow) { u0 += 2; u1 += 2; }
-#ifdef FCF_XENOS_LEAN
-        // The 360's text shader needs the size, in eighths of a screen pixel per atlas pixel: carried in v's whole part
-        // (v is halved so its fraction stays clear of the next whole number), read back as floor(v + 0.25).
-        { float k = std::max(1.0f, std::round(sc * FNT_SCALE * 8)); v0 = v0 * 0.5f + k; v1 = v1 * 0.5f + k; }
-#endif
         float X0 = x + g.x0 * sc, Y0 = y + g.y0 * sc, X1 = x + g.x1 * sc, Y1 = y + g.y1 * sc, sk = skew * (Y1 - Y0);
         vert(X0 + sk, Y0, u0, v0, c, a); vert(X1 + sk, Y0, u1, v0, c, a); vert(X1, Y1, u1, v1, c, a);
         vert(X0 + sk, Y0, u0, v0, c, a); vert(X1, Y1, u1, v1, c, a); vert(X0, Y1, u0, v1, c, a);

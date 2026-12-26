@@ -7,7 +7,6 @@
 // A pool nobody has touched sleeps and costs nothing. Looks only: people swim at the map's own level.
 // What disturbs it, and what it does to people: game/q2water.h.
 #pragma once
-#ifndef FCF_GFX_XSDK
 namespace q2 {
 namespace pool {
 static const bool LITE = World::LITE;   // (phones and the web: squares twice as wide, half the steps, no look at the picture behind)
@@ -239,4 +238,3 @@ static void waterBlast(V3 p, float k) {   // something goes off in, on or over a
         const float f = k * (1 - d / 5); if (!pool::push(P, q.x, q.z, 0.9f + 0.6f * f, -0.30f * f)) continue; blastsIn++; pool::froth(P, q.x, q.z, 1.2f, f); if (f > 0.25f && P.at(q.x, q.z) >= 0) plume(P.ct, q, 1.7f * f); }
 }
 }   // namespace q2
-#endif

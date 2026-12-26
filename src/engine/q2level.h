@@ -6,7 +6,6 @@
 // town so nothing of either is seen from the other. A small portal in the first shop takes you there; one behind you
 // at the level's start brings you back. The 2023 remaster's maps (QBSP) are not read yet: the original's (IBSP 38) are.
 #pragma once
-#ifndef FCF_GFX_XSDK
 #include "../data/grind_bsp.h"   // 5.7.2 Grind, by headshot: the gauntlet map built in (GPL-3.0 with the game)
 #include "../data/spirit2dm1_bsp.h"   // 6.5 spirit2dm1, "awaiting resurrection", by Tim "spirit" Schaefer (GPL-2.0 or later; its source and licence are in gauntlet/)
 #include "../data/amap3_bsp.h"   // 5.8.4 amap3, the user's own map (made with MAPGEN), built in beside Grind
@@ -402,4 +401,3 @@ static int ladderAt(V3 p, float* top, V3* mid) {
     return -1;
 }
 }   // namespace q2   (you in it, its doors, lifts and portals: game/q2walk.h)
-#endif

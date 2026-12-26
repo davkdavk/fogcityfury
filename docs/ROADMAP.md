@@ -153,6 +153,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 6.9.6 | Buildings break up as themselves, with what is in them, after a warning | crumble.h, collapse.h, physobj.h, shaders.h | done |
 | 6.9.7 | Any number of buildings down, and cheaper heaps | collapse.h, crumble.h, shaders.h | done |
 | 6.9.8 | Ray tracing without the stutter; monsters, eyes and doors cost less | rt_vk.h, trace.comp, ualbody.h, interior_play.h | done |
+| 6.9.9 | The Xbox 360 code taken out | 56 files in src/, xenon/ | done |
 | next | Grenades and skill levels for battle royale bots; crowd steering | br.h | planned |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |

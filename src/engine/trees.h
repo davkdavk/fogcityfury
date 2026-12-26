@@ -4,7 +4,7 @@
 // each stands, its kind, its turn and its size; scene.h trees:: draws them, near ones whole, far ones as clumps.
 // Phones, the web and the 360 keep the two cones world.h treeInto() builds.
 #pragma once
-#if !defined(FCF_GLES) && !defined(FCF_MOBILE) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__)
+#if !defined(FCF_GLES) && !defined(FCF_MOBILE) && !defined(__EMSCRIPTEN__)
 #define FCF_TREES 1
 #endif
 namespace treegen {

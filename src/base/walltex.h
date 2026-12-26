@@ -9,7 +9,7 @@
 // pattern's relief (steel's ribs, weatherboard's laps) rather than in place of it: its size sent negative to say so.
 // Part of game.cpp; included after facades.h.
 #pragma once
-#if !defined(FCF_GLES) && !defined(FCF_GFX_XSDK) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#if !defined(FCF_GLES) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 #define FCF_WALLPHOTO 1
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG

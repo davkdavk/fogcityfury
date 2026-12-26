@@ -44,9 +44,6 @@ static void srvPump(float dt) {
         const double wait = 1.5;
 #endif
         if (e.waiting && plat::nowSec() - e.sent > wait) {
-#ifdef FCF_GFX_XSDK
-            xsdk_log_write("net: server info timeout host=%s after 1500 ms", e.host.c_str());
-#endif
             e.waiting = false; e.st = 3;
         }
     }

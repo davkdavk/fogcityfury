@@ -147,25 +147,14 @@ static bool obj(const std::vector<uint8_t>& text, const uint8_t* tex, int tw, in
 // the folders looked in, in order: "models" beside the game, "models" where it was started from, the game folder's
 static std::vector<std::string> dirs() {
     std::vector<std::string> d;
-#if defined(FCF_GFX_XSDK)
-    // (3.6.10.29 the console has no working folder: "game:" is the XEX's own folder, reached as game: or through
-    // the object manager depending on the C library, as events.h finds; each of these ends in its separator)
-    const char* r[] = { "game:\\models\\", "\\??\\game:\\models\\", "GAME:\\models\\", "models/", "game:\\", "\\??\\game:\\" };
-    for (const char* x : r) d.push_back(x);
-#else
     if (char* b = SDL_GetBasePath()) { d.push_back(std::string(b) + "models"); SDL_free(b); }
     d.push_back("models");
     { std::string t = tracksDir(); size_t k = t.find_last_of("/\\"); if (k != std::string::npos) d.push_back(t.substr(0, k + 1) + "models"); }
-#endif
     return d;
 }
 // a file in one of dirs()'s folders (the 360's already end in their separator)
 static std::string in(const std::string& dir, const char* name) {
-#if defined(FCF_GFX_XSDK)
-    return dir + name;
-#else
     return dir + "/" + name;
-#endif
 }
 static bool readAll(const std::string& p, std::vector<uint8_t>& out) {
     FILE* f = fopen(p.c_str(), "rb"); if (!f) return false; fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
@@ -174,11 +163,6 @@ static bool readAll(const std::string& p, std::vector<uint8_t>& out) {
 // a folder's files (and those of the zips in it) whose names hold `want` (any case)
 static void gather(const std::string& dir, const char* want, std::map<std::string, std::vector<uint8_t>>& files) {
     auto has = [](std::string a, std::string b) { for (auto& ch : a) ch = (char)tolower(ch); for (auto& ch : b) ch = (char)tolower(ch); return a.find(b) != std::string::npos; };
-#if defined(FCF_GFX_XSDK)
-    (void)has; const char* names[] = { "jetski.zip", "Jet_Ski.zip", "Jet Ski.zip", "Jet_Ski.obj", "FINAL_jetski_1001_BaseColor.png" };   // (the 360 can't list a folder: these names)
-    for (const char* n : names) { std::vector<uint8_t> b; bool got = readAll(dir + n, b); static int logs = 0; if (logs < 12) { logs++; char l[300]; snprintf(l, sizeof l, "models: try %s%s -> %s", dir.c_str(), n, got ? "OPEN" : "no"); plat::logLine(l); }
-        if (got) { std::string s(n); if (s.size() > 4 && s.substr(s.size() - 4) == ".zip") unzip(b, files); else files[s] = std::move(b); } }
-#else
     DIR* d = opendir(dir.c_str()); if (!d) return;
     while (dirent* e = readdir(d)) { std::string n = e->d_name; if (n.empty() || n[0] == '.') continue; std::vector<uint8_t> b;
         bool zip = n.size() > 4 && (n.substr(n.size() - 4) == ".zip" || n.substr(n.size() - 4) == ".ZIP");
@@ -187,7 +171,6 @@ static void gather(const std::string& dir, const char* want, std::map<std::strin
         if (zip) { std::map<std::string, std::vector<uint8_t>> z; unzip(b, z); bool ours = has(n, want); for (auto& kv : z) if (has(kv.first, want)) ours = true; if (ours) for (auto& kv : z) files[kv.first] = std::move(kv.second); }
         else files[n] = std::move(b); }
     closedir(d);
-#endif
 }
 // a licensed model by its name ("jetski"): the first folder holding an .obj for it and a base-colour texture. found: where
 static bool load(const char* want, const char* fwd, float length, MB& m, std::string& found) {
