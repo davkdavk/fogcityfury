@@ -168,15 +168,15 @@ static void draw(Prog& p, bool lit) {
         slab.upload(m, "interior door"); MB s; box(s, V3(-0.04f, -0.06f, 0), V3(0.04f, 0.06f, 0.015f), V3(0.92f, 0.92f, 0.9f)); box(s, V3(-0.012f, -0.022f, 0.012f), V3(0.012f, 0.022f, 0.025f), V3(0.6f, 0.6f, 0.6f)); plate.upload(s, "light switch"); meshes = true;
         { MB c; const V3 st(0.62f, 0.64f, 0.67f); box(c, V3(-1, 0, -1), V3(1, 0.02f, 1.1f), V3(0.25f, 0.25f, 0.27f)); box(c, V3(-1, 0, -1), V3(1, 2.7f, -0.96f), st); box(c, V3(-1, 0, -1), V3(-0.96f, 2.7f, 1), st); box(c, V3(0.96f, 0, -1), V3(1, 2.7f, 1), st); box(c, V3(-1, 2.7f, -1), V3(1, 2.74f, 1), V3(1.3f, 1.25f, 1.15f)); box(c, V3(-0.9f, 0.95f, -0.93f), V3(0.9f, 1.0f, -0.9f), V3(0.2f, 0.2f, 0.22f)); cabMesh.upload(c, "lift"); }
         { MB g; box(g, V3(0, 0, -0.03f), V3(1, 2.4f, 0.03f), V3(0.50f, 0.52f, 0.55f)); gateMesh.upload(g, "lift door"); } liftMeshes(); }
-    for (const Lift& l : lifts) { if (flatDist(l.c, camPos) > (lit ? 70.0f : 25.0f)) continue; const V3 u(-l.out.z, 0, l.out.x);
+    for (const Lift& l : lifts) { if (flatDist(l.c, camPos) > (lit ? drawFar(90) : 25.0f)) continue; const V3 u(-l.out.z, 0, l.out.x);
         auto place = [&](V3 at, float sx, float sz) { M4 m = ident(); m.m[0] = u.x * sx; m.m[1] = 0; m.m[2] = u.z * sx; m.m[8] = l.out.x * sz; m.m[9] = 0; m.m[10] = l.out.z * sz; m.m[12] = at.x; m.m[13] = at.y; m.m[14] = at.z; p.m4("uModel", m); };
         if (lit) p.v3("uPaint", V3(1, 1, 1)); place(V3(l.c.x, l.y, l.c.z), l.h, l.h); cabMesh.draw();
         for (int k = 0; k < (int)l.at.size(); k++) { const float o = k == l.stop && fabsf(l.y - l.at[k]) < 0.05f ? l.door : 0, half = l.h - 0.4f; for (int sd = -1; sd <= 1; sd += 2) { place(V3(l.c.x, l.at[k], l.c.z) + l.out * (l.h + 0.1f) + u * (sd * half * o * 0.92f), sd * half, 1); gateMesh.draw(); } } if (lit && flatDist(l.c, camPos) < 25) { p.v3("uPaint", V3(1, 1, 1)); drawLiftParts(l, p); } }
-    for (const Door& d : doors) { if (flatDist(d.hinge, camPos) > (lit ? 60.0f : 30.0f)) continue;
+    for (const Door& d : doors) { if (flatDist(d.hinge, camPos) > (lit ? drawFar(90) : 30.0f)) continue;
         float c = cosf(d.ang), sn = sinf(d.ang); V3 al(d.along.x * c - d.along.z * sn, 0, d.along.x * sn + d.along.z * c), n(-al.z, 0, al.x);
         M4 m = ident(); V3 X = al * d.w, Y(0, d.h, 0), Z = n * d.t; m.m[0] = X.x; m.m[1] = X.y; m.m[2] = X.z; m.m[4] = Y.x; m.m[5] = Y.y; m.m[6] = Y.z; m.m[8] = Z.x; m.m[9] = Z.y; m.m[10] = Z.z; m.m[12] = d.hinge.x; m.m[13] = d.hinge.y; m.m[14] = d.hinge.z;
         if (lit) p.v3("uPaint", d.col); p.m4("uModel", m); slab.draw(); }
-    for (const Switch& w : switches) { if (flatDist(w.p, camPos) > 30) continue; V3 Z = w.face, X(Z.z, 0, -Z.x);
+    for (const Switch& w : switches) { if (flatDist(w.p, camPos) > drawFar(40)) continue; V3 Z = w.face, X(Z.z, 0, -Z.x);
         M4 m = ident(); m.m[0] = X.x; m.m[2] = X.z; m.m[8] = Z.x; m.m[10] = Z.z; m.m[12] = w.p.x; m.m[13] = w.p.y; m.m[14] = w.p.z; if (lit) p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", m); plate.draw(); }
 }
 }   // namespace interior

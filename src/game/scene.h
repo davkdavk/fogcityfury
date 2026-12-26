@@ -404,7 +404,7 @@ static void drawFacade(V3 p, float R) {
 // insides instead, made on the spot from their plans (engine/towers.h towerMake), at most one a frame, and thrown away once
 // you are well past. So a town can have two hundred, and costs what a handful do
 namespace tws {
-static const int SLOTS = World::LITE ? 4 : 36; static const float IN = World::LITE ? 45.0f : 170.0f, OUT = World::LITE ? 65.0f : 215.0f;   // (6.5 the user: "building internals are popping too": 95 and 125 m, twenty of them, till then)
+static const int SLOTS = World::LITE ? 4 : 36; static float IN = 0, OUT = 0; static void reach() { const float k = World::LITE ? 1.0f : clampf(drawK(), 0.5f, 2.0f); IN = (World::LITE ? 45.0f : 170.0f) * k; OUT = (World::LITE ? 65.0f : 215.0f) * k; }   // (6.5 the user: "building internals are popping too": 95 and 125 m, twenty of them, till then)
 struct Near { int id = -1, ep = 0; MB glassMb; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 1.6f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
 static Near near_[36]; static float stepT = -9; static Mesh shells; static std::vector<gfx::Range> range; static std::vector<int> order; static std::vector<Mesh> shell;   // (shells: every shell in one mesh, by place, range k its part of it: many drawn in a call. shell: each on its own, for the ray tracer only)
  static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0, runs = 0; static float msWorst = 0; static bool fresh = true;
@@ -412,7 +412,7 @@ static float dist(const World::Tower& t, V3 p) { const V3 c = t.O - t.n * (t.D *
 static void put(MB& to, const MB& m) { const unsigned b = (unsigned)to.v.size(); to.v.insert(to.v.end(), m.v.begin(), m.v.end()); for (unsigned i : m.idx) to.idx.push_back(b + i); }
 static bool simToo = false;   // (tests: with no picture too, FCF_GLASSTEST)
 static void step(V3 cam) {   // once a frame, before anything is drawn
-    if (g_noGL && !simToo) return;
+    reach(); if (g_noGL && !simToo) return;
     if (gen != W.gen) { gen = W.gen; fresh = true; for (Near& n : near_) { n.id = -1; n.leaving = false; } slot.assign(W.twrs.size(), -1); trisShell = 0; const size_t N = W.twrs.size(); range.assign(N, gfx::Range{ 0, 0 }); order.resize(N); for (size_t k = 0; k < N; k++) order[k] = (int)k;
         std::stable_sort(order.begin(), order.end(), [](int a, int b) { const V3 p = W.twrs[a].O, q = W.twrs[b].O; const int ax = (int)floorf(p.x / 96), bx = (int)floorf(q.x / 96), az = (int)floorf(p.z / 96), bz = (int)floorf(q.z / 96); return ax != bx ? ax < bx : az < bz; });
         std::vector<MB> parts(N); jobs::parallelFor((int)N, 4, [&](int a, int b) { for (int k = a; k < b; k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, k); World::towerOutside(W.twrs[k], o); put(parts[k], o.mb); put(parts[k], o.shop); put(parts[k], o.fac); } });
@@ -570,7 +570,7 @@ static void drawWorldCells(bool terrain, bool props, V3 cam, int* terrainSubmitt
         if (props) {
             const MeshRange& r = cls < 0 ? c.props : c.propsBy[cls]; if (r.count) { gfx::drawMeshRange(W.props.buf, r.first, r.count); if (propsSubmitted) *propsSubmitted += r.count; }
             const MeshRange& sm = cls < 0 ? c.small : c.smallBy[cls];
-            if (sm.count && cellDistance2(c.smallBounds, cam) <= 300.0f * 300.0f) { gfx::drawMeshRange(W.smallProps.buf, sm.first, sm.count); if (propsSubmitted) *propsSubmitted += sm.count; }
+            if (sm.count && cellDistance2(c.smallBounds, cam) <= drawFar(300) * drawFar(300)) { gfx::drawMeshRange(W.smallProps.buf, sm.first, sm.count); if (propsSubmitted) *propsSubmitted += sm.count; }
         }
     }
 }
@@ -588,7 +588,7 @@ static void drawWorldMerged(bool terrain, bool props, V3 cam) {
     if (props) {
         std::sort(v.begin(), v.end(), [](const VisibleCell& a, const VisibleCell& b) { return a.id < b.id; });
         int f = 0, n = 0; for (auto& c : v) run(W.props.buf, f, n, W.worldCells[c.id].props); if (n) gfx::drawMeshRange(W.props.buf, f, n);
-        f = n = 0; for (auto& c : v) { const WorldCell& w = W.worldCells[c.id]; if (cellDistance2(w.smallBounds, cam) <= 300.0f * 300.0f) run(W.smallProps.buf, f, n, w.small); }
+        f = n = 0; for (auto& c : v) { const WorldCell& w = W.worldCells[c.id]; if (cellDistance2(w.smallBounds, cam) <= drawFar(300) * drawFar(300)) run(W.smallProps.buf, f, n, w.small); }
         if (n) gfx::drawMeshRange(W.smallProps.buf, f, n);
     }
 }
@@ -678,11 +678,11 @@ static bool seen(const M4& VP, V3 c, float r) { const float* m = VP.m; const flo
 enum { MAIN, SHADOW, FAR_ONLY };   // (the picture; what casts a shadow near you, and the rays' trees; clumps alone: the cube map, the far shadows)
 static void draw(Prog& p, V3 cam, const M4* VP, int pass) {
     if (g_noGL || W.space || getenv("FCF_NOTREES")) return; ready(); if (W.treeList.empty()) return; const bool main = pass == MAIN, lit = p.has("uTreeK"), fine = detailHigh();
-    static const char* tq = getenv("FCF_TREEQ"); static float qa = 55, qb = 190, qw = 0.45f;   /* (6.5 the user: "tree LOD changing is annoying": 34, 120 and 0.22 till then) */ if (tq) { sscanf(tq, "%f %f %f", &qa, &qb, &qw); } const float A = fine ? qa : 16.0f, B = fine ? qb : 62.0f, band = qw, R = pass == SHADOW ? (g_rtRec ? 260.0f : 150.0f) : 1e9f; static std::vector<gfx::Range> run; run.clear(); if (main) { drawn[0] = drawn[1] = drawn[2] = tris = 0; }
+    static const char* tq = getenv("FCF_TREEQ"); static float qa = 55, qb = 190, qw = 0.45f;   /* (6.5 the user: "tree LOD changing is annoying": 34, 120 and 0.22 till then) */ if (tq) { sscanf(tq, "%f %f %f", &qa, &qb, &qw); } const float A = drawFar(fine ? qa : 16.0f), B = drawFar(fine ? qb : 62.0f), FERN = drawFar(170), band = qw, R = pass == SHADOW ? (g_rtRec ? 260.0f : 150.0f) : 1e9f; static std::vector<gfx::Range> run; run.clear(); if (main) { drawn[0] = drawn[1] = drawn[2] = tris = 0; }
     if (lit) { p.f1("uTreeK", 1); p.f1("uWind", 0.75f + 0.9f * wx().wet); p.v3("uTint", V3(1, 1, 1)); }
-    for (size_t k = 0; k < W.treeList.size(); k++) { const World::TreeSpot& t = W.treeList[k]; const float dx = t.x - cam.x, dz = t.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; if (VP && !seen(*VP, V3(t.x, t.y + treegen::DIM[t.kind].mid * t.s, t.z), treegen::DIM[t.kind].r * t.s)) continue; if (t.kind == treegen::T_FERN && (d2 > (main ? 130.0f * 130 : 45.0f * 45) || pass == FAR_ONLY)) continue; const float d = sqrtf(d2) / ((0.6f + 0.4f * t.s) * t.close);
-        float k0 = main ? clampf((A * (1 + band) - d) / (A * band), 0, 1) : 0, k1 = pass == FAR_ONLY ? 0 : clampf((B * (1 + band) - d) / (B * band), 0, 1); if (!main) k1 = k1 > 0.5f ? 1.0f : 0.0f;
-        const auto one = [&](int l, float f) { if (lit) { p.f1("uTreeK", f); p.v3("uTint", tintOf(t)); } p.m4("uModel", place(t)); kinds[t.kind][t.var][l].draw(); if (main) { drawn[l]++; tris += kinds[t.kind][t.var][l].n / 3; } };
+    for (size_t k = 0; k < W.treeList.size(); k++) { const World::TreeSpot& t = W.treeList[k]; const float dx = t.x - cam.x, dz = t.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; if (VP && !seen(*VP, V3(t.x, t.y + treegen::DIM[t.kind].mid * t.s, t.z), treegen::DIM[t.kind].r * t.s)) continue; const bool fern = t.kind == treegen::T_FERN; if (fern && (d2 > (main ? FERN * FERN : 45.0f * 45) || pass == FAR_ONLY)) continue; const float d = sqrtf(d2) / ((0.6f + 0.4f * t.s) * t.close);
+        float k0 = main ? clampf((A * (1 + band) - d) / (A * band), 0, 1) : 0, k1 = pass == FAR_ONLY ? 0 : clampf((B * (1 + band) - d) / (B * band), 0, 1); if (!main) k1 = k1 > 0.5f ? 1.0f : 0.0f; const float up = fern && main ? clampf((FERN - sqrtf(d2)) / (FERN * 0.35f), 0, 1) : 1; if (up < 1) { k0 = 0; k1 = 1; }   /* (6.9.5 a fern comes up out of the ground as you near it; it used to be there or not at 130 m) */
+        const auto one = [&](int l, float f) { if (lit) { p.f1("uTreeK", f); p.v3("uTint", tintOf(t)); } p.m4("uModel", up < 1 ? mul(place(t), scale(up, up, up)) : place(t)); kinds[t.kind][t.var][l].draw(); if (main) { drawn[l]++; tris += kinds[t.kind][t.var][l].n / 3; } };
         if (k0 > 0) one(0, k0); if (k1 > 0 && k0 < 1) one(1, k1);
         if (k1 < 1) { if (g_rtRec) { one(2, 1); continue; } if (main) { drawn[2]++; tris += part[k].count / 3; } if (!run.empty() && run.back().first + run.back().count == part[k].first) run.back().count += part[k].count; else run.push_back(part[k]); } }
     if (lit) { p.f1("uTreeK", 1); p.v3("uTint", V3(1, 1, 1)); } p.m4("uModel", ident()); if (!run.empty()) gfx::drawMeshRanges(far_.buf, run.data(), (int)run.size());
@@ -783,7 +783,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
         if (mainPass && T >= nextCullLog) {
             nextCullLog = T + 1.0f;
             int lod[4] = {}, lodIndices[4] = {}, smallCells = 0;
-            for (const VisibleCell& v : visibleWorldCells) { const WorldCell& c = W.worldCells[v.id]; lod[v.lod]++; lodIndices[v.lod] += c.terrain[v.lod].count; if (c.small.count && cellDistance2(c.smallBounds, cam) <= 300.0f * 300.0f) smallCells++; }
+            for (const VisibleCell& v : visibleWorldCells) { const WorldCell& c = W.worldCells[v.id]; lod[v.lod]++; lodIndices[v.lod] += c.terrain[v.lod].count; if (c.small.count && cellDistance2(c.smallBounds, cam) <= drawFar(300) * drawFar(300)) smallCells++; }
             xsdk_log_write("cull: cells=%u/%d lod=%d,%d,%d,%d lodIdx=%d,%d,%d,%d terrainIdx=%d propsIdx=%d smallCells=%d", (unsigned)visibleWorldCells.size(), NCELL, lod[0], lod[1], lod[2], lod[3], lodIndices[0], lodIndices[1], lodIndices[2], lodIndices[3], terrainIndices, propIndices, smallCells);
         }
 #endif

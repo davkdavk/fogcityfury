@@ -327,7 +327,7 @@ static void draw(Prog& p, bool lit, float t) {
         for (const Case& c : cases) { if (len(c.p - camPos) > 140) continue; float sc = c.age > 7.5f ? std::max(0.02f, (9 - c.age) / 1.5f) : 1.0f;
             p.m4("uModel", mul(translate(c.p), mul(rotY(c.yaw), mul(rotX(c.ang), scale(sc, sc, sc))))); caseMesh.draw(); }
         p.f1("uChrome", 0); }
-    for (const Flower& f : flowers) { if (len(f.p - camPos) > 380) continue;
+    for (const Flower& f : flowers) { if (len(f.p - camPos) > drawFar(380)) continue;
         float g = f.age < 4 ? smooth(0, 4, f.age) * (1 + 0.12f * sinf(f.age * 4.0f) * (1 - f.age / 4)) : 1.0f;   // grows, with a little overshoot
         p.v3("uPaint", FLOWER_COL[f.col]); float s = std::max(0.02f, g * f.sc);
         p.m4("uModel", mul(translate(f.p), mul(rotY(f.yaw), mul(rotZ(0.05f * sinf(t * 1.6f + f.yaw * 3)), scale(s, s, s))))); flowerMesh.draw(); }

@@ -213,7 +213,7 @@ static void draw(Prog& p, bool lit) {
     if (bodies.empty()) return; if (!meshesBuilt) buildMeshes();
     static const V3 TINT[3] = { V3(1, 1, 1), V3(0.75f, 0.85f, 1.3f), V3(1.25f, 0.9f, 0.7f) };
     for (const Body& b : bodies) {
-        if (flatDist(b.p, camPos) > (lit ? (b.in ? 70.0f : 220.0f) : (b.in ? 30.0f : 120.0f))) continue;
+        if (flatDist(b.p, camPos) > (lit ? drawFar(b.in ? 90.0f : 260.0f) : (b.in ? 30.0f : 120.0f))) continue;
         V3 X, Y, Z; axes(b.q, X, Y, Z); M4 m = ident(); m.m[0] = X.x; m.m[1] = X.y; m.m[2] = X.z; m.m[4] = Y.x; m.m[5] = Y.y; m.m[6] = Y.z; m.m[8] = Z.x; m.m[9] = Z.y; m.m[10] = Z.z; m.m[12] = b.p.x; m.m[13] = b.p.y; m.m[14] = b.p.z;
         if (lit) p.v3("uPaint", b.kind == BIN || b.kind == DRUM ? TINT[b.tint] : V3(1, 1, 1)); p.m4("uModel", m); mesh[b.kind].draw();
     }

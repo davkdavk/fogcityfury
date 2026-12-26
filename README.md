@@ -88,16 +88,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.4
+## What's new in 6.9.5
 
-- **The gauntlet's lift carries you again, every time.** If you stood where it lands, it touched you and went back up, over and over. Now
-  it slides you out of the way, lands beside you, and you step on. And in a second match on another track it could rise without
-  you, its floor gone. Both are fixed on all three maps.
-- **Falling buildings no longer stall the game.** The whole fall is worked out on a spare processor core and played back, and the graphics
-  card is sent only what moves.
-- **They come down like buildings.** Walls crack into jagged slabs of every size instead of squares, the building leans and breaks up as
-  it meets the ground, dust rolls out from its foot, and it leaves a heap of rubble. `fx_collapse` in the console sets the pieces.
-- **Online:** 6.9.4 plays with 6.5 to 6.9.3.
+- **Flowers no longer pop up in front of you.** They were only drawn within 24 m. Now they reach across the field, thinning out with
+  distance, and each one grows in as you come instead of appearing.
+- **Grass reaches 440 m**, up from 118. Blades and ferns grow in too. Doors, lifts, crates and loot are drawn from further off.
+- **Draw distance slider** in Options > Video. 100% is everything, and it starts there. It moves grass, flowers, trees, the rooms inside buildings and small things
+  together. Turn it down on a slow machine: 50% costs about what 6.9.4 did. In the console it is `opt_draw`.
+- **Online:** 6.9.5 plays with 6.5 to 6.9.4.
 
 ## For developers and AI models
 

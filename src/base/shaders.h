@@ -278,11 +278,11 @@ float hAt(vec2 p){ return textureLod(uHeight, ((clamp(p, -767.0, 767.0) + 768.0)
 float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
 float wav(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main(){
-  vec2 rp = uTile.xy + aP.xy*uTile.z; float d = length(rp - uCamPos.xz), t = aP.z; vec4 g = textureLod(uMow, rp/256.0, 0.0);
+  vec2 rp = uTile.xy + aP.xy*uTile.z; float d = length(rp - uCamPos.xz), t = aP.z; vec4 g = textureLod(uMow, rp/uTile.w, 0.0);   // (uTile.w: 256 m the map near you, 1024 the coarse one past it)
   float there = smoothstep(0.03, 0.10, g.r), tall = g.r*uTall.x, inn = smoothstep(uGrassFade.x, uGrassFade.y, d), out_ = 1.0 - smoothstep(uGrassFade.z, uGrassFade.w, d);
-  float sc = there*step(1.0 - inn, aC.x + 0.0005)*step(1.0 - out_, 1.0005 - aC.x);   // (one distance's blades go one by one as the next's come: nothing is seen to change)
+  float sc = there*clamp((inn*1.15 - 1.0 + aC.x)/0.15, 0.0, 1.0)*clamp((out_*1.15 - aC.x)/0.15, 0.0, 1.0);   // (one distance's blades go one by one as the next's come, each growing or sinking: nothing is seen to change)
   float y0 = hAt(rp); sc *= smoothstep(0.45, 1.5, length(vec3(rp.x, y0 + 0.4*tall, rp.y) - uCamPos));   // (none in the lens)
-  float kind = aM; if(kind > 0.5) sc *= step(aC.z, kind > 1.5 ? g.b*0.8*smoothstep(0.3, 0.6, tall) : g.b)*(1.0 - smoothstep(17.0, 24.0, d));
+  float kind = aM; if(kind > 0.5) sc *= step(aC.z, kind > 1.5 ? g.b*0.8*smoothstep(0.3, 0.6, tall) : g.b)*smoothstep(0.0, 0.25, 1.26/(1.0 + d*d/2200.0) - aC.y);   // (6.9.5 fewer the further off, each growing as you come, and bigger below: a field of them has no edge)
   float H = tall*(0.55 + 0.75*aC.y*(0.6 + 0.4*aN.z))*sc; if(kind > 0.5) H = tall*(kind > 1.5 ? 1.35 : 1.02 + 0.15*aN.z)*sc;
   // the wind: slow swells across the field, seen as light running over it; each blade shivers in them
   vec2 wd = normalize(vec2(0.86, 0.51)); float gust = wav(rp*0.055 - wd*uTime*0.42)*0.65 + wav(rp*0.16 - wd*uTime*0.95)*0.35; gust = smoothstep(0.25, 0.85, gust)*uTall.y;
@@ -299,7 +299,7 @@ void main(){
   if(kind > 0.5 && abs(aUV.x) + abs(aUV.y) > 0.0005){   // the head: a flower turned up to the sky and a little to you, or a spindle of seeds
     vec2 r2 = vec2(toC.y, -toC.x); vec3 X = vec3(r2.x, 0.0, r2.y);
     if(kind > 1.5){ p += (X*aUV.x*0.015 + vec3(bend.x*0.5, 1.0, bend.y*0.5)*(aUV.y*0.10 + 0.08))*step(0.0001, sc); c = mix(vec3(0.62, 0.30, 0.13), vec3(0.78, 0.50, 0.24), 0.5 + 0.5*aUV.y)*(0.85 + 0.3*aN.z); }
-    else { vec3 Y = normalize(vec3(toC.x*-0.45, 0.75, toC.y*-0.45)); float s = (0.026 + 0.018*aN.z)*step(0.0001, sc); p += (X*aUV.x + Y*aUV.y)*s; float q = h1(floor(rp/9.0)) + 0.35*(aN.y - 0.5); vec3 fc = q < 0.38 ? vec3(0.95, 0.95, 0.90) : q < 0.62 ? vec3(0.35, 0.50, 0.98) : q < 0.85 ? vec3(1.0, 0.83, 0.16) : vec3(0.95, 0.42, 0.55); c = length(aUV) < 0.01 ? vec3(0.98, 0.72, 0.10) : fc; } part = 1.0; }
+    else { vec3 Y = normalize(vec3(toC.x*-0.45, 0.75, toC.y*-0.45)); float s = (0.026 + 0.018*aN.z)*(1.0 + min(d, 160.0)/60.0)*min(sc, 1.0); p += (X*aUV.x + Y*aUV.y)*s; float q = h1(floor(rp/9.0)) + 0.35*(aN.y - 0.5); vec3 fc = q < 0.38 ? vec3(0.95, 0.95, 0.90) : q < 0.62 ? vec3(0.35, 0.50, 0.98) : q < 0.85 ? vec3(1.0, 0.83, 0.16) : vec3(0.95, 0.42, 0.55); c = length(aUV) < 0.01 ? vec3(0.98, 0.72, 0.10) : fc; } part = 1.0; }
   vP = p; vN = normalize(N + vec3(side.x, 0.0, side.y)*aN.x*0.16*(1.0 - far)); vC = c; vUV = vec2(part, mix(mix(t, 1.0, step(part, 1.5)), 0.72, far)); vMat = 3.0; gl_Position = sc > 0.0001 ? uVP*vec4(p, 1.0) : vec4(0.0, 0.0, -2.0, 1.0); }
 )";
 
