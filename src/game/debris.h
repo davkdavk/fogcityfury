@@ -61,6 +61,7 @@ static V3 faceAt(V3 p, V3 d) {   // the way the surface at p faces: two more ray
 }
 static bool strike(V3 p, V3 d, int what, float big) {
     if (g_noGL && !getenv("FCF_DEBRIS")) return false; const float far1 = len(p - eyeAt()); if (HITS <= 0 || far1 > 90) return false; const V3 n = far1 < 40 ? faceAt(p, d) : d * -1.0f, b = norm(d - n * (2 * dot(d, n)) + n * 0.6f); const Stuff s = stuffAt(p, n, what); hitN[s]++;
+    { static const int SND[5] = { ws::HIT_DIRT, ws::HIT_DIRT, ws::HIT_HARD, ws::HIT_METAL, ws::HIT_DIRT }; static float last = -1; if (T < last || T - last > 0.02f) { last = T; hear(SND[s], p, std::min(1.0f, 0.55f * big + 0.15f)); } }   // (6.9.2 and heard: earth, sand, stone, metal, snow; a shotgun's pellets one sound)
     const float K = HITS * big * (far1 < 40 ? 1.0f : 0.5f); auto many = [&](float c) { return (int)(c * K + r(0, 1)); };
     static const V3 COL[5] = { V3(0.26f, 0.19f, 0.12f), V3(0.76f, 0.64f, 0.45f), V3(0.50f, 0.48f, 0.45f), V3(0.34f, 0.24f, 0.17f), V3(0.92f, 0.95f, 1.0f) }; const V3 c = COL[s]; const bool loose = s == EARTH || s == SAND || s == SNOW;
     auto cone = [&](float w) { return norm(n + V3(r(-w, w), r(-w, w), r(-w, w))); };
@@ -83,7 +84,7 @@ static void air(float dt) {
     const V3 e = eyeAt(); if (q2Deep(e)) {
         if (q2::lampAt.empty()) return; static float spit = 4; static int which = -1; static float left = 0;
         for (int i = 0; i < 2; i++) if (due(i, 26 * q)) { const V3 p = e + V3(r(-9, 9), r(-2.0f, 3.0f), r(-9, 9)); float d2 = 1e9f; for (const V3& l : q2::lampAt) { const V3 v = l - p; d2 = std::min(d2, dot(v, v)); } if (d2 < 36 && W.ctRay(e, norm(p - e), len(p - e)) >= len(p - e) - 0.01f) spawn(p, V3(r(-0.12f, 0.12f), r(-0.08f, 0.05f), r(-0.12f, 0.12f)), r(3, 6), r(0.006f, 0.012f), 0, V3(1.0f, 0.72f, 0.45f) * (1.6f / (1 + d2 * 0.10f)), 0.55f, 1, 0.0f); }   // (motes, seen where a lamp lights them)
-        if ((spit -= dt * q) < 0) { spit = r(5, 12); std::vector<int> c; for (int i = 0; i < (int)q2::lampAt.size(); i++) if (len(q2::lampAt[i] - e) < 16) c.push_back(i); if (!c.empty()) { which = c[(int)r(0, (float)c.size() - 0.01f)]; left = r(0.25f, 0.7f); sfx(q2::lampAt[which], 3400, 0.22f, 0.16f, 2, -900); } }
+        if ((spit -= dt * q) < 0) { spit = r(5, 12); std::vector<int> c; for (int i = 0; i < (int)q2::lampAt.size(); i++) if (len(q2::lampAt[i] - e) < 16) c.push_back(i); if (!c.empty()) { which = c[(int)r(0, (float)c.size() - 0.01f)]; left = r(0.25f, 0.7f); hear(ws::SPIT, q2::lampAt[which], 0.5f); } }
         if (left > 0 && which >= 0 && which < (int)q2::lampAt.size()) { left -= dt; if (r(0, 1) < 0.6f) for (int i = 0; i < 4; i++) spawn(q2::lampAt[which], V3(r(-1.6f, 1.6f), r(-1, 0.6f), r(-1.6f, 1.6f)), r(0.4f, 1.0f), r(0.010f, 0.018f), 0, V3(6, 4.0f, 1.6f), 1, 1, -9); }
         return; }
     if (state != RACE && !me.on) return; if (W.space || W.icy() || wx().rain > 0.05f) return; const bool dark = W.def->night > 0.5f; const float sp = me.on ? 0 : len(player.vel);
@@ -98,7 +99,7 @@ static void testBurst(float dt) {
     if (at.x == 0) return; if (t >= tuneT()) { tuneT() = getenv("FCF_BURSTAGAIN") ? tuneT() + 1.0f : 9e7f; explodeShell(at + V3(0, 0.3f, 0), 0, false); } static int n = 0; if (t > tuneT() - 0.6f && tuneT() < 8e7f && (n++ % 6) == 0) strike(at + V3(r(-1.5f, 1.5f), 0, r(-1.5f, 1.5f)), norm(V3(0.6f, -0.6f, 0.4f)), 0, 1);
 }
 static void step(float dt) {
-    const auto t0 = std::chrono::steady_clock::now(); struct Took { std::chrono::steady_clock::time_point a; ~Took() { const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(); msSum += ms; msMax = std::max(msMax, ms); msN++; } } took{ t0 }; warp::step(dt); air(dt); testBurst(dt); if (player.boost > 0.5f && !me.on && !player.dead && state == RACE) { const V3 f = yawDir(player.yaw), t = player.pos + V3(0, 0.45f, 0) - f * 2.3f; warp::heat(t, t - f * 2.6f, 0.75f, 0.8f); }
+    const auto t0 = std::chrono::steady_clock::now(); struct Took { std::chrono::steady_clock::time_point a; ~Took() { const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(); msSum += ms; msMax = std::max(msMax, ms); msN++; } } took{ t0 }; warp::step(dt); air(dt); testBurst(dt);   // (6.9.2 no shimmer over the nitro: it tore the flames to bits, the user)
     if (g_noGL) { static const bool test = getenv("FCF_DEBRIS") != nullptr; if (test) ualb::doll::headless(); }
     if (!rigid::up() || dt <= 0) return; if (worldGen != W.gen) { worldGen = W.gen; reset(); walkMade = false; } const bool more = ualb::doll::any() || crumbleAny(); ualb::doll::step(); crumbleStep(dt); if (bits.empty() && !more && !ualb::doll::any()) { if (!cells.empty() && !walkMade) { for (auto& c : cells) rigid::away(c.second.id); cells.clear(); } return; }
     if (!walkMade) { walkMade = true; for (int i = 0; i < NSLOT; i++) walkers[i] = -1; for (int& b : carBox) b = -1; }
@@ -108,7 +109,7 @@ static void step(float dt) {
     static int sweep = 0; if (++sweep % 120 == 0) for (auto it = cells.begin(); it != cells.end();) { if (T - it->second.used > 6 || T < it->second.used) { rigid::away(it->second.id); it = cells.erase(it); } else ++it; }
     rigid::step(dt); if (rigid::count(true)) dirty = true;
     rigid::Knock k[64]; const int n = rigid::knocks(k, 64); static float last = -1; if (last > T) last = -1; for (int i = 0; i < n; i++) { if (T - last < 0.03f) break; const Bit* b = nullptr; for (const Bit& q : bits) if (q.id == k[i].id) b = &q; const V3 p(k[i].p[0], k[i].p[1], k[i].p[2]); const float d = len(p - earPos()); if (!b || b->k == CLOD || d > 14 || k[i].speed < 0.9f) continue; last = T; tinks++;
-        const float v = std::min(0.16f, 0.035f * k[i].speed) * (b->k == CHIP ? 0.5f : 1.0f); if (b->k == SHELL) sfx(p, r(900, 1300), 0.03f, v, 1, -300); else if (b->k == CHIP) sfx(p, r(1500, 2600), 0.02f, v, 2, -500); else { const float f0 = b->k == RIFLE ? r(3600, 4300) : r(4600, 5600); sfx(p, f0, 0.09f, v, 0, -60); sfx(p, f0 * 1.51f, 0.05f, v * 0.5f, 0, -60); } }
+        const float v = std::min(0.16f, 0.035f * k[i].speed) * (b->k == CHIP ? 0.5f : 1.0f); hear(b->k == SHELL ? ws::HULL : b->k == CHIP ? ws::CHIP : ws::BRASS, p, v * 3.0f, b->k == RIFLE ? 0.88f : 1.0f); }
 }
 // ---- the picture: all of them one mesh, made again only while something moves ----
 static void draw(Prog& p, bool lit) {

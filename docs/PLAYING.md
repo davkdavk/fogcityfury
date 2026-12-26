@@ -213,7 +213,7 @@ The bonuses count offline. Online, everyone is equal.
 
 ### Bringing buildings down
 
-Four rockets into the same building bring it down (6.9), from the car's launcher or the one you carry. After the third, ONE MORE WILL
+Four rockets into the same building bring it down (6.9.2), from the car's launcher or the one you carry. After the third, ONE MORE WILL
 BRING IT DOWN comes up. Everyone inside is lost with it, you too, so stand back. Four buildings a race can fall. Offline only.
 
 ### Hiding in the grass

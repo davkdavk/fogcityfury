@@ -80,7 +80,7 @@ static void snipe(M& m, float dt) {
     snipes++; minLaser = std::min(minLaser, m.laserT); m.laserOn = false; m.laserT = 0; m.toned = false; m.snipeCD = 1.0f + (m.id % 3) * 0.3f;
     float pHit = 0.55f - 0.25f * clampf((L - 30) / 40, 0, 1); bool hit = onYou && me.rollT <= 0 && hf(m.id * 7 + 3, snipes) < pHit;   // (still on you: most land, fewer far off)
     V3 miss = hit ? tgt : m.lz + (m.lz - tgt) * 0.6f + V3(0, 0.3f, 0);
-    tracer(eye + d * 0.2f, hit ? tgt : eye + norm(miss - eye) * (L + 12), V3(3.4f, 1.6f, 1.0f)); sfx(eye, 2900, 0.08f, 0.35f, 1, -2000);
+    tracer(eye + d * 0.2f, hit ? tgt : eye + norm(miss - eye) * (L + 12), V3(3.4f, 1.6f, 1.0f)); placedSfx(gsfx::S_SNIPER, eye, 0.7f);
     if (hit) { snipeHits++; damageFighter(me, 7, -1, d); }
 }
 
@@ -132,7 +132,7 @@ static void fireRound(M& m, V3 eye) {
     bool clear = rayWorld(o, d, L, coverCars()) >= L - 1.0f, hit = clear && me.rollT <= 0 && hf(m.id * 31 + 5, m.seq) < pHit;
     V3 side = yawRight(m.yaw) * ((m.seq % 2) ? 1.0f : -1.0f) * (0.8f + 0.8f * hf(m.id, m.seq + 99));
     tracer(o, hit ? tgt : o + norm(tgt + side + V3(0, 0.3f, 0) - o) * std::min(L + 10, rayWorld(o, norm(tgt + side - o), L + 10, coverCars())), V3(4, 1.4f, 0.6f));
-    sfx(o, 2500, 0.06f, 0.30f, 1, -1600); (void)eye;
+    placedSfx(gsfx::S_SMG, o, 0.6f); (void)eye;
     if (hit) { roundHits++; damageFighter(me, 4, -1, d); }
 }
 static void fight(M& m, float dt) {
@@ -182,8 +182,8 @@ static void mgFire(M& m, float dt) {
     bool clear = rayWorld(o, d, L, false) >= L - 1.5f, hit = clear && hf(m.id * 41 + 3, m.mgSeq) < pHit;
     V3 side = yawRight(m.yaw) * ((m.mgSeq % 2) ? 1.0f : -1.0f) * (1.2f + 1.6f * hf(m.id, m.mgSeq + 77));
     tracer(o, hit ? lead : o + norm(lead + side - o) * std::min(L + 12, rayWorld(o, norm(lead + side - o), L + 12, false)), V3(4, 1.6f, 0.6f));
-    sfx(o, 2300, 0.05f, 0.32f, 1, -1500);
-    if (hit) { mgHits++; dmgKindNow = 3; damageCar(2.2f); dmgKindNow = 0; shake = std::max(shake, 0.12f); sfx(player.pos, 900, 0.05f, 0.25f, 1, -500); }
+    placedSfx(gsfx::S_SMG, o, 0.6f);
+    if (hit) { mgHits++; dmgKindNow = 3; damageCar(2.2f); dmgKindNow = 0; shake = std::max(shake, 0.12f); hear(ws::HIT_METAL, player.pos, 0.6f); }
 }
 static void kill(int idx, V3 dir);
 // 2.9.9.15 a car (yours or a bot's) at more than 25 km/h runs one down that's on the ground (a race's minis: no
@@ -273,7 +273,7 @@ static void kill(int idx, V3 dir) {   // down: it comes apart into Warden pieces
     downed++; say("MINI WARDEN DOWN!", SAY_GOOD, 1.4f); ms[idx] = ms.back(); ms.pop_back();
 }
 static void hurt(int idx, float dmg, V3 dir, bool mine) {
-    if (idx < 0 || idx >= (int)ms.size()) return; M& m = ms[idx]; m.hp -= dmg; dmgTaken += dmg; m.hurtT = 0.2f; if (mine) { hitFlash = 0.2f; tone(1900, 0.035f, 0.22f, 2); }
+    if (idx < 0 || idx >= (int)ms.size()) return; M& m = ms[idx]; m.hp -= dmg; dmgTaken += dmg; m.hurtT = 0.2f; if (mine) { hitFlash = 0.2f; gsfx::flat(ws::MARK, 0.35f); }
     if (m.st == DOWN && m.tac != T_NONE) { if (m.inCover) hitsCover++; else hitsOpen++; }
     for (int i = 0; i < 6; i++) ::spawn(m.p + V3(0, 1.1f, 0), V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.3f, 0.07f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9);
     if (m.hp <= 0) { if (!mine) tm.aiMiniKills++; kill(idx, dir); }

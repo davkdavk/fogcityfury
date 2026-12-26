@@ -592,7 +592,7 @@ static void stepShowdown(float dt) {
             if (d.back <= 0) {
                 d.back = 0;
                 shdBack++;
-                sfx(d.p, 880, 0.12f, 0.25f, 2);
+                hear(ws::PICKUP, d.p, 0.7f);
                 for (int k = 0; k < 10; k++)
                     spawn(d.p + V3(0, 0.6f, 0), V3(grng.r(-2, 2), grng.r(1, 4), grng.r(-2, 2)), 0.4f, 0.10f, 0, V3(3, 3, 3), 1, 1, -4);
             }
@@ -651,7 +651,7 @@ static void takeDrop(Fighter& f, const Drop& d) {
     for (int k = 0; k < 16; k++) { V3 dd = norm(V3(grng.r(-1, 1), grng.r(0, 1), grng.r(-1, 1))); spawn(d.p + V3(0, 0.8f, 0), dd * grng.r(1, 5), grng.r(0.3f, 0.6f), 0.14f, 0, d.kind == D_MED ? V3(1, 4, 1.4f) : isGear(d.kind) || isKit(d.kind) ? gearCol(d.kind) * 1.4f : V3(4, 2.6f, 0.8f), 1, 1, -3); }
     if (mine(f) && !f.remote) { footPickups++; char nm[48]; snprintf(nm, sizeof nm, "%s%s%s", d.kind < NGUNS && d.rar ? RAR[d.rar].name : "", d.kind < NGUNS && d.rar ? " " : "", d.kind >= D_MED ? dropName(d.kind) : GUNS[d.kind].name);
         say(nm, d.kind < NGUNS ? RAR[d.rar].col : SAY_GOOD, 1.4f); if (d.kind < NGUNS && d.rar >= R_EPIC) tone(1320, 0.25f, 0.35f, 2, 0, 0.24f); tone(330, 0.1f, 0.4f, 2); tone(495, 0.1f, 0.4f, 2, 0, 0.08f); tone(660, 0.18f, 0.4f, 2, 0, 0.16f); rumble(0.3f, 120); }
-    else sfx(d.p, 495, 0.1f, 0.3f, 2);
+    else hear(ws::PICKUP, d.p, 0.7f);
 }
 
 // everything on foot for this frame: the showdown's clock, every fighter's step, pick-ups, launcher rounds, the camera's heading

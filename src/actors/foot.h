@@ -11,7 +11,7 @@ static bool q2In = false;   // 4.6 you are in the Quake 2 level now (q2level.h)
 static float q2BotClimb = 0; static int q2BotLifts = 0;   // (5.0.5 tests: metres the bots have climbed the level's ladders)
 namespace q2 { static float surfaceOf(V3 p, float top); static float swimRoof(V3 p); static float shotStop(V3 o, V3 d, float maxT); static bool shotRing(V3 o, V3 end, V3* at); static void waterBlast(V3 p, float k); }   // (6.2 q2pool.h: its water, for swimmers, rounds and blasts)
 namespace deep { static bool hasKey(); static void unlock(); static int lend(V3 p); static void giveBack(int k); struct Lend { int was; explicit Lend(V3 p) : was(lend(p)) {} ~Lend() { if (was >= 0) giveBack(was); } Lend(const Lend&) = delete; }; }   // 6.6 while one of these stands, "the level" is the one under p: a duel goes on in the gauntlet's while you are in a bunker's (complex.h)
-namespace q2 { static int ladderAt(V3 p, float* top, V3* mid); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static float liftPos(int i); }   // (5.0.5 q2level.h: a Quake 2 ladder within reach)
+namespace q2 { static int ladderAt(V3 p, float* top, V3* mid); static bool liftBox(int i, V3* lo, V3* hi, V3* move); static float liftPos(int i); static V3 liftMid(int i); }   // (5.0.5 q2level.h: a Quake 2 ladder within reach)
 static float& BOT_SPREAD = cv::f("bot_spread", 2.3f, 0, 20, "how much worse than the gun a bot shoots"); static float& BOT_REACT = cv::f("bot_react", 0.45f, 0, 5, "seconds before a bot fires at someone new");                    // how much worse than the gun a bot shoots; seconds before it fires at a new target
 static const char* DRIVER[NAI] = { "VEGA", "MOSS", "KATO", "REYES", "DUKE", "NOVAK", "IBARRA", "QUINN", "OKORO" };
 static bool footAuto = false, faceAi = false;                                // tests: --footai (a bot plays for you), --faceai (get out facing the nearest racer)
@@ -47,10 +47,15 @@ static V3 yawDir(float yaw) { return V3(sinf(yaw), 0, cosf(yaw)); }
 static V3 yawRight(float yaw) { return V3(-cosf(yaw), 0, sinf(yaw)); }      // to the right of someone facing `yaw`
 static int shdAlive() { int n = 0; for (auto& f : fighters) if (f.on && f.alive) n++; return n; }
 static V3 earPos() { if (shdSpectate && shdWatch >= 0 && shdWatch < NSLOT && fighters[shdWatch].on) return fighters[shdWatch].pos; return me.on ? me.pos : player.pos; }   // where sounds are heard from (5.0.2 watching someone: where they are)
-static void sfx(V3 at, float f, float dur, float vol, int type = 0, float slide = 0, float delay = 0) { if (otherWorld(at)) return; float k = clampf(1.15f - len(at - earPos()) / 70, 0, 1); if (k > 0.03f) tone(f, dur, vol * k, type, slide, delay); }
+static bool canSee(V3 a, V3 b, bool cars);
+// 6.9.2 one of a group of recordings (sounds_world.h), placed: a small sound, gone by 70 m, muffled round a corner
+static void hear(int g, V3 at, float vol, float rate = 1, float delay = 0) {
+    if (otherWorld(at)) return; const V3 d = at - earPos(); const float dist = len(d); float k = clampf(1.15f - dist / 70, 0, 1) * vol; if (k < 0.03f || !adev) return; k /= 1 + dist / 22;
+    const float pan = dist > 0.8f ? dot(d * (1 / dist), yawRight(me.on ? footYaw : player.yaw)) : 0; float lp = clampf(1.05f - dist / 80, 0.15f, 1); if (dist > 3 && k > 0.05f && !canSee(earPos() + V3(0, 1.4f, 0), at + V3(0, 0.6f, 0), false)) { k *= 0.55f; lp *= 0.35f; }
+    gsfx::play(gsfx::pick(g), k * sqrtf(1 - 0.75f * pan), k * sqrtf(1 + 0.75f * pan), lp, rate * gsfx::wobble(), pan, delay); }
+static void sfx(V3 at, float f, float dur, float vol, int type = 0, float slide = 0, float delay = 0) { if (otherWorld(at)) return; gsfx::Rec r; if (adev && gsfx::asRecorded(f, dur, type, slide, r)) { hear(r.g, at, vol * r.k, r.rate, delay); return; } float k = clampf(1.15f - len(at - earPos()) / 70, 0, 1); if (k > 0.03f) tone(f, dur, vol * k, type, slide, delay); }
 #include "gore.h"   // 5.6.0 meat, cogs, sparks; the heart
 // 2.9.9.30 a sample from gunsfx.h, placed: by your ear, louder and on its side, duller further off (heard out to 180 m)
-static bool canSee(V3 a, V3 b, bool cars);
 static int sndOccluded = 0;   // (4.4 the tests: sounds heard through a wall)
 static void placedSfx(int s, V3 at, float vol = 1) {
     if (s < 0 || otherWorld(at)) return; V3 d = at - earPos(); float dist = len(d); if (dist > 180) return;
@@ -72,7 +77,7 @@ static void gunSound(int g, V3 at) {
 }
 static bool suppressed(const Fighter& f);
 static void gunSoundOf(const Fighter& f, int g, V3 at) {   // (5.7.0 suppressed: a soft cough, a quarter as loud, dull)
-    if (suppressed(f)) { sfx(at, 1100, 0.05f, 0.22f, 2, -700); sfx(at, 220, 0.06f, 0.18f, 0, -60); return; } gunSound(g, at); }
+    if (suppressed(f)) { hear(ws::SUPPRESSED, at, g == G_SNIPER || g == G_SHOTGUN ? 1.0f : 0.7f, g == G_SNIPER || g == G_SHOTGUN ? 0.8f : 1.0f); return; } gunSound(g, at); }
 static int fakeKeys = -1;                                                    // --keys N (tests): as if that many keys had been found
 static int totalKeys() { if (fakeKeys >= 0) return fakeKeys; int n = 0; for (int t = 0; t < NTRACKS_KEYS; t++) n += keyCount(t); return n; }
 static bool gunUnlocked(int g) { return br::on || totalKeys() >= GUNS[g].keys; }   // (5.0 the battle royale, Pub Dick's BG: no keys to find; every gun can be picked up)
@@ -186,7 +191,7 @@ static float fGround(const Fighter& f, V3 p, float curY) { return f.mini && !q2D
 // the phase of the build that made the triangle; a few of each with where they are and their colour
 static const int Q2_LAD = 10000, Q2_LIFT = 20000, Q2_DROP = 30000;   // (5.8.3 Q2_DROP up: a way down off a ledge, nav.h: walked off, not climbed)
    // (5.0.5 nav.h: a link's id from Q2_LAD up is one of the Quake 2 level's ladders, its box id + Q2_LAD; from Q2_LIFT up one of its lifts)
-static int navWantLad[NSLOT] = {}; static int qClimb[NSLOT] = {}; static V3 navLadEnd[NSLOT], qEnd[NSLOT]; static float qClimbT[NSLOT] = {}; static int qLift[NSLOT] = {}; static int botLadders = 0;   // (5.4.2 NSLOT long, for fifty bots: 32 before. 3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)). Bots that took one. 5.0.5 qClimb, qEnd, qClimbT: a bot on a Quake 2 ladder, which way, to where (navLadEnd, from nav.h), how long)
+static int navWantLad[NSLOT] = {}; static int qClimb[NSLOT] = {}; static V3 navLadEnd[NSLOT], navLadFrom[NSLOT], qEnd[NSLOT], qFrom[NSLOT]; static float qClimbT[NSLOT] = {}; static int qLift[NSLOT] = {}; static int botLadders = 0;   // (5.4.2 NSLOT long, for fifty bots: 32 before. 3.9.15 nav.h: the ladder each walker's way goes up (+(i+1)) or down (-(i+1)). Bots that took one. 5.0.5 qClimb, qEnd, qClimbT: a bot on a Quake 2 ladder, which way, to where (navLadEnd, from nav.h), how long)
 static bool colProbeOn = false; static int colProbeRes[4] = {};   // (rays, met something drawn, walked through something solid-looking, the fullest cell)
 static void colProbe() {
     const MB& m = W.keptProps; if (m.idx.empty()) { fprintf(stderr, "colprobe: no props kept\n"); return; }
@@ -301,7 +306,7 @@ static void gibFighter(Fighter& t, V3 from) {
         }
         for (int i = 0; i < 60; i++) { V3 d = norm(V3(grng.r(-1, 1), grng.r(-0.2f, 1.3f), grng.r(-1, 1))); spawn(c, d * grng.r(3, 14), grng.r(0.3f, 0.8f), 0.08f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9); }   // sparks
         for (int i = 0; i < 8; i++) spawn(c + V3(grng.r(-0.5f, 0.5f), grng.r(-0.4f, 0.6f), grng.r(-0.5f, 0.5f)), V3(grng.r(-1, 1), grng.r(0.5f, 2.5f), grng.r(-1, 1)), grng.r(0.8f, 1.4f), 1.0f, 2.8f, V3(0.25f, 0.25f, 0.27f), 0.6f, 0, 0.3f);   // smoke
-        sfx(t.pos, 70, 0.5f, 0.9f, 2, -30); sfx(t.pos, 1800, 0.2f, 0.4f, 2, -900); return;
+        hear(ws::CRASH, t.pos, 1.0f, 0.9f); hear(ws::HIT_ROBOT, t.pos, 0.9f, 0.8f, 0.05f); placedSfx(gsfx::S_SPARKS, t.pos, 0.8f); return;
     }
     static const int PARTS[11] = { 0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 0 };
     for (int i = 0; i < 11; i++) {
@@ -312,7 +317,7 @@ static void gibFighter(Fighter& t, V3 from) {
     for (int i = 0; i < 6; i++) spawn(c + V3(grng.r(-0.5f, 0.5f), grng.r(-0.4f, 0.6f), grng.r(-0.5f, 0.5f)), V3(grng.r(-1, 1), grng.r(0.5f, 2), grng.r(-1, 1)), grng.r(0.6f, 1.0f), 0.9f, 2.6f, BLOOD * 1.4f, 0.6f, 0, 0.2f);   // a red cloud
     splat(t.pos, 1.5f); for (int i = 0; i < 16; i++) { float a = grng.r(0, 6.28f), r = grng.r(0.6f, 4.5f); splat(t.pos + V3(cosf(a) * r, 0, sinf(a) * r), grng.r(0.2f, 0.7f)); }
     gore::burst(c, t.pos - from, 1.6f); placedSfx(gsfx::S_SQUELCH, c, 1.3f); placedSfx(gsfx::S_SPARKS, c, 0.8f);   // 5.6.0 meat, cogs and sparks with the rest (5.8.3 heard: a squelch, sparks)
-    sfx(t.pos, 90, 0.5f, 0.8f, 1, -40); sfx(t.pos, 300, 0.25f, 0.5f, 1, -200);
+    hear(ws::THUMP, t.pos, 0.9f, 0.8f); hear(ws::HIT_BODY, t.pos, 0.8f, 0.8f, 0.04f);
 }
 // 5.6.0 (the user: "headshots need to the head to sometimes blow off onto the ground, explode away and the bot fall to its
 // knees and then fall completely down"): the head flies off the way the shot went, rolls where it lands; the neck bursts
@@ -404,17 +409,17 @@ static bool startReload(Fighter& f) {
     int g = f.gun; if (!usesMag(f) || !f.alive || f.reloadT > 0 || f.swapT > 0 || f.mag[g] >= MAG[g].size || reserveOf(f, g) <= 0) return false;
     placedSfx(gsfx::reloadOut(g), f.pos + V3(0, 1.3f, 0), 0.75f);   // (2.9.9.30 the magazine out; a shotgun's shell)
     f.reloadLen = f.reloadT = reloadTime(f, g) + (MAG[g].shells ? 0.15f : 0.0f); f.reloads++; if (f.bot) botReloads++; if (&f == &me) reloadClock = 0;
-    sfx(f.pos, 520, 0.05f, 0.30f, 2, -260); if (!MAG[g].shells) sfx(f.pos, 300, 0.07f, 0.22f, 1, -120, 0.05f);   // the magazine comes out
+    hear(ws::SLING, f.pos, 0.5f);   // the magazine comes out
     return true;
 }
 // one step of a reload: a magazine goes in all at once at the end; shells go in one by one until it is full
 static void stepReload(Fighter& f, float dt) {
     if (f.reloadT <= 0) return; int g = f.gun; f.reloadT -= dt; if (&f == &me) reloadClock += dt; if (f.reloadT > 0) return;
     if (MAG[g].shells) {
-        f.mag[g] = std::min(MAG[g].size, f.mag[g] + 1); sfx(f.pos, 1250, 0.035f, 0.30f, 2, -500);   // a shell in
+        f.mag[g] = std::min(MAG[g].size, f.mag[g] + 1); placedSfx(gsfx::S_SHELL, f.pos + V3(0, 1.3f, 0), 0.7f);   // a shell in
         if (f.mag[g] < MAG[g].size && reserveOf(f, g) > 0) { f.reloadLen = reloadTime(f, g); f.reloadT += f.reloadLen; return; }
-        sfx(f.pos, 420, 0.06f, 0.35f, 1, -150, 0.04f); sfx(f.pos, 700, 0.05f, 0.30f, 1, 200, 0.12f);   // full: rack the pump
-    } else { fillMag(f, g); sfx(f.pos, 900, 0.04f, 0.35f, 2, -300); sfx(f.pos, 1500, 0.035f, 0.30f, 2, -600, 0.07f); }   // in, and the slide goes home
+        placedSfx(gsfx::S_PUMP, f.pos + V3(0, 1.3f, 0), 0.7f);   // full: rack the pump
+    } else { fillMag(f, g); }   // in, and the slide goes home
     f.reloadT = 0; placedSfx(gsfx::reloadIn(f.gun), f.pos + V3(0, 1.3f, 0), 0.8f); if (&f == &me) { reloadTook = reloadClock; reloadsDone++; magFlash = 0.35f; rumble(0.2f, 50); }   // (2.9.9.30 the magazine home)
 }
 // change to gun g: the one in hand goes down and g comes up (SWAP_LEN). A reload under way is dropped; each gun keeps its own wait between shots
@@ -422,7 +427,7 @@ static void selectGun(Fighter& f, int g) {
     if (g == f.gun || g < 0 || g >= NGUNS) return;
     f.gunCd[f.gun] = f.cd; f.cd = f.gunCd[g]; f.lastGun = f.prevGun = f.gun; f.gun = g; f.swapT = SWAP_LEN; f.reloadT = 0;
     if (&f == &me) placedSfx(gsfx::raiseOf(g), f.pos + V3(0, 1.3f, 0), 0.6f);   // (2.9.9.30 racked as it comes up)
-    sfx(f.pos, 380, 0.05f, 0.22f, 1, 400); sfx(f.pos, 1100, 0.03f, 0.22f, 2, 0, SWAP_DOWN);   // away, and the new one clicks up
+    hear(ws::SLING, f.pos, 0.6f);   // away, and the new one clicks up
     if (&f == &me) { swapsDone++; swapClock = 0; }
 }
 static void cycleGunDir(int dir) {
@@ -478,7 +483,7 @@ static void killFighter(Fighter& t, int by) {
     if (br::on && getenv("FCF_BRSTATS")) { const Fighter* k = by >= 0 && by < NSLOT ? &fighters[by] : nullptr; fprintf(stderr, "%s %.1f gun %d dist %.1f vgun %d vhad %.0f up %.1f id %d by %d\n", gnt::in(t.id) ? "DUEL" : "DOWN", T, k ? k->gun : -1, k ? len(k->pos - t.pos) : 0.0f, bestGun(t), t.armour, t.pos.y - W.H(t.pos.x, t.pos.z), t.id, by); }   // (6.1 for balancing: tests/br_balance.py)
     t.streak = 0; if (by >= 0 && by < NSLOT && by != t.id && ++fighters[by].streak % 5 == 0) { fighters[by].strikes++; if (by == 0) say("AIRSTRIKE READY  [B]", SAY_GOOD, 2.0f); }   // 5.7.0 five kills in a life: an airstrike
     if (showdownOn) t.place = shdAlive() + 1;
-    sfx(t.pos, 110, 0.5f, 0.6f, 0, -40);
+    hear(ws::BODY_FALL, t.pos, t.mini ? 1.0f : 0.8f, t.mini ? 0.75f : 1.0f, t.mini ? 0.0f : 0.38f);   // (as it meets the ground)
     if (br::on) { br::killed(t.id, by); if (mine(t) && !lz::burnt(t)) say("YOU ARE DOWN", SAY_WARN, 2.5f); return; }   // (Pub Dick's BG: the kill feed, br.h)
     char b[64]; if (mine(t)) snprintf(b, sizeof b, showdownOn ? "YOU ARE DOWN" : "WASTED"); else snprintf(b, sizeof b, "%s IS DOWN", t.name);
     say(b, mine(t) ? SAY_WARN : SAY_GOOD, 2.5f);
@@ -488,12 +493,12 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if ((!t.on && !br::driving(t.id)) || !t.alive || (&t == &me && godOn())) return;   // (Pub Dick's BG: hurt in a car too)
     if (t.mini && t.remote) {   // online roam: a mini Warden the host's game runs. Our hit (any weapon, 2.6.3) is reported to it
         for (int i = 0; i < 5; i++) spawn(t.pos + V3(0, 1.1f, 0), V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9);
-        if (by == 0) { netRoamHit(t.id, 0, headHit ? dmg * 2 : dmg); hitFlash = 0.2f; tone(1900, 0.035f, 0.22f, 2); t.hurtT = 0.25f; } else sfx(t.pos, 2600, 0.05f, 0.3f, 2);
+        if (by == 0) { netRoamHit(t.id, 0, headHit ? dmg * 2 : dmg); hitFlash = 0.2f; gsfx::flat(ws::MARK, 0.35f); t.hurtT = 0.25f; } else hear(ws::HIT_ROBOT, t.pos, 0.5f);
         return;
     }
     if (t.remote) {   // online: their health is theirs to keep. Ours only adds up what it has dealt, and shows the hit
-        if (by < 0 || fighters[by].remote) return; fighters[by].dealtTo[t.id] += dmg; t.hurtT = 0.25f; sfx(t.pos, 420, 0.06f, 0.25f, 1);
-        if (by == 0) { me.hits++; hitFlash = 0.2f; tone(1900, 0.035f, 0.22f, 2); }
+        if (by < 0 || fighters[by].remote) return; fighters[by].dealtTo[t.id] += dmg; t.hurtT = 0.25f; hear(ws::HIT_BODY, t.pos, 0.55f);
+        if (by == 0) { me.hits++; hitFlash = 0.2f; gsfx::flat(ws::MARK, 0.35f); }
             bleed(t.pos + V3(0, 1.15f, 0), dir, dmg);
         return;
     }
@@ -504,7 +509,7 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if (headHit) dmg *= 2;   // a headshot: double
     const bool helmeted = t.helmet > 0;   // (5.6.1 a helmet on as the shot lands: it takes the blow, the head stays on)
     if (headHit && !pierce && t.helmet > 0) {   // 5.6.1 a helmet: it takes most of it, and rings; worn through, it is knocked off
-        float hk = std::min(t.helmet, dmg * 0.65f); dmg -= hk; t.helmet -= hk * 1.4f; helmetHits++; sfx(t.pos, 2900, 0.06f, 0.4f, 2, -400);
+        float hk = std::min(t.helmet, dmg * 0.65f); dmg -= hk; t.helmet -= hk * 1.4f; helmetHits++; hear(ws::HIT_HELMET, t.pos, 0.9f);
         V3 hp = t.pos + V3(0, 1.7f - 0.45f * t.crouchK, 0); for (int i = 0; i < 8; i++) spawn(hp, V3(gore::rr(-3, 3), gore::rr(1, 4), gore::rr(-3, 3)) - dir * 2.0f, 0.25f, 0.04f, 0, V3(4, 2.6f, 0.8f), 1, 1, -10);
         if (t.helmet <= 0) { t.helmet = 0; Gib g; g.p = hp; g.v = V3(dir.x, 0, dir.z) * 4.5f + V3(gore::rr(-1, 1), 4.5f, gore::rr(-1, 1)); g.ry = t.yaw; g.spinX = gore::rr(-10, 10); g.spinY = gore::rr(-8, 8); g.kind = K_HELMET; gibs.push_back(g); helmetsOff++; }
     }
@@ -515,16 +520,16 @@ static void damageFighter(Fighter& t, float dmg, int by, V3 dir, bool pierce = f
     if (by >= 0 && by != t.id) { t.hitBy = by; t.hitByT = 0; t.vel = t.vel + V3(dir.x, 0, dir.z) * 1.0f; }
     if (t.mini) { for (int i = 0; i < 6; i++) spawn(t.pos + V3(0, 1.1f, 0), V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.3f, 0.07f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9); }   // a mini Warden sparks, it does not bleed
     else if (!pierce) bleed(t.pos + V3(0, 1.15f, 0), len(dir) > 0.1f ? dir : V3(0, 0.3f, 0), dmg);
-    if (by == 0 && &t != &me) { me.hits++; hitFlash = 0.2f; if (headHit) { me.heads++; headshots++; headFlash = 0.3f; tone(3300, 0.06f, 0.32f, 2, 900); } else tone(1900, 0.035f, 0.22f, 2); }
-    if (mine(t)) { hurtFlash = 0.45f; if (by >= 0 || dmg >= 8) daze(clampf(dmg / 80, 0.12f, 0.5f), dot(dir, yawRight(footYaw)) > 0 ? 1.0f : -1.0f);   /* (6.2.2 not the fog's small bites) */ if (by >= 0) hurtAng = wrapPi(atan2f(-dir.x, -dir.z) - footYaw); shake = std::max(shake, 0.22f); rumble(0.6f, 120); tone(150, 0.12f, 0.45f, 1); }
-    else sfx(t.pos, 420, 0.06f, 0.25f, 1);
+    if (by == 0 && &t != &me) { me.hits++; hitFlash = 0.2f; if (headHit) { me.heads++; headshots++; headFlash = 0.3f; gsfx::flat(ws::MARK_HEAD, 0.55f); } else gsfx::flat(ws::MARK, 0.35f); }
+    if (mine(t)) { hurtFlash = 0.45f; if (by >= 0 || dmg >= 8) daze(clampf(dmg / 80, 0.12f, 0.5f), dot(dir, yawRight(footYaw)) > 0 ? 1.0f : -1.0f);   /* (6.2.2 not the fog's small bites) */ if (by >= 0) hurtAng = wrapPi(atan2f(-dir.x, -dir.z) - footYaw); shake = std::max(shake, 0.22f); rumble(0.6f, 120); gsfx::flat(ws::HIT_BODY, 0.6f, 0.85f); }
+    else hear(t.mini ? ws::HIT_ROBOT : ws::HIT_BODY, t.pos, 0.55f);
     if (t.hp <= 0 && headHit && !t.mini && !pierce && !t.headOff && !helmeted) { float ch = shotGun == G_SNIPER || shotGun == G_SHOTGUN ? 0.85f : shotGun == G_RIFLE ? 0.6f : 0.45f; if (cliHeadOff || gore::rr(0, 1) < ch) popHead(t, dir); }
-    if (t.hp <= 0) { if (by == 0 && &t != &me) { killFlash = 0.5f; tone(660, 0.09f, 0.4f, 2); tone(990, 0.18f, 0.4f, 2, 0, 0.08f); } if (lz::burnShot && !t.mini) lz::ignite(t, by); killFighter(t, by); }
+    if (t.hp <= 0) { if (by == 0 && &t != &me) { killFlash = 0.5f; gsfx::flat(ws::MARK_KILL, 0.8f); } if (lz::burnShot && !t.mini) lz::ignite(t, by); killFighter(t, by); }
 }
 static void hurtCar(Car& c, float dmg, V3 at) {
     if (c.dead) return; if (&c == &player) dmg *= carArmourMul; c.hp -= dmg; c.hurtShow = 3; hitFlash = 0.2f;
     for (int i = 0; i < 5; i++) spawn(at, V3(grng.r(-4, 4), grng.r(0, 5), grng.r(-4, 4)), 0.3f, 0.07f, 0, V3(4, 2.6f, 0.8f), 1, 1, -9);
-    sfx(at, 2400, 0.04f, 0.2f, 2);
+    hear(ws::HIT_METAL, at, 0.7f);
     if (c.hp <= 0) { explode(c); say("WRECKED!", &c == &player ? SAY_WARN : SAY_GOOD, 1.5f); }
 }
 
@@ -540,7 +545,7 @@ static float plateK(int gun, float dist, bool head) {
 static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what it shed: blue sparks, a ping, a blue number (visual only: no grng)
     plateHits++; plateShed += shed; static unsigned sd = 99u; auto r = [&]() { sd = sd * 1664525u + 1013904223u; return (sd >> 8) * (1.0f / 16777216.0f) * 2 - 1; };
     for (int i = 0; i < 5; i++) wfx::puff(at, V3(r() * 4, 1.5f + r() * 2.5f, r() * 4) - dir * 3.0f, 0.25f, 0.05f, 0, V3(1.6f, 2.6f, 4.5f), 1, 1, -9, r());
-    if (!yours) return; sfx(at, 3400, 0.05f, 0.22f, 2, -600); if (shed > 0.5f) dmgNum(at, shed, 2, who);
+    if (!yours) return; hear(ws::HIT_METAL, at, 0.45f, 1.3f); if (shed > 0.5f) dmgNum(at, shed, 2, who);
     if (!plateTold) { plateTold = true; say("ARMOURED  -  GET CLOSE, AIM FOR THE HEAD", SAY_INFO, 2.6f); }
 }
 
@@ -576,8 +581,8 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
         V3 hq = jetdrop::posOf(tg - 100) + V3(0, 1.75f, 0) - o; float ht = dot(hq, d); bool hh = ht > 0 && len(hq - d * ht) < 0.2f;
         float full = g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f) * (hh ? 2.0f : 1.0f), dm = full * plateK((int)(&g - GUNS), bt, hh);   // (2.9: its plating)
         if (dm < full - 0.01f) plated(end, d, full - dm, 100 + tg, &f == &me);
-        if (&f == &me) { dmgNum(end, dm, hh ? 1 : 0, 100 + tg); if (hh) { me.heads++; headshots++; headFlash = 0.3f; tone(3300, 0.06f, 0.32f, 2, 900); } }
-        int before = jetdrop::downedCount(); jetdrop::hurt(tg - 100, dm, d); if (jetdrop::downedCount() > before && &f == &me) { killFlash = 0.5f; tone(660, 0.09f, 0.4f, 2); tone(990, 0.18f, 0.4f, 2, 0, 0.08f); } }
+        if (&f == &me) { dmgNum(end, dm, hh ? 1 : 0, 100 + tg); if (hh) { me.heads++; headshots++; headFlash = 0.3f; gsfx::flat(ws::MARK_HEAD, 0.55f); } }
+        int before = jetdrop::downedCount(); jetdrop::hurt(tg - 100, dm, d); if (jetdrop::downedCount() > before && &f == &me) { killFlash = 0.5f; gsfx::flat(ws::MARK_KILL, 0.8f); } }
     else if (tg >= FT_AI) hurtCar(ai[tg - FT_AI], g.carDmg * rarDmg, end);
     else if (tg == FT_CAR) hurtCar(player, g.carDmg * 0.25f, end);
     else if (tg >= 0) { int gi = (int)(&g - GUNS); const GunFeel& fe = FEEL[gi]; float fall = bt <= fe.falloff ? 1.0f : 1 - (1 - fe.fallMin) * clampf((bt - fe.falloff) / std::max(g.range - fe.falloff, 1.0f), 0, 1);   // (falling off with range)
@@ -590,7 +595,6 @@ static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
         if (what == 2 && br::on) br::shotCar(end, g.dmg * rarDmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), f.id);   // (6.2 a battle royale car)
         V3 sv[3]; for (V3& q : sv) { q.x = grng.r(-3, 3); q.y = grng.r(0.5f, 4); q.z = grng.r(-3, 3); }   // (the dice as ever, whatever is drawn)
         if (!debrisStrike(end, d, what, g.pellets > 3 ? 0.45f : laser ? 1.8f : 1.0f)) { for (V3 q : sv) spawn(end, q - d * 2.0f, 0.25f, 0.06f, 0, V3(4, 3, 1.2f), 1, 1, -9); spawn(end, V3(0, 0.6f, 0) - d * 0.8f, 0.5f, 0.18f, 0.9f, V3(0.42f, 0.40f, 0.38f), 0.5f, 0, 0.5f); }
-        if (what == 2) sfx(end, 2400, 0.04f, 0.2f, 2);
     }
 }
 static void fireGun(Fighter& f, float aimYaw) {
@@ -614,7 +618,7 @@ static void fireGun(Fighter& f, float aimYaw) {
         for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; const float up = fabsf(dd.y); dd.y = 0; float L = len(dd);   // (6.4.1 the user: "There are invisible wardens that attack": a mini Warden on the grass had punched you in the base 2 km under it)
             if (L < g.range && up < 2.0f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; placedSfx(gsfx::S_PUNCH + f.punchN % 3, t.pos + V3(0, 1.2f, 0), 1.2f); hit = true; } }   // (5.8.3 a recorded punch, one of three by turns)
         if (!hit) for (int k = 0; k < jetdrop::count(); k++) { V3 dd = jetdrop::posOf(k) - f.pos; float L = flatDist(jetdrop::posOf(k), f.pos);   // (a mini Warden that jetted down: a punch too)
-            if (L < g.range + 0.3f && fabsf(dd.y) < 1.5f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { jetdrop::hurt(k, g.dmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), L > 0.01f ? V3(dd.x, 0, dd.z) * (1 / L) : fw); sfx(f.pos, 200, 0.10f, 0.5f, 0, -80); hit = true; break; } }
+            if (L < g.range + 0.3f && fabsf(dd.y) < 1.5f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { jetdrop::hurt(k, g.dmg * (&f == &me && !f.bot ? footDmgMul : 1.0f), L > 0.01f ? V3(dd.x, 0, dd.z) * (1 / L) : fw); hear(ws::HIT_ROBOT, f.pos, 0.8f, 0.9f); hit = true; break; } }
         { float t2; int k2; if (!hit && q2mon::hitLine(f.pos + V3(0, 1.1f, 0), fw, g.range + 0.4f, t2, k2)) { q2mon::hurt(k2, g.dmg * footDmgMul, fw, &f == &me); hit = true; } }   // (4.6 a Quake 2 monster)
         if (!hit && racersAreTargets()) for (auto& a : ai) if (!a.dead && flatDist(a.pos, f.pos) < 2.8f) { hurtCar(a, g.carDmg, a.pos + V3(0, 0.8f, 0)); break; }
         if (&f == &me) { footKick = std::min(1.5f, footKick + g.kick * (hit ? 1.0f : 0.4f)); if (hit) { shake = std::max(shake, 0.10f); rumble(0.5f, 90); } }
@@ -623,7 +627,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     if (gi == G_LAUNCHER) {   // 3.9.6 (the user: "change the grenade launcher to rocket launcher"): a rocket, straight and fast, where you aim (at whoever you are locked on to)
         V3 to = d; if (!ads && f.target >= 0) { V3 tp = f.target >= 100 ? jetdrop::posOf(f.target - 100) : f.target >= FT_AI ? ai[f.target - FT_AI].pos + V3(0, 0.7f, 0) : fighters[f.target].pos + V3(0, 0.9f, 0); to = norm(tp - o); }
         shells.push_back({ o + fw * 0.4f, to * ROCKET_V, ROCKET_LIFE, 0, f.id });
-        sfx(o, 420, 0.4f, 0.45f, 1, 3800); sfx(o, 110, 0.2f, 0.4f, 0, -50);   // (the car's rocket's whoosh)
+        hear(ws::LAUNCH, o, 0.6f, 1.1f);   // (the car's rocket's whoosh)
     }
     else for (int k = 0; k < g.pellets; k++) shootLine(f, o, norm(d + rt * grng.r(-s, s) + V3(0, grng.r(-s, s) * 0.7f, 0)), g);
     shotNoHead = false;
@@ -633,7 +637,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     spawn(o + fw * 0.25f, fw * 2.0f, 0.06f, 0.30f + 0.2f * g.kick, 0, V3(5, 3.6f, 1.4f), 1, 1, 0);                                            // muzzle flash
     { const V3 cv = rt * grng.r(1.5f, 2.5f) + V3(0, grng.r(1.5f, 2.5f), 0); if (!debrisEject(f, gi, o - fw * 0.2f, fw, rt)) spawn(o - fw * 0.2f, cv, 0.5f, 0.035f, 0, V3(0.9f, 0.7f, 0.25f), 1, 0, -14); }
     if (gi != G_LAUNCHER) spawn(o + fw * 0.3f, fw * 0.7f + V3(0, 0.25f, 0), 0.55f, 0.05f, 0.35f, V3(0.62f, 0.62f, 0.64f), 0.16f, 0, 0.5f);   // (6.7 a wisp of smoke)
-    if (gi == G_CHAIN || gi == G_RIFLE || (f.mini && gi == G_CHAIN)) warp::heat(o, o + fw * 0.35f + V3(0, 0.25f, 0), 0.16f, 0.5f * f.bloom + (f.mini ? 0.5f : 0.1f));       // spent case
+    if (&f != &me && (gi == G_CHAIN || gi == G_RIFLE)) warp::heat(o, o + fw * 0.35f + V3(0, 0.25f, 0), 0.16f, 0.5f * f.bloom + (f.mini ? 0.5f : 0.1f));       // spent case
     if (&f == &me) { footKick = std::min(1.5f, footKick + g.kick); shake = std::max(shake, 0.07f * g.kick); rumble(0.25f + 0.3f * g.kick, 70);
         if (!f.bot) { float up = FEEL[gi].climb * (ads ? 0.7f : 1.0f); footPitch -= up; footRecoil += up; footYaw += FEEL[gi].side * ((recoilShots++ % 2) ? 1.0f : -0.6f); } }   // the view climbs; it drifts back
 }
@@ -694,7 +698,7 @@ static V3 footSteer(Fighter& f, V3 hv, V3 want, bool precise, float dt) {   // p
 }
 // what's underfoot: 0 hard (road, pavement, a roof), 1 grass and earth, 2 sand (or snow), 3 water, 4 a car's metal
 static int footSurface(const Fighter& f, bool wading) {
-    if (wading) return 3; float x = f.pos.x, z = f.pos.z;
+    if (wading) return 3; float x = f.pos.x, z = f.pos.z; if (q2Deep(f.pos)) return 0;   // (6.9.2 under the ground: its own floors, not the grass two kilometres over them)
     if (f.pos.y > W.H(x, z) + 0.4f) return carTopAt(f.pos, f.pos.y + 0.3f) > f.pos.y - 0.25f ? 4 : 0;
     if (W.RD(x, z) < ROADW + 0.6f) return 0;
     if (W.desert() || W.icy() || W.beach(x, z)) return 2;   // (the desert's town is sand underfoot off the road; so is snow, and a beach)
@@ -706,7 +710,7 @@ static void footstep(Fighter& f, bool wading, int foot) {
     if (you) ffeel.steps[k]++;
     sense::make(f.pos, (f.crouch ? 2.0f : f.sprinting ? 17.0f : 9.0f) + (wading ? 4.0f : 0.0f), f.id, false);   // (6.7 and heard: crouch to creep up on someone)
     float v = (you ? 0.55f : 0.40f) * (f.crouch ? 0.45f : 1.0f) * (f.sprinting ? 1.25f : 1.0f) * clampf(f.run / FOOT_RUN, 0.45f, 1.3f);
-    if (you || d < 24) { if (!gsfx::smp[gsfx::S_STEP].empty()) placedSfx(gsfx::S_STEP + k * 2 + (foot & 1), f.pos, v); else if (you) tone(wading ? 500.0f : 900.0f, 0.03f, f.crouch ? 0.05f : 0.10f, 1); }
+    if (you || d < 24) { hear(ws::STEP_HARD + k, f.pos, v * 0.75f, f.mini ? 0.7f : 1.0f); (void)foot; }
     if (wading) for (int i = 0; i < 3; i++) spawn(V3(f.pos.x, 0.05f, f.pos.z), V3(grng.r(-1, 1), grng.r(1, 2.5f), grng.r(-1, 1)), 0.4f, 0.12f, 0.4f, V3(0.75f, 0.85f, 0.95f), 0.6f, 0, -6);
     else if ((k == 2 || (k == 1 && f.sprinting)) && d < 60) {   // loose ground: a little dust kicked back off the heel
         V3 col = W.icy() ? V3(0.90f, 0.93f, 0.97f) : k == 2 ? V3(0.72f, 0.60f, 0.43f) : V3(0.45f, 0.38f, 0.27f), back = yawDir(f.yaw) * -1.0f, side = yawRight(f.yaw) * (foot & 1 ? -0.12f : 0.12f);
@@ -755,18 +759,18 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (f.cheer > 0.02f) { in = FootIn(); f.vel.x *= expf(-10 * dt); f.vel.z *= expf(-10 * dt); }   // (5.8.3 the user: "plant the feet of the winner as they can move around otherwise doing the celebratory dance": no walking, jumping, crouching or rolling while they dance)
     if (f.mini) in.jump = in.crouch = false;   // (a mini Warden has its jetpack)
     V3 mv(in.mx, 0, in.mz); float ml = len(mv); if (ml > 1) { mv = mv * (1 / ml); ml = 1; }
-    if (f.bot && f.id >= 0 && f.id < NSLOT && qClimb[f.id] == 0 && navWantLad[f.id] > Q2_LIFT) { qClimb[f.id] = 2; qEnd[f.id] = navLadEnd[f.id]; qClimbT[f.id] = 0; qLift[f.id] = navWantLad[f.id] - Q2_LIFT - 1; }   // 5.0.5 a bot whose way goes up a Quake 2 lift: onto it, wait to be carried up, off at the top
+    if (f.bot && f.id >= 0 && f.id < NSLOT && qClimb[f.id] == 0 && navWantLad[f.id] > Q2_LIFT) { qClimb[f.id] = 2; qEnd[f.id] = navLadEnd[f.id]; qFrom[f.id] = navLadFrom[f.id]; qClimbT[f.id] = 0; qLift[f.id] = navWantLad[f.id] - Q2_LIFT - 1; }   // 5.0.5 a bot whose way goes up a Quake 2 lift: onto it, wait to be carried up, off at the top
     if (f.bot && f.id >= 0 && f.id < NSLOT && qClimb[f.id] == 2) { const int id = f.id; V3 lo, hi, lm, go = qEnd[id]; qClimbT[id] += dt;
         if ((flatDist(f.pos, qEnd[id]) < 0.5f && fabsf(f.pos.y - qEnd[id].y) < 0.6f) || qClimbT[id] > 12 || !q2Deep(f.pos) || !q2::liftBox(qLift[id], &lo, &hi, &lm)) { if (flatDist(f.pos, qEnd[id]) < 0.5f && fabsf(f.pos.y - qEnd[id].y) < 0.6f) q2BotLifts++; qClimb[id] = 0; }
-        else if (f.pos.y < qEnd[id].y - 0.4f) { go = V3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);   // (not up yet: to the middle of it, once it is down for you; till then, wait beside it)
-            if (q2::liftPos(qLift[id]) < 0.97f && f.pos.y < hi.y + lm.y * q2::liftPos(qLift[id]) - 0.5f) go = f.pos; }
+        else if (f.pos.y < qEnd[id].y - 0.4f) { go = q2::liftMid(qLift[id]);   // (not up yet: to the middle of it, once it is down for you; till then, wait beside it)
+            if (q2::liftPos(qLift[id]) < 0.97f && f.pos.y < hi.y + lm.y * q2::liftPos(qLift[id]) - 0.5f) go = qFrom[id]; }   // (6.9.2 beside it: at the foot of its way, never where it comes down)
         V3 d(go.x - f.pos.x, 0, go.z - f.pos.z); const float dl = len(d); mv = dl > 0.3f ? d * (1 / dl) : V3(); ml = dl > 0.3f ? 1.0f : 0.0f; }
     if (f.bot && f.id >= 0 && f.id < NSLOT && (qClimb[f.id] == 1 || qClimb[f.id] == -1)) { V3 d(qEnd[f.id].x - f.pos.x, 0, qEnd[f.id].z - f.pos.z); const float dl = len(d); if (dl > 0.05f) { mv = d * (1 / dl); ml = 1; } }   // 5.0.5 a bot on a Quake 2 ladder keeps on to where it comes out
     // 2.8 the buttons: a press is the moment it goes down. A jump pressed a little early still happens when it can
     bool crouchHit = in.crouch && !f.prevCrouch; f.jumpBuf = in.jump && !f.prevJump ? 0.12f : std::max(0.0f, f.jumpBuf - dt); f.prevJump = in.jump; f.prevCrouch = in.crouch;
     bool mantling = f.mantleT >= 0;
     if (in.roll && !f.prevRoll && f.rollT <= 0 && f.rollCD <= 0 && f.stamina > 0.25f && !mantling && !f.air && !f.swim) {
-        f.rollT = ROLL_LEN; f.rollCD = 1.1f; f.stamina -= 0.25f; f.rollYaw = ml > 0.2f ? atan2f(mv.x, mv.z) : f.yaw; f.yaw = f.rollYaw; f.slideT = 0; sfx(f.pos, 500, 0.18f, 0.25f, 1, -300);
+        f.rollT = ROLL_LEN; f.rollCD = 1.1f; f.stamina -= 0.25f; f.rollYaw = ml > 0.2f ? atan2f(mv.x, mv.z) : f.yaw; f.yaw = f.rollYaw; f.slideT = 0; hear(ws::SCUFF, f.pos, 0.6f);
     }
     // 3.9.4 a ladder (world.h skyways): walk into one at its foot, or off the roof's edge at its top, and you are on it.
     // Pushing at the wall climbs, pulling away goes down; at the top you haul yourself over onto the roof, at the foot you
@@ -794,8 +798,8 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         else if (v < 0 && f.pos.y <= L.y0) { f.pos.y = L.y0; f.ladder = -1; f.ladderCD = 0.6f; }   // (stepped off at the foot)
         else if (v > 0 && f.pos.y >= L.y1 - 1.0f) {   // over the top: a haul onto the roof
             f.ladder = -1; f.ladderCD = 0.6f; f.mantleT = 0; f.mantleA = f.pos; f.mantleB = V3(L.x - n.x * 0.9f, L.y1 + 0.02f, L.z - n.z * 0.9f); f.mantleLen = 0.5f; fmv.mantles++; fmv.ladderTops++;
-            sfx(f.pos, 340, 0.12f, 0.25f, 1, 200); }
-        else if (v != 0 && fmodf(f.climbPh, 0.6f) < fabsf(v) * dt) sfx(f.pos, 900, 0.05f, 0.12f, 1, -200);   // (a rung under a hand)
+            hear(ws::SCUFF, f.pos, 0.6f, 1.1f); }
+        else if (v != 0 && fmodf(f.climbPh, 0.6f) < fabsf(v) * dt) hear(ws::RUNG, f.pos, 0.6f);   // (a rung under a hand)
         if (f.ladder >= 0) return;
     } else f.ladder = -1;
     f.prevRoll = in.roll; bool rolling = f.rollT > 0; if (rolling) f.rollT = std::max(0.0f, f.rollT - dt);
@@ -803,7 +807,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     V3 hv0(f.vel.x, 0, f.vel.z); float sp0 = len(hv0);
     if (crouchHit && !f.air && !rolling && !mantling && !f.swim && f.slideT <= 0 && (f.sprinting || sp0 > FOOT_RUN + 0.8f)) {
         f.slideT = SLIDE_LEN; f.slideV = std::max(sp0, FOOT_SPRINT) * 1.25f; f.slideDir = sp0 > 0.5f ? hv0 * (1 / sp0) : yawDir(f.yaw); fmv.slides++; fmv.slideFrom[0] = f.pos.x; fmv.slideFrom[1] = f.pos.z;
-        sfx(f.pos, 260, 0.35f, 0.22f, 1, -120);
+        hear(ws::SCUFF, f.pos, 0.9f, 0.85f);
     }
     bool sliding = f.slideT > 0;
     f.crouch = (in.crouch || sliding) && !rolling && !mantling && !f.swim;   // (5.4.0 in the water crouch dives instead)
@@ -811,7 +815,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     // 2.6 the trigger, for you: a tap just before the gun is ready is kept (a fifth of a second) and fires the moment it is
     static bool prevFire = false; static float tapBuf = 0; bool you = &f == &me && !f.bot;
     if (you) { if (in.fire && !prevFire) tapBuf = 0.2f; else tapBuf = std::max(0.0f, tapBuf - dt); prevFire = in.fire; if (tapBuf > 0 && canFire) in.fire = true; }
-    if (f.mini && f.id >= 0 && f.id < NSLOT) { float& s = spool[f.id]; const bool want = in.fire && canFire && f.alive && f.gun == G_CHAIN; if (want && s < 0.05f) { sfx(f.pos + V3(0, 1.2f, 0), 150, SPOOL_T + 0.1f, 0.35f, 2, 620); sfx(f.pos, 60, SPOOL_T + 0.1f, 0.35f, 0, 120); }
+    if (f.mini && f.id >= 0 && f.id < NSLOT) { float& s = spool[f.id]; const bool want = in.fire && canFire && f.alive && f.gun == G_CHAIN; if (want && s < 0.05f) { hear(ws::SPOOL, f.pos + V3(0, 1.2f, 0), 0.8f, clampf(0.75f / (SPOOL_T + 0.1f), 0.6f, 1.8f)); }
         s = clampf(s + (want ? dt / std::max(SPOOL_T, 0.01f) : -dt / 0.9f), 0, 1); spoolA[f.id] = fmodf(spoolA[f.id] + s * 34 * dt, 6.2832f); if (want && s < 1) { in.fire = false; f.aimHold = 0.6f; } }
     bool trigger = in.fire && canFire && !rolling && !mantling && f.meleeT <= 0 && !f.swim; float aimYaw = f.bot ? f.yaw : footYaw;
     if (you && footTouchAim) { V3 d = footAimPt - f.pos; aimYaw = atan2f(d.x, d.z); }   // (2.9.1 he turns to the finger)
@@ -835,7 +839,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         if (!f.swim && depth > SWIM_DEEP && f.pos.y + 1.15f < wTop) {   // (a bot too, however it got there: botMaySwim only lets it walk in after someone)
             f.swim = true; f.under = false; f.air = false; f.slideT = 0; f.rollT = 0; f.swimT = 0;
             if (f.vel.y < -2.5f) { swimSplash++; for (int i = 0; i < (q2Deep(f.pos) ? 0 : 26); i++) { float a = grng.r(0, 6.2832f), r = grng.r(0.5f, 2.2f); spawn(V3(f.pos.x, wTop + 0.05f, f.pos.z), V3(cosf(a) * r, grng.r(2.5f, 6.0f), sinf(a) * r), 0.8f, 0.16f, 0.5f, V3(0.80f, 0.88f, 0.95f), 0.7f, 0, -7); }
-                placedSfx(gsfx::S_STEP + 6, f.pos, 1.0f); sfx(f.pos, 120, 0.35f, std::min(0.5f, -f.vel.y * 0.05f), 1, -60); }
+                hear(ws::SPLASH, f.pos, clampf(-f.vel.y * 0.12f, 0.4f, 1.0f)); }
         } else if (f.swim && !f.under && depth < SWIM_STAND) f.swim = false;   // (wading out: on your feet)
     } else if (f.swim && !mantling) { f.swim = false; f.under = false; }
     else if (!inWater) f.under = false;
@@ -869,13 +873,13 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         V3 dir = ml > 0.2f ? mv * (1 / ml) : yawDir(f.yaw), to; bool want2 = f.jumpBuf > 0 && (!f.air || f.coyote > 0 || f.swim);
         if (f.swim && !f.under && (want2 || ml > 0.5f) && fabsf(f.pos.y - (f.waterTop - SWIM_REST)) < 0.5f && ledgeAhead(f, dir, 0.45f, SWIM_REST + 1.6f, to)) {   // 5.4.0 swum up to a pier, a wall or a bank you can reach: hauled out
             f.mantleT = 0; f.mantleA = f.pos; f.mantleB = to; f.mantleLen = 0.55f + 0.12f * std::max(to.y - f.pos.y, 0.0f); f.jumpBuf = 0; f.swim = false; f.under = false; f.air = false; f.vel = V3();
-            mantling = true; fmv.mantles++; swimClimbs++; placedSfx(gsfx::S_STEP + 7, f.pos, 0.8f);
+            mantling = true; fmv.mantles++; swimClimbs++; hear(ws::STEP_WATER, f.pos, 0.9f);
             for (int i = 0; i < 10; i++) spawn(f.pos + V3(grng.r(-0.4f, 0.4f), SWIM_REST + 0.3f, grng.r(-0.4f, 0.4f)), V3(grng.r(-0.5f, 0.5f), grng.r(-1.0f, 0.2f), grng.r(-0.5f, 0.5f)), 0.6f, 0.08f, 0.2f, V3(0.8f, 0.88f, 0.95f), 0.6f, 0, -7);
         } else if ((want2 && !f.swim && ledgeAhead(f, dir, 0.75f, 1.85f, to)) || (f.air && ml > 0.3f && f.vel.y < 4 && ledgeAhead(f, dir, 0.3f, 1.35f, to))) {
             f.mantleT = 0; f.mantleA = f.pos; f.mantleB = to; float rise = to.y - f.pos.y; f.mantleLen = 0.22f + 0.1f * std::max(rise, 0.0f); f.jumpBuf = 0; f.slideT = 0; f.air = false; f.vel = V3();
-            mantling = true; sliding = false; fmv.mantles++; fmv.mantleRise = std::max(fmv.mantleRise, rise); sfx(f.pos, 340, 0.12f, 0.25f, 1, 200);
+            mantling = true; sliding = false; fmv.mantles++; fmv.mantleRise = std::max(fmv.mantleRise, rise); hear(ws::SCUFF, f.pos, 0.6f, 1.1f);
         } else if (want2 && !f.swim) {
-            f.vel.y = JUMP_V; f.air = true; f.coyote = 0; f.jumpBuf = 0; f.slideT = 0; sliding = false; f.airT = 0; fmv.jumps++; fmv.jumpFrom = f.pos.y; fmv.peak = 0; sfx(f.pos, 420, 0.08f, 0.2f, 1, 300);
+            f.vel.y = JUMP_V; f.air = true; f.coyote = 0; f.jumpBuf = 0; f.slideT = 0; sliding = false; f.airT = 0; fmv.jumps++; fmv.jumpFrom = f.pos.y; fmv.peak = 0; hear(ws::CLOTH, f.pos, 0.5f, 1.1f);
         }
     }
     float sp;
@@ -910,14 +914,14 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
         else if (f.swim) {   // 5.4.0 floating: held at the surface on a spring (it rides the swell). Under: the way you look, jump up, crouch down, and a little lift
             const float rest = f.waterTop - SWIM_REST, look = you && !footTouchAim ? clampf((footPitch - 0.2f) * 1.8f, -1, 1) : 0.0f;   // (look: how far down past the camera's rest you look; touch has its buttons only)
             if (!f.under) { vy += ((rest - y) * 14 - vy * 5) * dt;
-                if ((crouchHit || (look > 0.55f && ml > 0.3f)) && y < rest + 0.3f && rest - g > 0.4f) { f.under = true; vy = -2.2f; swimDives++; sfx(f.pos, 200, 0.2f, 0.18f, 1, -120); } }   // (a dive)
+                if ((crouchHit || (look > 0.55f && ml > 0.3f)) && y < rest + 0.3f && rest - g > 0.4f) { f.under = true; vy = -2.2f; swimDives++; hear(ws::SPLASH, f.pos, 0.35f, 1.1f); } }   // (a dive)
             else { float w = in.jump ? 2.4f : in.crouch ? -2.3f : 0.6f; w -= look * SWIM_UNDER * ml; vy += (w - vy) * (1 - expf(-4 * dt));
-                if (y >= rest - 0.05f && vy > 0) { f.under = false; y = std::min(y, rest); if (f.breath < 0.6f) sfx(f.pos, 520, 0.25f, 0.3f, 1, 260); } }   // (surfaced: a gasp if you were short)
+                if (y >= rest - 0.05f && vy > 0) { f.under = false; y = std::min(y, rest); if (f.breath < 0.6f) hear(ws::STEP_WATER, f.pos, 0.9f, 0.85f); } }   // (surfaced: a gasp if you were short)
             y += vy * dt; if (q2Deep(f.pos)) { const float rf = q2::swimRoof(f.pos); if (y > rf) { y = std::max(rf, g); vy = std::min(vy, 0.0f); if (y < rest - 0.3f) f.under = true; } }   // (6.2 a flooded passage's roof)
             if (y < g) { y = g; vy = std::max(vy, 0.0f); }
             if (f.under && y < rest + 0.1f && look != 0) { const float k = sqrtf(std::max(0.15f, 1 - look * look * ml)); hv = hv * (1 - (1 - k) * std::min(1.0f, 6 * dt)); }   // (diving steeply: less of it along)
         }
-        else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; sfx(f.pos, 160, 0.06f, 0.25f * f.landK, 1); } y = g; vy = 0; } }
+        else if (y > g + 0.02f || vy > 0) { vy -= (f.mini || vy > 0 ? G_UP : G_DOWN) * dt; y += vy * dt; if (y <= g) { if (wasAir && f.airT > 0.12f && !f.mini) { f.landK = clampf(-vy / 10, 0.35f, 1.0f); fmv.lands++; hear(ws::LAND, f.pos, 0.85f * f.landK); } y = g; vy = 0; } }
         else { if (!wasAir && g - y > slopeOK) f.stepOff -= g - y; y = g; vy = 0; }
         f.pos = V3(np.x, y, np.z); f.vel = V3(hv.x, vy, hv.z); f.air = !f.swim && qLad < 0 && y > g + 0.02f;
         sp = sqrtf(hv.x * hv.x + hv.z * hv.z);
@@ -933,7 +937,7 @@ static void stepFighter(Fighter& f, FootIn in, float dt, bool canFire, bool canM
     if (f.swim) { const float vy2 = f.vel.y, hs = sqrtf(f.vel.x * f.vel.x + f.vel.z * f.vel.z); f.swimPitch += ((f.under ? clampf(atan2f(-vy2, std::max(hs, 0.4f)), -1.2f, 1.2f) : 0.0f) - f.swimPitch) * (1 - expf(-6 * dt));   // (the body tilts down a dive, up a climb)
         const float ph0 = f.strokePh; f.strokePh += hs * dt / (f.sprinting ? 1.6f : 1.3f);   // (a stroke every 1.3 m, the crawl's every 1.6)
         if (!f.under && hs > 0.6f && floorf(f.strokePh) != floorf(ph0)) { swimStrokes += &f == &me; float d = flatDist(f.pos, me.pos);
-            if (d < 40) { placedSfx(gsfx::S_STEP + 6 + ((int)f.strokePh & 1), f.pos, f.sprinting ? 0.9f : 0.6f);
+            if (d < 40) { hear(ws::STEP_WATER, f.pos, f.sprinting ? 1.0f : 0.7f, 0.9f);
                 for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 4; i++) spawn(V3(f.pos.x, f.waterTop + 0.02f, f.pos.z) + yawDir(f.yaw) * 0.5f + yawRight(f.yaw) * (0.35f * sd), V3(grng.r(-0.6f, 0.6f), grng.r(1.2f, 2.6f), grng.r(-0.6f, 0.6f)) + f.vel * 0.3f, 0.5f, 0.07f, 0.25f, V3(0.82f, 0.9f, 0.97f), 0.6f, 0, -7); } } }
     else f.swimPitch *= expf(-8 * dt);
     if (f.air) { f.airT += dt; f.coyote = std::max(0.0f, f.coyote - dt); if (&f == &me && fmv.jumps) { fmv.peak = std::max(fmv.peak, f.pos.y - fmv.jumpFrom); fmv.airT = f.airT; } }

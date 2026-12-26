@@ -265,6 +265,11 @@
         { const V3 c = P(-A + 2.4f, D - 2.4f, roof); bo.tspots.insert(bo.tspots.end(), { c.x, roof, c.z, n.x, n.z, (float)which }); }
         { const V3 c = P((l0 + l1) / 2, c0 + 0.15f + (lD - 0.15f) / 2, 0); bo.tlift = { c.x, c.z, n.x, n.z, (lD - 0.15f) / 2, (float)(N + 1), fy }; }
     }
+    // 6.9.2 its roof, parapets, terraces and stone outside are of the same stuffs as its rooms: told apart for the shader (which lights a
+    // room as a room, however far off) by the last digit of the material, 9.502 + layer / 100 out of doors, 9.505 within
+    static void towerOutside(const Tower& T, BOut& bo) {
+        for (MB* m : { &bo.mb, &bo.shop, &bo.fac, &bo.small }) for (Vtx& v : m->v) { if (v.mat < 9.5f || v.mat > 9.999f) continue; const V3 q = V3(v.px, v.py, v.pz) + V3(v.nx, v.ny, v.nz) * 0.2f, d = q - T.O; const int k = std::max(0, std::min(T.N, (int)floorf((q.y - T.fy) / TW_F))); const float in = towerIn(T, k), dep = -dot(d, T.n), lat = fabsf(dot(d, T.a));
+            if (q.y > T.fy + T.N * TW_F - 0.02f || dep < in - 0.05f || dep > T.D + 0.05f || lat > T.A - in + 0.05f) v.mat = 9.502f + floorf((v.mat - 9.5f) * 100.0f) * 0.01f; } }
     // the plain blocks: every one that has the room (the user: "i expect all buildings apart from water towers etc to be traversable")
     void towersBuild(std::vector<BOut>& outs, std::vector<BOut>& furn) {
         if (g_interiors.empty() || !def || desert() || !towerTpl() || getenv("FCF_NO_TOWERS")) return;

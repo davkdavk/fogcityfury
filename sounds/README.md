@@ -44,3 +44,10 @@ shotgun's pump and the sniper's bolt are still mixed in after their shots.
   _002, impact_punch_medium_001), breaking glass on a car blowing up (CoMiGo's BreakGlass_01 and _02), a squelch when
   a body is blown apart (Kenney's slime_000) with sparks (Kronbits' Retro Electric Sparks 01), the IR goggles charging
   up (Kronbits' Retro Charge 07) and a medkit's heal (lentikula's Healing Spell Impact 3).
+
+## Everything else (6.9.2)
+
+All that isn't a gun comes from CC0 recordings: Kenney's Impact Sounds, RPG Audio, Interface Sounds and Sci-fi Sounds (https://kenney.nl),
+and more of the 150 Combat Sound Effects above. `tools/sounds/fcf_worldsounds.py` names the file behind each one, cuts, mixes and levels
+them, and writes src/data/sounds_world.h: 50 groups, 137 takes. `./fogcityfury --gunsounds DIR` writes them all out as WAVs.
+Still made by the game: the engines and tyres, the wind, rain and thunder, a dolphin, a laser's note and the logo's chime.

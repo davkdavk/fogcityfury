@@ -161,7 +161,7 @@ static void takeFallen() {   // (5.6.0 the fallen whose moment is up: to the gau
 static int towerClimbs = 0, towerLoot = 0, towerNests = 0;   // (tests: storeys climbed; crates opened upstairs; roofs lain on)
 // (online, to: the fighter the server gave the crate, if this game runs them: the contents go straight to them; others see it burst)
 static void openCrate(Crate& c, Fighter* to = nullptr) {
-    c.openT = T; cratesOpened++; if (c.room >= 0) roomOpened++; if (c.high) towerLoot++; if (c.tier == 2) roofOpened++; sfx(c.p, 330, 0.12f, 0.5f, 2); sfx(c.p, 660, 0.18f, 0.4f, 2, 0, 0.07f);
+    c.openT = T; cratesOpened++; if (c.room >= 0) roomOpened++; if (c.high) towerLoot++; if (c.tier == 2) roofOpened++; hear(ws::PICKUP, c.p, 0.9f); hear(ws::DOOR_OPEN, c.p, 0.5f, 1.4f);
     reseed(1000 + (uint32_t)(&c - crates.data()));   // (online: the same contents whoever opens it)
     std::vector<int> kinds; int r = (int)(grng.f() * 100);
     float s = grng.f();   // (the sniper rifle, from Fog City Fury 2.9.9.29: rare in a crate, likelier in a supply drop)
@@ -413,7 +413,7 @@ static bool maybeChute(Fighter& f, const FootIn& in) {
     if (!on || state != RACE || f.bot || !mine(f) || f.id < 0 || f.id >= NSLOT) return false; Air& a = air_[f.id]; const bool jumpHit = in.jump && !a.prevJump; a.prevJump = in.jump;
     if (a.ph != P_GROUND || !f.air || f.vel.y > -3 || !jumpHit || f.riding || f.ladder >= 0 || f.swim) return false;
     if (f.pos.y - W.ground(f.pos.x, f.pos.z, f.pos.y) < 8) return false;
-    a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; a.cut = false; chuteRedeploys++; sfx(f.pos, 140, 0.35f, 0.5f, 1, 200); rumble(0.5f, 200); return true;
+    a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; a.cut = false; chuteRedeploys++; hear(ws::WHOOSH, f.pos, 0.9f); hear(ws::CLOTH, f.pos, 1.0f, 0.7f, 0.1f); rumble(0.5f, 200); return true;
 }
 static void stepAir(Fighter& f, const FootIn& in, float dt) {
     Air& a = air_[f.id]; a.t += dt; bool jumpHit = in.jump && !a.prevJump; a.prevJump = in.jump;
@@ -430,13 +430,13 @@ static void stepAir(Fighter& f, const FootIn& in, float dt) {
         f.vel.y += (wantVy - f.vel.y) * (1 - expf(-1.6f * dt)); f.vel.x += (wantH.x - f.vel.x) * (1 - expf(-1.2f * dt)); f.vel.z += (wantH.z - f.vel.z) * (1 - expf(-1.2f * dt));
         bool early = jumpHit && (a.cut ? a.t > 0.25f && h > 3 : a.t > 1.0f && h < 650);   // (5.2.2 cut away: space, a fresh canopy, any height)
         const float autoH = a.cut ? CHUTE_MIN + 6 : CHUTE_AUTO;   // (after a cut it opens itself only near the ground)
-        if (h < autoH || early || (f.bot && h < CHUTE_AUTO + 40)) { if (a.cut) chuteRedeploys++; a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; a.cut = false; sfx(f.pos, 140, 0.35f, 0.5f, 1, 200); if (mine(f)) { rumble(0.5f, 200); shake = std::max(shake, 0.3f); } }
+        if (h < autoH || early || (f.bot && h < CHUTE_AUTO + 40)) { if (a.cut) chuteRedeploys++; a.ph = P_CHUTE; a.t = 0; a.chuteK = 0; a.cut = false; hear(ws::WHOOSH, f.pos, 0.9f); hear(ws::CLOTH, f.pos, 1.0f, 0.7f, 0.1f); if (mine(f)) { rumble(0.5f, 200); shake = std::max(shake, 0.3f); } }
     } else {
         // 5.2.2 (the user: "I want the parachute able to be cut and redeployable") space under the canopy cuts it away
         if (jumpHit && a.t > 0.4f && a.chuteK > 0.6f && h > CHUTE_MIN && !f.bot) {
             CutChute c; c.p = f.pos; c.v = V3(f.vel.x * 0.6f, 1.5f, f.vel.z * 0.6f) - yawDir(f.yaw) * 1.2f; c.yaw = f.yaw; c.seed = (uint32_t)(T * 1000) ^ (uint32_t)f.id * 2654435761u; cutChutes.push_back(c); chuteCuts++;
             a.ph = P_FALL; a.t = 0; a.cut = true; f.vel.y = std::min(f.vel.y, -4.0f);
-            sfx(f.pos, 900, 0.06f, 0.4f, 2, -600); sfx(f.pos, 300, 0.25f, 0.35f, 1, 400); if (mine(f)) { rumble(0.4f, 90); say("CHUTE CUT  -  SPACE FOR A FRESH ONE", SAY_INFO, 1.6f); }
+            hear(ws::SLING, f.pos, 0.9f, 1.2f); hear(ws::WHOOSH, f.pos, 0.6f, 1.2f); if (mine(f)) { rumble(0.4f, 90); say("CHUTE CUT  -  SPACE FOR A FRESH ONE", SAY_INFO, 1.6f); }
         }
     }
     if (a.ph == P_CHUTE) {
@@ -459,7 +459,7 @@ static void stepAir(Fighter& f, const FootIn& in, float dt) {
     if (f.pos.y <= ng + 0.02f) {   // down
         f.pos.y = ng; f.vel = V3(); a.ph = P_GROUND; f.air = false; f.landK = 1; f.lastPos = f.pos; landedN++; landAt[f.id] = f.pos; if (firstLandT < 0) firstLandT = matchT;
         // (5.4.0 a bot down in the sea swims for the shore now: showdown.h botSwim. 5.2.2 it was washed ashore)
-        sfx(f.pos, 90, 0.2f, 0.5f, 1); if (mine(f)) { rumble(0.4f, 120); footPitch = 0.2f; }
+        hear(ws::LAND, f.pos, 1.0f, 0.9f); if (mine(f)) { rumble(0.4f, 120); footPitch = 0.2f; }
     }
 }
 
@@ -1074,7 +1074,7 @@ static void step(float dt) {
     brw::step(dt); stepVehicles(); brc::step(dt); gnt::step(dt); gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
     for (Crate& c : crates) {
-        if (c.falling) { float g = W.ground(c.p.x, c.p.z, c.p.y); c.p.y -= 11 * dt; if (c.p.y <= g) { c.p.y = g; c.falling = false; sfx(c.p, 80, 0.3f, 0.6f, 1); } continue; }
+        if (c.falling) { float g = W.ground(c.p.x, c.p.z, c.p.y); c.p.y -= 11 * dt; if (c.p.y <= g) { c.p.y = g; c.falling = false; hear(ws::CRASH, c.p, 0.6f, 0.9f); } continue; }
         if (c.supply && c.openT < 0 && grng.f() < dt * 12) spawn(c.p + V3(0, 1.2f, 0), V3(grng.r(-0.5f, 0.5f), grng.r(3, 5), grng.r(-0.5f, 0.5f)), 3.5f, 0.9f, 2.5f, V3(1.6f, 0.15f, 0.1f), 0.6f, 0, 0.4f);   // red smoke
         if (c.openT >= 0) continue;
         for (int i = 0; i < players; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || air(i) || flatDist(f.pos, c.p) > 1.5f || fabsf(f.pos.y - c.p.y) > 1.6f) continue;

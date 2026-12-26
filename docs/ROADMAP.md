@@ -145,7 +145,8 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 6.6 | A map behind each bunker, lifts, battle royale keys, forests, config files and a console; Career and Champ out | complex.h, br.h, world.h, trees.h, cvar.h, mapcfg.h | done |
 | 6.7 | Jolt Physics for cases, chips and dirt; more particles; bent air; the bunkers ray traced; Warden squads with chainguns; bots see and hear; credits | rigid.h, debris.h, warp.h, senses.h, basewatch.h, q2level.h, trace.comp | done |
 | 6.8 | New grass, blade by blade, that moves, is trodden down and hides you | meadow.h, shaders.h VS_MEADOW, world.h grassTall | done |
-| 6.9 | Buildings in pieces, brought down by your rockets; ragdolls | crumble.h, ragdoll.h, collapse.h, rigid.h | done |
+| 6.9 | Buildings in pieces, brought down by your rockets; ragdolls (out with 6.9.2) | crumble.h, ragdoll.h, collapse.h, rigid.h | done |
+| 6.9.2 | Fixes: rooms dark up close, windows, recorded sounds, the gauntlet's lift, flames and sights | shaders.h, towers.h, gunsfx.h, sounds_world.h, q2walk.h | done |
 | next | Grenades and skill levels for battle royale bots; crowd steering | br.h | planned |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |

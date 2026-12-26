@@ -2883,7 +2883,8 @@ struct World {
     // a pane of glass, and a room behind: an office, a flat or a hotel room (floor, ceiling, walls, a lamp in the ceiling
     // lit or not, furniture, blinds or curtains now and then). The wall and each room's back wall go in the world's mesh,
     // so nothing is seen through from afar; the rest of the room in the façade's (bo.fac), drawn near you
-    static constexpr int REAL_FLOORS = LITE ? 1 : 80;   // (phones: the first floor above the shops; 4.5 a PC: every floor, the user: "actual rooms and floors on all levels")
+    static constexpr int REAL_FLOORS = 0;   // 6.9.2 none (the user: "the windows that dont have floors behind them ... needs a better texture in place of the windows or window bars on buildings you cant get into"): the shader draws blinds, curtains, shutters and bars on their flat panes, the same from any distance. They had been boxes 3 m deep whose insides came and went as you neared
+    //   // (phones: the first floor above the shops; 4.5 a PC: every floor, the user: "actual rooms and floors on all levels")
     void windowFace(BOut& bo, V3 a, V3 b, V3 ctr, float u0, float du, float vs, float vRef, float y0, float y1, V3 wc, float depth, Rng sr, int kLo, int kHi) const {
         V3 e = b - a; float L = len(e); if (L < 1) return; V3 al = e * (1 / L), mid = (a + b) * 0.5f, out = norm(V3(mid.x - ctr.x, 0, mid.z - ctr.z)), in = out * -1;
         const size_t i0 = bo.mb.idx.size(); struct Cnt { BOut& o; const size_t& i; ~Cnt() { o.pcTris += (int)((o.mb.idx.size() - i) / 3) - 2; } } cnt{ bo, i0 };   // (3.8.2 counted for the 360's budget: the PC's alone)

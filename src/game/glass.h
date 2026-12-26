@@ -61,7 +61,7 @@ static void step(float dt) {
     for (const nade::N& n : nade::live) through(n.p, n.v, len(n.v) * dt * 2 + 0.05f, 4, byBody);
     int tink = 0; for (int i = 0; i < MAXS; i++) { Shard& s = shards[i]; if (s.age > LIFE) continue; s.age += dt; if (s.lies) continue; s.v.y -= 11.0f * dt; s.p = s.p + s.v * dt; s.r = s.r + s.w * dt; if (s.v.y > 0) continue;
         const float g = std::max(W.ground(s.p.x, s.p.z, s.p.y), W.ctFloor(s.p.x, s.p.z, s.p.y)) + 0.012f; if (s.p.y > g) continue; s.p.y = g;
-        if (s.v.y < -2.5f) { if (tink++ < 1 && rr(0, 1) < 0.35f && len(s.p - earPos()) < 25) sfx(s.p, rr(3200, 5600), 0.05f, 0.07f, 2, rr(-400, 400)); s.v = V3(s.v.x * 0.5f, -s.v.y * 0.22f, s.v.z * 0.5f); s.w = s.w * 0.6f; } else { s.lies = true; s.r.x = 1.5708f; } }
+        if (s.v.y < -2.5f) { if (tink++ < 1 && rr(0, 1) < 0.35f && len(s.p - earPos()) < 25) hear(ws::HIT_GLASS, s.p, 0.35f, rr(1.2f, 1.9f)); s.v = V3(s.v.x * 0.5f, -s.v.y * 0.22f, s.v.z * 0.5f); s.w = s.w * 0.6f; } else { s.lies = true; s.r.x = 1.5708f; } }
 }
 // ---- the picture
 static Mesh bit[3], holesM; static std::vector<gfx::Range> holeAt; static int holesFor = -1;

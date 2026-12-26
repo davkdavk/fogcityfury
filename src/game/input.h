@@ -23,7 +23,7 @@ static void roamAfter() {
     char b[64]; snprintf(b, sizeof b, "ROAM  -  %s", W.def->name); say(b, SAY_INFO, 3.5f); say("FIND THE KEYS  -  WATCH THE ROOFS", SAY_INFO, 3.0f);
 }
 static void onKey(SDL_Keycode k, int sc = 0) {
-    auto blip = [] { tone(700, 0.08f, 0.3f, 2); }; auto ok = [] { tone(520, 0.12f, 0.4f, 2); tone(1040, 0.2f, 0.4f, 2, 0, 0.08f); };
+    auto blip = [] { tone(700, 0.08f, 0.3f, 2); }; auto ok = [] { gsfx::flat(ws::UI_OK, 0.6f); };
     int np = chromeUnlocked ? NPAINT : NPAINT - 1;
 #ifdef FCF_EDITOR
     if (evx::testing && !netRace && evx::tape::key(k)) return;   // the preview's tape: pause, back, on, speed

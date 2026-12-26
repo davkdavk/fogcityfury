@@ -115,7 +115,7 @@ static void stepPlayer(Car& c, const Input& in, float dt) {
         c.yawRate *= 0.5f;
         caT = std::max(caT, std::min(1.0f, impact / 25));
         rumble(impact / 30, 180);
-        tone(110, 0.25f, std::min(1.0f, impact / 22), 1, 300);
+        gsfx::flat(ws::CRASH, std::min(1.0f, impact / 18), 0.95f);
         shake = std::max(shake, impact / 40);
         for (int i = 0; i < 6; i++)
             spawn(np + V3(0, 0.5f, 0), V3(grng.r(-4, 4), grng.r(2, 6), grng.r(-4, 4)), 0.35f, 0.12f, 0, V3(4, 2.5f, 0.6f), 1, 1, -6);
@@ -321,7 +321,7 @@ static float bumpPlayer(const Contact& k, V3 ov, float share) {
     float rv = (player.vel.x - ov.x) * k.nx + (player.vel.z - ov.z) * k.nz; if (rv >= 0) return rv;
     float J = -rv * 1.3f * share; player.vel.x += k.nx * J; player.vel.z += k.nz * J;
     V3 r = k.at - player.pos; player.yawRate += clampf((k.nx * r.z - k.nz * r.x) * J * 0.10f, -1.6f, 1.6f);   // a knock off-centre turns the car
-    if (rv < -2) { float s = std::min(1.0f, -rv / 14); tone(140, 0.2f, 0.25f + 0.3f * s, 1, 300); shake = std::max(shake, 0.12f + 0.2f * s); rumble(0.25f + 0.35f * s, 150);
+    if (rv < -2) { float s = std::min(1.0f, -rv / 14); gsfx::flat(ws::CRASH, 0.35f + 0.5f * s, 1.05f); shake = std::max(shake, 0.12f + 0.2f * s); rumble(0.25f + 0.35f * s, 150);
         for (int i = 0; i < 2 + (int)(s * 6); i++) spawn(k.at + V3(0, 0.6f, 0), player.vel * 0.5f + V3(grng.r(-3, 3), grng.r(1, 4), grng.r(-3, 3)), 0.25f, 0.06f, 0, V3(3, 2.2f, 1), 1, 1, -6); }
     return rv;
 }

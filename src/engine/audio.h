@@ -18,9 +18,10 @@ static struct Snd { float engF = 60, engV = 0, skid = 0, wind = 0, nitro = 0, ra
     float vEng = 1, vFx = 1, vWx = 1; } snd;
 static float tyreSnd[3] = {};   // (3.6.10.66 tests: the last surface, the loudest roll, the hardest squeal)
 static uint32_t adev = 0;   // the platform's audio device (0: none)
+static bool recTone(float f, float dur, float vol, int type, float slide, float delay);   // (6.9.2 gunsfx.h: a recording of it, if there is one)
 // type 0 sine, 1 filtered noise (f = cutoff), 2 square
 static void tone(float f, float dur, float vol, int type = 0, float slide = 0, float delay = 0, int grp = 0) {
-    if (!adev) return; plat::audioLock(adev);
+    if (!adev) return; if (grp == 0 && recTone(f, dur, vol, type, slide, delay)) return; static const bool log = getenv("FCF_SNDLOG") != nullptr; if (log) fprintf(stderr, "SND synth %.0f %.2f type %d\n", f, vol, type); plat::audioLock(adev);
     for (auto& t : snd.tones) if (t.t >= t.dur) { t = { f, slide, dur, -delay, vol, type, grp }; break; }
     plat::audioUnlock(adev);
 }

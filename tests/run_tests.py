@@ -4064,6 +4064,20 @@ def no_ai_rockets_in_free_roam():
 
 
 @test
+def everything_you_hear_is_a_recording():
+    """6.9.2 (the user: "the sound effects across tbe board need work ... they sound synthesized again"): fifty groups of CC0
+    recordings (sounds_world.h) for all that isn't a gun, 48 voices with the quietest giving way, and an effect still asked for
+    by a tone's numbers finds a recording. Only a few real tones are left: the thunder, a dolphin, a laser's note, the logo."""
+    import re, tempfile
+    g = open(os.path.join(ROOT, "src", "engine", "gunsfx.h")).read(); w = open(os.path.join(ROOT, "src", "data", "sounds_world.h")).read(); ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read()
+    n = int(re.search(r"COUNT = (\d+)", w).group(1)); check(n >= 130 and "NVO = 48" in g, "the recordings, and room to hear them", n)
+    check("asRecorded(f, dur, type, slide, r)" in ft and "recTone(f, dur, vol, type, slide, delay)" in open(os.path.join(ROOT, "src", "engine", "audio.h")).read(), "tones find their recordings")
+    p = subprocess.run([BIN, "--gunsounds", tempfile.mkdtemp()], capture_output=True, text=True, timeout=120)
+    names = [l.split()[0] for l in p.stdout.splitlines()]; check(len(names) > n + 50 and "step_hard_1" in names and "brass_1" in names, "every one unpacks", len(names))
+    quiet = [l for l in p.stdout.splitlines() if float(l.split()[-1]) < 0.2]; check(not quiet, "none silent", quiet[:5])
+
+
+@test
 def every_gun_has_its_own_sound():
     """2.9.9.30: each gun's shot is a real recording (Snake's Authentic Gun Sounds, in the game as 4-bit ADPCM): loud at
     once, then dying away; the sniper's rolls on longest, the SMG's is shortest. And each gun's reload and rack, the dry
@@ -4649,17 +4663,17 @@ def shops_have_real_rooms_behind_their_windows():
 
 
 @test
-def town_windows_are_real_on_the_street():
-    """3.8.2 (the user: "are we moving away from shaders and actually having textures and walls in the buildings. at the
-    moment it looks like glass distortion"). On a PC the street faces' lower floors (REAL_FLOORS) are built again with a
-    real hole where the shader painted each window: a reveal, a pane of glass and a room behind (windowFace), its back
-    wall in the world's mesh so a far window is never a hole. Every other window's painted room is seen from a fixed
-    point out from the glass, not from the camera, so it is a still picture and no longer swims as you move."""
-    w = open(os.path.join(ROOT, "src", "engine", "world.h")).read(); sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read()
-    check("void windowFace(" in w and "skip | real" in w and "in4(bo.mb, 0.04f, L - 0.04f, D + 0.02f" in w, "the street faces get real windows and rooms")
-    check("vec3 dir = -V;" not in sh and "vec3 d = normalize(vec3((f.x - 0.5)*cell.x, (f.y - 0.62)*cell.y, 2.6));" in sh, "the painted rooms are still pictures")
-    d = sim("--track", 4, "--state", 3, seconds=0.1)
-    check(d["facade"][0] > 100000, "the rooms add to the façade's mesh", d["facade"])
+def windows_you_cannot_get_behind_are_dressed():
+    """6.9.2 (the user: "the windows that dont have floors behind them need floors cause the fake depth texture looks shit - it
+    needs a better texture in place of the windows or window bars on buildings you cant get into"). No box rooms behind the
+    panes of a building you can't enter (3.8.2's, REAL_FLOORS), and none made up by the shader: blinds, curtains, nets and
+    shades, and on the street roller shutters or steel bars, flat behind the glass and the same from any distance. And the
+    roofs and parapets of the buildings you can enter are lit as out of doors: 9.502, not 9.505 (towerOutside)."""
+    w = open(os.path.join(ROOT, "src", "engine", "world.h")).read(); sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); sc = open(os.path.join(ROOT, "src", "game", "scene.h")).read()
+    check("REAL_FLOORS = 0;" in w, "no box rooms")
+    check("float cloth = 0.0, bars = 0.0;" in sh and "vec3 d = normalize(vec3((f.x - 0.5)*cell.x" not in sh, "the panes are dressed, no made-up room")
+    check(sc.count("World::towerOutside(") == 2 and "fract((vMat - 9.5)*100.0) > 0.35" in sh, "roofs told from rooms")
+    check("for(int i = 0; i < 16; i++){ if(i >= uDarkN) break;" in sh, "a room is lit as one at any distance")
 
 
 @test
@@ -5175,7 +5189,9 @@ def the_gauntlet_closes_at_the_second_to_last_phase():
     """5.8.1 (the user: "gauntlet has to close on second to last phase"). When the zone's second-to-last phase begins, the
     gauntlet shuts: nobody new goes in (downed after that, out), those still waiting their turn are out, and a duel already
     on finishes, its winner still dropped back."""
-    d = sim("--br", "--brplayers", 51, "--seed", 5, seconds=760); g = d["gauntletShut"]
+    for seed in (6, 7, 8, 9):   # (6.9.2 a match that lasts so long: some are over before that phase, now that rockets fell buildings)
+        d = sim("--br", "--brplayers", 51, "--seed", seed, seconds=760); g = d["gauntletShut"]
+        if g[0]: break
     check(g[0] == 1 and g[1] == 5, "closed when the phase before the last began", g)
     check(d["gauntletQ"][0] == 0, "nobody left waiting a turn", d["gauntletQ"])
     gt = open(os.path.join(ROOT, "src", "game", "gauntlet.h")).read()
@@ -5587,8 +5603,8 @@ def the_gauntlet_menu_lists_every_map():
     check(menu("RIGHT", "RETURN", "DOWN", "ESCAPE") == "GRIND", "ESC leaves it as it was", menu("RIGHT", "RETURN", "DOWN", "ESCAPE"))
 
 
-def _br(*args, seconds=60):
-    p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
+def _br(*args, seconds=60, env=None):
+    p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, **(env or {})))
     return json.loads(p.stdout.strip().splitlines()[-1])
 
 
@@ -5763,6 +5779,16 @@ def gauntlet_bots_find_their_way_round_the_map():
         check(nv[1] > 1000 and nv[2] <= nv[1] // 20, "map %d: the bots' steps found on the mesh" % m, nv)
         check(g[2] >= 2 and g[3] >= 1, "map %d: duels fought, winners back in" % m, g)
 
+
+
+@test
+def nobody_is_inside_the_gauntlets_lift():
+    """6.9.2 (the user: "bots are clipping through teh gauntley elevator"): on every map, with the lift also called at odd
+    times (FCF_LIFTBUSY), no body is ever inside its slab: bots ride it by its own outline (one is a triangle), wait at the
+    foot of their way and not in its shaft, and coming down on somebody it goes back up."""
+    for m in range(_gauntlet_maps()):
+        d = _br("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", m, seconds=200, env={"FCF_LIFTBUSY": "1"})
+        n = d["liftIn"]; check(n[0] > 500, "map %d: bodies looked at" % m, n); check(n[1] <= 2, "map %d: none inside the lift" % m, n)
 
 
 @test

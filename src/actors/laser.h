@@ -26,11 +26,11 @@ static bool burnt(const Fighter& f) { return !f.alive && f.burnT >= 0; }
 static float extra(const Fighter& f) { return burnt(f) ? BURN : 0.0f; }   // (how much longer a body is looked at)
 static V3 heart(const Fighter& f) { if (f.id >= 0 && f.id < NSLOT && chestAt[f.id] == T && T > 0) return chest[f.id]; const float k = clampf(f.burnT / 0.4f, 0, 1); return f.pos + V3(0, 1.3f - 0.42f * k, 0); }
 static void fire(V3 o, V3 e, int id) {
-    fired++; warp::beam(o, e); if (beams.size() > 40) beams.erase(beams.begin()); const V3 c = colOf(id); beams.push_back({ o, e, c, 0 }); const V3 d = e - o; const float L = len(d);
+    fired++; { const float L0 = len(e - o); if (id != 0) warp::beam(o, e); else if (L0 > 6) warp::beam(o + (e - o) * (5 / L0), e); } if (beams.size() > 40) beams.erase(beams.begin()); const V3 c = colOf(id); beams.push_back({ o, e, c, 0 }); const V3 d = e - o; const float L = len(d);
     for (int i = 0; i < 12 && L > 1; i++) spawn(o + d * gore::rr(0, 1), V3(gore::rr(-0.4f, 0.4f), gore::rr(0, 0.6f), gore::rr(-0.4f, 0.4f)), gore::rr(0.3f, 0.7f), 0.035f, 0, c * 4.0f, 0.9f, 1, 0.2f);   // (motes left hanging along it)
     spawn(o, V3(), 0.09f, 0.45f, 0, c * 5.0f, 1, 1, 0); spawn(e, V3(), 0.16f, 0.35f, 0.8f, c * 5.0f, 1, 1, 0);
     for (int i = 0; i < 8; i++) spawn(e, V3(gore::rr(-4, 4), gore::rr(0, 5), gore::rr(-4, 4)), gore::rr(0.2f, 0.45f), 0.05f, 0, c * 4.0f, 1, 1, -9);
-    sfx(o, 1900, 0.16f, 0.35f, 2, -1500);
+    hear(ws::ENERGY, o, 0.45f, 1.7f);
 }
 // ---- time, and the camera ----
 static float slowLeft = 0, scaleNow = 1, camT = -1, camAng = 0, camDist = 3; static int camWho = -1; static bool camBoom = false, slowOn = false; static V3 camAt;   // (slowLeft: real seconds of slow motion after the blast; camT: since the camera went, game time)

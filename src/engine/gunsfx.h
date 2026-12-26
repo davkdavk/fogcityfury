@@ -10,16 +10,20 @@
 #include "../data/sounds_guns.h"
 #include "../data/sounds_voice.h"   // 6.7 the mini Wardens' radio (tools/sounds/fcf_wardenvoice.py)
 #include "../data/sounds_fx.h"   // 5.8.3 the shots from The Free Firearm Sound Library, and explosions, punches, glass, a squelch, sparks, a charge and a heal (CC0: tools/sounds/fcf_fxsounds.py)
+#include "../data/sounds_world.h"   // 6.9.2 everything that isn't a gun: feet, hits, doors, lifts, crashes, menus (CC0: tools/sounds/fcf_worldsounds.py)
+namespace ws = world_sounds;
 namespace gsfx {
 
 enum { S_FISTS, S_PISTOL, S_RIFLE, S_SMG, S_SHOTGUN, S_LAUNCHER, S_SNIPER, S_DRY, S_PIN,
        S_PISTOL_OUT, S_PISTOL_IN, S_AK_OUT, S_AK_IN, S_308_OUT, S_308_IN, S_SHELL, S_AK_RACK, S_PISTOL_RACK, S_PUMP, S_BOLT,
        S_STEP, S_STEP_END = S_STEP + 10,
        S_BOOM_BIG = S_STEP_END, S_BOOM, S_BOOM2, S_BLAST, S_PUNCH, S_PUNCH2, S_PUNCH3, S_GLASS, S_GLASS2, S_SQUELCH, S_SPARKS, S_CHARGE, S_HEAL,
-       V_HEARD, V_CONTACT, V_COVER, V_MOVE, V_FLANK, V_NADE, V_LOST, V_FOUND, V_DOWN, V_CLEAR, V_RUSH, NS };   // (5.8.3 recorded, sounds_fx.h)   // 3.6.10.64 footsteps: five grounds (hard, grass, sand, water, metal), two each (made here)
+       V_HEARD, V_CONTACT, V_COVER, V_MOVE, V_FLANK, V_NADE, V_LOST, V_FOUND, V_DOWN, V_CLEAR, V_RUSH, NREC, NS = NREC + ws::COUNT };   // (6.9.2 from NREC on: sounds_world.h, by group; a group's takes with pick())
+//   // (5.8.3 recorded, sounds_fx.h)   // 3.6.10.64 footsteps: five grounds (hard, grass, sand, water, metal), two each (made here)
 static std::vector<float> smp[NS]; static float smpRate[NS];   // (each sound's own sample rate: the recordings are 32 kHz)
 struct Voice { int s = -1; double pos = 0; float rate = 1, gL = 0, gR = 0, lpK = 1, lp = 0, lp2 = 0, side = 0; unsigned age = 0; };   // (4.4 side: -1 all left .. 1 all right, for the far ear's lag and shadow)
-static Voice vo[16]; static unsigned ageNow = 0; static int played = 0;   // (played: tests)
+static const int NVO = 48; static Voice vo[NVO]; static unsigned ageNow = 0; static int played = 0;   // (played: tests)
+static int cutShort = 0;   // (tests: sounds dropped while still loud)
 static uint32_t rs = 0x9e3779b9u;
 static inline float nz() { rs = rs * 1664525u + 1013904223u; return ((rs >> 9) / 4194304.f) - 1; }
 
@@ -84,6 +88,7 @@ static void build() {
         unpack(S_BOOM_BIG, X::boom_big); unpack(S_BOOM, X::boom); unpack(S_BOOM2, X::boom2); unpack(S_BLAST, X::blast); unpack(S_PUNCH, X::punch); unpack(S_PUNCH2, X::punch2); unpack(S_PUNCH3, X::punch3);
         unpack(S_GLASS, X::glass); unpack(S_GLASS2, X::glass2); unpack(S_SQUELCH, X::squelch); unpack(S_SPARKS, X::sparks); unpack(S_CHARGE, X::charge); unpack(S_HEAL, X::heal); }
     { namespace X = voice_sounds; unpack(V_HEARD, X::heard); unpack(V_CONTACT, X::contact); unpack(V_COVER, X::cover); unpack(V_MOVE, X::move); unpack(V_FLANK, X::flank); unpack(V_NADE, X::nade); unpack(V_LOST, X::lost); unpack(V_FOUND, X::found); unpack(V_DOWN, X::down); unpack(V_CLEAR, X::clear); unpack(V_RUSH, X::rush); }
+    for (int k = 0; k < ws::COUNT; k++) unpack(NREC + k, ws::ALL[k]);
     const Shot F = { 0.18f, 0.1f, 700, 0.8f, 0.015f, 0.5f, 110, 55, 0.030f, 0.80f, 600, 0.03f, 0.05f, 0.0f };   // fists: a thud (made here)
     smp[S_FISTS] = make(F); finish(smp[S_FISTS], 0.55f); smpRate[S_FISTS] = (float)SR;
     smp[S_PIN] = std::vector<float>((size_t)(0.3f * SR), 0.0f); click(smp[S_PIN], 0.0f, 3800, 0.45f, 0.05f); click(smp[S_PIN], 0.12f, 1400, 0.3f, 0.04f);   // a grenade's pin, and the spoon
@@ -119,14 +124,20 @@ static int reloadOut(int g) { return g == 1 ? S_PISTOL_OUT : (g == 2 || g == 3) 
 static int reloadIn(int g) { return g == 1 ? S_PISTOL_IN : (g == 2 || g == 3) ? S_AK_IN : g == 6 ? S_308_IN : -1; }
 static int raiseOf(int g) { return g == 1 ? S_PISTOL_RACK : g == 2 ? S_AK_RACK : g == 4 ? S_PUMP : g == 6 ? S_BOLT : -1; }
 // a sound at a place: how loud in each ear, how dull, a touch of pitch. self: your own gun, close and full
-static void play(int s, float gL, float gR, float lpK, float rate, float side = 0) {
-    if (!adev || s < 0 || s >= NS || smp[s].empty()) return; plat::audioLock(adev);
-    Voice* v = &vo[0]; for (Voice& c : vo) { if (c.s < 0) { v = &c; break; } if (c.age < v->age) v = &c; }   // (a free one, or the oldest)
-    *v = Voice(); v->s = s; v->gL = gL; v->gR = gR; v->lpK = lpK; v->side = side; v->rate = rate * smpRate[s] / SR; v->age = ++ageNow; played++;
+// 6.9.2 48 at once, not 16, and the quietest gives way, not the oldest (the user: "they sound synthesized again": in a fight
+// the footsteps and the brass had been cutting the shots' tails off, and the beeps under them were what was left)
+static uint32_t dice = 77231u; static int pick(int g) { static int last[ws::NGROUP] = {}; const int a = ws::FIRST[g], n = ws::FIRST[g + 1] - a; dice = dice * 1664525u + 1013904223u; int k = (int)((dice >> 9) % (uint32_t)n); if (n > 1 && k == last[g]) k = (k + 1) % n; last[g] = k; return NREC + a + k; }
+static float wobble() { dice = dice * 1664525u + 1013904223u; return 0.95f + 0.10f * ((dice >> 9) & 1023) / 1023.0f; }
+static void play(int s, float gL, float gR, float lpK, float rate, float side = 0, float delay = 0) {
+    if (!adev || s < 0 || s >= NS || smp[s].empty()) return; static const bool log = getenv("FCF_SNDLOG") != nullptr; if (log) fprintf(stderr, "SND %s %.2f x%.2f\n", s >= NREC ? ws::ALL[s - NREC].name : std::to_string(s).c_str(), std::max(gL, gR), rate);   // (FCF_SNDLOG: every sound as it starts)
+    plat::audioLock(adev);
+    Voice* v = &vo[0]; float q = 1e9f; for (Voice& c : vo) { if (c.s < 0) { v = &c; q = 0; break; } const float left = 1 - (float)std::max(0.0, c.pos) / std::max((size_t)1, smp[c.s].size()), l = std::max(c.gL, c.gR) * left * left; if (l < q) { q = l; v = &c; } }   // (a free one, or the one least heard)
+    if (q > 0.15f) cutShort++; if (q > std::max(gL, gR)) { plat::audioUnlock(adev); return; }
+    *v = Voice(); v->s = s; v->gL = gL; v->gR = gR; v->lpK = lpK; v->side = side; v->rate = rate * smpRate[s] / SR; v->pos = -delay * SR * v->rate; v->age = ++ageNow; played++;
     plat::audioUnlock(adev);
 }
 static inline void render(float& L, float& R) {   // (in the audio thread, per sample)
-    for (Voice& v : vo) { if (v.s < 0) continue; const std::vector<float>& d = smp[v.s]; int i = (int)v.pos;
+    for (Voice& v : vo) { if (v.s < 0) continue; if (v.pos < 0) { v.pos += v.rate; continue; } const std::vector<float>& d = smp[v.s]; int i = (int)v.pos;
         if (i + 1 >= (int)d.size()) { v.s = -1; continue; } float fr = (float)(v.pos - i), x = d[i] + (d[i + 1] - d[i]) * fr;
         v.lp += (x - v.lp) * v.lpK;
         // 4.4 the far ear: it hears the sound up to 0.6 ms later (the width of a head) and duller (the head in the way)
@@ -138,17 +149,33 @@ static inline void render(float& L, float& R) {   // (in the audio thread, per s
 }
 // --gunsounds dir: each sound as a WAV (mono, 16-bit), to listen to; and the tests' check that each is there and loud
 static void writeAll(const std::string& dir) {
-    static const char* N[NS] = { "fists", "pistol", "rifle", "smg", "shotgun", "launcher", "sniper", "dry", "pin", "pistol_out", "pistol_in", "ak_out", "ak_in", "308_out", "308_in", "shell", "ak_rack", "pistol_rack", "pump", "bolt",
+    static const char* N[NREC] = { "fists", "pistol", "rifle", "smg", "shotgun", "launcher", "sniper", "dry", "pin", "pistol_out", "pistol_in", "ak_out", "ak_in", "308_out", "308_in", "shell", "ak_rack", "pistol_rack", "pump", "bolt",
         "step_hard", "step_hard2", "step_grass", "step_grass2", "step_sand", "step_sand2", "step_water", "step_water2", "step_metal", "step_metal2", "boom_big", "boom", "boom2", "blast", "punch", "punch2", "punch3", "glass", "glass2", "squelch", "sparks", "charge", "heal", "voice_heard", "voice_contact", "voice_cover", "voice_move", "voice_flank", "voice_nade", "voice_lost", "voice_found", "voice_down", "voice_clear", "voice_rush" };
     build();
     for (int k = 0; k < NS; k++) {
-        std::string p = dir + "/" + N[k] + ".wav"; FILE* f = fopen(p.c_str(), "wb"); if (!f) continue;
+        const char* const nm = k < NREC ? N[k] : ws::ALL[k - NREC].name; std::string p = dir + "/" + nm + ".wav"; FILE* f = fopen(p.c_str(), "wb"); if (!f) continue;
         int n = (int)smp[k].size(), data = n * 2, riff = 36 + data, sr = (int)smpRate[k], br = sr * 2, fmt = 16; short pcm = 1, ch = 1, ba = 2, bits = 16;
         fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmt, 4, 1, f); fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f);
         fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
         for (float v : smp[k]) { short q = (short)(clampf(v, -1, 1) * 32000); fwrite(&q, 2, 1, f); }
         fclose(f); float pk = 0; for (float v : smp[k]) pk = std::max(pk, fabsf(v));
-        printf("%s %.2f s peak %.2f\n", N[k], (float)n / smpRate[k], pk);
+        printf("%s %.2f s peak %.2f\n", nm, (float)n / smpRate[k], pk);
     }
 }
+// 6.9.2 what an effect asked for by its old numbers (a tone's pitch, length and kind) is, recorded: so nothing beeps that needn't.
+// False: a real tone (the thunder, a dolphin, a laser's note)
+struct Rec { int g; float rate, k; };
+static bool asRecorded(float f, float dur, int type, float slide, Rec& r) {
+    if (type == 2) {   // the square ones: the menus, the notes
+        if (dur <= 0.04f && f > 1800) r = { f > 3000 ? ws::MARK_HEAD : ws::MARK, 1, 1.4f }; else if (dur <= 0.13f && f <= 230) r = { ws::UI_NO, 1, 1.2f };
+        else if (dur <= 0.09f && (f >= 690 && f <= 710)) r = { ws::UI_MOVE, 1, 1.5f }; else if (dur <= 0.06f) r = { ws::UI_MOVE, clampf(f / 900, 0.7f, 1.4f), 1.4f };
+        else if (fabsf(slide) > 200) r = { ws::ENERGY, clampf(f / 420, 0.7f, 1.8f), 1.0f }; else if (f < 130) r = { ws::THUMP, 1, 1 }; else r = { ws::NOTE, f / 2980.0f, 0.75f };
+        return true; }
+    if (type == 0) { if (f > 230 || dur > 1.2f || slide > 200) return false; r = { ws::THUMP, clampf(f / 100, 0.6f, 1.6f), 1.0f }; return true; }
+    if (slide >= 2500) r = { ws::LAUNCH, 1, 1.2f }; else if (f >= 150 && f <= 200 && dur >= 0.8f) r = { ws::JET, 1, 1.5f }; else if (dur > 1.2f || f > 2000) return false;
+    else if (f <= 170) r = { ws::CRASH, 1, 1.0f }; else if (dur <= 0.2f) r = { ws::CLOTH, 1, 1.4f }; else r = { ws::WHOOSH, 1, 1.0f };
+    return true;
+}
+static void flat(int g, float vol, float rate = 1, float delay = 0) { if (g >= 0) play(pick(g), vol, vol, 1, rate, 0, delay); }   // (in the middle: the menus, what you are told)
 }  // namespace gsfx
+static bool recTone(float f, float dur, float vol, int type, float slide, float delay) { gsfx::Rec r; if (gsfx::smp[gsfx::NREC].empty() || !gsfx::asRecorded(f, dur, type, slide, r)) return false; gsfx::flat(r.g, vol * r.k, r.rate, delay); return true; }

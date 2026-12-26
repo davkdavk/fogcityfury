@@ -103,7 +103,7 @@ static void mateWaits() { if (br::on && br::duos && br::in_(1) && !gnt::in(1)) s
 static void ride(Way& w, float dt, bool below, V3 p) {
     const bool in = within(p) && fabsf(p.x) < R && p.z > ZI + 0.5f && p.z < R - 0.4f; if (!w.busy) { if (!in) w.stay = false; else if (!w.stay) { w.busy = true; w.gone = false; w.t = 0; } return; }
     if (w.door > 0) { if (!in && w.door > 0.55f) w.busy = false; return; }   // (out again before it shut)
-    if (w.t == 0) { rides++; say(below ? "GOING UP" : "GOING DOWN", SAY_INFO, 1.8f); tone(62, RIDE, 0.32f, 1, below ? 14 : -14); tone(124, RIDE * 0.9f, 0.10f, 2, below ? 30 : -30); sfx(me.pos, 200, 0.25f, 0.6f, 0, -90); }
+    if (w.t == 0) { rides++; say(below ? "GOING UP" : "GOING DOWN", SAY_INFO, 1.8f); hear(ws::BLAST_DOOR, me.pos, 0.6f); for (float q = 0.6f; q < RIDE - 0.4f; q += 1.3f) hear(ws::LIFT, me.pos, 0.5f, 0.9f, q); }
     w.t += dt; shake = std::max(shake, 0.045f * smooth(0, 0.4f, w.t) * smooth(RIDE, RIDE - 0.5f, w.t)); if (!w.gone && w.t > RIDE * 0.5f) { w.gone = true; use(w.lev); hop(over(w, !below)); trips++; if (!below) { q2Under = w.top; backAt(w); mateWaits(); } }
     if (w.t > RIDE) { w.busy = false; w.stay = true; tone(880, 0.12f, 0.3f, 2); tone(660, 0.3f, 0.3f, 2, 0, 0.13f); shake = std::max(shake, 0.12f); } }
 static bool below() { return active() && q2Deep(me.pos); }
