@@ -148,6 +148,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 6.9 | Buildings in pieces, brought down by your rockets; ragdolls (out with 6.9.2) | crumble.h, ragdoll.h, collapse.h, rigid.h | done |
 | 6.9.2 | Fixes: rooms dark up close, windows, recorded sounds, the gauntlet's lift, flames and sights | shaders.h, towers.h, gunsfx.h, sounds_world.h, q2walk.h | done |
 | 6.9.3 | Fixes: the lift and the dead, grass on paving, cases quieter, the pickup sound | debris.h, rigid.h, world.h, sounds_world.h | done |
+| 6.9.4 | Fix: the gauntlet's lift carries you every time | q2walk.h, complex.h | done |
 | next | Grenades and skill levels for battle royale bots; crowd steering | br.h | planned |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |

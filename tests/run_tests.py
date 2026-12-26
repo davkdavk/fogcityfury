@@ -5813,6 +5813,18 @@ def nobody_drops_through_the_gauntlets_lift():
 
 
 @test
+def the_gauntlets_lift_lifts_you():
+    """6.9.4 (the user, on Grind: "the elevator stops working .goes up but doesnt lift you"). Two faults. Standing where it lands, it
+    touched you and went back up for ever (6.9.2's doing): now you are slid out from under it and it lands beside you.
+    And in a later match on another island its floor could be wiped, by numbers the bunkers had kept from the island before
+    (complex.h `mine`). FCF_LIFTME: you on it, then under it, ride after ride, on every map."""
+    for m in range(_gauntlet_maps()):
+        r = _br("--br", "--brtrack", 0, "--gauntlet", 1, "--gauntletmap", m, seconds=100, env={"FCF_LIFTME": "1"})["liftMe"]
+        check(r[0] >= 3 and r[1] >= r[0] - 1, "map %d: up with it on every ride" % m, r); check(r[2] > 5, "map %d: slid out from under it" % m, r)
+    c = open(os.path.join(ROOT, "src", "game", "complex.h")).read(); u = c[c.index("static void setUp()"):]; check("mine.clear();" in u[:u.index("for (const auto& s : W.shafts)")], "a new island: the old one's numbers forgotten")
+
+
+@test
 def gauntlet_ladders_and_lifts_work():
     """5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet"): the map's ladders (contents 0x20000000, a
     stack of rungs one ladder) are climbed, pushing into them, as Quake 2 has it; its lifts run in the gauntlet for

@@ -41,7 +41,7 @@ static void step(float dt) {
 }
 static bool any() { for (const Site& S : s) if (S.on && S.moving) return true; return false; }
 static bool drawn(int k) { return k >= 0 && k < fall::MAXFALL && s[k].on; }
-static void draw(int k, Prog& p) {
+static void draw(int k, Prog& p) { Tick tk("draw");
     Site& S = s[k]; if (S.moving) { static MB m; m.v.clear(); m.idx.clear(); bool moving = S.t < 2.0f; for (Piece& q : S.p) { V3 X, Y, Z, o; rigid::Pose P; if (q.id >= 0 && rigid::pose(q.id, P)) { phys::axes({ P.q[3], P.q[0], P.q[1], P.q[2] }, X, Y, Z); o = V3(P.p[0], P.p[1], P.p[2]); moving = moving || !P.asleep; } else { if (q.out) continue; phys::axes({ q.qw, 0, q.qy, 0 }, X, Y, Z); o = q.c; moving = true; }
             const unsigned base = (unsigned)m.v.size(); for (Vtx v : q.m.v) { const V3 w = o + X * v.px + Y * v.py + Z * v.pz, n = X * v.nx + Y * v.ny + Z * v.nz; v.px = w.x; v.py = w.y; v.pz = w.z; v.nx = n.x; v.ny = n.y; v.nz = n.z; m.v.push_back(v); } for (unsigned i : q.m.idx) m.idx.push_back(base + i); }
         auto up = g_rtUpload; if (moving) g_rtUpload = nullptr; S.all.upload(m, "a building in pieces"); g_rtUpload = up; if (!moving) S.moving = false; }   // (once it lies still, sent the last time, to the ray tracer too)
@@ -51,7 +51,7 @@ static void shadow(Prog& p) { bool hid = false; for (int k = 0; k < fall::MAXFAL
 static float top(int k) { float y = -1e9f; for (const Piece& p : s[k].p) { rigid::Pose P; if (p.id >= 0 && rigid::pose(p.id, P)) y = std::max(y, P.p[1]); } return y; }
 static float bottom(int k) { float y = 1e9f; for (const Piece& p : s[k].p) { rigid::Pose P; if (p.id >= 0 && rigid::pose(p.id, P)) y = std::min(y, P.p[1]); } return y; }
 }   // namespace crumble
-static bool crumbleStart(int k, const MB& rubble) { return crumble::start(k, rubble); }
+static bool crumbleStart(int k, const MB& rubble) { Tick tk("start"); return crumble::start(k, rubble); }
 static bool crumbleDrawn(int k) { return crumble::drawn(k); }
 static void crumbleDraw(int k, Prog& p) { crumble::draw(k, p); }
 static void crumbleClear() { crumble::clear(); }

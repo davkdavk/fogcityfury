@@ -88,15 +88,12 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.3
+## What's new in 6.9.4
 
-- **Nobody drops through the gauntlet's lift.** The dead did: their bodies fell through it as it moved. Lifts and doors now carry whatever
-  lies on them, in the towers too.
-- **No grass through the pavers**, round buildings or along the kerb.
-- **Quieter cartridge cases**, about a third of what they were. `snd_cases` in the console sets them.
-- **The gong is gone from pickups.** A gun is racked as you take it; anything else is a hand on leather and a latch. The game's other
-  notes are softer too.
-- **Online:** 6.9.3 plays with 6.5 to 6.9.2.
+- **The gauntlet's lift carries you again, every time.** If you stood where it lands, it touched you and went back up, over and over. Now
+  it slides you out of the way, lands beside you, and you step on. And in a second match on another track it could rise without
+  you, its floor gone. Both are fixed on all three maps.
+- **Online:** 6.9.4 plays with 6.5 to 6.9.3.
 
 ## For developers and AI models
 

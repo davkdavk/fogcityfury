@@ -34,6 +34,8 @@ static int solid(V3 c, float yaw, const std::vector<std::array<float, 6>>& bs) {
         static const int Q[6][4] = { { 0, 1, 3, 2 }, { 4, 6, 7, 5 }, { 0, 2, 6, 4 }, { 1, 5, 7, 3 }, { 2, 3, 7, 6 }, { 0, 4, 5, 1 } }; for (auto& q : Q) { d.tris.push_back(interior::ctri(p[q[0]], p[q[1]], p[q[2]])); d.tris.push_back(interior::ctri(p[q[0]], p[q[2]], p[q[3]])); } }
     d.lo = d.lo - V3(0.05f, 0.05f, 0.05f); d.hi = d.hi + V3(0.05f, 0.05f, 0.05f); W.ctDyn.push_back(d); W.dynBuilt = (size_t)-1; mine.push_back((int)W.ctDyn.size() - 1); return mine.back(); }
 static void setUp() {   // a new island: the bunkers' doors
+    if (getenv("FCF_STALE")) for (int i = 0; i < 6000; i++) mine.push_back(i);   // (tests: as if many had been made on the island before)
+    if (!getenv("FCF_KEEPMINE")) mine.clear();   // 6.9.4 (the user, on Grind: "goes up but doesnt lift you") the island before's went with it. Kept, their numbers were by now other things': sweep() took the gauntlet's lift's floor away in a later match
     gen = W.gen; ways.clear(); ready = given = false; dark = 0;
     for (const auto& s : W.shafts) { if (ways.size() >= q2::MOSTDOORS) break; Way w; w.top = V3(s.x, s.y, s.z); w.yaw = s.yaw; w.dynT = solid(w.top, w.yaw, { { -DOORW, DOORW, 0, H, R + 0.02f, R + 0.12f } });
         for (int k = -1; k <= 1; k += 2) { auto b = [&](float x0, float x1, float y0, float y1, float z0, float z1) { solid(w.top, w.yaw, { { k > 0 ? x0 : -x1, k > 0 ? x1 : -x0, y0, y1, z0, z1 } }); }; b(4.62f, 5.28f, 0, 3.5f, 2.1f, 2.95f); b(2.35f, 3.1f, 3.3f, 4.5f, 1.4f, 2.7f); b(5.6f, 7.6f, 2.1f, 3.0f, 1.2f, 2.1f); }   // (6.4.1 its outer columns, and the tops of the inner ones and of the wings: drawn, and walked through)

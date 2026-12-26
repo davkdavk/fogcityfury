@@ -2,6 +2,16 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.9.3
+
+- **Nobody drops through the gauntlet's lift.** The dead did: their bodies fell through it as it moved. Lifts and doors now carry whatever
+  lies on them, in the towers too.
+- **No grass through the pavers**, round buildings or along the kerb.
+- **Quieter cartridge cases**, about a third of what they were. `snd_cases` in the console sets them.
+- **The gong is gone from pickups.** A gun is racked as you take it; anything else is a hand on leather and a latch. The game's other
+  notes are softer too.
+- **Online:** 6.9.3 plays with 6.5 to 6.9.2.
+
 ## What's new in 6.9.2
 
 - **Buildings come down in pieces.** The walls break into panels, windows and all, and the floors into slabs. They fall from the bottom
