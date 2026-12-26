@@ -714,7 +714,7 @@ static void draw(Buf b, int first, int n) {
 }
 static void mesh(Buf& b, const void* v, int nv, const uint32_t* idx, int ni) {
     using namespace vk; if (!b) { BufObj o; o.layout = L_MESH; o.mesh = true; buf.push_back(o); b = (Buf)(buf.size() - 1); }
-    BufObj& o = buf[b]; rec(); endRendering(); dropBuffer(o.vb, o.vm); dropBuffer(o.ib, o.im); o.mesh = true; o.layout = L_MESH; o.stream = false; o.vOff = 0;
+    BufObj& o = buf[b]; rec(); endRendering(); if (o.stream) { o.vb = VK_NULL_HANDLE; o.vm = VK_NULL_HANDLE; o.shadow.clear(); } dropBuffer(o.vb, o.vm); dropBuffer(o.ib, o.im); o.mesh = true; o.layout = L_MESH; o.stream = false; o.vOff = 0;
     VkDeviceSize vb = (VkDeviceSize)std::max(nv, 1) * 48, ib = (VkDeviceSize)std::max(ni, 1) * 4;
     makeBuffer(vb, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, o.vb, o.vm);
     makeBuffer(ib, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, o.ib, o.im);
@@ -723,6 +723,9 @@ static void mesh(Buf& b, const void* v, int nv, const uint32_t* idx, int ni) {
     vkCmdCopyBuffer(cmd, a.buf, o.vb, 1, &c1); vkCmdCopyBuffer(cmd, a.buf, o.ib, 1, &c2); barrierMem();
     if (pendingStaging > (256u << 20)) flushWait();
 }
+// 6.9.4 a mesh whose points move every frame: from the frame's ring, its indices kept while they are as many. mesh() makes new memory and breaks off the pass each time
+static void meshStream(Buf& b, const void* v, int nv, const uint32_t* idx, int ni, bool same) {
+    using namespace vk; if (nv <= 0 || ni <= 0) return; if (!b || !same) mesh(b, v, nv, idx, ni); data(b, v, (size_t)nv * 48, true); }
 // 3.6.5 a mesh in two steps (as gfx_gl.h: preparing keeps a copy; committing is the upload)
 struct MeshPrep { std::vector<uint8_t> v; std::vector<uint32_t> i; int nv = 0, ni = 0; };
 static void meshPrepare(MeshPrep& out, const void* v, int nv, const uint32_t* idx, int ni) { out.nv = nv; out.ni = ni; out.v.assign((const uint8_t*)v, (const uint8_t*)v + (size_t)nv * 48); out.i.assign(idx, idx + ni); }

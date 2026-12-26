@@ -151,6 +151,7 @@ static void mesh(Buf& b, const void* v, int nv, const uint32_t* idx, int ni) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, o.ebo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, (size_t)ni * 4, idx, GL_STATIC_DRAW);
     gl::attribs(L_MESH); glBindVertexArray(0);
 }
+static void meshStream(Buf& b, const void* v, int nv, const uint32_t* idx, int ni, bool same) { if (nv <= 0 || ni <= 0) return; if (!b || !same) mesh(b, v, nv, idx, ni); else { glBindBuffer(GL_ARRAY_BUFFER, gl::buf[b].vbo); glBufferData(GL_ARRAY_BUFFER, (size_t)nv * 48, v, GL_STREAM_DRAW); } }   // (6.9.4 as in gfx_vk.h)
 // 3.6.5 a mesh in two steps, as on the 360 (its chunk cutting is CPU work the background build does off the game
 // thread). Here preparing is just keeping a copy; committing is the upload
 struct MeshPrep { std::vector<uint8_t> v; std::vector<uint32_t> i; int nv = 0, ni = 0; };

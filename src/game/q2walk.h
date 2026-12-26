@@ -48,7 +48,29 @@ static void liftAudit() {
     static V3 was[NSLOT]; static bool had[NSLOT]; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; const bool in = f.on && f.alive && q2Deep(f.pos); if (in && had[i]) { const V3 a = was[i] + V3(0, 0.95f, 0), d = f.pos - was[i]; const float L = len(d); if (L > 0.01f && L < 1.5f && W.ctRay(a, d * (1 / L), L) < L * 0.98f) { wentThrough++; if (getenv("FCF_LIFTLOG")) fprintf(stderr, "through id %d from %.2f %.2f %.2f to %.2f %.2f %.2f climb %d air %d mantle %.2f\n", i, was[i].x, was[i].y, was[i].z, f.pos.x, f.pos.y, f.pos.z, qClimb[i], f.air ? 1 : 0, f.mantleT); } } was[i] = f.pos; had[i] = in; }
     for (const Mover& m : movers) if (m.kind == 2) { const V3 off = m.move * m.pos; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || !q2Deep(f.pos)) continue; liftFrames++; const bool on = liftOver(m, f.pos.x, f.pos.z); const float d = on || (m.hi.y + off.y > f.pos.y + 0.62f && liftOver(m, f.pos.x, f.pos.z, 0.24f)) ? inSlab(f, m.lo + off, m.hi + off) : 0.0f; if (d > 0.06f) { liftInside++; liftDeep = std::max(liftDeep, d); if (getenv("FCF_LIFTLOG")) fprintf(stderr, "in lift %.2f id %d at %.2f %.2f %.2f lift y %.2f..%.2f state %d pos %.2f climb %d box %.1f %.1f %.1f %.1f\n", d, i, f.pos.x, f.pos.y, f.pos.z, m.lo.y + off.y, m.hi.y + off.y, m.state, m.pos, qClimb[i], m.lo.x, m.hi.x, m.lo.z, m.hi.z); } } } }
 static bool standingOn(const Mover& m, V3 hi) { for (const V3& f : who) if (liftOver(m, f.x, f.z) && fabsf(f.y - hi.y) < 0.35f) return true; return false; }
+// 6.9.4 (the user, on Grind: "the elevator stops working .goes up but doesnt lift you") whoever stands where a lift comes down is slid out from
+// under it, the shortest clear way, and it waits over their head meanwhile. (6.9.2 had it go back up: stand and wait for it there, and it never came.
+// That is left for whoever has no way out, or won't go, in two seconds.) True: it waits
+static int liftSlid = 0;
+static bool clearUnder(Mover& m, V3 lo, float dt) {
+    static float wait[1] = {}; static const Mover* of = nullptr; if (of != &m) { of = &m; wait[0] = 0; } bool under = false;
+    for (int i = 0; i < NSLOT; i++) { Fighter& f = fighters[i]; if (!f.on || !f.alive || f.pos.y > lo.y - 0.3f || f.pos.y < lo.y - 9 || !liftOver(m, f.pos.x, f.pos.z, 0.38f)) continue;
+        const float gap = lo.y - (f.pos.y + 1.85f); if (gap > 2.2f) continue; if (gap < m.speed * dt) under = true; if (f.remote) continue;
+        V3 best; float bd = 1e9f; for (int k = 0; k < 16; k++) { const V3 d(cosf(k * 0.3927f), 0, sinf(k * 0.3927f)); for (float r = 0.2f; r < 7 && r < bd; r += 0.2f) { const V3 q = f.pos + d * r; const float g = W.ctFloor(q.x, q.z, f.pos.y + 0.1f); if (fabsf(g - f.pos.y) > 0.95f || (q2SolidFn && q2SolidFn(V3(q.x, f.pos.y + 0.95f, q.z)))) break;
+            if (liftOver(m, q.x, q.z, 0.5f)) continue; if (canSee(f.pos + V3(0, 0.95f, 0), V3(q.x, f.pos.y + 0.95f, q.z) + d * 0.3f, false)) { bd = r; best = d; } break; } }
+        if (bd > 100) continue; const V3 mv = best * std::min(bd, 6.0f * dt); f.pos = f.pos + mv; f.lastPos = f.lastPos + mv; const float in = dot(f.vel, best); if (in < 0) f.vel = f.vel - best * in; liftSlid++; }
+    if (!under) { wait[0] = 0; return false; } if ((wait[0] += dt) > 2) { wait[0] = 0; m.state = 3; liftTurned++; } return true; }
+// 6.9.4 (tests: FCF_LIFTME) you on each ride of the first lift: on it while it is down (odd turns), under it while it is up (even), carried to its top or not
+static int meRides = 0, meUp = 0;
+static void liftMe(float dt) {
+    static const char* const e = getenv("FCF_LIFTME"); if (!e || !me.on || !me.alive || !q2Deep(me.pos)) return; static float t = 0; static int turn = 0; static bool set = false, was = false; me.hp = 100; t += dt; if (T < 5) return;
+    for (const Mover& m : movers) if (m.kind == 2) { const V3 c = liftMid(0), top = c + m.move * m.pos; const float yTop = m.hi.y + m.move.y * m.pos, yDown = m.hi.y + m.move.y;
+        if (!set && (turn % 2 == 0 ? m.state == 2 : m.state == 0 && m.pos <= 0)) { set = true; was = false; t = 0; meRides++; me.vel = V3(); me.air = false; me.pos = me.lastPos = V3(c.x, turn % 2 == 0 ? yTop : W.ctFloor(c.x, c.z, yDown), c.z); fprintf(stderr, "LIFTME turn %d %s: you %.2f, lift top %.2f (down %.2f up %.2f thick %.2f tris %d)\n", turn, turn % 2 ? "under" : "on", me.pos.y, yTop, yDown, m.hi.y, m.hi.y - m.lo.y, m.dyn < (int)W.ctDyn.size() ? (int)W.ctDyn[m.dyn].tris.size() : -1); }
+        if (set && turn % 2 && m.state == 2 && t > 1 && !liftOver(m, me.pos.x, me.pos.z)) { me.pos = me.lastPos = V3(c.x, yTop, c.z); me.vel = V3(); }   // (it has come down beside you: on to it)
+        if (set) { static float lt = 0; if ((lt += dt) > 0.4f && atoi(e) > 1) { lt = 0; fprintf(stderr, "  %.1f you %.2f %.2f %.2f top %.2f state %d air %d\n", t, me.pos.x, me.pos.y, me.pos.z, yTop, m.state, (int)me.air); } if (!was && fabsf(me.pos.y - m.hi.y) < 0.15f) { was = true; meUp++; } if (t > (turn % 2 ? 14 : 5)) { fprintf(stderr, "LIFTME turn %d: %s\n", turn, was ? "carried up" : "NOT CARRIED"); set = false; turn++; if (turn % 2) { me.pos.x += 400; } } (void)top; }
+        return; } }
 static void stepMovers(float dt) {
+    liftMe(dt);
     for (auto& m : movers) {
         V3 off = m.move * m.pos, lo = m.lo + off, hi = m.hi + off; m.msgCool = std::max(0.0f, m.msgCool - dt);
         bool onTop = m.kind == 2 && standingOn(m, hi);
@@ -63,10 +85,10 @@ static void stepMovers(float dt) {
         } else {   // a trigger: walked into, what it points at goes
             if (playerIn(lo, hi, 0) && m.timer <= 0) { fire(m.target); if (!m.message.empty()) say(m.message.c_str(), SAY_INFO, 2.0f); m.timer = 1.5f; } else m.timer = std::max(0.0f, m.timer - dt);
             continue; }
-        // 6.9.2 (the user: "bots are clipping through teh gauntley elevator") coming down on somebody it goes back up, as Quake 2's do
-        if (m.kind == 2 && m.state == 1) for (const V3& f : who) if (f.y < lo.y - 0.3f && lo.y - m.speed * dt < f.y + 1.85f && liftOver(m, f.x, f.z, 0.38f)) { m.state = 3; liftTurned++; break; }
+        const bool held = m.kind == 2 && m.state == 1 && clearUnder(m, lo, dt);
         float L = std::max(len(m.move), 1e-3f), dp = m.speed * dt / L; const float pos0 = m.pos;
-        if (m.state == 1) { m.pos += dp; if (m.pos >= 1) { m.pos = 1; m.state = 2; m.timer = m.wait; } }
+        if (held) {}
+        else if (m.state == 1) { m.pos += dp; if (m.pos >= 1) { m.pos = 1; m.state = 2; m.timer = m.wait; } }
         else if (m.state == 3) { m.pos -= dp; if (m.pos <= 0) { m.pos = 0; m.state = 0; m.timer = 3; } }
         else if (m.state == 2 && m.kind != 2 && m.wait >= 0) { if ((m.timer -= dt) <= 0 && !(m.kind == 0 && m.targetname.empty() && playerIn(lo, hi, 1.5f))) m.state = 3; }
         if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) W.ctDyn[m.dyn].off = m.move * m.pos;

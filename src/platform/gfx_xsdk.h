@@ -512,6 +512,7 @@ static bool meshCommitSome(Buf& b,MeshPrep& p,int maxChunks) {
 }
 static void meshCommit(Buf& b,MeshPrep& p) { meshCommitSome(b,p,1<<30); }
 static void mesh(Buf& b,const void* v,int nv,const uint32_t* idx,int ni) { MeshPrep p; meshPrepare(p,v,nv,idx,ni); meshCommit(b,p); }
+static void meshStream(Buf& b,const void* v,int nv,const uint32_t* idx,int ni,bool) { mesh(b,v,nv,idx,ni); }
 static void drawMeshRange(Buf b,int first,int ni) {
     auto& o=xs::buffers[b]; if(ni<=0)return; uint32_t end=(uint32_t)first+(uint32_t)ni;
     for(const auto& c:o.chunks) {

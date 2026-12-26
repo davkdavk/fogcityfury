@@ -3956,8 +3956,13 @@ def buildings_come_down_in_pieces_and_to_your_rockets():
     e = {"FCF_DEBRIS": "1", "FCF_FALL": "1"}; g = ("--mode", 1)
     def go(n, secs): return _roam(0, seconds=secs, env=dict(e, FCF_ROCKETS=str(n)))[0]
     a = go(3, 4); check(a["fallen"] == 0 and a["crumble"][0] == 0, "three rockets: it stands", (a["fallen"], a["crumble"]))
-    b = go(6, 14); check(b["fallen"] == 1 and b["crumble"][0] == 1 and 100 <= b["crumble"][1] <= 260, "the fourth brings it down, in pieces", (b["fallen"], b["crumble"]))
-    check(b["crumble"][2] < 14 and b["crumble"][3] > -1.5, "a heap on the ground, nothing under it", b["crumble"]); check(b["bits"][2] <= 12, "and at rest", b["bits"])
+    b = go(6, 14); check(b["fallen"] == 1 and b["crumble"][0] == 1 and 120 <= b["crumble"][1] <= 330, "the fourth brings it down, in pieces", (b["fallen"], b["crumble"]))
+    check(0.5 < b["crumble"][2] < 16 and b["crumble"][3] > -3, "a heap on the ground, nothing under it", b["crumble"])
+    # 6.9.4 (the user: "buildings falling grind everything to a halt and it looks bad as its square pieces"): cracked into cells, worked out on a
+    # thread and played back; its points streamed once a frame, never a new mesh; none of it in the everyday physics
+    c = open(os.path.join(ROOT, "src", "game", "crumble.h")).read(); v = open(os.path.join(ROOT, "src", "platform", "gfx_vk.h")).read()
+    check("SDL_CreateThread(worker" in c and "gfx::meshStream(" in c and "crack(w, h, cells, r)" in c and "rigid::box(" not in c, "cracked, off the main thread, streamed")
+    check("static void meshStream(" in v and "data(b, v, (size_t)nv * 48, true)" in v, "from the ring in Vulkan"); check(b["bits"][1] <= 5, "nothing of it left in the physics", b["bits"])
 
 
 @test
@@ -5810,6 +5815,18 @@ def nobody_drops_through_the_gauntlets_lift():
         check(d[0] == 0 and d[1] == 0, "map %d: none through it, alive or dead" % m, d); check(d[3] > 0, "map %d: some died on it" % m, d); rode += d[2]
         e = _br("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", m, seconds=160, env={"FCF_HZ": "20", "FCF_LIFTBUSY": "1"})["liftDrop"]; check(e[0] == 0, "map %d: at 20 frames a second" % m, e)
     check(rode > 600, "their bodies rode it", rode)
+
+
+@test
+def the_gauntlets_lift_lifts_you():
+    """6.9.4 (the user, on Grind: "the elevator stops working .goes up but doesnt lift you"). Two faults. Standing where it lands, it
+    touched you and went back up for ever (6.9.2's doing): now you are slid out from under it and it lands beside you.
+    And in a later match on another island its floor could be wiped, by numbers the bunkers had kept from the island before
+    (complex.h `mine`). FCF_LIFTME: you on it, then under it, ride after ride, on every map."""
+    for m in range(_gauntlet_maps()):
+        r = _br("--br", "--brtrack", 0, "--gauntlet", 1, "--gauntletmap", m, seconds=100, env={"FCF_LIFTME": "1"})["liftMe"]
+        check(r[0] >= 3 and r[1] >= r[0] - 1, "map %d: up with it on every ride" % m, r); check(r[2] > 5, "map %d: slid out from under it" % m, r)
+    c = open(os.path.join(ROOT, "src", "game", "complex.h")).read(); u = c[c.index("static void setUp()"):]; check("mine.clear();" in u[:u.index("for (const auto& s : W.shafts)")], "a new island: the old one's numbers forgotten")
 
 
 @test

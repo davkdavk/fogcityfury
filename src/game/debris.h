@@ -8,6 +8,7 @@
 // the ground's height, what is solid), and let go when nothing is left in it. Then the dust, dirt and sparks where a round
 // lands, by what it hit, and what hangs in the air: motes under a base's lamps and the odd lamp spitting sparks, pollen by day and
 // fireflies by night over the grass. For show: its own dice, nothing here decides anything, and only near you.
+struct Tick { const char* n; double t; Tick(const char* a) : n(a), t(plat::nowSec()) {} ~Tick() { static const bool on = getenv("FCF_TIMES") != nullptr; if (on) fprintf(stderr, "TIME %s %.2f\n", n, (plat::nowSec() - t) * 1000); } };   // (FCF_TIMES, tests: how long a thing took, ms)
 static void crumbleClear(); static void crumbleStep(float dt); static bool crumbleAny();   // (crumble.h)
 static void movingDyns(std::vector<int>& out, V3 p);   // (interior_play.h: which of the world's solids move, near p)
 namespace brass {
@@ -109,7 +110,7 @@ static void testBurst(float dt) {
     if (at.x == 0) return; if (t >= tuneT()) { tuneT() = getenv("FCF_BURSTAGAIN") ? tuneT() + 1.0f : 9e7f; explodeShell(at + V3(0, 0.3f, 0), 0, false); } static int n = 0; if (t > tuneT() - 0.6f && tuneT() < 8e7f && (n++ % 6) == 0) strike(at + V3(r(-1.5f, 1.5f), 0, r(-1.5f, 1.5f)), norm(V3(0.6f, -0.6f, 0.4f)), 0, 1);
 }
 static float& CASES = cv::f("snd_cases", 1.0f, 0, 4, "how loud spent cases land (0: silent)", cv::LOOK);   // 6.9.3 (the user: "the shells are too loud"): a third of what they were
-static void step(float dt) {
+static void step(float dt) { Tick tk("physics");
     const auto t0 = std::chrono::steady_clock::now(); struct Took { std::chrono::steady_clock::time_point a; ~Took() { const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(); msSum += ms; msMax = std::max(msMax, ms); msN++; } } took{ t0 }; warp::step(dt); air(dt); testBurst(dt);   // (6.9.2 no shimmer over the nitro: it tore the flames to bits, the user)
     if (g_noGL) { static const bool test = getenv("FCF_DEBRIS") != nullptr; if (test) ualb::doll::headless(); }
     if (!rigid::up() || dt <= 0) return; if (worldGen != W.gen) { worldGen = W.gen; reset(); walkMade = false; } const bool more = ualb::doll::any() || crumbleAny(); ualb::doll::step(); crumbleStep(dt); if (bits.empty() && !more && !ualb::doll::any()) { if (!cells.empty() && !walkMade) { for (auto& c : cells) rigid::away(c.second.id); cells.clear(); } for (Moves& q : moves) rigid::away(q.body); moves.clear(); return; }
