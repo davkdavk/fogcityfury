@@ -111,7 +111,11 @@ static bool myLiftGo() { return myLift >= 0 && use(); }   // (a pad's X, in the 
 static void resetLifts() { if (W.gen != worldGen) return; for (Lift& l : lifts) { l.y = l.at[0]; l.v = 0; l.wait = 99; l.door = l.botT = l.offT = 0; l.stop = l.dir = 0; l.stops.clear(); l.moving = false; l.calls = l.goes = 0; l.follow = -1; l.with = 0; } liftRides = liftChimes = pressed = 0; myLift = callLift = -1; }   // (a new match in the same town)
 static void step(float dt) {
     if (W.gen != worldGen) { worldGen = W.gen; rebuild(); }
+    // 6.9.8 a shut door with nobody within a few metres has nothing to do: the squares of town (8 m) with somebody in or beside them are marked first
+    static std::vector<uint8_t> by; by.assign(256 * 256, 0); auto sq = [](float v) { return (int)floorf(v / 8) + 128; };
+    for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive) continue; const int x = sq(f.pos.x), z = sq(f.pos.z); for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) by[(size_t)((z + b) & 255) * 256 + ((x + a) & 255)] = 1; }
     for (Door& d : doors) { if (fall::n && d.dyn >= 0 && fall::gone(d.hinge)) { W.ctDyn[d.dyn].off = V3(0, -900, 0); continue; }   // (6.9.6 its building is down)
+        if (d.target == 0 && d.ang == 0 && !by[(size_t)(sq(d.hinge.z) & 255) * 256 + (sq(d.hinge.x) & 255)]) { if (d.dyn >= 0 && d.dyn < (int)W.ctDyn.size()) W.ctDyn[d.dyn].off = V3(); d.held -= dt; continue; }
         V3 n(-d.along.z, 0, d.along.x), mid = d.hinge + d.along * (d.w * 0.5f); float near = 1e9f, side = 0;
         for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || fabsf(f.pos.y - d.hinge.y) > 1.5f) continue; float dd = flatDist(f.pos, mid); if (dd < near) { near = dd; side = dot(f.pos - mid, n); } }
         if (near < 1.5f) { if (d.target == 0) { d.target = side > 0 ? -1.75f : 1.75f; opened++; if (flatDist(me.pos, mid) < 3) hear(ws::DOOR_OPEN, mid, 0.55f); } d.held = 1.2f; }   // (away from whoever comes)

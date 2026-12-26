@@ -63,6 +63,13 @@ bool blocked(vec3 o, vec3 d, float tmax) {
         while (rayQueryProceedEXT(q)) {}
         return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT;
     }
+    {   // 6.9.8 nothing at all in the way, as for most of the picture: known at the first look, at a clear street's price
+        rayQueryEXT q;
+        rayQueryInitializeEXT(q, uTlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFFu, o, 0.02, d, tmax);
+        while (rayQueryProceedEXT(q)) {}
+        if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) return false;
+        if (!hidden(o + d * rayQueryGetIntersectionTEXT(q, true))) return true;
+    }
     // with fallen buildings about: the nearest hit; if it is one of theirs, on from just past it (six times at most)
     float t0 = 0.02;
     for (int i = 0; i < 6; i++) {

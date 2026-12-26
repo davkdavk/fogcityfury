@@ -88,14 +88,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.7
+## What's new in 6.9.8
 
-- **No more limit of four buildings.** Every building your rockets can bring down comes down, for the whole match. (Phones keep the
-  limit. So do the collapses a track or its Wardens set off by themselves.)
-- **Cheaper heaps.** Rubble you cannot see is not drawn, and from a distance it is simpler. Once a heap has settled, the pieces buried
-  inside it are thrown away.
-- **Several at once.** Buildings going down together take turns in the background, so they do not fight the picture for the processor.
-- **Online:** 6.9.7 plays with 6.5 to 6.9.6. Rockets bring buildings down only offline.
+- **Ray tracing no longer hitches as you move.** Each building or tree that loaded in or out made the graphics card stop and wait, and
+  threw away the smoothing of every shadow: a stutter and a flash of grain. Neither happens now.
+- **Less work for ray tracing** after a building has fallen, and for the shadows of people in the distance.
+- **Try Medium on a fast card.** `rt_scale 0.5` in the console traces it at half size, so you get lamp shadows and contact shadows
+  for about a quarter of the rays.
+- **Gauntlet monsters, giant eyeballs and doors** cost less too.
+- **Online:** 6.9.8 plays with 6.5 to 6.9.7.
 
 ## For developers and AI models
 

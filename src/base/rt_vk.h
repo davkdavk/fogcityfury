@@ -117,8 +117,9 @@ struct Img { VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; 
 #endif
 struct Buf { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkDeviceSize size = 0; void* map = nullptr; VkDeviceAddress addr = 0; };
 struct Blas { std::vector<float> pos; std::vector<uint32_t> idx; Buf in, store; VkAccelerationStructureKHR as = VK_NULL_HANDLE; VkDeviceAddress addr = 0;
-               std::vector<uint32_t> mat; uint32_t matOff = 0;
-               bool dyn = false, refit = false; Buf dynIn[RT_NF]; uint32_t dnv = 0, dni = 0; };   // (3.9.7 dyn: posed every frame (a body): built to be refitted in place, refit: new positions to refit it to, dynIn: their buffers, one a frame in flight)   // (3.7 mat: two words a triangle, its colour and normal, for the bounce light; matOff: where they start in S.mats)
+               std::vector<uint32_t> mat; uint32_t matOff = 0; bool placed = false;   // (6.9.8 its looks are in S.mats, at matOff)
+              
+               bool dyn = false, refit = false; uint32_t seen = 0; Buf dynIn[RT_NF]; uint32_t dnv = 0, dni = 0; };   // (3.9.7 dyn: posed every frame (a body): built to be refitted in place, refit: new positions to refit it to, dynIn: their buffers, one a frame in flight)   // (3.7 mat: two words a triangle, its colour and normal, for the bounce light; matOff: where they start in S.mats)
 struct Inst { const void* key; float m[12]; };
 struct Preset { float scale, tMax, aoDist, sunTan; int feat; float skyDist; };   // (3.7.2 feat 8: the sky's light looks skyDist m for what is overhead; 16: light through the fog)
 //   // (3.7 feat: 1 the lamps', neon's and headlights' light traced, 2 the bounce; 3.7.1 4 refraction through the sea)
@@ -152,10 +153,10 @@ static struct State {
     bool night = false;   // 3.7.2 the fog's light: the lamps' and beams' (night) or the sun's
     float hide[24] = {}; int nHide = 0;   // 3.7.1 the fallen buildings' lots
     Img refr; float sea = 0; bool seaOn = false;   // 3.7.1 what is seen through the sea (trace.comp traceRefr), shared with GL; the sea's level; is there a sea
-    Buf lights, mats; bool matDirty = true; std::vector<float> lightCPU; int nLights = 0; float sunCol[4] = {}, sky[4] = {};
+    Buf lights, mats; bool matDirty = true; size_t matEnd = 0; std::vector<float> lightCPU; int nLights = 0; float sunCol[4] = {}, sky[4] = {};
     Buf tlasBuf, scratch; VkAccelerationStructureKHR tlas = VK_NULL_HANDLE; uint32_t tlasCap = 0;
     std::unordered_map<const void*, Blas> blas; std::vector<Inst> insts;
-    int preset = 0, fi = 0, parity = 0, resets = 0; uint32_t frame = 0; bool reset = true; M4 prevVP = ident(); float ms = 0;
+    int preset = 0, fi = 0, parity = 0, resets = 0, matBuilds = 0; uint32_t frame = 0; bool reset = true; M4 prevVP = ident(); float ms = 0;
     bool joinPending = false;   // (5.2.0 traced this frame, not yet bound for the main pass)
 } S;
 
@@ -168,7 +169,7 @@ static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
 }
 
 // ---------------------------------------------------------------- buffers
-static bool makeBuf(Buf& b, VkDeviceSize size, VkBufferUsageFlags usage, bool host) {
+static bool makeBuf(Buf& b, VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool fast = false) {   // (6.9.8 fast: on the card, yet written from here, where there is such memory: what the rays read over and over)
     usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT; b.size = size;
     VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = size; bi.usage = usage; bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 #ifdef FCF_GFX_VK
@@ -179,9 +180,10 @@ static bool makeBuf(Buf& b, VkDeviceSize size, VkBufferUsageFlags usage, bool ho
     VkMemoryAllocateFlagsInfo fl = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO }; fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &fl }; ai.allocationSize = mr.size;
     ai.memoryTypeIndex = memType(mr.memoryTypeBits, host ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (host && fast) { const uint32_t t = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); if (t != UINT32_MAX) { const uint32_t was = ai.memoryTypeIndex; ai.memoryTypeIndex = t; if (vkAllocateMemory(S.dev, &ai, nullptr, &b.mem) != VK_SUCCESS) { b.mem = VK_NULL_HANDLE; ai.memoryTypeIndex = was; } } }
     if (ai.memoryTypeIndex == UINT32_MAX && !host) ai.memoryTypeIndex = memType(mr.memoryTypeBits, 0);
     if (ai.memoryTypeIndex == UINT32_MAX) return fail("NO MEMORY TYPE FOR A BUFFER");
-    VKCHECK(vkAllocateMemory(S.dev, &ai, nullptr, &b.mem)); VKCHECK(vkBindBufferMemory(S.dev, b.buf, b.mem, 0));
+    if (!b.mem) VKCHECK(vkAllocateMemory(S.dev, &ai, nullptr, &b.mem)); VKCHECK(vkBindBufferMemory(S.dev, b.buf, b.mem, 0));
     if (host) VKCHECK(vkMapMemory(S.dev, b.mem, 0, VK_WHOLE_SIZE, 0, &b.map));
     VkBufferDeviceAddressInfo da = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; da.buffer = b.buf; b.addr = vkGetBufferDeviceAddress(S.dev, &da);
     return true;
@@ -200,10 +202,18 @@ static void dropAS(VkAccelerationStructureKHR& a) { if (a) vkDestroyAcceleration
 #endif
 static void freeBlas(Blas& b) { dropAS(b.as); b.addr = 0; freeBuf(b.in); freeBuf(b.store); for (Buf& d : b.dynIn) freeBuf(d); b.refit = false; }
 static VkDeviceSize alignUp(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) / a * a; }
+// 6.9.8 (the user, on low: "is there a way of improving RT?") the renderer's build lets things go only once no frame in flight has them (freeBuf,
+// dropAS), so nothing need stop for it: every mesh streamed in or out as you moved had stopped the card till it was idle
+#ifdef FCF_GFX_VK
+static void idle() {}
+#else
+static void idle() { vkDeviceWaitIdle(S.dev); }
+#endif
+static bool looksUsed() { return (PRESETS[S.preset].feat & (2 | 4)) != 0; }   // (the bounce and the sea's refraction read what a triangle looks like; Low never does)
 static bool ensureScratch(VkDeviceSize need) {
     need += S.scratchAlign;
     if (S.scratch.size >= need) return true;
-    vkDeviceWaitIdle(S.dev); freeBuf(S.scratch);
+    idle(); freeBuf(S.scratch);
     return makeBuf(S.scratch, std::max<VkDeviceSize>(need, 8u << 20), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
 }
 static VkDeviceAddress scratchAddr() { return alignUp(S.scratch.addr, S.scratchAlign); }
@@ -368,7 +378,7 @@ static bool makeTargets(int w, int h) {
 static bool makeTlas(uint32_t cap) {
     vkDeviceWaitIdle(S.dev);
     dropAS(S.tlas); freeBuf(S.tlasBuf);
-    for (int i = 0; i < RT_NF; i++) { freeBuf(S.instBuf[i]); if (!makeBuf(S.instBuf[i], sizeof(VkAccelerationStructureInstanceKHR) * cap, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true)) return false; }
+    for (int i = 0; i < RT_NF; i++) { freeBuf(S.instBuf[i]); if (!makeBuf(S.instBuf[i], sizeof(VkAccelerationStructureInstanceKHR) * cap, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true, true)) return false; }
     VkAccelerationStructureGeometryKHR g = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR }; g.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
     g.geometry.instances = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR }; g.geometry.instances.arrayOfPointers = VK_FALSE;
     VkAccelerationStructureBuildGeometryInfoKHR bi = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR }; bi.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
@@ -436,10 +446,10 @@ static void onUpload(const void* key, const Vtx* v, int nv, const uint32_t* idx,
     auto it = S.blas.find(key);
     if (g_rtDynamic && it != S.blas.end() && it->second.dyn && it->second.as && it->second.dnv == (uint32_t)nv && it->second.dni == (uint32_t)ni) {   // 3.9.7 a body's new pose: refitted in trace(), nothing else touched
         Blas& b = it->second; b.pos.resize((size_t)nv * 3); for (int i = 0; i < nv; i++) { b.pos[i * 3] = v[i].px; b.pos[i * 3 + 1] = v[i].py; b.pos[i * 3 + 2] = v[i].pz; } b.refit = true; return; }
-    if (it != S.blas.end() && it->second.as) { vkDeviceWaitIdle(S.dev); freeBlas(it->second); }   // a track (re)load: rare, so a stall is fine (3.7.1 only if rays could use it: the grass's squares, made again as you move, never are)
+    if (it != S.blas.end() && it->second.as) { idle(); freeBlas(it->second); it->second.placed = false; }   // a track (re)load: rare, so a stall is fine (3.7.1 only if rays could use it: the grass's squares, made again as you move, never are)
     Blas& b = S.blas[key]; b.dyn = g_rtDynamic; b.dnv = (uint32_t)nv; b.dni = (uint32_t)ni; b.pos.resize((size_t)nv * 3);
     for (int i = 0; i < nv; i++) { b.pos[i * 3] = v[i].px; b.pos[i * 3 + 1] = v[i].py; b.pos[i * 3 + 2] = v[i].pz; }
-    b.idx.assign(idx, idx + ni); if (!g_rtDynamic) S.reset = true;   // (3.9.5 not for a body posed every frame: high went noisy, the user, its history thrown away each frame)
+    b.idx.assign(idx, idx + ni); b.placed = false;   // (6.9.8 the denoiser's history is kept: each streamed tower or tree had thrown all of it away, a flash of grain over every shadow. It lets go of a changed place by itself: positions, planes, the clamp)   // (3.9.5 not for a body posed every frame: high went noisy, the user, its history thrown away each frame)
     // 3.7 what each triangle looks like to a bounce ray: its colour (rgb8, and 255 in the top byte when it glows: the
     // lamps' and neon's material 6) and its face's normal (two 16-bit octahedral halves), in the mesh's own space
     b.mat.resize((size_t)(ni / 3) * 2);
@@ -458,7 +468,7 @@ static void onUpload(const void* key, const Vtx* v, int nv, const uint32_t* idx,
 }
 static void onFree(const void* key) {   // (3.7.3 a mesh uploaded again: its old triangles are no longer drawn anywhere)
     auto it = S.blas.find(key); if (it == S.blas.end()) return;
-    if (it->second.as) vkDeviceWaitIdle(S.dev); freeBlas(it->second); S.blas.erase(it); S.matDirty = true;
+    if (it->second.as) idle(); freeBlas(it->second); S.blas.erase(it);
 }
 static void onDraw(const void* key) {
     auto it = S.blas.find(key); if (it == S.blas.end()) return;
@@ -717,9 +727,10 @@ inline bool available() { return detail::S.ok; }
 inline const char* status() { return detail::S.ok ? detail::S.gpu : detail::S.why; }
 inline int autoPreset() { return detail::S.ok && detail::S.discrete ? 1 : 0; }   // Low on a discrete card (6650 XT is the floor); Off on integrated
 inline int preset() { return detail::S.ok ? detail::S.preset : 0; }
+inline int looks() { return detail::S.matBuilds; }
 inline int traceW() { return detail::S.ok && detail::S.preset > 0 ? detail::S.w : 0; }   // (5.0.2 the F3 overlay: the size it traces at)
 inline int traceH() { return detail::S.ok && detail::S.preset > 0 ? detail::S.h : 0; }
-inline void setPreset(int p) { if (detail::S.ok) { p = p < 0 ? 0 : p > 3 ? 3 : p; if (p != detail::S.preset) detail::S.reset = true; detail::S.preset = p; } }
+inline void setPreset(int p) { if (detail::S.ok) { p = p < 0 ? 0 : p > 3 ? 3 : p; if (p != detail::S.preset) detail::S.reset = detail::S.matDirty = true; detail::S.preset = p; } }
 inline bool active() { return detail::S.ok && detail::S.preset > 0; }
 inline void invalidate() { detail::S.reset = true; }
 inline int resets() { return detail::S.resets; }   // 3.9.7 (tests) frames traced with the history thrown away: a frame of noise each
@@ -728,10 +739,11 @@ inline void beginInstances() { if (!active()) return; detail::S.insts.clear(); g
 inline void endInstances() { g_rtRec = false; }
 inline void shutdown() { if (detail::S.ok) detail::stop(); }
 
+static float& SCALE = cv::f("rt_scale", 0.0f, 0.0f, 1.0f, "the size the rays are traced at, of the picture; 0: the preset's own (low a half, medium and high all of it)", cv::LOOK);   // (6.9.8 medium at 0.5: its lamps and contact shadows for about a quarter of its rays)
 inline bool beginGbuffer(int rw, int rh) {
     using namespace detail;
     if (!active()) return false;
-    float sc = PRESETS[S.preset].scale; int w = std::max(8, (int)lroundf(rw * sc)), h = std::max(8, (int)lroundf(rh * sc));
+    float sc = SCALE > 0.2f ? SCALE : PRESETS[S.preset].scale; int w = std::max(8, (int)lroundf(rw * sc)), h = std::max(8, (int)lroundf(rh * sc));
     if ((w != S.w || h != S.h) && !makeTargets(w, h)) { stop(); return false; }   // a failure here turns ray tracing off for the session
 #ifdef FCF_GFX_VK
     gfx::use(S.fbo, w, h); gfx::clear(true, true);   // (5.1 the renderer clears colours to 0, as below: no surface there)
@@ -792,16 +804,19 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     }
     // meshes seen for the first time: their BLAS goes into this command buffer (3.7.1 found first: their looks must be in the buffer below)
     std::vector<Blas*> fresh; VkDeviceSize scratchNeed = 0;
-    for (auto& in : S.insts) { Blas& b = S.blas[in.key]; if (!b.as && !b.idx.empty() && std::find(fresh.begin(), fresh.end(), &b) == fresh.end()) { fresh.push_back(&b); scratchNeed += buildBlas(c, b, 0, true); } }
-    if (!fresh.empty()) S.matDirty = true;
-    std::vector<Blas*> refits; for (auto& in : S.insts) { auto it = S.blas.find(in.key); if (it != S.blas.end() && it->second.refit && it->second.as && std::find(refits.begin(), refits.end(), &it->second) == refits.end()) { refits.push_back(&it->second); scratchNeed += refitBlas(VK_NULL_HANDLE, it->second, 0, fi, true); } }   // (3.9.7 bodies posed this frame)
+    for (auto& in : S.insts) { Blas& b = S.blas[in.key]; if (!b.as && !b.idx.empty() && b.seen != S.frame + 1) { b.seen = S.frame + 1; fresh.push_back(&b); scratchNeed += buildBlas(c, b, 0, true); } }
+    std::vector<Blas*> refits; for (auto& in : S.insts) { auto it = S.blas.find(in.key); if (it != S.blas.end() && it->second.refit && it->second.as && it->second.seen != S.frame + 1) { it->second.seen = S.frame + 1; refits.push_back(&it->second); scratchNeed += refitBlas(VK_NULL_HANDLE, it->second, 0, fi, true); } }   // (3.9.7 bodies posed this frame)
     // 3.7 new meshes: every traced mesh's triangles' looks into one buffer again (rare: a track loading), each at its offset
-    if (S.matDirty) {
+    // 6.9.8 a new mesh's go after the last one's, touching nothing a frame in flight reads; all of them again only when there is no room, or the
+    // preset has changed. (It had been all of them, and the card stopped, for every mesh streamed in: on Low too, which reads none)
+    if (looksUsed() && !S.matDirty) { size_t add = 0; for (Blas* b : fresh) add += b->mat.size(); if (S.mats.size < (S.matEnd + add + 4) * 4) S.matDirty = true;
+        else for (Blas* b : fresh) { b->matOff = (uint32_t)(S.matEnd / 2); if (!b->mat.empty()) memcpy((uint32_t*)S.mats.map + S.matEnd, b->mat.data(), b->mat.size() * 4); S.matEnd += b->mat.size(); b->placed = true; } }
+    if (S.matDirty && (looksUsed() || !S.mats.buf)) {
         vkDeviceWaitIdle(S.dev); size_t tot = 0; for (auto& kv : S.blas) { bool used = kv.second.as || std::find(fresh.begin(), fresh.end(), &kv.second) != fresh.end(); kv.second.matOff = (uint32_t)(tot / 2); if (used) tot += kv.second.mat.size(); }   // (3.7.1 only the traced ones)
         if (tot / 2 >= (1u << 24)) { fail("TOO MANY TRIANGLES FOR THE BOUNCE LIGHT"); stop(); return; }
-        if (S.mats.size < (tot + 4) * 4) { freeBuf(S.mats); if (!makeBuf(S.mats, (tot + 4) * 4 * 5 / 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true)) { stop(); return; } }
+        if (S.mats.size < (tot + 4) * 4) { freeBuf(S.mats); if (!makeBuf(S.mats, (tot + 4) * 4 * 3 / 2 + (1u << 20), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, true)) { stop(); return; } }
         for (auto& kv : S.blas) if (!kv.second.mat.empty() && (kv.second.as || std::find(fresh.begin(), fresh.end(), &kv.second) != fresh.end())) memcpy((uint32_t*)S.mats.map + (size_t)kv.second.matOff * 2, kv.second.mat.data(), kv.second.mat.size() * 4);
-        writeDescriptors(); S.matDirty = false;
+        writeDescriptors(); S.matDirty = false; S.matEnd = tot; S.matBuilds++;
     }
     { float* L = (float*)((char*)S.lights.map + (size_t)fi * RT_LBLOCK * 48); int nl = std::min(S.nLights, RT_MAXL); if (nl) memcpy(L, S.lightCPU.data(), (size_t)nl * 48); memcpy(L + RT_MAXL * 12, S.hide, sizeof S.hide); M4 iv = inverse(VP); memcpy(L + (RT_MAXL + 2) * 12, iv.m, 64); }   // (3.7 this frame's lights, in this frame's half)
     // this frame's instances (grow the buffers if there are more than ever before)
@@ -922,6 +937,9 @@ inline void trace(const M4& VP, V3 cam, V3 sun) {
     glActiveTexture(GL_TEXTURE0 + RT_UNIT_VIS); glBindTexture(GL_TEXTURE_2D, S.vis.tex); glActiveTexture(GL_TEXTURE0 + RT_UNIT_POS); glBindTexture(GL_TEXTURE_2D, S.gPos.tex);
     glActiveTexture(GL_TEXTURE0 + RT_UNIT_LIT); glBindTexture(GL_TEXTURE_2D, S.lit.tex);   // (3.7)
     glActiveTexture((GLenum)unit);
+#endif
+    #ifdef FCF_GFX_VK
+    for (Blas* b : fresh) freeBuf(b->in);   // (6.9.8 what it was built from: a second copy of the town, kept for nothing)
 #endif
     if (S.reset) S.resets++; S.prevVP = VP; S.reset = false; S.parity ^= 1; S.fi = (S.fi + 1) % RT_NF; S.frame++;
 }
