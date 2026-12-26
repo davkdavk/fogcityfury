@@ -20,7 +20,8 @@ static bool isKit(int k) { return k == D_HOLO || k == D_IRSCOPE || k == D_SUPP |
 static bool isGear(int k) { return k == D_ARMOUR || k == D_HELMET || k == D_BOOTS || k == D_PANTS; }
 static const char* dropName(int k) { return k == D_MED ? "MEDKIT  +50" : k == D_ARMOUR ? "FLAK JACKET" : k == D_HELMET ? "HELMET" : k == D_BOOTS ? "BOOTS" : k == D_PANTS ? "KEVLAR PANTS" : k == D_AMMO ? "AMMO" : k == D_HOLO ? "HOLOGRAPHIC SIGHT" : k == D_IRSCOPE ? "IR SCOPE" : k == D_SUPP ? "SUPPRESSOR" : k == D_GOGGLES ? "IR GOGGLES  [H]" : k == D_KEY ? "BUNKER KEY" : ""; }
 static V3 gearCol(int k) { return isKit(k) ? V3(2.8f, 0.9f, 2.4f) : k == D_HELMET ? V3(1.2f, 2.6f, 1.0f) : k == D_BOOTS ? V3(2.6f, 1.6f, 0.6f) : k == D_PANTS ? V3(1.0f, 1.8f, 2.6f) : V3(0.6f, 1.6f, 3); }   // (each piece's sparks and its mark on the map)   // (D_AMMO: 2.4, out in the town: a box of rounds for every gun you have)                                                          // pick-ups: a gun (its Gun number), a medkit, body armour
-struct Drop { V3 p; int kind; int idx = -1; float back = 0; int rar = 0; };   // rar: a gun's rarity (2.7, dropRar)   // idx: its number (online, on the server); back: seconds until it is there again (0: it is there)
+struct Tumble { V3 to; float t = -1; };   // 6.9.6 loot thrown out of a falling building: where to, how long since (crumble.h)
+struct Drop { V3 p; int kind; int idx = -1; float back = 0; int rar = 0; Tumble tum = {}; };   // rar: a gun's rarity (2.7, dropRar)   // idx: its number (online, on the server); back: seconds until it is there again (0: it is there)
 static std::vector<Drop> drops;
 static V3 shdSite; static float shdSiteS = 0, shdT = 0, shdRing = SH_RING0, shdRingTgt = SH_RING0, shdOverT = 0, footTurn = 0;
 static float sdSite = -1, shdPrepAt = -1; static int shdBack = 0;   // --sdsite U (tests): put the ring that far round the lap. Test metrics: when the countdown began, pick-ups that have come back

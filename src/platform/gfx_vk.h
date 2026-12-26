@@ -21,7 +21,7 @@ static bool gl4on = false;   // (as gfx_gl.h: tessellation, depth copies, the vo
 
 namespace gfx {
 namespace vk {
-static const int NFRAMES = 3, NUNITS = 17;   // (5.5.1 17: unit 16 the walls' photographs, walltex.h)
+static const int NFRAMES = 3, NUNITS = 18;   // (5.5.1 17: unit 16 the walls' photographs, walltex.h)
 enum Kind : uint8_t { K_2D, K_CUBE, K_ARRAY, K_RB };
 struct Img {
     VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE;   // view: for sampling (every level and layer)
@@ -202,9 +202,9 @@ static void barrierMem() {
 // ---- images ----
 static VkFormat vkFmt(Fmt f) {
     switch (f) { case R8: return VK_FORMAT_R8_UNORM; case R16F: return VK_FORMAT_R16_SFLOAT; case RGB8: case RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
-    case RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT; default: return depthFmt; }
+    case RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT; case RGBA32F: return VK_FORMAT_R32G32B32A32_SFLOAT; default: return depthFmt; }
 }
-static int bpp(Fmt f) { return f == R8 ? 1 : f == R16F ? 2 : f == RGBA16F ? 8 : 4; }
+static int bpp(Fmt f) { return f == R8 ? 1 : f == R16F ? 2 : f == RGBA16F ? 8 : f == RGBA32F ? 16 : 4; }
 static uint16_t half(float v) {
     uint32_t x; memcpy(&x, &v, 4); uint32_t s = (x >> 16) & 0x8000; int e = (int)((x >> 23) & 0xff) - 127 + 15; uint32_t m = x & 0x7fffff;
     if (((x >> 23) & 0xff) == 0xff) return (uint16_t)(s | 0x7c00 | (m ? 0x200 : 0));
@@ -312,6 +312,7 @@ static int makeProgObj(const char* what, const char* const* parts, int n) {
     for (int i = 0; i < d->nSmp; i++) {
         p.smp[d->smp[i].name] = i;
         if (!strcmp(d->smp[i].name, "uFacade")) p.unit[i] = 10;   // (as gfx_gl.h's makeProg: these two have units of their own from the start)
+        if (!strcmp(d->smp[i].name, "uPose")) p.unit[i] = 17;   // (6.9.6)
         if (!strcmp(d->smp[i].name, "uSim")) p.unit[i] = 15;
         if (!strcmp(d->smp[i].name, "uWallPhoto")) p.unit[i] = 16;   // (5.5.1)
     }

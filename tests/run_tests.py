@@ -3973,13 +3973,25 @@ def buildings_come_down_in_pieces_and_to_your_rockets():
     e = {"FCF_DEBRIS": "1", "FCF_FALL": "1"}; g = ("--mode", 1)
     def go(n, secs): return _roam(0, seconds=secs, env=dict(e, FCF_ROCKETS=str(n)))[0]
     a = go(3, 4); check(a["fallen"] == 0 and a["crumble"][0] == 0, "three rockets: it stands", (a["fallen"], a["crumble"]))
-    b = go(6, 14); check(b["fallen"] == 1 and b["crumble"][0] == 1 and 120 <= b["crumble"][1] <= 330, "the fourth brings it down, in pieces", (b["fallen"], b["crumble"]))
+    w = go(4, 4.5); check(w["fallen"] == 0 and w["doomed"] == [1, 1], "6.9.6 the last one hit: a warning first (the user: \"Players need to be warned that collapse is imminent\")", w["doomed"]); b = go(6, 18); check(b["fallen"] == 1 and b["crumble"][0] == 1 and 120 <= b["crumble"][1] <= 460, "the fourth brings it down, in pieces", (b["fallen"], b["crumble"]))
     check(0.5 < b["crumble"][2] < 16 and b["crumble"][3] > -3, "a heap on the ground, nothing under it", b["crumble"])
     # 6.9.4 (the user: "buildings falling grind everything to a halt and it looks bad as its square pieces"): cracked into cells, worked out on a
     # thread and played back; its points streamed once a frame, never a new mesh; none of it in the everyday physics
     c = open(os.path.join(ROOT, "src", "game", "crumble.h")).read(); v = open(os.path.join(ROOT, "src", "platform", "gfx_vk.h")).read()
-    check("SDL_CreateThread(worker" in c and "gfx::meshStream(" in c and "crack(w, h, cells, r)" in c and "rigid::box(" not in c, "cracked, off the main thread, streamed")
+    check("SDL_CreateThread(worker" in c and "uPoseOn" in c and "crack(w, h, cells, r)" in c and "rigid::box(" not in c, "cracked, off the main thread, streamed")
     check("static void meshStream(" in v and "data(b, v, (size_t)nv * 48, true)" in v, "from the ring in Vulkan"); check(b["bits"][1] <= 5, "nothing of it left in the physics", b["bits"])
+
+
+@test
+def what_is_in_a_building_falls_with_it():
+    """6.9.6 (the user: "boxes and barrels need to fall with the buildikng as well", "Can we efficiently bring down the building without switching
+    to the curtains etc"): the crates and drums of a building, its doors and lifts, and in a battle royale its loot, are not left in the air; and it
+    is the building's own mesh that breaks, sent once, moved by a small table."""
+    e = {"FCF_DEBRIS": "1", "FCF_FALL": "1.5", "FCF_FALLFULL": "1"}
+    d = _roam(0, seconds=14, env=e)[0]; q = d["fellStuff"]; check(d["fallen"] == 1 and q[0] >= 10, "a stocked building is down", q); check(q[4] >= 3, "some of it out in the street", q[4]); check(q[2] == 0, "no door left standing", q[2]); check(d["crumble"][1] >= 200, "in pieces", d["crumble"])
+    q = _roam(0, seconds=14, env=dict(e, FCF_DEBRIS=""))[0]["fellStuff"]; check(q[0] >= 10 and q[1] == 0, "with no pieces to fall among they fall all the same", q)
+    c = open(os.path.join(ROOT, "src/game/crumble.h")).read(); h = open(os.path.join(ROOT, "src/game/collapse.h")).read()
+    check("S.all.upload(o.m)" in c and "gfx::RGBA32F, PW, 2" in c and "meshStream" not in c, "the pieces sent once, then only where they are"); check("crumbleOn(k) && !crumbleDrawn(k)" in h, "the building stands till its pieces take its place")
 
 
 @test

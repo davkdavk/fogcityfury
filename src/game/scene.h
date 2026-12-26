@@ -405,7 +405,7 @@ static void drawFacade(V3 p, float R) {
 // you are well past. So a town can have two hundred, and costs what a handful do
 namespace tws {
 static const int SLOTS = World::LITE ? 4 : 36; static float IN = 0, OUT = 0; static void reach() { const float k = World::LITE ? 1.0f : clampf(drawK(), 0.5f, 2.0f); IN = (World::LITE ? 45.0f : 170.0f) * k; OUT = (World::LITE ? 65.0f : 215.0f) * k; }   // (6.5 the user: "building internals are popping too": 95 and 125 m, twenty of them, till then)
-struct Near { int id = -1, ep = 0; MB glassMb; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 1.6f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
+struct Near { int id = -1, ep = 0; std::shared_ptr<const MB> src; MB glassMb; Mesh solid, glass; float k = 1; bool leaving = false; }; static const float FADE = 1.6f;   // 6.2 (the user: "there is noticable pop in when decsceding to the buildings") k: how far its shell has faded off it, 0 to 1 over FADE seconds; leaving: the shell coming back over it, and then it goes
 static Near near_[36]; static float stepT = -9; static Mesh shells; static std::vector<gfx::Range> range; static std::vector<int> order; static std::vector<Mesh> shell;   // (shells: every shell in one mesh, by place, range k its part of it: many drawn in a call. shell: each on its own, for the ray tracer only)
  static std::vector<int8_t> slot; static int gen = -1, made = 0, drawnNear = 0, drawnShell = 0, trisNear = 0, trisShell = 0, runs = 0; static float msWorst = 0; static bool fresh = true;
 static float dist(const World::Tower& t, V3 p) { const V3 c = t.O - t.n * (t.D * 0.5f); return std::max(0.0f, flatDist(c, p) - std::max(t.A, t.D * 0.5f)); }
@@ -429,23 +429,30 @@ static void step(V3 cam) {   // once a frame, before anything is drawn
     const bool first = fresh || budget > 1;
     for (auto& w : want) { if (slot[w.second] >= 0) { near_[slot[w.second]].leaving = false; continue; } if (budget <= 0) continue; int at = -1, far = -1, going = 0; float fd = w.first + 10; for (int i = 0; i < SLOTS; i++) { if (near_[i].id < 0) { at = i; break; } if (near_[i].leaving) { going++; continue; } const float d = dist(W.twrs[near_[i].id], cam); if (d > fd) { fd = d; far = i; } }
         if (at < 0) { if (far >= 0 && going < 4) near_[far].leaving = true; continue; }   // (a free one; else the furthest, if it is further than this, starts to go)
-        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); World::towerOutside(W.twrs[w.second], o); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glassMb = o.glass; n.ep = panes::epoch[w.second]; panes::dress(w.second, o.glass); n.glass.upload(o.glass); n.id = w.second; n.k = first ? 1.0f : 0.0f; n.leaving = false; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
+        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); World::towerOutside(W.twrs[w.second], o); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.src = std::make_shared<const MB>(std::move(m)); n.glassMb = o.glass; n.ep = panes::epoch[w.second]; panes::dress(w.second, o.glass); n.glass.upload(o.glass); n.id = w.second; n.k = first ? 1.0f : 0.0f; n.leaving = false; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
 }
+// 6.9.6 a tower that is down is not drawn at all (it had been, flattened: its triangles for nothing, and what overhung the pavement left in the air)
+static bool down(int k) { const World::Tower& t = W.twrs[k]; const V3 c = t.O - t.n * (t.D * 0.5f); for (int i = 0; i < fall::n; i++) { const World::Lot& l = W.lots[fall::f[i].lot]; if (fabsf(c.x - l.x) < 0.5f && fabsf(c.z - l.z) < 0.5f) return !(crumbleOn(i) && !crumbleDrawn(i)); } return false; }
 // what: 1 the solid parts, 2 the glass. From p, no further than R; look: a frustum's planes would be better, a cone behind you does (cos of its half angle, 0: all round)
 static void draw(int what, V3 p, float R, const M4* VP = nullptr) {
     if (g_noGL || W.twrs.empty() || gen != W.gen) return; if (what == 1) { drawnNear = drawnShell = trisNear = 0; } static std::vector<gfx::Range> run; run.clear();
-    for (int k : order) { const World::Tower& t = W.twrs[k]; const float d = dist(t, p); if (d > R) continue; const int s = slot[k]; if (what == 2 && s < 0) continue;
+    for (int k : order) { const World::Tower& t = W.twrs[k]; const float d = dist(t, p); if (d > R || (fall::n && down(k))) continue; const int s = slot[k]; if (what == 2 && s < 0) continue;
         if (VP && d > 2) {   // out of the picture: every corner of its box to one side
             const float r = std::max(t.A, t.D * 0.5f) * 1.45f; const V3 c = t.O - t.n * (t.D * 0.5f); int l = 0, rr = 0, bk = 0, up = 0; for (int q = 0; q < 8; q++) { const V3 v(c.x + (q & 1 ? r : -r), q & 2 ? t.fy + t.N * World::TW_F + 4 : t.lo - 2, c.z + (q & 4 ? r : -r)); const float* m = VP->m; const float x = m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12], y = m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13], w = m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15]; l += x < -w; rr += x > w; bk += w < 0; up += y < -w; } if (l == 8 || rr == 8 || bk == 8 || up == 8) continue; }
         if (what == 2) near_[s].glass.draw(); else if (s >= 0) { near_[s].solid.draw(); drawnNear++; trisNear += near_[s].solid.n / 3; } else { drawnShell++; if (g_rtRec && g_rtDraw && k < (int)shell.size() && shell[k].rtKey) g_rtDraw((const void*)(uintptr_t)shell[k].rtKey);
             if (!run.empty() && run.back().first + run.back().count == range[k].first) run.back().count += range[k].count; else run.push_back(range[k]); } }
     if (!run.empty()) { gfx::drawMeshRanges(shells.buf, run.data(), (int)run.size()); runs = (int)run.size(); }
-    if (what == 1 && panes::holesM.n && panes::holeAt.size() == slot.size()) for (int k : order) if (slot[k] < 0 && dist(W.twrs[k], p) <= R) panes::drawHole(k);   // (6.2 the broken windows of those far off)
+    if (what == 1 && panes::holesM.n && panes::holeAt.size() == slot.size()) for (int k : order) if (slot[k] < 0 && dist(W.twrs[k], p) <= R && !(fall::n && down(k))) panes::drawHole(k);   // (6.2 the broken windows of those far off)
 }
 static void glass(V3 p, const M4* VP) { if (getenv("FCF_NOGLASS")) return; gfx::blend(gfx::B_ALPHA); gfx::depthWrite(false); draw(2, p, 400, VP);
-    if (pWorld.has("uFade")) for (Near& n : near_) if (n.id >= 0 && n.k < 1 && n.id < (int)range.size()) { pWorld.f1("uFade", n.k * n.k * (3 - 2 * n.k)); gfx::depthWrite(true); gfx::drawMeshRanges(shells.buf, &range[n.id], 1); pWorld.f1("uFade", 0); }   // (6.2 the shell over the real one, fading)
+    if (pWorld.has("uFade")) for (Near& n : near_) if (n.id >= 0 && n.k < 1 && n.id < (int)range.size() && !(fall::n && down(n.id))) { pWorld.f1("uFade", n.k * n.k * (3 - 2 * n.k)); gfx::depthWrite(true); gfx::drawMeshRanges(shells.buf, &range[n.id], 1); pWorld.f1("uFade", 0); }   // (6.2 the shell over the real one, fading)
     gfx::depthWrite(true); gfx::blend(gfx::B_OFF); }
 }   // namespace tws
+// 6.9.6 a tower's own mesh and glass, as drawn, for crumble.h to break up (far off, its shell). None: a building without rooms
+static void crumble::towerParts(int lot, std::shared_ptr<const MB>& solid, std::shared_ptr<const MB>& glass) {
+    const World::Lot& l = W.lots[lot]; for (int k = 0; k < (int)W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; const V3 c = t.O - t.n * (t.D * 0.5f); if (fabsf(c.x - l.x) > 0.5f || fabsf(c.z - l.z) > 0.5f) continue; const int s = k < (int)tws::slot.size() ? tws::slot[k] : -1;
+        if (getenv("FCF_TIMES")) fprintf(stderr, "TIME parts tower %d slot %d src %d gen %d/%d\n", k, s, s >= 0 && tws::near_[s].src, tws::gen, W.gen); if (s >= 0 && tws::near_[s].src) { solid = tws::near_[s].src; auto g = std::make_shared<MB>(tws::near_[s].glassMb); panes::dress(k, *g); glass = g; return; }
+        World::BOut o; W.towerMake(t, o, g_noGL ? World::TW_NEAR : World::TW_FAR, k); World::towerOutside(t, o); auto m = std::make_shared<MB>(); tws::put(*m, o.mb); tws::put(*m, o.shop); tws::put(*m, o.fac); solid = m; if (!o.glass.idx.empty()) glass = std::make_shared<MB>(o.glass); return; } }
 // 6.2 tests (FCF_GLASSTEST=N, no picture): tower N streamed in, dropped (you 900 m off, for it) from 4 to 5 s, and in again
 static int glassTest[7] = {};
 static void stepGlassTest() {
@@ -823,7 +830,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #ifdef FCF_XENOS_LEAN
         { Prog& fw = W.def->night > 0.5f ? pWallN : pWall; Prog& fm = W.def->night > 0.5f ? pMiscN : pMisc; setCommon(fw, VP, cam, hdr); setCommon(fm, VP, cam, hdr); fall::draw(fw, fm); }
 #else
-        setCommon(pWorld, VP, cam, hdr); fall::draw(pWorld, pWorld);
+        setCommon(pWorld, VP, cam, hdr); fall::draw(pWorld, pWorld); crumble::glass(pWorld);
 #endif
     }
     if ((DRAW_MASK & DM_EFFECTS) && mainPass && !pit && !marks.empty()) {   // skid marks

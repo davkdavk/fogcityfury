@@ -2,6 +2,17 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.9.5
+
+- **Flowers no longer pop up in front of you.** They were only drawn within 24 m. Now they reach across the field, thinning out with
+  distance, and each one grows in as you come instead of appearing.
+- **Grass reaches 440 m**, up from 118. Blades and ferns grow in too. Doors, lifts, crates and loot are drawn from further off.
+- **Draw distance slider** in Options > Video. 100% is everything, and it starts there. It moves grass, flowers, trees, the rooms inside buildings and small things
+  together. Turn it down on a slow machine: 50% costs about what 6.9.4 did. In the console it is `opt_draw`.
+- **The camera no longer flattens the grass.** Low behind you, it left a hollow that followed it about. Now the grass stands, and only
+  the blades right at the lens go thin.
+- **Online:** 6.9.5 plays with 6.5 to 6.9.4.
+
 ## What's new in 6.9.4
 
 - **The gauntlet's lift carries you again, every time.** If you stood where it lands, it touched you and went back up, over and over. Now

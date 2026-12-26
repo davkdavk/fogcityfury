@@ -7,7 +7,7 @@
 // rubble is left on the lot, and the building's collision boxes shrink to the rubble. All from the event's time and
 // the lot, so the same in every game.
 #pragma once
-static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static bool crumbleOn(int k); static void crumbleDraw(int k, Prog& p); static void clearCells(V3 p, float r);   // (6.9 crumble.h: in pieces, on a PC)
+static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static bool crumbleOn(int k); static void crumbleDraw(int k, Prog& p); static void clearCells(V3 p, float r); static void fellStuff(int lot, bool pieces);   // (6.9 crumble.h: in pieces, on a PC)
 namespace fall {
 
 static const int MAXFALL = 4;   // (the shaders take four)
@@ -17,6 +17,7 @@ static Fall f[MAXFALL]; static int n = 0;
 static Mesh block[MAXFALL], rubble[MAXFALL];
 static std::vector<std::pair<int, int>> keepHull; static int hits[2048]; static int rocketsIn = 0;   // (6.9 which boxes had rooms; rockets each building has taken)
 static std::vector<std::pair<int, float>> keepTop;   // collision boxes cut down, and their old tops (put back at a race start)
+static float now = 0;   // 6.9.6 its own clock (tumbleStep): the race's stands still in a battle royale, where no rubble was ever drawn, and hardly any dust
 static int fallenTotal = 0;                          // test metric
 
 // a point in a lot's own frame (3.6.10.71 lots turn with their buildings): x along its front, z away from the road
@@ -32,18 +33,25 @@ static int lotAt(V3 at) {
     return best;
 }
 static bool fallen(int lot) { for (int k = 0; k < n; k++) if (f[k].lot == lot) return true; return false; }
-static int spare() { return MAXFALL - n; }   // (2.9.9.15 collapses still to come this race)
+// 6.9.6 what was in or on a building that is down: is this point (its height too) in that lot, or in any
+static bool over(int lot, V3 p, float pad = 0.6f) { if (lot < 0 || lot >= (int)W.lots.size()) return false; const World::Lot& l = W.lots[lot]; float x, z; inLot(l, p.x, p.z, x, z); return fabsf(x) < l.hx + pad && fabsf(z) < l.hz + pad && p.y > l.gy - 3 && p.y < l.top + 4; }
+static bool gone(V3 p) { for (int k = 0; k < n; k++) if (over(f[k].lot, p)) return true; return false; }
+// 6.9.6 (the user: "Players need to be warned that collapse is imminent") hit for the last time, it stands a few seconds yet, and says so (crumble.h doomStep)
+struct Doomed { int lot; float t; int by; float puff = 0; int said = -1; }; static std::vector<Doomed> doomed; static int warned = 0;
+static float& WARN = cv::f("collapse_warning", 4.0f, 0, 20, "seconds a building groans and shakes before it comes down to rockets");
+static bool going(int lot) { for (const Doomed& d : doomed) if (d.lot == lot) return true; return false; }
+static int spare() { return MAXFALL - n - (int)doomed.size(); }   // (2.9.9.15 collapses still to come this race)
 
 static void reset() {
     for (auto& kt : keepTop) if (kt.first < (int)W.boxes.size()) W.boxes[kt.first].top = kt.second;
     for (auto& kh : keepHull) if (kh.first < (int)W.hullAt.size()) W.hullAt[kh.first] = kh.second; keepHull.clear(); memset(hits, 0, sizeof hits); rocketsIn = 0;
-    keepTop.clear(); n = 0; fallenTotal = 0;
+    keepTop.clear(); n = 0; fallenTotal = 0; doomed.clear(); warned = 0;
 }
 static float rubbleH(const World::Lot& l) { return std::min(5.0f, 1.5f + (l.top - l.gy) * 0.08f); }
 
 static bool collapse(V3 at) {
     int li = lotAt(at); if (li < 0 || fallen(li) || n >= MAXFALL) return false;
-    const World::Lot& l = W.lots[li]; Fall& c = f[n]; c.lot = li; c.t0 = raceT; c.lastDust = -1; fallenTotal++;
+    const World::Lot& l = W.lots[li]; Fall& c = f[n]; c.lot = li; c.t0 = now; c.lastDust = -1; fallenTotal++;
     if (getenv("FCF_TRACE")) fprintf(stderr, "collapse: lot %d (%.0f %.0f, %.0f m) at raceT %.2f\n", li, l.x, l.z, l.top - l.gy, raceT);
     float h = l.top - l.gy, rh = rubbleH(l);
     MB r; if (!g_noGL || getenv("FCF_DEBRIS")) {
@@ -65,7 +73,7 @@ static bool collapse(V3 at) {
         Box& b = W.boxes[i]; float bx, bz; inLot(l, b.cx, b.cz, bx, bz); if (fabsf(bx) > l.hx + 0.5f || fabsf(bz) > l.hz + 0.5f || b.top <= l.gy + rh) continue;
         keepTop.push_back({ i, b.top }); b.top = l.gy + rh; if (i < (int)W.hullAt.size() && W.hullAt[i] >= 0) { keepHull.push_back({ i, W.hullAt[i] }); W.hullAt[i] = -1; }   // (6.9 and its rooms with it: they were still there to walk in)
     }
-    clearCells(V3(l.x, l.gy, l.z), 0); const bool bits = crumbleStart(me0, r);
+    clearCells(V3(l.x, l.gy, l.z), 0); const bool bits = crumbleStart(me0, r); fellStuff(li, bits);   // (6.9.6 and what was in it)
     blast(V3(l.x, l.gy + h * 0.3f, l.z), V3(), nearK(V3(l.x, l.gy, l.z)) * 1.2f); shake = std::max(shake, 0.6f * nearK(V3(l.x, l.gy, l.z)));
     tone(55, 2.8f, 0.9f * nearK(V3(l.x, l.gy, l.z)), 0, -25);   // a long low rumble
     for (int k = 0; k < 14 && !bits; k++) {   // slabs thrown out from the base
@@ -78,17 +86,17 @@ static bool collapse(V3 at) {
 
 // 6.9 (the user: "several rockets need to bring down buildings") yours too: each rocket into a building counts, the last brings it down
 static int& TO_FELL = cv::i("rockets_to_fell", 4, 0, 50, "rockets a building takes before it comes down (0: it never does)");
-static bool struck(V3 p) {   // true: down it came
+static bool struck(V3 p, int by) {   // true: that was the last it could take
     if (TO_FELL <= 0 || W.space || q2Deep(p)) return false; int best = -1; float bd = 1.8f; for (int i = 0; i < (int)W.lots.size() && i < 2048; i++) { const World::Lot& l = W.lots[i]; if (fabsf(p.x - l.x) > 60 || fabsf(p.z - l.z) > 60 || p.y > l.top + 2) continue; float ax, az; inLot(l, p.x, p.z, ax, az); const float ox = std::max(fabsf(ax) - l.hx, 0.0f), oz = std::max(fabsf(az) - l.hz, 0.0f), d = sqrtf(ox * ox + oz * oz); if (d < bd) { bd = d; best = i; } }
-    if (best < 0 || fallen(best) || W.lots[best].top - W.lots[best].gy < 5) return false; rocketsIn++; if (++hits[best] < TO_FELL) { if (hits[best] == TO_FELL - 1) say("ONE MORE WILL BRING IT DOWN", SAY_GOOD, 1.8f); return false; }
-    if (spare() <= 0) return false; return collapse(V3(W.lots[best].x, 0, W.lots[best].z));
+    if (best < 0 || fallen(best) || going(best) || W.lots[best].top - W.lots[best].gy < 5) return false; rocketsIn++; if (spare() <= 0) return false;   /* (6.9.6 as many are down as can be: it had still said one more would do it) */ if (++hits[best] < TO_FELL) { if (hits[best] == TO_FELL - 1) say("ONE MORE WILL BRING IT DOWN", SAY_GOOD, 1.8f); return false; }
+    doomed.push_back({ best, WARN, by }); warned++; return true;
 }
 // the sinking: how far down the block has gone, and how far it leans, t seconds in
 static float sunk(float t) { float u = clampf(t / SINK, 0, 1); return u * u * (1.4f - 0.4f * u); }
 static void step(float dt) {
     (void)dt;
     for (int k = 0; k < n; k++) {
-        Fall& c = f[k]; const World::Lot& l = W.lots[c.lot]; float t = raceT - c.t0; if (t > DUST || g_noGL) continue;
+        Fall& c = f[k]; const World::Lot& l = W.lots[c.lot]; float t = now - c.t0; if (t > DUST || g_noGL) continue;
 #ifdef FCF_GFX_XSDK
         // 2.9.8.4 the 360: a tenth of the puffs, a little bigger. The PC's ~900 big see-through puffs a building (one
         // every 0.06 s, twelve at a time) piled up on screen and choked the console's fill rate and CPU.
@@ -113,7 +121,7 @@ static void setHide(Prog& p) {
     p.f1("uHideN", (float)n); float gy[4] = { 0, 0, 0, 0 }, an[4] = { 0, 0, 0, 0 };
     static const char* NM[4] = { "uHide0", "uHide1", "uHide2", "uHide3" };
     for (int k = 0; k < MAXFALL; k++) {
-        if (k < n) { const World::Lot& l = W.lots[f[k].lot]; p.v4(NM[k], l.x, l.z, l.hx + 1.0f, l.hz + 2.5f); gy[k] = l.gy; an[k] = l.ang; }   // (3.6.10.71 1 m to the sides, where the next one stands 2 m off; 2.5 m front and back for steps and porches)
+        if (k < n && !(crumbleOn(k) && !crumbleDrawn(k))) { const World::Lot& l = W.lots[f[k].lot]; p.v4(NM[k], l.x, l.z, l.hx + 1.0f, l.hz + 2.5f); gy[k] = l.gy; an[k] = l.ang; }   // (3.6.10.71 1 m to the sides, where the next one stands 2 m off; 2.5 m front and back for steps and porches)
         else p.v4(NM[k], 0, 0, 0, 0);
     }
     p.v4("uHideY", gy[0], gy[1], gy[2], gy[3]);
@@ -122,7 +130,7 @@ static void setHide(Prog& p) {
 // 3.7.1 the same for the ray tracer (rt.h setHide): 6 x 4 floats (the four boxes, their grounds, their turns); how many
 static int hideFloats(float* o) {
     for (int i = 0; i < 24; i++) o[i] = 0;
-    for (int k = 0; k < MAXFALL && k < n && k < 4; k++) { const World::Lot& l = W.lots[f[k].lot]; o[k * 4] = l.x; o[k * 4 + 1] = l.z; o[k * 4 + 2] = l.hx + 1.0f; o[k * 4 + 3] = l.hz + 2.5f; o[16 + k] = l.gy; o[20 + k] = l.ang; }
+    for (int k = 0; k < MAXFALL && k < n && k < 4; k++) { if (crumbleOn(k) && !crumbleDrawn(k)) continue; const World::Lot& l = W.lots[f[k].lot]; o[k * 4] = l.x; o[k * 4 + 1] = l.z; o[k * 4 + 2] = l.hx + 1.0f; o[k * 4 + 3] = l.hz + 2.5f; o[16 + k] = l.gy; o[20 + k] = l.ang; }
     return std::min(n, 4);
 }
 // the sinking blocks and the rubble, drawn with the world's programs (blocks are wall material, rubble plain)
@@ -130,13 +138,13 @@ static void draw(Prog& walls, Prog& plain) {
     if (!n) return;
     walls.use(); walls.f1("uHideN", 0);   // (they stand on the hidden lots themselves)
     for (int k = 0; k < n; k++) {
-        const World::Lot& l = W.lots[f[k].lot]; float t = raceT - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls); continue; } if (crumbleOn(k)) t = 0;   // (6.9.4 being cracked: it stands a moment yet)
+        const World::Lot& l = W.lots[f[k].lot]; float t = now - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls); continue; } if (crumbleOn(k)) continue;   // (being cracked: the building itself still stands. 6.9.6 (the user: "bring down the building without switching to the curtains etc"): a plain one had been put in its place)
         if (t > SINK + 0.2f) continue;
         float down = (l.top - l.gy + 2.5f) * sunk(t), lean = 0.06f * sinf(f[k].lot * 1.7f) * sunk(t);
         walls.m4("uModel", mul(translate(V3(l.x, l.gy - down, l.z)), mul(rotZ(lean), translate(V3(-l.x, -l.gy, -l.z))))); block[k].draw();
     }
     walls.m4("uModel", ident()); setHide(walls); plain.use(); plain.f1("uHideN", 0);
-    for (int k = 0; k < n; k++) { float t = raceT - f[k].t0; if (t > (crumbleOn(k) ? 1.4f : 0.6f)) { plain.m4("uModel", ident()); rubble[k].draw(); } }
+    for (int k = 0; k < n; k++) { float t = now - f[k].t0; if (t > (crumbleOn(k) ? 1.4f : 0.6f)) { plain.m4("uModel", ident()); rubble[k].draw(); } }
     plain.m4("uModel", ident()); setHide(plain);
 }
 }  // namespace fall

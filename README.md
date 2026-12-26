@@ -88,16 +88,17 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.5
+## What's new in 6.9.6
 
-- **Flowers no longer pop up in front of you.** They were only drawn within 24 m. Now they reach across the field, thinning out with
-  distance, and each one grows in as you come instead of appearing.
-- **Grass reaches 440 m**, up from 118. Blades and ferns grow in too. Doors, lifts, crates and loot are drawn from further off.
-- **Draw distance slider** in Options > Video. 100% is everything, and it starts there. It moves grass, flowers, trees, the rooms inside buildings and small things
-  together. Turn it down on a slow machine: 50% costs about what 6.9.4 did. In the console it is `opt_draw`.
-- **The camera no longer flattens the grass.** Low behind you, it left a hollow that followed it about. Now the grass stands, and only
-  the blades right at the lens go thin.
-- **Online:** 6.9.5 plays with 6.5 to 6.9.4.
+- **A falling building is the building itself.** Its own walls, windows, lit rooms, floors and stairs crack and come down. It used to be
+  swapped for a plain block with painted windows and curtains first.
+- **What is inside falls too.** Boxes, barrels and bins tumble down with it. In the battle royale, its loot crates and guns land in the
+  street. Doors, lifts and switches no longer hang in the air.
+- **You are warned.** After the last rocket a building groans, shakes, sheds dust and sounds an alarm for four seconds. Near it, the
+  screen says "WARNING! BUILDING UNSTABLE!"
+- **Cheaper to watch.** The pieces go to the graphics card once and it moves them from there.
+- **Dust and rubble in the battle royale.** A building there came down with hardly any dust and left no mound.
+- **Online:** 6.9.6 plays with 6.5 to 6.9.5. Rockets still bring buildings down only offline.
 
 ## For developers and AI models
 
