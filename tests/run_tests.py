@@ -3862,6 +3862,7 @@ def draw_distance_and_no_pop_in():
     nearer, and nothing in the field has a hard edge: each blade, flower and fern grows. (--render: what is drawn at three settings.)"""
     sh = open(os.path.join(ROOT, "src/base/shaders.h")).read(); m = sh[sh.index("VS_MEADOW = "):sh.index("VS_TREE = ")]
     check("step(1.0 - inn" not in m and "smoothstep(17.0, 24.0, d)" not in m, "nothing in the meadow comes all at once, and no edge for the flowers at 24 m")
+    sc = [l for l in m.splitlines() if "sc *=" in l or "float sc =" in l]; check(len(sc) >= 2 and not any("length(vec3" in l for l in sc) and "*lens*" in m, "the camera never lowers the grass: a blade at the lens only thins", len(sc))
     for f, n in (("game/meadow.h", 1), ("game/scene.h", 5), ("game/interior_play.h", 3), ("actors/physobj.h", 1), ("game/br.h", 1)):
         t = open(os.path.join(ROOT, "src", f)).read(); check(t.count("drawFar(") + t.count("drawK()") >= n, f + " goes by the slider")
     if RENDER:

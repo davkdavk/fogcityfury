@@ -281,7 +281,7 @@ void main(){
   vec2 rp = uTile.xy + aP.xy*uTile.z; float d = length(rp - uCamPos.xz), t = aP.z; vec4 g = textureLod(uMow, rp/uTile.w, 0.0);   // (uTile.w: 256 m the map near you, 1024 the coarse one past it)
   float there = smoothstep(0.03, 0.10, g.r), tall = g.r*uTall.x, inn = smoothstep(uGrassFade.x, uGrassFade.y, d), out_ = 1.0 - smoothstep(uGrassFade.z, uGrassFade.w, d);
   float sc = there*clamp((inn*1.15 - 1.0 + aC.x)/0.15, 0.0, 1.0)*clamp((out_*1.15 - aC.x)/0.15, 0.0, 1.0);   // (one distance's blades go one by one as the next's come, each growing or sinking: nothing is seen to change)
-  float y0 = hAt(rp); sc *= smoothstep(0.45, 1.5, length(vec3(rp.x, y0 + 0.4*tall, rp.y) - uCamPos));   // (none in the lens)
+  float y0 = hAt(rp);
   float kind = aM; if(kind > 0.5) sc *= step(aC.z, kind > 1.5 ? g.b*0.8*smoothstep(0.3, 0.6, tall) : g.b)*smoothstep(0.0, 0.25, 1.26/(1.0 + d*d/2200.0) - aC.y);   // (6.9.5 fewer the further off, each growing as you come, and bigger below: a field of them has no edge)
   float H = tall*(0.55 + 0.75*aC.y*(0.6 + 0.4*aN.z))*sc; if(kind > 0.5) H = tall*(kind > 1.5 ? 1.35 : 1.02 + 0.15*aN.z)*sc;
   // the wind: slow swells across the field, seen as light running over it; each blade shivers in them
@@ -291,15 +291,15 @@ void main(){
   if(kind > 0.5) bend *= 0.55; float L = length(bend); float up = mix(sqrt(max(1.0 - min(L*L*0.62, 0.92), 0.02)), 0.16, lie);
   vec3 root = vec3(rp.x, y0 - 0.03, rp.y), p = root + vec3(bend.x, 0.0, bend.y)*(H*t*t) + vec3(0.0, H*t*mix(1.0, up, t), 0.0);
   vec2 toC = normalize(uCamPos.xz - rp + vec2(1e-4)), side = normalize(vec2(dir.y, -dir.x)*sign(dir.y*toC.y + dir.x*toC.x + 1e-5) + vec2(toC.y, -toC.x)*0.9);   // (turned a little to face you: no blade is seen edge on)
-  float w = uBlade.x*(kind > 0.5 ? 0.55 : 0.7 + 0.6*aN.z)*sqrt(clamp(H/0.45, 0.15, 1.6))*(1.0 - 0.35*t); p.xz += side*aN.x*w*step(0.0001, sc);
+  float w = uBlade.x*(kind > 0.5 ? 0.55 : 0.7 + 0.6*aN.z)*sqrt(clamp(H/0.45, 0.15, 1.6))*(1.0 - 0.35*t); float lens = smoothstep(0.15, 2.6, length(p - uCamPos)); p.xz += side*aN.x*w*lens*step(0.0001, sc);   // (none in the lens: a blade there thins to nothing and stands as tall as ever; till 6.9.5 it sank, a hollow that followed the camera)
   const float e = 3.0; vec3 N = normalize(vec3(hAt(rp - vec2(e, 0.0)) - hAt(rp + vec2(e, 0.0)), 2.0*e, hAt(rp - vec2(0.0, e)) - hAt(rp + vec2(0.0, e))));
   vec3 base = lush(mix(vec3(0.20, 0.36, 0.12), vec3(0.42, 0.40, 0.18), g.g)); base = mix(base, base*vec3(1.16, 1.10, 0.8), g.a) ; float far = smoothstep(55.0, 112.0, d);
   float hue = aC.z - 0.5; vec3 tip = base*vec3(1.42, 1.34, 1.10)*(1.0 + 0.30*hue) + vec3(0.05, 0.04, 0.0) + base*vec3(0.55, 0.50, 0.35)*gust*smoothstep(0.3, 1.0, t), low = base*vec3(0.40, 0.52, 0.55);
   vec3 c = mix(low, tip, smoothstep(0.0, 0.95, t)); c = mix(c, c*0.8, lie*0.5); c = mix(c, base*(0.86 + 0.28*t), far); float part = 2.0;
   if(kind > 0.5 && abs(aUV.x) + abs(aUV.y) > 0.0005){   // the head: a flower turned up to the sky and a little to you, or a spindle of seeds
     vec2 r2 = vec2(toC.y, -toC.x); vec3 X = vec3(r2.x, 0.0, r2.y);
-    if(kind > 1.5){ p += (X*aUV.x*0.015 + vec3(bend.x*0.5, 1.0, bend.y*0.5)*(aUV.y*0.10 + 0.08))*step(0.0001, sc); c = mix(vec3(0.62, 0.30, 0.13), vec3(0.78, 0.50, 0.24), 0.5 + 0.5*aUV.y)*(0.85 + 0.3*aN.z); }
-    else { vec3 Y = normalize(vec3(toC.x*-0.45, 0.75, toC.y*-0.45)); float s = (0.026 + 0.018*aN.z)*(1.0 + min(d, 160.0)/60.0)*min(sc, 1.0); p += (X*aUV.x + Y*aUV.y)*s; float q = h1(floor(rp/9.0)) + 0.35*(aN.y - 0.5); vec3 fc = q < 0.38 ? vec3(0.95, 0.95, 0.90) : q < 0.62 ? vec3(0.35, 0.50, 0.98) : q < 0.85 ? vec3(1.0, 0.83, 0.16) : vec3(0.95, 0.42, 0.55); c = length(aUV) < 0.01 ? vec3(0.98, 0.72, 0.10) : fc; } part = 1.0; }
+    if(kind > 1.5){ p += (X*aUV.x*0.015*lens + vec3(bend.x*0.5, 1.0, bend.y*0.5)*(aUV.y*0.10 + 0.08))*step(0.0001, sc); c = mix(vec3(0.62, 0.30, 0.13), vec3(0.78, 0.50, 0.24), 0.5 + 0.5*aUV.y)*(0.85 + 0.3*aN.z); }
+    else { vec3 Y = normalize(vec3(toC.x*-0.45, 0.75, toC.y*-0.45)); float s = (0.026 + 0.018*aN.z)*(1.0 + min(d, 160.0)/60.0)*min(sc, 1.0)*lens; p += (X*aUV.x + Y*aUV.y)*s; float q = h1(floor(rp/9.0)) + 0.35*(aN.y - 0.5); vec3 fc = q < 0.38 ? vec3(0.95, 0.95, 0.90) : q < 0.62 ? vec3(0.35, 0.50, 0.98) : q < 0.85 ? vec3(1.0, 0.83, 0.16) : vec3(0.95, 0.42, 0.55); c = length(aUV) < 0.01 ? vec3(0.98, 0.72, 0.10) : fc; } part = 1.0; }
   vP = p; vN = normalize(N + vec3(side.x, 0.0, side.y)*aN.x*0.16*(1.0 - far)); vC = c; vUV = vec2(part, mix(mix(t, 1.0, step(part, 1.5)), 0.72, far)); vMat = 3.0; gl_Position = sc > 0.0001 ? uVP*vec4(p, 1.0) : vec4(0.0, 0.0, -2.0, 1.0); }
 )";
 
