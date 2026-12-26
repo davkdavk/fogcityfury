@@ -7,6 +7,7 @@
 // rubble is left on the lot, and the building's collision boxes shrink to the rubble. All from the event's time and
 // the lot, so the same in every game.
 #pragma once
+static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static void crumbleDraw(int k, Prog& p); static void clearCells(V3 p, float r);   // (6.9 crumble.h: in pieces, on a PC)
 namespace fall {
 
 static const int MAXFALL = 4;   // (the shaders take four)
@@ -14,6 +15,7 @@ static const float SINK = 3.4f, DUST = 4.5f;   // seconds to sink; seconds the d
 struct Fall { int lot = -1; float t0 = 0; float lastDust = 0; };
 static Fall f[MAXFALL]; static int n = 0;
 static Mesh block[MAXFALL], rubble[MAXFALL];
+static std::vector<std::pair<int, int>> keepHull; static int hits[2048]; static int rocketsIn = 0;   // (6.9 which boxes had rooms; rockets each building has taken)
 static std::vector<std::pair<int, float>> keepTop;   // collision boxes cut down, and their old tops (put back at a race start)
 static int fallenTotal = 0;                          // test metric
 
@@ -34,6 +36,7 @@ static int spare() { return MAXFALL - n; }   // (2.9.9.15 collapses still to com
 
 static void reset() {
     for (auto& kt : keepTop) if (kt.first < (int)W.boxes.size()) W.boxes[kt.first].top = kt.second;
+    for (auto& kh : keepHull) if (kh.first < (int)W.hullAt.size()) W.hullAt[kh.first] = kh.second; keepHull.clear(); memset(hits, 0, sizeof hits); rocketsIn = 0;
     keepTop.clear(); n = 0; fallenTotal = 0;
 }
 static float rubbleH(const World::Lot& l) { return std::min(5.0f, 1.5f + (l.top - l.gy) * 0.08f); }
@@ -43,9 +46,9 @@ static bool collapse(V3 at) {
     const World::Lot& l = W.lots[li]; Fall& c = f[n]; c.lot = li; c.t0 = raceT; c.lastDust = -1; fallenTotal++;
     if (getenv("FCF_TRACE")) fprintf(stderr, "collapse: lot %d (%.0f %.0f, %.0f m) at raceT %.2f\n", li, l.x, l.z, l.top - l.gy, raceT);
     float h = l.top - l.gy, rh = rubbleH(l);
-    if (!g_noGL) {
+    MB r; if (!g_noGL || getenv("FCF_DEBRIS")) {
         MB m; m.box(l.x, l.z, l.hx, l.hz, l.ang, l.gy - 2, l.top, l.col, 2, l.col * 0.8f, 3); block[n].upload(m);   // (wall material: its windows)
-        MB r; unsigned s = (unsigned)li * 2654435761u; auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0f; };
+        unsigned s = (unsigned)li * 2654435761u; auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0f; };
         V3 con(0.42f, 0.40f, 0.37f);
         for (int k = 0; k < 16; k++) {   // a heap: slabs and blocks, highest in the middle
             float u = rnd() * 2 - 1, v = rnd() * 2 - 1; V3 at = fromLot(l, u * l.hx * 0.85f, v * l.hz * 0.85f); float cx = at.x, cz = at.z, mid = 1 - 0.6f * std::max(fabsf(u), fabsf(v));
@@ -54,14 +57,15 @@ static bool collapse(V3 at) {
         }
         rubble[n].upload(r);
     }
-    n++;
+    const int me0 = n; n++;
     for (int i = 0; i < (int)W.boxes.size(); i++) {   // what stood on the lot is now as high as the rubble
         Box& b = W.boxes[i]; float bx, bz; inLot(l, b.cx, b.cz, bx, bz); if (fabsf(bx) > l.hx + 0.5f || fabsf(bz) > l.hz + 0.5f || b.top <= l.gy + rh) continue;
-        keepTop.push_back({ i, b.top }); b.top = l.gy + rh;
+        keepTop.push_back({ i, b.top }); b.top = l.gy + rh; if (i < (int)W.hullAt.size() && W.hullAt[i] >= 0) { keepHull.push_back({ i, W.hullAt[i] }); W.hullAt[i] = -1; }   // (6.9 and its rooms with it: they were still there to walk in)
     }
+    clearCells(V3(l.x, l.gy, l.z), 0); const bool bits = crumbleStart(me0, r);
     blast(V3(l.x, l.gy + h * 0.3f, l.z), V3(), nearK(V3(l.x, l.gy, l.z)) * 1.2f); shake = std::max(shake, 0.6f * nearK(V3(l.x, l.gy, l.z)));
     tone(55, 2.8f, 0.9f * nearK(V3(l.x, l.gy, l.z)), 0, -25);   // a long low rumble
-    for (int k = 0; k < 14; k++) {   // slabs thrown out from the base
+    for (int k = 0; k < 14 && !bits; k++) {   // slabs thrown out from the base
         float a = k * 2.39996f; V3 o(cosf(a), 0, sinf(a));
         debris.push_back({ V3(l.x + o.x * l.hx, l.gy + 2 + (k % 4) * 3, l.z + o.z * l.hz), o * (4 + (k % 5)) + V3(0, 3 + (k % 3), 0), V3(0, a, 0), V3((k % 3) - 1.0f, 2, (k % 2) * 2 - 1.0f),
                            V3(0.9f + (k % 3) * 0.5f, 0.25f + (k % 2) * 0.2f, 0.7f + (k % 4) * 0.4f), 2, false });
@@ -69,6 +73,13 @@ static bool collapse(V3 at) {
     return true;
 }
 
+// 6.9 (the user: "several rockets need to bring down buildings") yours too: each rocket into a building counts, the last brings it down
+static int& TO_FELL = cv::i("rockets_to_fell", 4, 0, 50, "rockets a building takes before it comes down (0: it never does)");
+static bool struck(V3 p) {   // true: down it came
+    if (TO_FELL <= 0 || W.space || q2Deep(p)) return false; int best = -1; float bd = 1.8f; for (int i = 0; i < (int)W.lots.size() && i < 2048; i++) { const World::Lot& l = W.lots[i]; if (fabsf(p.x - l.x) > 60 || fabsf(p.z - l.z) > 60 || p.y > l.top + 2) continue; float ax, az; inLot(l, p.x, p.z, ax, az); const float ox = std::max(fabsf(ax) - l.hx, 0.0f), oz = std::max(fabsf(az) - l.hz, 0.0f), d = sqrtf(ox * ox + oz * oz); if (d < bd) { bd = d; best = i; } }
+    if (best < 0 || fallen(best) || W.lots[best].top - W.lots[best].gy < 5) return false; rocketsIn++; if (++hits[best] < TO_FELL) { if (hits[best] == TO_FELL - 1) say("ONE MORE WILL BRING IT DOWN", SAY_GOOD, 1.8f); return false; }
+    if (spare() <= 0) return false; return collapse(V3(W.lots[best].x, 0, W.lots[best].z));
+}
 // the sinking: how far down the block has gone, and how far it leans, t seconds in
 static float sunk(float t) { float u = clampf(t / SINK, 0, 1); return u * u * (1.4f - 0.4f * u); }
 static void step(float dt) {
@@ -115,12 +126,12 @@ static void draw(Prog& walls, Prog& plain) {
     if (!n) return;
     walls.use(); walls.f1("uHideN", 0);   // (they stand on the hidden lots themselves)
     for (int k = 0; k < n; k++) {
-        const World::Lot& l = W.lots[f[k].lot]; float t = raceT - f[k].t0; if (t > SINK + 0.2f) continue;
+        const World::Lot& l = W.lots[f[k].lot]; float t = raceT - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls); continue; } if (t > SINK + 0.2f) continue;
         float down = (l.top - l.gy + 2.5f) * sunk(t), lean = 0.06f * sinf(f[k].lot * 1.7f) * sunk(t);
         walls.m4("uModel", mul(translate(V3(l.x, l.gy - down, l.z)), mul(rotZ(lean), translate(V3(-l.x, -l.gy, -l.z))))); block[k].draw();
     }
     walls.m4("uModel", ident()); setHide(walls); plain.use(); plain.f1("uHideN", 0);
-    for (int k = 0; k < n; k++) { float t = raceT - f[k].t0; if (t > 0.6f) { plain.m4("uModel", ident()); rubble[k].draw(); } }
+    for (int k = 0; k < n; k++) { float t = raceT - f[k].t0; if (t > (crumbleDrawn(k) ? 1.8f : 0.6f)) { plain.m4("uModel", ident()); rubble[k].draw(); } }
     plain.m4("uModel", ident()); setHide(plain);
 }
 }  // namespace fall

@@ -23,7 +23,7 @@ static void people(float dt) {
         const float hv = sqrtf(f.vel.x * f.vel.x + f.vel.z * f.vel.z), down = std::max(-f.vel.y, dt > 0 && fabsf(dy) < 2 ? -dy / dt : 0.0f);
         if (in) {
             if (!w.in) { const float k = clampf(down / 9, 0.12f, 1.3f); q2::pool::push(*P, f.pos.x, f.pos.z, 0.55f + 0.25f * k, -0.24f * k); q2::pool::froth(*P, f.pos.x, f.pos.z, 0.7f, k); wentIn++;
-                if (k > 0.2f) { q2::plume(P->ct, V3(f.pos.x, P->y, f.pos.z), k); placedSfx(gsfx::S_STEP + 6, f.pos, 0.5f + 0.6f * k); if (P->ct == q2::C_WATER) sfx(f.pos, 140, 0.3f, 0.35f * k, 1, -60); } }
+                if (k > 0.2f) { q2::plume(P->ct, V3(f.pos.x, P->y, f.pos.z), k); placedSfx(gsfx::S_STEP + 6, f.pos, 0.5f + 0.6f * k); if (P->ct == q2::C_WATER) hear(ws::SPLASH, f.pos, 0.8f * k); } }
             else if (hv > 0.5f) {   // moving through it: heaped up in front, drawn down behind
                 const V3 d(f.vel.x / hv, 0, f.vel.z / hv); const float a = std::min(hv, 5.0f) * dt * (f.swim ? 0.055f : 0.085f); q2::pool::push(*P, f.pos.x + d.x * 0.35f, f.pos.z + d.z * 0.35f, 0.42f, a); q2::pool::push(*P, f.pos.x - d.x * 0.4f, f.pos.z - d.z * 0.4f, 0.42f, -a); wades++;
                 if (w.spray <= 0) { w.spray = f.swim ? 0.5f : 0.32f; q2::pool::froth(*P, f.pos.x, f.pos.z, 0.4f, 0.12f * std::min(hv, 4.0f)); if (!f.swim && hv > 1.5f) { q2::plume(P->ct, V3(f.pos.x, P->y, f.pos.z) + d * 0.3f, 0.12f); placedSfx(gsfx::S_STEP + 6 + (i + wades) % 2, f.pos, 0.35f); } } }

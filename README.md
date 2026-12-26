@@ -15,7 +15,7 @@ Runs on **Linux, Windows, Android, the Xbox 360** and **in the browser** (online
 ## The A12 Engine
 
 Fog City Fury runs on the **A12 Engine**, which is in this repository too: generated island worlds with roads,
-towns and weather, a track editor, vehicle and on-foot physics, synthesised sound and music, online play, and
+towns and weather, a track editor, vehicle and on-foot physics, sound and music, online play, and
 a headless test harness. No dependencies beyond SDL2 and OpenGL, and it runs on Linux, Windows, Android and the
 Xbox 360. To make a different game from it, start with `examples/island` and `docs/ENGINE.md`.
 
@@ -88,15 +88,27 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.8
+## What's new in 6.9.2
 
-- **New grass.** The fields are thick with it now, blade by blade, out to about 120 metres. Wind runs across it in waves, the sun shines
-  through it, and there are wildflowers and seed heads. The hills are greener to match.
-  - It parts round your legs, cars leave flattened tracks, and blasts lay it flat. It stands up again after a while.
-- **Hide in it.** Crouch in the tall grass and bots cannot see you from more than 7 metres. HIDDEN shows on the screen when it works.
-  Standing up or shooting gives you away.
-- GRASS in the video options still sets how thick it grows, for slower cards. The new grass is for Windows and Linux only.
-- **Online:** 6.8 plays with 6.5 to 6.7.
+- **Buildings come down in pieces.** The walls break into panels, windows and all, and the floors into slabs. They fall from the bottom
+  up, smash into each other and pile up on the street. Drive through the heap and it moves.
+- **Your rockets can do it.** Four into the same building bring it down, from the car or on foot, and you are told when one more will
+  do. Anyone inside goes with it. Up to four buildings a race. Offline only.
+- **Ragdolls.** The dead fall the way they were hit: thrown by a shotgun, folded over a ledge, rolling down a hill. Their gun drops
+  beside them. Cars push them about.
+- A fallen building's rooms are gone too. Before, you could still walk on floors that were not there.
+- The pieces and ragdolls are for Windows and Linux only.
+- **Rooms no longer go dark as you walk up to a building.** They had been lit one way from afar and another within about 50 m. Now
+  they are the same at any distance.
+- **New windows** on the buildings you can't enter: blinds, curtains, nets and shades that glow at night, and shutters or steel bars
+  at street level. The painted rooms with false depth are gone, and nothing appears behind the glass as you get close.
+- **Sounds are recordings again.** Footsteps, hits, cartridge cases, falls, doors, lifts, crashes and menus had always been
+  made by the game, and beeps still played over the guns' reloads. All of them are now recordings, a few takes of each. 48 can play at
+  once, not 16, so a shot is no longer cut off in a busy fight.
+- **Bots no longer pass through the gauntlet's lift.** They wait beside it, step on and ride it, and it goes back up rather than
+  come down on someone.
+- **Exhaust flames and rifle sights are no longer bent** by the heat haze.
+- **Online:** 6.9.2 plays with 6.5 to 6.8.
 
 ## For developers and AI models
 

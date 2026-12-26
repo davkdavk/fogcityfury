@@ -19,6 +19,7 @@ software under the GNU General Public License, version 3 or (at your option) any
 | Gauntlet map textures (5.8.5) | drawn in code by [src/engine/q2tex.h](src/engine/q2tex.h), and [tools/texturize](tools/texturize/fcf_texturize.cpp) to give a map them: our own, nothing of id's | GPL-3.0 (with the game) |
 | The Free Firearm Sound Library, by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney | the guns' shots (5.8.3): [sounds/README.md](sounds/README.md), src/data/sounds_fx.h | CC0 |
 | 150 Combat Sound Effects (untamedpixels, gathering Kenney, CoMiGo, Kronbits and lentikula) | explosions, punches, glass, a squelch, sparks, the goggles' charge, a medkit's heal (5.8.3): [sounds/README.md](sounds/README.md), src/data/sounds_fx.h | CC0 |
+| Kenney (kenney.nl): Impact Sounds, RPG Audio, Interface Sounds, Sci-fi Sounds; and more of the 150 Combat Sound Effects | footsteps, hits, cartridge cases, falls, doors, lifts, crashes, thrusters, the menus (6.9.2): [sounds/README.md](sounds/README.md), src/data/sounds_world.h | CC0 |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) | the mini Wardens' radio voices (6.7): spoken with it by [tools/sounds/fcf_wardenvoice.py](tools/sounds/fcf_wardenvoice.py), then roughened, into src/data/sounds_voice.h. The program is not shipped | GPL-3.0 or later |
 | "Eyeball Monster" by Nate_003 | the Eye: see [models/eyeball/README.md](models/eyeball/README.md) | as said there |
 | Free CC0 Guns & Explosives Pack by 3dmodelscc0 | the guns: see [models/guns/README.md](models/guns/README.md) | CC0 |

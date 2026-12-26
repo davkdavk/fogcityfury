@@ -23,28 +23,38 @@ static void stepLight(float dt) {
 static bool hillOn = false; static float cool = 0; static bool rearmed = true;
 // ---- 3.9.10 its moving parts, as Quake 2 runs them
 static void openMover(Mover& m) {
-    if (m.kind == 2) return; if (m.state == 0 || m.state == 3) { m.state = 1; if (m.kind == 0) opened++; tone(m.kind == 1 ? 520 : 140, m.kind == 1 ? 0.08f : 0.35f, 0.35f, m.kind == 1 ? 2 : 1, m.kind == 1 ? 0 : -40); }
+    if (m.kind == 2) return; if (m.state == 0 || m.state == 3) { m.state = 1; if (m.kind == 0) opened++; hear(m.kind == 1 ? ws::BUTTON : ws::BLAST_DOOR, (m.lo + m.hi) * 0.5f, 0.8f); }
 }
 static void fire(const std::string& t) { if (t.empty()) return; for (auto& m : movers) if (m.targetname == t && m.kind != 3) openMover(m); }
 // 5.0.5 who can open a door, press a button or ride a lift: you in free roam; in the gauntlet, everyone standing in the level
 // (the bots too, and the other one online)
 static std::vector<V3> who;
 static bool playerIn(V3 lo, V3 hi, float pad) { for (const V3& f : who) if (f.x > lo.x - pad && f.x < hi.x + pad && f.z > lo.z - pad && f.z < hi.z + pad && f.y + 1.8f > lo.y - pad && f.y < hi.y + pad) return true; return false; }
-static bool standingOn(V3 lo, V3 hi) { for (const V3& f : who) if (f.x > lo.x && f.x < hi.x && f.z > lo.z && f.z < hi.z && fabsf(f.y - hi.y) < 0.35f) return true; return false; }
+// 6.9.2 (the user: "bots are clipping through teh gauntley elevator") how far a body is inside a lift's slab: 0 not at all. Its middle, from ankle to crown
+static int liftTurned = 0, liftFrames = 0, liftInside = 0; static float liftDeep = 0;
+static float inSlab(const Fighter& f, V3 lo, V3 hi) { const float R = 0.24f, x = std::min(f.pos.x + R - lo.x, hi.x - f.pos.x + R), z = std::min(f.pos.z + R - lo.z, hi.z - f.pos.z + R), y = std::min(f.pos.y + 1.7f * bodyK(f) - lo.y, hi.y - f.pos.y); return x > 0 && z > 0 && y > 0.12f ? std::min(y, std::min(x, z)) : 0.0f; }
+static int wentThrough = 0;
+static void liftAudit() {
+    static V3 was[NSLOT]; static bool had[NSLOT]; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; const bool in = f.on && f.alive && q2Deep(f.pos); if (in && had[i]) { const V3 a = was[i] + V3(0, 0.95f, 0), d = f.pos - was[i]; const float L = len(d); if (L > 0.01f && L < 1.5f && W.ctRay(a, d * (1 / L), L) < L * 0.98f) { wentThrough++; if (getenv("FCF_LIFTLOG")) fprintf(stderr, "through id %d from %.2f %.2f %.2f to %.2f %.2f %.2f climb %d air %d mantle %.2f\n", i, was[i].x, was[i].y, was[i].z, f.pos.x, f.pos.y, f.pos.z, qClimb[i], f.air ? 1 : 0, f.mantleT); } } was[i] = f.pos; had[i] = in; }
+    for (const Mover& m : movers) if (m.kind == 2) { const V3 off = m.move * m.pos; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || !q2Deep(f.pos)) continue; liftFrames++; const bool on = liftOver(m, f.pos.x, f.pos.z); const float d = on || (m.hi.y + off.y > f.pos.y + 0.62f && liftOver(m, f.pos.x, f.pos.z, 0.24f)) ? inSlab(f, m.lo + off, m.hi + off) : 0.0f; if (d > 0.06f) { liftInside++; liftDeep = std::max(liftDeep, d); if (getenv("FCF_LIFTLOG")) fprintf(stderr, "in lift %.2f id %d at %.2f %.2f %.2f lift y %.2f..%.2f state %d pos %.2f climb %d box %.1f %.1f %.1f %.1f\n", d, i, f.pos.x, f.pos.y, f.pos.z, m.lo.y + off.y, m.hi.y + off.y, m.state, m.pos, qClimb[i], m.lo.x, m.hi.x, m.lo.z, m.hi.z); } } } }
+static bool standingOn(const Mover& m, V3 hi) { for (const V3& f : who) if (liftOver(m, f.x, f.z) && fabsf(f.y - hi.y) < 0.35f) return true; return false; }
 static void stepMovers(float dt) {
     for (auto& m : movers) {
         V3 off = m.move * m.pos, lo = m.lo + off, hi = m.hi + off; m.msgCool = std::max(0.0f, m.msgCool - dt);
-        bool onTop = standingOn(lo, hi);
+        bool onTop = m.kind == 2 && standingOn(m, hi);
         if (m.kind == 0) {   // a door: opens as you come to it (one with a name only when it is told to; touched, it says why not)
             if (m.targetname.empty() && playerIn(lo, hi, 1.5f)) openMover(m);
             else if (!m.targetname.empty() && m.state == 0 && !m.message.empty() && m.msgCool <= 0 && playerIn(lo, hi, 0.45f)) { say(m.message.c_str(), SAY_INFO, 2.0f); m.msgCool = 3; }
         } else if (m.kind == 1) { if (m.state == 0 && playerIn(lo, hi, 0.45f)) { openMover(m); pressed++; fire(m.target); } }   // a button: pressed by walking into it
         else if (m.kind == 2) {   // a lift: down to start; stood on, it rises; left at the top a while, it goes down
-            if (m.state == 2 && onTop) { m.state = 3; tone(110, 0.4f, 0.3f, 1, 30); }
+            static const bool busy = getenv("FCF_LIFTBUSY") != nullptr; if (busy && m.state == 2 && fmodf(T, 5.0f) < dt) onTop = true;   // (tests: as if somebody else rode it, on their own time)
+            if (m.state == 2 && onTop) { m.state = 3; hear(ws::LIFT, m.lo + off, 0.7f); }
             if (m.state == 0) { if (onTop) m.timer = 3; else if ((m.timer -= dt) <= 0) m.state = 1; }
         } else {   // a trigger: walked into, what it points at goes
             if (playerIn(lo, hi, 0) && m.timer <= 0) { fire(m.target); if (!m.message.empty()) say(m.message.c_str(), SAY_INFO, 2.0f); m.timer = 1.5f; } else m.timer = std::max(0.0f, m.timer - dt);
             continue; }
+        // 6.9.2 (the user: "bots are clipping through teh gauntley elevator") coming down on somebody it goes back up, as Quake 2's do
+        if (m.kind == 2 && m.state == 1) for (const V3& f : who) if (f.y < lo.y - 0.3f && lo.y - m.speed * dt < f.y + 1.85f && liftOver(m, f.x, f.z, 0.38f)) { m.state = 3; liftTurned++; break; }
         float L = std::max(len(m.move), 1e-3f), dp = m.speed * dt / L; const float pos0 = m.pos;
         if (m.state == 1) { m.pos += dp; if (m.pos >= 1) { m.pos = 1; m.state = 2; m.timer = m.wait; } }
         else if (m.state == 3) { m.pos -= dp; if (m.pos <= 0) { m.pos = 0; m.state = 0; m.timer = 3; } }
@@ -55,8 +65,9 @@ static void stepMovers(float dt) {
         // frame under its floor going up (and drawn still lower, the body easing up as after a stair)
         if (m.kind == 2 && m.pos != pos0) { const float dy = m.move.y * (m.pos - pos0);
             for (int i = 0; i < NSLOT; i++) { Fighter& f = fighters[i]; if (!f.on || !f.alive || f.air) continue;
-                if (f.pos.x > lo.x && f.pos.x < hi.x && f.pos.z > lo.z && f.pos.z < hi.z && fabsf(f.pos.y - hi.y) < 0.35f) { f.pos.y += dy; f.lastPos.y += dy; q2LiftCarried++; } } }
+                if (liftOver(m, f.pos.x, f.pos.z) && fabsf(f.pos.y - hi.y) < 0.35f) { f.pos.y += dy; f.lastPos.y += dy; q2LiftCarried++; } } }
     }
+    liftAudit();
 }
 static void step(float dt) {
     who.clear();

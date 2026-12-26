@@ -16,6 +16,16 @@ int cylinder(const float* p, const float* q, float r, float half, const float* v
 int box(const float* p, const float* q, const float* half, const float* v, const float* w, float bounce, float grip);
 int walker(const float* p, float r, float half);                  // an upright capsule that shoves the rest: walk() says where it is each step
 void walk(int id, const float* p, float dt);
+// 6.9 a car: a box that shoves the rest, at p turned q each step. A limb of a body (ragdoll.h): group, its body's number (0..), its limbs
+// numbered under 16; what is joined does not collide. A joint is gone with either of its limbs. hinge: from n1 (on a) to n2 (on b) about axis,
+// lo to hi; ball: b's axis2 kept within swing of a's axis1, and its turn about itself within twist
+int slab(const float* p, const float* q, const float* half);
+void carry(int id, const float* p, const float* q, float dt);
+int limb(const float* p, const float* q, float r, float half, const float* v, const float* w, int group, int sub);
+bool hinge(int a, int b, const float* at, const float* axis, const float* n1, const float* n2, float lo, float hi);
+bool ball(int a, int b, const float* at, const float* axis1, const float* axis2, float swing, float twist);
+int gunBox(const float* p, const float* q, const float* half, const float* v, const float* w);   // (a dropped gun)
+void rest(int id);                                                // to sleep where it is, till something moves it
 void away(int id);
 bool pose(int id, Pose& out);
 void blast(const float* p, float reach, float speed);
@@ -32,6 +42,13 @@ inline int cylinder(const float*, const float*, float, float, const float*, cons
 inline int box(const float*, const float*, const float*, const float*, const float*, float, float) { return -1; }
 inline int walker(const float*, float, float) { return -1; }
 inline void walk(int, const float*, float) {}
+inline int slab(const float*, const float*, const float*) { return -1; }
+inline void carry(int, const float*, const float*, float) {}
+inline int limb(const float*, const float*, float, float, const float*, const float*, int, int) { return -1; }
+inline bool hinge(int, int, const float*, const float*, const float*, const float*, float, float) { return false; }
+inline bool ball(int, int, const float*, const float*, const float*, float, float) { return false; }
+inline int gunBox(const float*, const float*, const float*, const float*, const float*) { return -1; }
+inline void rest(int) {}
 inline void away(int) {}
 inline bool pose(int, Pose&) { return false; }
 inline void blast(const float*, float, float) {}

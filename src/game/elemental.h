@@ -51,7 +51,7 @@ static void hitCar(Car& c, bool mine) {
 static void blastAt(V3 p, float rad) {
     if (st != STAND && st != RISE) return; V3 c = at + V3(0, 6 + rise, 0), d = p - c;
     if (fabsf(d.x) < 5 + rad && fabsf(d.z) < 5 + rad && fabsf(d.y) < 8 + rad) {
-        hp -= 100; hurtT = 0.3f; sfx(c, 110, 0.4f, 0.8f * nearK(c), 0, -40); dust(p, 10, 2);
+        hp -= 100; hurtT = 0.3f; hear(ws::ROCK, c, 0.7f, 1.2f); dust(p, 10, 2);
         if (hp <= 0) { st = CRUMBLE; t = 0; act = 0; downed++; say("SAND ELEMENTAL DOWN!", SAY_GOOD, 2.0f); dust(at + V3(0, 6, 0), 60, 6); }
     }
 }
@@ -64,14 +64,14 @@ static void step(float dt) {
     for (int i = (int)boulders.size() - 1; i >= 0; i--) {
         Boulder& b = boulders[i]; b.life -= dt; b.v.y -= 14 * dt; b.p = b.p + b.v * dt; b.spin += dt * 3; bool done = b.life <= 0;
         for (int k = -1; k < NAI && !done; k++) { Car& c = k < 0 ? player : ai[k]; if (c.dead) continue; if (len(c.pos + V3(0, 0.6f, 0) - b.p) < 2.8f) { hitCar(c, k < 0); dust(b.p, 20, 2); done = true; } }
-        if (!done && b.p.y < W.ground(b.p.x, b.p.z, b.p.y + 1) + 1.0f) { dust(b.p, 16, 2); sfx(b.p, 90, 0.3f, 0.7f * nearK(b.p), 0, -30); done = true; }
+        if (!done && b.p.y < W.ground(b.p.x, b.p.z, b.p.y + 1) + 1.0f) { dust(b.p, 16, 2); hear(ws::ROCK, b.p, 0.9f); done = true; }
         if (done) boulders.erase(boulders.begin() + i);
     }
     if (!active() || countdown > 0) { if (!active()) st = GONE; return; }
     t += dt; hurtT = std::max(0.0f, hurtT - dt);
     float far = len(V3(player.pos.x - at.x, 0, player.pos.z - at.z));
     switch (st) {
-    case GONE: wait -= dt; if (wait <= 0) { if (place()) { st = RISE; t = 0; hp = HP; rise = -DEPTH; act = 0; nextAct = 2.5f; rises++; V3 to = player.pos - at; yaw = want = atan2f(to.x, to.z); sfx(at, 60, 2.5f, 0.9f * nearK(at), 0, 40); } else wait = 1; } break;
+    case GONE: wait -= dt; if (wait <= 0) { if (place()) { st = RISE; t = 0; hp = HP; rise = -DEPTH; act = 0; nextAct = 2.5f; rises++; V3 to = player.pos - at; yaw = want = atan2f(to.x, to.z); hear(ws::ROCK, at, 1.0f, 0.6f); } else wait = 1; } break;
     case RISE: rise = -DEPTH * (1 - std::min(t / 3.5f, 1.0f)); if (r.f() < dt * 30) dust(at, 3, 6); if (t >= 3.5f) { st = STAND; t = 0; rise = 0; } break;
     case SINK: case CRUMBLE: { float T = st == SINK ? 4.0f : 2.5f; rise = -DEPTH * std::min(t / T, 1.0f); if (r.f() < dt * 25) dust(at, 3, 6); if (t >= T) { st = GONE; wait = r.r(20, 35); } break; }
     case STAND: {
@@ -91,13 +91,13 @@ static void step(float dt) {
             }
         } else {
             actT += dt;
-            if (act == 1 && actT >= 1.6f && actT - dt < 1.6f) { fall::collapse(V3(W.lots[lot].x, 0, W.lots[lot].z)); dust(V3(W.lots[lot].x, at.y, W.lots[lot].z), 30, 8); shake = std::max(shake, 0.8f * nearK(at)); sfx(at, 70, 0.8f, 1.0f * nearK(at), 0, -20); }
+            if (act == 1 && actT >= 1.6f && actT - dt < 1.6f) { fall::collapse(V3(W.lots[lot].x, 0, W.lots[lot].z)); dust(V3(W.lots[lot].x, at.y, W.lots[lot].z), 30, 8); shake = std::max(shake, 0.8f * nearK(at)); hear(ws::ROCK, at, 1.0f, 0.8f); }
             if (act == 2 && actT >= 1.2f && actT - dt < 1.2f) {   // the boulder leaves its fist, lobbed to where you'll be along the road
                 V3 from = fist(); float d = len(player.pos - from), tf = clampf(d / 32, 0.9f, 2.6f); V3 aim = player.pos + player.vel * tf;
                 if (!W.ts.empty()) { int n = (int)W.ts.size(), i0 = W.nearest(player.pos.x, player.pos.z); float s0 = n > 1 ? std::max(0.5f, len(V3(W.ts[1].x - W.ts[0].x, 0, W.ts[1].z - W.ts[0].z))) : 4;
                     const TS& s2 = W.ts[(i0 + (int)(len(player.vel) * tf / s0)) % n]; aim = V3(s2.x, W.H(s2.x, s2.z) + 0.6f, s2.z); }
                 V3 v = (aim - from) * (1 / tf); v.y += 0.5f * 14 * tf; v = v + V3(r.r(-1, 1), 0, r.r(-1, 1)) * 1.4f;
-                boulders.push_back({ from, v, 0, 5 }); throws++; sfx(from, 80, 0.4f, 0.9f * nearK(from), 0, 60);
+                boulders.push_back({ from, v, 0, 5 }); throws++; hear(ws::WHOOSH, from, 1.0f, 0.7f);
             }
             if (actT >= 2.6f) { act = 0; nextAct = r.r(3.0f, 5.5f); }
         }

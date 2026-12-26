@@ -70,6 +70,7 @@ static const char* PAINT_NAMES[NPAINT] = { "RED", "BLUE", "YELLOW", "GREEN", "WH
 #include "engine/trackcache.h"   // 3.6.9 built tracks kept on the drive and read instead of built
 #include "engine/radio.h"   // 2.9.9.6 internet radio in the races
 namespace director { static void reset(); static void placeWardens(); static void placePickups(); }
+static void fellHit(V3 p, int by);   // (6.9 a rocket at a building, foot.h's end)
 namespace fall { static bool collapse(V3 at); static void reset(); static bool fallen(int lot); static int spare(); }   // (collapse.h)
 namespace dolphin { static bool spawn(V3 at, V3 to, float k); static void reset(); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& idx); static void laugh(int idx, V3 at); static void blastAt(V3 p, float r); static bool firstAt(V3& p); }   // (dolphin.h)
 namespace polar { static void blastAt(V3 p, float rad); static int count(); static V3 posOf(int k); }
@@ -157,6 +158,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 #include "game/gauntlet.h"   // 5.0 the battle royale's gauntlet: downed once, a 1v1 in a Quake 2 map for a way back in
 #include "actors/physobj.h"   // 3.9.13 bins, crates, cones and drums knocked over and pushed
 #include "game/debris.h"   // 6.7 cases, chips, dirt, and what hangs in the air
+#include "game/crumble.h"   // 6.9 buildings coming down in pieces
 #include "game/glass.h"   // 6.2 the towers' glass, that smashes
 // 2.9.9.12 the editors are fcfedit's alone (make fcfedit: -DFCF_EVEDIT_APP); the game itself has none, so it is smaller
 // and has no editing keys to hit by accident. (The game still plays custom tracks and their events.)

@@ -85,3 +85,12 @@ Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` a
 | `fx_meadow` | the new grass (0: the old tufts) | 1 |
 | `grass_height`, `grass_density`, `grass_distance` | how tall, how thick, how far off | 1, 1, 1 |
 | `grass_hide` | how tall grass must be, in metres, to hide someone crouching (2: never) | 0.7 |
+
+## New in 6.9.2
+
+| Name | What it does | As it comes |
+| --- | --- | --- |
+| `rockets_to_fell` | rockets a building takes before it comes down (0: it never does) | 4 |
+| `fx_collapse` | pieces a falling building breaks into (0: it sinks, as before) | 260 |
+| `fx_ragdolls` | the dead fall limb by limb (0: the old falls) | 1 |
+| `ragdoll_push` | how hard a hit throws the body | 1 |

@@ -82,14 +82,14 @@ static void stepLift(Lift& l, float dt) {
         for (int k = 0; k < (int)l.at.size(); k++) if ((w >> k & 1) && (l.at[k] - l.y) * l.dir > brake && (l.at[k] - l.at[l.stop]) * l.dir < 0) l.stop = k;
         const float to = l.at[l.stop] - l.y, d = fabsf(to); l.v = std::min(std::min(LIFT_V, l.v + LIFT_A * dt), sqrtf(2 * LIFT_A * d) + 0.1f); liftMove(l, clampf(to, -l.v * dt, l.v * dt));
         if (fabsf(l.at[l.stop] - l.y) < 0.004f) { liftMove(l, l.at[l.stop] - l.y); l.moving = false; l.v = 0; l.wait = 0; l.door = 0; if (l.stops.size() < 16) l.stops.push_back(l.stop); if (aboard) liftRides++; liftChimes++;
-            const V3 at(l.c.x, l.y + 1.8f, l.c.z); if (len(at - earPos()) < 25) { sfx(at, 1175, 0.35f, 0.28f, 2); sfx(at, 880, 0.5f, 0.28f, 2, 0, 0.28f); } } }   // (ding, dong)
+            const V3 at(l.c.x, l.y + 1.8f, l.c.z); if (len(at - earPos()) < 25) { hear(ws::NOTE, at, 0.35f, 0.394f); hear(ws::NOTE, at, 0.35f, 0.295f, 0.28f); hear(ws::SLIDE, at, 0.5f, 0.9f, 0.35f); } } }   // (ding, dong)
     else {
         const uint32_t here = 1u << l.stop; if ((l.calls | l.goes) & here) { l.calls &= ~here; l.goes &= ~here; l.wait = std::min(l.wait, 0.0f); }
         if (doorway && l.wait > LIFT_HOLD - 0.7f) l.wait = LIFT_HOLD - 0.7f; else l.wait += dt;   // (they stay open for someone in them, and open again)
         const uint32_t w = l.calls | l.goes; if (!w) l.dir = 0; const bool leave = w && l.wait > LIFT_HOLD, shut = leave || (!aboard && l.wait > 6);
-        if (shut && l.door == 1) sfx(V3(l.c.x, l.y + 1, l.c.z), 300, 0.25f, 0.10f, 1, -80);
+        if (shut && l.door == 1) hear(ws::SLIDE, V3(l.c.x, l.y + 1, l.c.z), 0.5f, 0.9f);
         l.door = clampf(l.door + (shut ? -1.8f : 1.6f) * dt, 0, 1);
-        if (leave && l.door <= 0) { l.stop = liftNext(l); l.moving = true; l.v = 0; sfx(V3(l.c.x, l.y + 1, l.c.z), 110, 0.5f, 0.2f, 0, 40); } }
+        if (leave && l.door <= 0) { l.stop = liftNext(l); l.moving = true; l.v = 0; hear(ws::LIFT, V3(l.c.x, l.y + 1, l.c.z), 0.4f, 0.9f); } }
     W.ctDyn[l.cab].off = V3(0, l.y, 0); for (int k = 0; k < (int)l.gate.size(); k++) W.ctDyn[l.gate[k]].off = k == l.stop && !l.moving && l.door > 0.4f ? V3(0, -900, 0) : V3();
 }
 static void liftYou() {   // which lift you are in, or whose button you stand at
@@ -99,7 +99,7 @@ static void liftYou() {   // which lift you are in, or whose button you stand at
         for (int k = 0; k < (int)l.at.size(); k++) { if (fabsf(me.pos.y - l.at[k]) > 1.0f) continue; const float d = flatDist(me.pos, liftButton(l, k)); if (d < bd) { bd = d; callLift = i; callK = k; } } }
 }
 static bool use() {   // the key that gets you in and out of cars: the button in reach. False: none is
-    liftYou(); if (myLift < 0 && callLift < 0) return false; pressed++; tone(1500, 0.05f, 0.3f, 2);
+    liftYou(); if (myLift < 0 && callLift < 0) return false; pressed++; gsfx::flat(ws::BUTTON, 0.6f);
     Lift& l = lifts[myLift >= 0 ? myLift : callLift]; const int k = myLift >= 0 ? mySel : callK;
     if (!l.moving && k == l.stop) { l.wait = 0; return true; }   // (it is here: the doors open)
     if (myLift >= 0) { l.goes |= 1u << k; if (!l.moving) l.wait = std::max(l.wait, LIFT_HOLD - 0.7f); } else l.calls |= 1u << k; return true;
@@ -113,14 +113,14 @@ static void step(float dt) {
     for (Door& d : doors) {
         V3 n(-d.along.z, 0, d.along.x), mid = d.hinge + d.along * (d.w * 0.5f); float near = 1e9f, side = 0;
         for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || fabsf(f.pos.y - d.hinge.y) > 1.5f) continue; float dd = flatDist(f.pos, mid); if (dd < near) { near = dd; side = dot(f.pos - mid, n); } }
-        if (near < 1.5f) { if (d.target == 0) { d.target = side > 0 ? -1.75f : 1.75f; opened++; if (flatDist(me.pos, mid) < 3) sfx(mid, 180, 0.2f, 0.18f, 0, -60); } d.held = 1.2f; }   // (away from whoever comes)
-        else if ((d.held -= dt) <= 0) d.target = 0;
+        if (near < 1.5f) { if (d.target == 0) { d.target = side > 0 ? -1.75f : 1.75f; opened++; if (flatDist(me.pos, mid) < 3) hear(ws::DOOR_OPEN, mid, 0.55f); } d.held = 1.2f; }   // (away from whoever comes)
+        else if ((d.held -= dt) <= 0 && d.target != 0) { d.target = 0; if (flatDist(me.pos, mid) < 14) hear(ws::DOOR_SHUT, mid, 0.5f, 1, 0.4f); }
         float sp = 3.2f * dt; d.ang += clampf(d.target - d.ang, -sp, sp);
         if (d.dyn >= 0 && d.dyn < (int)W.ctDyn.size()) W.ctDyn[d.dyn].off = d.target == 0 && fabsf(d.ang) < 0.3f ? V3() : V3(0, -900, 0);   // (solid while shut. 6.4 (the user: "The Doors open, but you can't walk in") and out of your way from the moment it starts to open: it had stood solid for the first of its swing)
     }
     for (Lift& l : lifts) stepLift(l, dt); liftYou();
     for (Switch& w : switches) { if (!me.on || !me.alive) continue; float dd = len(me.pos + V3(0, 1.0f, 0) - w.p);
-        if (w.armed && dd < 0.75f) { w.armed = false; toggles++; if (w.zone >= 0 && w.zone < (int)g_zoneOff.size()) { g_zoneOff[w.zone] ^= 1; g_zoneEpoch++; } sfx(w.p, 1800, 0.04f, 0.2f, 2, -400); }
+        if (w.armed && dd < 0.75f) { w.armed = false; toggles++; if (w.zone >= 0 && w.zone < (int)g_zoneOff.size()) { g_zoneOff[w.zone] ^= 1; g_zoneEpoch++; } hear(ws::BUTTON, w.p, 0.6f, 1.2f); }
         else if (dd > 1.3f) w.armed = true; }
 }
 // ---- their buttons, the panel in the cab, the floor over the doors: little letters of blocks, lamps that light (FS_CAR 4: uBrake)

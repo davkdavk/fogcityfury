@@ -356,6 +356,7 @@ static void kneelFall(const Fighter& f, M4 G[NJ], float t, float arch = 0) {   /
     if (a > 0) { const V3 kn = (P(16) + P(20)) * 0.5f; for (int j = 0; j < NJ; j++) if (j < 16 || j == 19) turn(j, kn, a); for (int j = 0; j < NJ; j++) G[j].m[13] += 0.10f * u; }
     stats.kneels++;
 }
+#include "ragdoll.h"   // 6.9 the dead, limb by limb
 static const int SLOTS = NSLOT + 4 + NAI + 1; static Mesh meshes[SLOTS], rtMesh[SLOTS]; static float doneAt[SLOTS]; static std::vector<Vtx> scratch;
 static M4 glassS[SLOTS][10]; static float glassAt[SLOTS], glassGone[SLOTS]; static M4 gearS[SLOTS][2][10]; static int gearHas[SLOTS]; static float gearAt[SLOTS];   // (5.6.4 gearS, gearHas, gearAt: the armour's bones and pieces as drawn this frame, for the glass pass)   // (5.6.0 each body's chest bones as it was drawn this frame, for the glass after)
 static_assert(SLOTS <= 64 + NSLOT, "a heart for every body");   // (5.5.4 the user: "why are some of the bots the old model": 32 had been for 25 in a match; since 5.4.2's 51 the rest, and the jetski riders after them (marine.h: NSLOT + 4 + k), fell back to the old body. Every fighter and rider now)
@@ -482,6 +483,7 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     V3 neckTop(G[6].m[12], G[6].m[13], G[6].m[14]);
     if (lz::burnt(f)) { kneelFall(f, G, f.burnT, clampf(0.15f + f.burnT / lz::BURN, 0.01f, 1)); if (f.id >= 0 && f.id < NSLOT) { lz::chest[f.id] = xfP(G[4], V3(0, 0.12f, 0.02f)); lz::chestAt[f.id] = T; } }
     else if (!f.alive && f.headOff) { kneelFall(f, G, f.deadT); neckTop = V3(G[6].m[12], G[6].m[13], G[6].m[14]); }
+    doll::apply(f, G, B.gun, gunInHand(f) != G_FISTS && !P.gunFree, true); if (!f.alive) neckTop = V3(G[6].m[12], G[6].m[13], G[6].m[14]);   // (6.9)
     if (f.headOff) { G[6] = mul(G[6], scale(0.001f, 0.001f, 0.001f)); stats.headless++; }   // (5.6.0 the head's skin drawn to a point: gone)
     stats.posed++;
     // 3.9.4 (the user: "the shadow only shows the gun shadow"). The ray tracer keeps only meshes sent to it whole: the body bent

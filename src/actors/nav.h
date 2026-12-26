@@ -175,7 +175,7 @@ static bool way(int id, V3 p, V3 goal, V3& dir, float* left = nullptr) {
     if (!ok || id < 0 || id >= NWALK) return false; Walk& w = walks[id];
     if (!w.good || T - w.t > 0.35f || flatDist(w.goal, goal) > 1.2f) { w.goal = goal; w.t = T; if (!corners(p, goal, w)) return false; }
     while (w.at < w.n - 1 && hypotf(w.c[w.at * 3] - p.x, w.c[w.at * 3 + 2] - p.z) < 0.7f && fabsf(w.c[w.at * 3 + 1] - p.y) < 1.6f) w.at++;
-    navWantLad[id] = 0; if (w.at < w.n && w.at > 0 && w.lad[w.at - 1] >= 0 && fabsf(w.c[w.at * 3 + 1] - p.y) > 1.2f) { navWantLad[id] = (w.lad[w.at - 1] + 1) * (w.c[w.at * 3 + 1] > p.y ? 1 : -1); navLadEnd[id] = V3(w.c[w.at * 3], w.c[w.at * 3 + 1], w.c[w.at * 3 + 2]); }   // (3.9.15 the corner passed was a ladder's foot or top: up it, or down)
+    navWantLad[id] = 0; if (w.at < w.n && w.at > 0 && w.lad[w.at - 1] >= 0 && fabsf(w.c[w.at * 3 + 1] - p.y) > 1.2f) { navWantLad[id] = (w.lad[w.at - 1] + 1) * (w.c[w.at * 3 + 1] > p.y ? 1 : -1); navLadFrom[id] = V3(w.c[w.at * 3 - 3], w.c[w.at * 3 - 2], w.c[w.at * 3 - 1]); navLadEnd[id] = V3(w.c[w.at * 3], w.c[w.at * 3 + 1], w.c[w.at * 3 + 2]); }   // (3.9.15 the corner passed was a ladder's foot or top: up it, or down)
     V3 c(w.c[w.at * 3], 0, w.c[w.at * 3 + 2]), d(c.x - p.x, 0, c.z - p.z); float L = len(d);
     if (left) { float s = L; for (int i = w.at; i < w.n - 1; i++) s += hypotf(w.c[i * 3 + 3] - w.c[i * 3], w.c[i * 3 + 5] - w.c[i * 3 + 2]); *left = s; }
     if (L < 0.05f) { dir = V3(); return true; } dir = d * (1 / L); return true;

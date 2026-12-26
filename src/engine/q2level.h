@@ -383,6 +383,15 @@ static uint32_t contentsAt(V3 w) {   // 6.2 which liquid is at a point (C_LAVA, 
 static bool waterAt(V3 w) { return loaded && contentsAt(w) != 0; }   // (3.9.10 inside one of its water volumes)
 // 5.0.5 (the user: "can we fix lifts and ladders in the q2 gauntlet") a ladder within reach of someone standing at p (their
 // body, 0.5 m round it): its index, else -1; top: how high it goes
+// 6.9.2 a lift's own outline, not the square round it (spirit2dm1's is a triangle: bots had aimed for the middle of its square, right on its edge, and stood there half inside it)
+static bool liftOver(const Mover& m, float x, float z, float r = 0) {
+    if (m.dyn < 0 || m.dyn >= (int)W.ctDyn.size() || W.ctDyn[m.dyn].tris.empty()) return x > m.lo.x - r && x < m.hi.x + r && z > m.lo.z - r && z < m.hi.z + r;
+    if (x < m.lo.x - r || x > m.hi.x + r || z < m.lo.z - r || z > m.hi.z + r) return false;
+    for (int k = 0; k < (r > 0 ? 9 : 1); k++) { const float px = x + (k ? r * cosf(k * 0.7854f) : 0), pz = z + (k ? r * sinf(k * 0.7854f) : 0);
+        for (const auto& q : W.ctDyn[m.dyn].tris) { if (fabsf(q.n.y) < 0.7f) continue; const float d = (q.b.x - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (q.b.z - q.a.z); if (fabsf(d) < 1e-9f) continue;
+            const float u = ((px - q.a.x) * (q.c.z - q.a.z) - (q.c.x - q.a.x) * (pz - q.a.z)) / d, v = ((q.b.x - q.a.x) * (pz - q.a.z) - (px - q.a.x) * (q.b.z - q.a.z)) / d; if (u >= 0 && v >= 0 && u + v <= 1) return true; } }
+    return false; }
+static V3 liftMid(int i) { int n = 0; for (const Mover& m : movers) if (m.kind == 2 && n++ == i) { V3 c; float a = 0; if (m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) for (const auto& q : W.ctDyn[m.dyn].tris) if (fabsf(q.n.y) > 0.7f) { const float w = len(cross(q.b - q.a, q.c - q.a)); c = c + (q.a + q.b + q.c) * (w / 3); a += w; } return a > 1e-4f ? c * (1 / a) : (m.lo + m.hi) * 0.5f; } return V3(); }
 static float liftPos(int i) { int n = 0; for (const Mover& m : movers) if (m.kind == 2 && n++ == i) return m.pos; return 0; }   // (5.0.5 0 at the top, 1 at the bottom)
 static bool liftBox(int i, V3* lo, V3* hi, V3* move) { if (!loaded) return false; int n = 0; for (const Mover& m : movers) if (m.kind == 2 && n++ == i) { *lo = m.lo; *hi = m.hi; *move = m.move; return true; } return false; }   // (5.0.5 the i-th lift, up as it stands at the top; move: to the bottom)
 static bool ladderBox(int i, V3* lo, V3* hi) { if (!loaded || i < 0 || i >= (int)ladBox.size()) return false; *lo = ladBox[i].first; *hi = ladBox[i].second; return true; }   // (5.0.5 nav.h's links)

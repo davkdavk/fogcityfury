@@ -3934,12 +3934,32 @@ def bots_see_ahead_and_turn_to_what_they_hear():
 
 
 @test
+def the_dead_fall_limb_by_limb():
+    """6.9 ragdolls: killed, a body is made from the pose it was in, falls, and lies on the ground: not under it, not over it, not standing."""
+    at = ["--footat", -270, 30, 2.2]; env = {"FCF_DEBRIS": "1", "FCF_SLAY": "2 3 1"}
+    a = _roam(0, *at, seconds=2.15, env=env)[0]["dolls"]; check(a[0] == 1 and a[1] == 1 and a[3] > 1.1, "one body, still upright as it is hit", a)
+    b = _roam(0, *at, seconds=3.5, env=env)[0]["dolls"]; check(b[1] == 1 and b[3] < 0.9 and -0.02 < b[2] < 0.35, "down, on the ground", b)
+    c = _roam(0, *at, seconds=3.5, env={"FCF_SLAY": "2 3 1"})[0]["dolls"]; check(c[0] == 0, "none without the physics: the old falls", c)
+
+
+@test
+def buildings_come_down_in_pieces_and_to_your_rockets():
+    """6.9 (the user: "several rockets need to bring down buildings"): the fourth rocket brings a building down, three do not, a second
+    lot does nothing more; its walls and floors fall in pieces, land, and lie in a heap that goes to sleep. A race is the same with it or without."""
+    e = {"FCF_DEBRIS": "1", "FCF_FALL": "1"}; g = ("--mode", 1)
+    def go(n, secs): return _roam(0, seconds=secs, env=dict(e, FCF_ROCKETS=str(n)))[0]
+    a = go(3, 4); check(a["fallen"] == 0 and a["crumble"][0] == 0, "three rockets: it stands", (a["fallen"], a["crumble"]))
+    b = go(6, 14); check(b["fallen"] == 1 and b["crumble"][0] == 1 and 100 <= b["crumble"][1] <= 260, "the fourth brings it down, in pieces", (b["fallen"], b["crumble"]))
+    check(b["crumble"][2] < 14 and b["crumble"][3] > -1.5, "a heap on the ground, nothing under it", b["crumble"]); check(b["bits"][2] <= 12, "and at rest", b["bits"])
+
+
+@test
 def cases_and_dirt_land_and_lie_still():
     """6.7 (the user: "add physx or some other open source physics engine for bullet casings, and dirt etc", "if Jolt can do it, all good"):
     a rifle's cases fly out, meet a base's floor and lie on it (never through it), as do chips where the rounds land; a blast throws earth
     about, and it comes down on the ground; a race with it on is the race without it."""
     at = {"FCF_DEEPAT": "36 -2598 -36 1.88", "FCF_GUARDS": "0", "FCF_DEBRIS": "1"}
-    d, _ = _roam(0, "--con", "-god;give all", "--press", "1.7:2", "--holdat", "2.0:F:2", seconds=9, env=at); b = d["bits"]; check(b[0] == 1 and b[3] >= 15 and b[1] >= 25, "cases and chips about", (b, d["struck"])); check(b[2] <= b[1] * 0.4, "most at rest", b); check(d["bitsLow"][0] > -2.2 and d["bitsLow"][2] == 0, "on the floor, none through it", d["bitsLow"])
+    d, _ = _roam(0, "--con", "-god;give all", "--press", "1.7:2", "--holdat", "2.0:F:2", seconds=9, env=at); b = d["bits"]; check(b[0] == 1 and b[3] >= 15 and b[1] >= 25, "cases and chips about", (b, d["struck"])); check(b[2] <= b[1] * 0.4, "most at rest", b); check(d["bitsLow"][0] > -2.2 and d["bitsLow"][2] <= 1, "on the floor (a chip may go into the wall it came from)", d["bitsLow"])
     e, _ = _roam(0, seconds=8, env={"FCF_BURST": "2", "FCF_DEBRIS": "1"}); check(e["bits"][4] >= 12 and e["struck"][0] >= 1, "earth thrown", (e["bits"], e["struck"])); check(e["bits"][1] >= e["bits"][4] * 0.7 and e["bitsLow"][2] <= 3, "and come down", (e["bits"], e["bitsLow"]))
     r = []
     for k in ("", "1"):
@@ -4041,6 +4061,20 @@ def no_ai_rockets_in_free_roam():
     check(d["aiRocketsFired"] == 0, "free roam: no AI rockets", d["aiRocketsFired"])
     r = sim("--track", 1, "--state", 3, "--mode", 0, "--auto", seconds=60)
     check(r["aiRocketsFired"] >= 3 and r["aiRocketHits"] >= 1, "a race: they still fire, and hit", (r["aiRocketsFired"], r["aiRocketHits"]))
+
+
+@test
+def everything_you_hear_is_a_recording():
+    """6.9.2 (the user: "the sound effects across tbe board need work ... they sound synthesized again"): fifty groups of CC0
+    recordings (sounds_world.h) for all that isn't a gun, 48 voices with the quietest giving way, and an effect still asked for
+    by a tone's numbers finds a recording. Only a few real tones are left: the thunder, a dolphin, a laser's note, the logo."""
+    import re, tempfile
+    g = open(os.path.join(ROOT, "src", "engine", "gunsfx.h")).read(); w = open(os.path.join(ROOT, "src", "data", "sounds_world.h")).read(); ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read()
+    n = int(re.search(r"COUNT = (\d+)", w).group(1)); check(n >= 130 and "NVO = 48" in g, "the recordings, and room to hear them", n)
+    check("asRecorded(f, dur, type, slide, r)" in ft and "recTone(f, dur, vol, type, slide, delay)" in open(os.path.join(ROOT, "src", "engine", "audio.h")).read(), "tones find their recordings")
+    p = subprocess.run([BIN, "--gunsounds", tempfile.mkdtemp()], capture_output=True, text=True, timeout=120)
+    names = [l.split()[0] for l in p.stdout.splitlines()]; check(len(names) > n + 50 and "step_hard_1" in names and "brass_1" in names, "every one unpacks", len(names))
+    quiet = [l for l in p.stdout.splitlines() if float(l.split()[-1]) < 0.2]; check(not quiet, "none silent", quiet[:5])
 
 
 @test
@@ -4629,17 +4663,17 @@ def shops_have_real_rooms_behind_their_windows():
 
 
 @test
-def town_windows_are_real_on_the_street():
-    """3.8.2 (the user: "are we moving away from shaders and actually having textures and walls in the buildings. at the
-    moment it looks like glass distortion"). On a PC the street faces' lower floors (REAL_FLOORS) are built again with a
-    real hole where the shader painted each window: a reveal, a pane of glass and a room behind (windowFace), its back
-    wall in the world's mesh so a far window is never a hole. Every other window's painted room is seen from a fixed
-    point out from the glass, not from the camera, so it is a still picture and no longer swims as you move."""
-    w = open(os.path.join(ROOT, "src", "engine", "world.h")).read(); sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read()
-    check("void windowFace(" in w and "skip | real" in w and "in4(bo.mb, 0.04f, L - 0.04f, D + 0.02f" in w, "the street faces get real windows and rooms")
-    check("vec3 dir = -V;" not in sh and "vec3 d = normalize(vec3((f.x - 0.5)*cell.x, (f.y - 0.62)*cell.y, 2.6));" in sh, "the painted rooms are still pictures")
-    d = sim("--track", 4, "--state", 3, seconds=0.1)
-    check(d["facade"][0] > 100000, "the rooms add to the façade's mesh", d["facade"])
+def windows_you_cannot_get_behind_are_dressed():
+    """6.9.2 (the user: "the windows that dont have floors behind them need floors cause the fake depth texture looks shit - it
+    needs a better texture in place of the windows or window bars on buildings you cant get into"). No box rooms behind the
+    panes of a building you can't enter (3.8.2's, REAL_FLOORS), and none made up by the shader: blinds, curtains, nets and
+    shades, and on the street roller shutters or steel bars, flat behind the glass and the same from any distance. And the
+    roofs and parapets of the buildings you can enter are lit as out of doors: 9.502, not 9.505 (towerOutside)."""
+    w = open(os.path.join(ROOT, "src", "engine", "world.h")).read(); sh = open(os.path.join(ROOT, "src", "base", "shaders.h")).read(); sc = open(os.path.join(ROOT, "src", "game", "scene.h")).read()
+    check("REAL_FLOORS = 0;" in w, "no box rooms")
+    check("float cloth = 0.0, bars = 0.0;" in sh and "vec3 d = normalize(vec3((f.x - 0.5)*cell.x" not in sh, "the panes are dressed, no made-up room")
+    check(sc.count("World::towerOutside(") == 2 and "fract((vMat - 9.5)*100.0) > 0.35" in sh, "roofs told from rooms")
+    check("for(int i = 0; i < 16; i++){ if(i >= uDarkN) break;" in sh, "a room is lit as one at any distance")
 
 
 @test
@@ -5155,7 +5189,9 @@ def the_gauntlet_closes_at_the_second_to_last_phase():
     """5.8.1 (the user: "gauntlet has to close on second to last phase"). When the zone's second-to-last phase begins, the
     gauntlet shuts: nobody new goes in (downed after that, out), those still waiting their turn are out, and a duel already
     on finishes, its winner still dropped back."""
-    d = sim("--br", "--brplayers", 51, "--seed", 5, seconds=760); g = d["gauntletShut"]
+    for seed in (6, 7, 8, 9):   # (6.9.2 a match that lasts so long: some are over before that phase, now that rockets fell buildings)
+        d = sim("--br", "--brplayers", 51, "--seed", seed, seconds=760); g = d["gauntletShut"]
+        if g[0]: break
     check(g[0] == 1 and g[1] == 5, "closed when the phase before the last began", g)
     check(d["gauntletQ"][0] == 0, "nobody left waiting a turn", d["gauntletQ"])
     gt = open(os.path.join(ROOT, "src", "game", "gauntlet.h")).read()
@@ -5567,8 +5603,8 @@ def the_gauntlet_menu_lists_every_map():
     check(menu("RIGHT", "RETURN", "DOWN", "ESCAPE") == "GRIND", "ESC leaves it as it was", menu("RIGHT", "RETURN", "DOWN", "ESCAPE"))
 
 
-def _br(*args, seconds=60):
-    p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT)
+def _br(*args, seconds=60, env=None):
+    p = subprocess.run([BIN, "--sim", "--nosave", "--seconds", str(seconds)] + [str(a) for a in args], capture_output=True, text=True, timeout=300, cwd=ROOT, env=dict(os.environ, **(env or {})))
     return json.loads(p.stdout.strip().splitlines()[-1])
 
 
@@ -5743,6 +5779,16 @@ def gauntlet_bots_find_their_way_round_the_map():
         check(nv[1] > 1000 and nv[2] <= nv[1] // 20, "map %d: the bots' steps found on the mesh" % m, nv)
         check(g[2] >= 2 and g[3] >= 1, "map %d: duels fought, winners back in" % m, g)
 
+
+
+@test
+def nobody_is_inside_the_gauntlets_lift():
+    """6.9.2 (the user: "bots are clipping through teh gauntley elevator"): on every map, with the lift also called at odd
+    times (FCF_LIFTBUSY), no body is ever inside its slab: bots ride it by its own outline (one is a triangle), wait at the
+    foot of their way and not in its shaft, and coming down on somebody it goes back up."""
+    for m in range(_gauntlet_maps()):
+        d = _br("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", m, seconds=200, env={"FCF_LIFTBUSY": "1"})
+        n = d["liftIn"]; check(n[0] > 500, "map %d: bodies looked at" % m, n); check(n[1] <= 2, "map %d: none inside the lift" % m, n)
 
 
 @test

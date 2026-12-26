@@ -110,8 +110,15 @@ static void pickIndoors(V3 cam) {
     for (size_t k = 0; k < lam.size() && g_ilN < 8; k++) { const float lk = smooth(0.0f, 5.0f, lamCut - lam[k].first); const float* n = &W.neon[lam[k].second]; float* o = g_il[g_ilN++]; o[0] = n[0]; o[1] = n[1]; o[2] = n[2]; o[3] = 8.0f; o[4] = n[3] * 3.4f * lk; o[5] = n[4] * 3.4f * lk; o[6] = n[5] * 3.4f * lk; }
 #endif
 }
+static float g_darkT[16 * 4]; static int g_darkN = 0;
+static void pickDark(V3 cam) {   // 6.9.2 the dark rooms (battle royale) within 250 m, the nearest 16: known from afar too, or they were lit until you came up to them
+    static int ep = -1, gen = -1; static V3 at(1e9f, 0, 0); if (ep == g_zoneEpoch && gen == W.gen && len(cam - at) < 4) return; ep = g_zoneEpoch; gen = W.gen; at = cam; g_darkN = 0; if (kit::irK > 0.3f && !heatCone()) return; const std::vector<float>& Z = W.zones; std::vector<std::pair<float, int>> q;
+    for (size_t i = 0; i + 10 < Z.size() && i / 11 < g_zoneDark.size(); i += 11) if (g_zoneDark[i / 11]) { const float d = hypotf(Z[i] - cam.x, Z[i + 2] - cam.z); if (d < 250) q.push_back({ d, (int)i }); } std::sort(q.begin(), q.end());
+    for (auto& e : q) { if (g_darkN >= 16) break; const float* z = &Z[e.second]; float* o = &g_darkT[g_darkN * 4]; o[0] = z[0]; o[1] = z[2]; o[2] = std::max(z[3], z[4]) + 0.4f; o[3] = (z[5] + z[6]) * 0.5f; bool had = false; for (int k = 0; k < g_darkN; k++) had = had || (fabsf(g_darkT[k * 4] - o[0]) < 1 && fabsf(g_darkT[k * 4 + 1] - o[1]) < 1); if (!had) g_darkN++; }
+}
 static void setIndoors(Prog& p) {
 #ifndef FCF_GFX_XSDK
+    if (p.has("uDarkN")) { pickDark(g_zoneCam); p.i1("uDarkN", g_darkN); if (g_darkN) p.v4n("uDarkT", 16, g_darkT); }
     if (g_probeN > 0 && !g_noProbes) p.v4n("uProbe", g_probeN * 24, g_probe); p.f1("uProbesOn", g_probeN > 0 && !g_noProbes ? 1.0f : 0.0f);   // (4.4 the rooms' light probes)
     char nm[24]; p.i1("uZones", g_zoneN); p.i1("uILights", g_ilN); p.f1("uCamIn", getenv("FCF_DEBUG_INDOOR") && atoi(getenv("FCF_DEBUG_INDOOR")) >= 2 && atoi(getenv("FCF_DEBUG_INDOOR")) != 3 ? (float)atoi(getenv("FCF_DEBUG_INDOOR")) : g_camIn);
     for (int i = 0; i < g_zoneN; i++) { const float* z = g_zone[i];
@@ -408,7 +415,7 @@ static void step(V3 cam) {   // once a frame, before anything is drawn
     if (g_noGL && !simToo) return;
     if (gen != W.gen) { gen = W.gen; fresh = true; for (Near& n : near_) { n.id = -1; n.leaving = false; } slot.assign(W.twrs.size(), -1); trisShell = 0; const size_t N = W.twrs.size(); range.assign(N, gfx::Range{ 0, 0 }); order.resize(N); for (size_t k = 0; k < N; k++) order[k] = (int)k;
         std::stable_sort(order.begin(), order.end(), [](int a, int b) { const V3 p = W.twrs[a].O, q = W.twrs[b].O; const int ax = (int)floorf(p.x / 96), bx = (int)floorf(q.x / 96), az = (int)floorf(p.z / 96), bz = (int)floorf(q.z / 96); return ax != bx ? ax < bx : az < bz; });
-        std::vector<MB> parts(N); jobs::parallelFor((int)N, 4, [&](int a, int b) { for (int k = a; k < b; k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, k); put(parts[k], o.mb); put(parts[k], o.shop); put(parts[k], o.fac); } });
+        std::vector<MB> parts(N); jobs::parallelFor((int)N, 4, [&](int a, int b) { for (int k = a; k < b; k++) { World::BOut o; W.towerMake(W.twrs[k], o, World::TW_FAR, k); World::towerOutside(W.twrs[k], o); put(parts[k], o.mb); put(parts[k], o.shop); put(parts[k], o.fac); } });
         MB all; for (int k : order) { range[k] = { (int)all.idx.size(), (int)parts[k].idx.size() }; put(all, parts[k]); } if (N) shells.upload(all); trisShell = (int)all.idx.size() / 3;
         if (g_rtUpload) { if (shell.size() < N) shell.resize(N); for (size_t k = 0; k < N; k++) shell[k].upload(parts[k]); }
     }
@@ -422,7 +429,7 @@ static void step(V3 cam) {   // once a frame, before anything is drawn
     const bool first = fresh || budget > 1;
     for (auto& w : want) { if (slot[w.second] >= 0) { near_[slot[w.second]].leaving = false; continue; } if (budget <= 0) continue; int at = -1, far = -1, going = 0; float fd = w.first + 10; for (int i = 0; i < SLOTS; i++) { if (near_[i].id < 0) { at = i; break; } if (near_[i].leaving) { going++; continue; } const float d = dist(W.twrs[near_[i].id], cam); if (d > fd) { fd = d; far = i; } }
         if (at < 0) { if (far >= 0 && going < 4) near_[far].leaving = true; continue; }   // (a free one; else the furthest, if it is further than this, starts to go)
-        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glassMb = o.glass; n.ep = panes::epoch[w.second]; panes::dress(w.second, o.glass); n.glass.upload(o.glass); n.id = w.second; n.k = first ? 1.0f : 0.0f; n.leaving = false; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
+        Near& n = near_[at]; if (n.id >= 0) slot[n.id] = -1; const double t0 = plat::nowSec(); World::BOut o; W.towerMake(W.twrs[w.second], o, World::TW_NEAR, w.second); World::towerOutside(W.twrs[w.second], o); MB m; m.v.reserve(o.mb.v.size() + o.shop.v.size() + o.fac.v.size()); put(m, o.mb); put(m, o.shop); put(m, o.fac); n.solid.upload(m); n.glassMb = o.glass; n.ep = panes::epoch[w.second]; panes::dress(w.second, o.glass); n.glass.upload(o.glass); n.id = w.second; n.k = first ? 1.0f : 0.0f; n.leaving = false; slot[w.second] = (int8_t)at; made++; budget--; msWorst = std::max(msWorst, (float)((plat::nowSec() - t0) * 1000)); }
 }
 // what: 1 the solid parts, 2 the glass. From p, no further than R; look: a frustum's planes would be better, a cone behind you does (cos of its half angle, 0: all round)
 static void draw(int what, V3 p, float R, const M4* VP = nullptr) {
@@ -491,6 +498,7 @@ static void traceDraw(const char* group) { prof::mark(group); }
 // burnt shells, loose parts, rockets in flight and the pick-up crates
 static void drawWreckage(Prog& p, bool lit) {
     brass::draw(p, lit);   // (6.7)
+    if (!lit) crumble::shadow(p);   // (6.9)
     if (lit) p.f1("uBurnt", 1);
     for (auto& w : wrecks) {
         const CarSpec& S = SPECS[w.type]; M4 M = mul(translate(w.pos + V3(0, -0.07f, 0)), mul(rotY(w.yaw), mul(rotX(w.pitch), rotZ(w.roll))));
