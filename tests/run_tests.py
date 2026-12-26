@@ -1802,7 +1802,7 @@ def options_video_settings_change_and_are_remembered():
     d = run()
     check(d["fx"] == [0, 125, 50], "and they are remembered", d["fx"])
     check(d["draw"] == 100, "6.9.5 draw distance starts at 100%", d["draw"])
-    d = run(*_presses("F1", "TAB", "UP", "RIGHT", "RIGHT", "ESCAPE")); check(d["draw"] == 150 and run()["draw"] == 150, "two steps up is 150%, and it is remembered", d["draw"])
+    d = run(*_presses("F1", "TAB", "UP", "RIGHT", "LEFT", "LEFT", "ESCAPE")); check(d["draw"] == 90 and run()["draw"] == 90, "100% is the most; two steps down is 90%, and it is remembered", d["draw"])
     d = run("--state", 3, "--mode", 1, *_presses("ESCAPE", "F1", "ESCAPE"))
     check(d["state"] == 4, "from the pause menu, options return to the pause menu", d["state"])
     check(d["detail"] == 1 and d["gunTexVerts"] > 3000, "3.4 DETAIL starts at HIGH on a desktop: the AK, sniper and grenade wear their textures", (d["detail"], d["gunTexVerts"]))
@@ -3866,7 +3866,7 @@ def draw_distance_and_no_pop_in():
         t = open(os.path.join(ROOT, "src", f)).read(); check(t.count("drawFar(") + t.count("drawK()") >= n, f + " goes by the slider")
     if RENDER:
         r = []
-        for k in (50, 100, 300): _shot("draw%d" % k, "--track", 0, "--state", 3, "--mode", 1, "--seed", 1, "--skip", 20, "--cam", -200, 13.5, 340, -200, 9.5, 400, "--set", "opt_draw", k); r.append(_shot.last[1]["meadow"])
+        for k in (25, 50, 100): _shot("draw%d" % k, "--track", 0, "--state", 3, "--mode", 1, "--seed", 1, "--skip", 20, "--cam", -200, 13.5, 340, -200, 9.5, 400, "--set", "opt_draw", k); r.append(_shot.last[1]["meadow"])
         check(r[0][3] < r[1][3] < r[2][3] and 0 < r[0][6] < r[1][6] < r[2][6], "more blades and flowers the further it is set", [(q[3], q[6]) for q in r])
 
 

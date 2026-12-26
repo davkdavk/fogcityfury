@@ -10,7 +10,7 @@ static void setCommon(Prog& p, const M4& VP, V3 cam, float hdr);   // (scene.h)
 #ifdef FCF_TREES
 namespace meadow {
 static int& ON = cv::i("fx_meadow", 1, 0, 1, "the thick grass (0: the old tufts)", cv::LOOK); static float& TALL = cv::f("grass_height", 1.0f, 0.2f, 2, "how tall the grass stands", cv::LOOK); static float& DENSE = cv::f("grass_density", 1.0f, 0.1f, 1.6f, "blades to the square metre, 1: 80 near you", cv::LOOK);
-static float& FAR_ = cv::f("grass_distance", 1.0f, 0.3f, 2.0f, "how far off it is drawn, on top of opt_draw; 1: 220 m", cv::LOOK);
+static float& FAR_ = cv::f("grass_distance", 1.0f, 0.3f, 2.0f, "how far off it is drawn, on top of opt_draw; 1: 440 m at 100%", cv::LOOK);
 static Prog prog; static int blades = 0, squares = 0, blooms = 0, filled = 0, stamps = 0;
 static bool on() { return ON && !g_noGL; }
 struct Ring { float tile; int n, seg; float w, in0, in1, out0, out1; Mesh m; };

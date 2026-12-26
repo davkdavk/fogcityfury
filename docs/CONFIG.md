@@ -90,8 +90,8 @@ Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` a
 
 | Name | What it does | As it comes |
 | --- | --- | --- |
-| `opt_draw` | DRAW DISTANCE, %: grass, flowers, trees, rooms and small things (50 to 300) | 100 |
-| `grass_distance` | how far the grass goes, on top of `opt_draw`; 1 is now 220 m | 1 |
+| `opt_draw` | DRAW DISTANCE, %: grass, flowers, trees, rooms and small things (25 to 100) | 100 |
+| `grass_distance` | how far the grass goes, on top of `opt_draw`; 1 is 440 m at 100% | 1 |
 
 ## New in 6.9.3
 

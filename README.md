@@ -92,9 +92,9 @@ in the options.
 
 - **Flowers no longer pop up in front of you.** They were only drawn within 24 m. Now they reach across the field, thinning out with
   distance, and each one grows in as you come instead of appearing.
-- **Grass reaches 220 m**, up from 118. Blades and ferns grow in too. Doors, lifts, crates and loot are drawn from further off.
-- **Draw distance slider**, 50% to 300%, in Options > Video. It moves grass, flowers, trees, the rooms inside buildings and small things
-  together. Turn it down on a slow machine; try 200% on a fast one. In the console it is `opt_draw`.
+- **Grass reaches 440 m**, up from 118. Blades and ferns grow in too. Doors, lifts, crates and loot are drawn from further off.
+- **Draw distance slider** in Options > Video. 100% is everything, and it starts there. It moves grass, flowers, trees, the rooms inside buildings and small things
+  together. Turn it down on a slow machine: 50% costs about what 6.9.4 did. In the console it is `opt_draw`.
 - **Online:** 6.9.5 plays with 6.5 to 6.9.4.
 
 ## For developers and AI models
