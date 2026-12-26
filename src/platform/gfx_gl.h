@@ -42,6 +42,7 @@ static FmtGL fmtGL(Fmt f) {
     case RGB8: return { GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE };
     case RGBA8: return { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE };
     case RGBA16F: return { GL_RGBA16F, GL_RGBA, GL_FLOAT };
+    case RGBA32F: return { GL_RGBA32F, GL_RGBA, GL_FLOAT };
     default: return { GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT };
     }
 }
@@ -279,6 +280,7 @@ static Prog makeProg(const char* name, const char* vs, const char* fsCommon, con
     // shares the shadow map's unit with a sampler of another type, and the driver refuses every draw (the world vanished)
     { GLint loc = glGetUniformLocation(p.id, "uFacade"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 10); glUseProgram(0); } }
     { GLint loc = glGetUniformLocation(p.id, "uWallPhoto"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 16); glUseProgram(0); } }   // (5.5.1 the walls' photographs: unit 16)
+    { GLint loc = glGetUniformLocation(p.id, "uPose"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 17); glUseProgram(0); } }   // (6.9.6 a falling building's pieces: unit 17)
     { GLint loc = glGetUniformLocation(p.id, "uSim"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 15); glUseProgram(0); } }   // (3.6.10.65 the water's ripple sampler: off unit 0, the shadow map's (another sampler type) where nothing sets it: a phone)
     return p;
 }

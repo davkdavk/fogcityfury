@@ -7,7 +7,19 @@ layout(location=3) in vec2 aUV; layout(location=4) in float aM;
 uniform mat4 uVP, uModel;
 uniform float uHideN; uniform vec4 uHide0, uHide1, uHide2, uHide3;   // fallen buildings (collapse.h): x, z, half sizes; ground in uHideY
 uniform vec4 uHideY, uHideA;   // (3.6.10.71 uHideA: each lot's turn)
-uniform float uSkin; uniform vec4 uB0, uB1, uB2, uB3, uB4, uB5, uB6, uB7, uB8, uB9, uB10, uB11, uB12, uB13, uB14, uB15, uB16, uB17, uB18, uB19, uB20, uB21, uB22, uB23, uB24, uB25, uB26, uB27, uB28, uB29;   // (2.9.9.29 skin.h: ten bones, three rows each)
+uniform float uPoseOn;   // 6.9.6 a falling building (crumble.h): aC.x = colour + 16*piece; uPose has where each piece is (its w: it has broken away) and how it is turned
+)"
+#ifndef FCF_GLES
+R"(uniform sampler2D uPose;
+vec3 turned(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
+void posed(inout vec3 p, inout vec3 n, inout vec3 c, inout float m){ float id = floor(c.x/16.0); c.x -= id*16.0; vec4 a = texelFetch(uPose, ivec2(int(id), 0), 0), q = texelFetch(uPose, ivec2(int(id), 1), 0);
+  p = a.xyz + turned(q, p); n = turned(q, n); if(a.w > 0.5 && m > 9.5 && m < 9.999 && fract((m - 9.5)*100.0) > 0.35) m -= 0.003; }   // (a room's wall out in the street is lit as the street is)
+)"
+#else
+R"(void posed(inout vec3 p, inout vec3 n, inout vec3 c, inout float m){}
+)"
+#endif
+R"(uniform float uSkin; uniform vec4 uB0, uB1, uB2, uB3, uB4, uB5, uB6, uB7, uB8, uB9, uB10, uB11, uB12, uB13, uB14, uB15, uB16, uB17, uB18, uB19, uB20, uB21, uB22, uB23, uB24, uB25, uB26, uB27, uB28, uB29;   // (2.9.9.29 skin.h: ten bones, three rows each)
 out vec3 vP, vN, vC; out vec2 vUV; out float vMat;
 // a fallen building: whatever stood on its lot (above its ground) is flattened onto the ground; its rubble is drawn apart
 float hideAt(vec3 p, vec4 b, float gy, float a){ vec2 o = p.xz - b.xy, cs = vec2(cos(a), sin(a)); vec2 d = abs(vec2(cs.x*o.x - cs.y*o.y, cs.y*o.x + cs.x*o.y)); return step(d.x, b.z)*step(d.y, b.w)*step(gy + 0.4, p.y); }
@@ -35,7 +47,8 @@ void main(){
     k = (1.0 - w)*(1.0 - step(0.5, abs(b0 - 9.0))) + w*(1.0 - step(0.5, abs(b1 - 9.0))); r0 += uB27*k; r1 += uB28*k; r2 += uB29*k;
     vec4 p4 = vec4(aP, 1.0); sP = vec3(dot(r0, p4), dot(r1, p4), dot(r2, p4)); sN = vec3(dot(r0.xyz, aN), dot(r1.xyz, aN), dot(r2.xyz, aN));
   }
-  vec4 w = uModel*vec4(sP,1.0); hide(w); vP = w.xyz; vN = mat3(uModel)*sN; vC = aC; vUV = aUV; vMat = sM; gl_Position = uVP*w; }
+  vec3 sC = aC; if(uPoseOn > 0.5) posed(sP, sN, sC, sM);
+  vec4 w = uModel*vec4(sP,1.0); hide(w); vP = w.xyz; vN = mat3(uModel)*sN; vC = sC; vUV = aUV; vMat = sM; gl_Position = uVP*w; }
 )";
 
 // The sea: swells. Three long waves (70, 41 and 23 m, each at the speed deep water carries it, from three directions)

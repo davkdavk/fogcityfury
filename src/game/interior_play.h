@@ -41,6 +41,7 @@ static void rebuild() {
     for (size_t i = 0; i + 4 < S.size(); i += 5) { Switch w; w.p = V3(S[i], S[i + 1], S[i + 2]); w.face = norm(V3(S[i + 3], 0, S[i + 4])); w.zone = zoneOf(w.p); switches.push_back(w); }
 }
 // ---- the lifts
+static bool liftGone(const Lift& l) { return fall::n && fall::gone(V3(l.c.x, l.at[0] + 0.5f, l.c.z)); }   // (6.9.6)
 static V3 liftU(const Lift& l) { return V3(-l.out.z, 0, l.out.x); }   // (across the doors)
 static void liftName(const Lift& l, int k, char* b) { if (k == 0) strcpy(b, "G"); else if (k == (int)l.at.size() - 1) strcpy(b, "R"); else snprintf(b, 4, "%d", k); }   // (G the street, R the roof)
 static int liftFloor(const Lift& l) { int b = 0; for (int k = 1; k < (int)l.at.size(); k++) if (fabsf(l.at[k] - l.y) < fabsf(l.at[b] - l.y)) b = k; return b; }
@@ -94,7 +95,7 @@ static void stepLift(Lift& l, float dt) {
 }
 static void liftYou() {   // which lift you are in, or whose button you stand at
     const int was = myLift; myLift = callLift = -1; if (!me.on || !me.alive || me.riding || me.remote || shdSpectate || state != RACE) return; float bd = 1.35f;
-    for (int i = 0; i < (int)lifts.size(); i++) { const Lift& l = lifts[i]; if (fabsf(me.pos.x - l.c.x) > 5 || fabsf(me.pos.z - l.c.z) > 5) continue;
+    for (int i = 0; i < (int)lifts.size(); i++) { const Lift& l = lifts[i]; if (fabsf(me.pos.x - l.c.x) > 5 || fabsf(me.pos.z - l.c.z) > 5 || liftGone(l)) continue;
         if (liftIn(l, me.pos, 0)) { myLift = i; if (was != i) mySel = (!l.moving && l.stop == 0) ? 1 : 0; return; }   // (chosen to start with: up from the street, else down to it)
         for (int k = 0; k < (int)l.at.size(); k++) { if (fabsf(me.pos.y - l.at[k]) > 1.0f) continue; const float d = flatDist(me.pos, liftButton(l, k)); if (d < bd) { bd = d; callLift = i; callK = k; } } }
 }
@@ -110,7 +111,7 @@ static bool myLiftGo() { return myLift >= 0 && use(); }   // (a pad's X, in the 
 static void resetLifts() { if (W.gen != worldGen) return; for (Lift& l : lifts) { l.y = l.at[0]; l.v = 0; l.wait = 99; l.door = l.botT = l.offT = 0; l.stop = l.dir = 0; l.stops.clear(); l.moving = false; l.calls = l.goes = 0; l.follow = -1; l.with = 0; } liftRides = liftChimes = pressed = 0; myLift = callLift = -1; }   // (a new match in the same town)
 static void step(float dt) {
     if (W.gen != worldGen) { worldGen = W.gen; rebuild(); }
-    for (Door& d : doors) {
+    for (Door& d : doors) { if (fall::n && d.dyn >= 0 && fall::gone(d.hinge)) { W.ctDyn[d.dyn].off = V3(0, -900, 0); continue; }   // (6.9.6 its building is down)
         V3 n(-d.along.z, 0, d.along.x), mid = d.hinge + d.along * (d.w * 0.5f); float near = 1e9f, side = 0;
         for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || fabsf(f.pos.y - d.hinge.y) > 1.5f) continue; float dd = flatDist(f.pos, mid); if (dd < near) { near = dd; side = dot(f.pos - mid, n); } }
         if (near < 1.5f) { if (d.target == 0) { d.target = side > 0 ? -1.75f : 1.75f; opened++; if (flatDist(me.pos, mid) < 3) hear(ws::DOOR_OPEN, mid, 0.55f); } d.held = 1.2f; }   // (away from whoever comes)
@@ -118,8 +119,8 @@ static void step(float dt) {
         float sp = 3.2f * dt; d.ang += clampf(d.target - d.ang, -sp, sp);
         if (d.dyn >= 0 && d.dyn < (int)W.ctDyn.size()) W.ctDyn[d.dyn].off = d.target == 0 && fabsf(d.ang) < 0.3f ? V3() : V3(0, -900, 0);   // (solid while shut. 6.4 (the user: "The Doors open, but you can't walk in") and out of your way from the moment it starts to open: it had stood solid for the first of its swing)
     }
-    for (Lift& l : lifts) stepLift(l, dt); liftYou();
-    for (Switch& w : switches) { if (!me.on || !me.alive) continue; float dd = len(me.pos + V3(0, 1.0f, 0) - w.p);
+    for (Lift& l : lifts) { if (liftGone(l)) { W.ctDyn[l.cab].off = V3(0, -900, 0); for (int g : l.gate) W.ctDyn[g].off = V3(0, -900, 0); continue; } stepLift(l, dt); } liftYou();
+    for (Switch& w : switches) { if (!me.on || !me.alive || (fall::n && fall::gone(w.p))) continue; float dd = len(me.pos + V3(0, 1.0f, 0) - w.p);
         if (w.armed && dd < 0.75f) { w.armed = false; toggles++; if (w.zone >= 0 && w.zone < (int)g_zoneOff.size()) { g_zoneOff[w.zone] ^= 1; g_zoneEpoch++; } hear(ws::BUTTON, w.p, 0.6f, 1.2f); }
         else if (dd > 1.3f) w.armed = true; }
 }
@@ -168,15 +169,15 @@ static void draw(Prog& p, bool lit) {
         slab.upload(m, "interior door"); MB s; box(s, V3(-0.04f, -0.06f, 0), V3(0.04f, 0.06f, 0.015f), V3(0.92f, 0.92f, 0.9f)); box(s, V3(-0.012f, -0.022f, 0.012f), V3(0.012f, 0.022f, 0.025f), V3(0.6f, 0.6f, 0.6f)); plate.upload(s, "light switch"); meshes = true;
         { MB c; const V3 st(0.62f, 0.64f, 0.67f); box(c, V3(-1, 0, -1), V3(1, 0.02f, 1.1f), V3(0.25f, 0.25f, 0.27f)); box(c, V3(-1, 0, -1), V3(1, 2.7f, -0.96f), st); box(c, V3(-1, 0, -1), V3(-0.96f, 2.7f, 1), st); box(c, V3(0.96f, 0, -1), V3(1, 2.7f, 1), st); box(c, V3(-1, 2.7f, -1), V3(1, 2.74f, 1), V3(1.3f, 1.25f, 1.15f)); box(c, V3(-0.9f, 0.95f, -0.93f), V3(0.9f, 1.0f, -0.9f), V3(0.2f, 0.2f, 0.22f)); cabMesh.upload(c, "lift"); }
         { MB g; box(g, V3(0, 0, -0.03f), V3(1, 2.4f, 0.03f), V3(0.50f, 0.52f, 0.55f)); gateMesh.upload(g, "lift door"); } liftMeshes(); }
-    for (const Lift& l : lifts) { if (flatDist(l.c, camPos) > (lit ? drawFar(90) : 25.0f)) continue; const V3 u(-l.out.z, 0, l.out.x);
+    for (const Lift& l : lifts) { if (flatDist(l.c, camPos) > (lit ? drawFar(90) : 25.0f) || liftGone(l)) continue; const V3 u(-l.out.z, 0, l.out.x);
         auto place = [&](V3 at, float sx, float sz) { M4 m = ident(); m.m[0] = u.x * sx; m.m[1] = 0; m.m[2] = u.z * sx; m.m[8] = l.out.x * sz; m.m[9] = 0; m.m[10] = l.out.z * sz; m.m[12] = at.x; m.m[13] = at.y; m.m[14] = at.z; p.m4("uModel", m); };
         if (lit) p.v3("uPaint", V3(1, 1, 1)); place(V3(l.c.x, l.y, l.c.z), l.h, l.h); cabMesh.draw();
         for (int k = 0; k < (int)l.at.size(); k++) { const float o = k == l.stop && fabsf(l.y - l.at[k]) < 0.05f ? l.door : 0, half = l.h - 0.4f; for (int sd = -1; sd <= 1; sd += 2) { place(V3(l.c.x, l.at[k], l.c.z) + l.out * (l.h + 0.1f) + u * (sd * half * o * 0.92f), sd * half, 1); gateMesh.draw(); } } if (lit && flatDist(l.c, camPos) < 25) { p.v3("uPaint", V3(1, 1, 1)); drawLiftParts(l, p); } }
-    for (const Door& d : doors) { if (flatDist(d.hinge, camPos) > (lit ? drawFar(90) : 30.0f)) continue;
+    for (const Door& d : doors) { if (flatDist(d.hinge, camPos) > (lit ? drawFar(90) : 30.0f) || (fall::n && fall::gone(d.hinge))) continue;
         float c = cosf(d.ang), sn = sinf(d.ang); V3 al(d.along.x * c - d.along.z * sn, 0, d.along.x * sn + d.along.z * c), n(-al.z, 0, al.x);
         M4 m = ident(); V3 X = al * d.w, Y(0, d.h, 0), Z = n * d.t; m.m[0] = X.x; m.m[1] = X.y; m.m[2] = X.z; m.m[4] = Y.x; m.m[5] = Y.y; m.m[6] = Y.z; m.m[8] = Z.x; m.m[9] = Z.y; m.m[10] = Z.z; m.m[12] = d.hinge.x; m.m[13] = d.hinge.y; m.m[14] = d.hinge.z;
         if (lit) p.v3("uPaint", d.col); p.m4("uModel", m); slab.draw(); }
-    for (const Switch& w : switches) { if (flatDist(w.p, camPos) > drawFar(40)) continue; V3 Z = w.face, X(Z.z, 0, -Z.x);
+    for (const Switch& w : switches) { if (flatDist(w.p, camPos) > drawFar(40) || (fall::n && fall::gone(w.p))) continue; V3 Z = w.face, X(Z.z, 0, -Z.x);
         M4 m = ident(); m.m[0] = X.x; m.m[2] = X.z; m.m[8] = Z.x; m.m[10] = Z.z; m.m[12] = w.p.x; m.m[13] = w.p.y; m.m[14] = w.p.z; if (lit) p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", m); plate.draw(); }
 }
 }   // namespace interior

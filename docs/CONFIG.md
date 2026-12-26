@@ -86,6 +86,12 @@ Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` a
 | `grass_height`, `grass_density`, `grass_distance` | how tall, how thick, how far off | 1, 1, 1 |
 | `grass_hide` | how tall grass must be, in metres, to hide someone crouching (2: never) | 0.7 |
 
+## New in 6.9.6
+
+| Name | What it does | As it comes |
+| --- | --- | --- |
+| `collapse_warning` | seconds a building warns before it comes down to rockets (0 to 20) | 4 |
+
 ## New in 6.9.5
 
 | Name | What it does | As it comes |

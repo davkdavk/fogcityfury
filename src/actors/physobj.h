@@ -25,8 +25,9 @@ enum { CONE, BIN, CRATE, DRUM, NKIND };
 struct Kind { const char* name; V3 h; float mass, bounce, grip; };
 static const Kind KINDS[NKIND] = { { "cone", V3(0.2f, 0.36f, 0.2f), 3, 0.25f, 0.6f }, { "bin", V3(0.3f, 0.52f, 0.36f), 14, 0.15f, 0.55f },
                                    { "crate", V3(0.4f, 0.4f, 0.4f), 18, 0.12f, 0.7f }, { "drum", V3(0.3f, 0.45f, 0.3f), 30, 0.2f, 0.45f } };
-struct Body { int kind = 0; V3 p, v, w, home; Q q; float yaw0 = 0, still = 0, hitCool = 0; bool sleep = true; int tint = 0; bool in = false; int tower = -1; };   // (in: 6.2 a tower's stock, drawn from nearer; whose)
-static std::vector<Body> bodies;
+struct Body { int kind = 0; V3 p, v, w, home; Q q; float yaw0 = 0, still = 0, hitCool = 0; bool sleep = true; int tint = 0; bool in = false; int tower = -1; uint32_t uid = 0; int fell = -1; bool held = false; float base = 0; };   // (6.9.6 fell: the lot whose building came down with it. held: falling with it, crumble.h says where. base: the height it came to rest at in the heap)
+// (in: 6.2 a tower's stock, drawn from nearer; whose)
+static std::vector<Body> bodies; static uint32_t uids = 0; static bool anyFell = false;
 static int worldGen = -1, carHits = 0, kicks = 0, blasts = 0, shots = 0, awakeN = 0; static Rng rr;
 static Mesh mesh[NKIND]; static bool meshesBuilt = false;
 static float testAt[4] = { NAN, 0, 0, 0 };   // (--physat X Z KIND: one put there first, for the tests)
@@ -76,7 +77,7 @@ static bool roomAt(float x, float z, float r) {
 }
 static void put(int kind, float x, float z, float yaw, int tint = 0, float yHint = NAN) { const bool in = kind >= 100; const int up = kind % 100 / 10; kind %= 10; kind = std::min(kind, NKIND - 1);
     Body b; b.kind = kind; float h = groundAt(x, z, std::isfinite(yHint) ? yHint + 1 : W.H(x, z) + 1); b.p = V3(x, h + KINDS[kind].h.y + 0.01f + up * 0.8f, z); b.in = in; b.home = b.p; b.yaw0 = yaw; b.tint = tint;
-    b.q = { cosf(yaw * 0.5f), 0, sinf(yaw * 0.5f), 0 }; bodies.push_back(b);
+    b.q = { cosf(yaw * 0.5f), 0, sinf(yaw * 0.5f), 0 }; b.uid = ++uids; bodies.push_back(b);
 }
 static void place() {
     bodies.clear(); rr.s = 99173u + (unsigned)W.id * 7919u; carHits = kicks = blasts = shots = 0;
@@ -131,8 +132,10 @@ static void stepBody(Body& b, float dt) {
     b.p = b.p + b.v * dt;
     { Q dq{ 0, b.w.x * dt * 0.5f, b.w.y * dt * 0.5f, b.w.z * dt * 0.5f }; Q d = qmul(dq, b.q); b.q.w += d.w; b.q.x += d.x; b.q.y += d.y; b.q.z += d.z; qnorm(b.q); }
     // the ground: each corner below it is pushed up, with an impulse against its speed into it (and friction across)
+    const bool heap = b.fell >= 0 && fall::over(b.fell, b.p);   // (6.9.6 in a fallen building's heap: it lies where it came to rest, not on the flat top that is stood on)
     V3 X, Y, Z; axes(b.q, X, Y, Z); V3 c[8]; float gy[8]; bool any = false; float deep = 0;
     for (int i = 0; i < 8; i++) { c[i] = b.p + X * (i & 1 ? K.h.x : -K.h.x) + Y * (i & 2 ? K.h.y : -K.h.y) + Z * (i & 4 ? K.h.z : -K.h.z); gy[i] = std::max(groundAt(c[i].x, c[i].z, std::min(c[i].y + 0.45f, b.p.y - 0.85f)), standOn(c[i].x, c[i].z, c[i].y)); if (c[i].y < gy[i]) { any = true; deep = std::max(deep, gy[i] - c[i].y); } }
+    if (heap) { any = false; deep = 0; for (int i = 0; i < 8; i++) { gy[i] = b.base; if (c[i].y < gy[i]) { any = true; deep = std::max(deep, gy[i] - c[i].y); } } }
     if (any) {
         for (int it = 0; it < 3; it++) for (int i = 0; i < 8; i++) { if (c[i].y >= gy[i]) continue; V3 r = c[i] - b.p, vr = b.v + cross(b.w, r); float vn = vr.y;
             V3 n(0, 1, 0); float kn = invM + dot(n, cross(iInvWorld(b, cross(r, n)), r));
@@ -143,8 +146,8 @@ static void stepBody(Body& b, float dt) {
         if (b.v.y < 0 && deep > 0.02f) b.v.y *= 0.5f;
     }
     // walls: buildings' sides and the solid props
-    { float imp = 0; V3 pc = b.p; pc.y = b.p.y - reachY(b) - 0.68f; float rad = std::min(K.h.x, K.h.z) + 0.02f; if (W.collide(pc, b.v, rad, imp)) { b.p.x = pc.x; b.p.z = pc.z; b.w = b.w * 0.8f; } }
-    { V3 feet = b.p - V3(0, K.h.y, 0); V3 v2 = b.v; if (W.ctPush(feet, std::min(K.h.x, K.h.z), v2, 0.6f)) { b.p.x = feet.x; b.p.z = feet.z; b.v.x = v2.x; b.v.z = v2.z; } }
+    if (!heap) { float imp = 0; V3 pc = b.p; pc.y = b.p.y - reachY(b) - 0.68f; float rad = std::min(K.h.x, K.h.z) + 0.02f; if (W.collide(pc, b.v, rad, imp)) { b.p.x = pc.x; b.p.z = pc.z; b.w = b.w * 0.8f; } }
+    if (!heap) { V3 feet = b.p - V3(0, K.h.y, 0); V3 v2 = b.v; if (W.ctPush(feet, std::min(K.h.x, K.h.z), v2, 0.6f)) { b.p.x = feet.x; b.p.z = feet.z; b.v.x = v2.x; b.v.z = v2.z; } }
     if (b.p.y < -60) { b.p = b.home; b.v = b.w = V3(); b.q = { cosf(b.yaw0 * 0.5f), 0, sinf(b.yaw0 * 0.5f), 0 }; b.sleep = true; }   // (off the world: back where it stood)
     // settled: asleep
     if (any && len(b.v) < 0.18f && len(b.w) < 0.35f) { b.still += dt; if (b.still > 0.6f) { b.sleep = true; b.v = b.w = V3(); } } else b.still = 0;
@@ -181,18 +184,18 @@ static std::vector<uint8_t> stocked;
 static void stockTowers() {
     static float t = -9; if (stocked.size() != W.twrs.size()) stocked.assign(W.twrs.size(), 0); else if (fabsf(T - t) < 0.5f) return; t = T; if (stocked.empty()) return;
     const V3 p = avatarPos(); bool drop = false; std::vector<uint8_t> add(stocked.size(), 0);
-    for (size_t k = 0; k < stocked.size(); k++) { const float d = flatDist(W.twrs[k].O, p); if (!stocked[k] && d < 90) { stocked[k] = 1; add[k] = 1; } else if (stocked[k] && d > 150) { stocked[k] = 0; drop = true; } }
+    for (size_t k = 0; k < stocked.size(); k++) { const float d = flatDist(W.twrs[k].O, p); if (!stocked[k] && d < 90) { if (fall::n && fall::gone(W.twrs[k].O + V3(0, W.twrs[k].fy + 1 - W.twrs[k].O.y, 0))) continue; stocked[k] = 1; add[k] = 1; } else if (stocked[k] && d > 150) { stocked[k] = 0; drop = true; } }
     if (drop) { size_t w = 0; for (size_t i = 0; i < bodies.size(); i++) if (bodies[i].tower < 0 || stocked[bodies[i].tower]) bodies[w++] = bodies[i]; bodies.resize(w); }
     for (size_t i = 0; i + 5 < W.towerStock.size(); i += 6) { const float* q = &W.towerStock[i]; if (!add[(int)q[5]]) continue; put((int)q[0], q[1], q[3], q[4], (int)(i / 6) % 3, q[2]); bodies.back().tower = (int)q[5]; }
 }
 static void step(float dt) {
-    if (W.gen != worldGen) { worldGen = W.gen; place(); stocked.clear(); }
+    if (W.gen != worldGen || (anyFell && !fall::n)) { worldGen = W.gen; place(); stocked.clear(); anyFell = false; }   // (6.9.6 the buildings stand again: so does what was in them)
     stockTowers();
     if (bodies.empty() || dt <= 0) return;
     for (Body& b : bodies) b.hitCool = std::max(0.0f, b.hitCool - dt);
     touch(dt);
     awakeN = 0; int n = std::max(1, (int)ceilf(dt / (1 / 120.0f))); float h = dt / n;
-    for (Body& b : bodies) { if (b.sleep || (flatDist(b.p, camPos) > 160 && flatDist(b.p, avatarPos()) > 160)) continue; awakeN++;
+    for (Body& b : bodies) { if (b.sleep || b.held || (flatDist(b.p, camPos) > 160 && flatDist(b.p, avatarPos()) > 160)) continue; awakeN++;
         nearBy.clear(); const bool going = len(b.v) > 0.15f; for (int i = 0; i < (int)bodies.size(); i++) { Body& o = bodies[i]; if (&o == &b || fabsf(o.p.y - b.p.y) > 1.6f || flatDist(o.p, b.p) > 1.3f) continue; nearBy.push_back(i); if (going && o.sleep && flatDist(o.p, b.p) < 0.9f && restsOn(o, b)) wake(o); }   // (6.1 what stood on it comes with it, or down)
         for (int k = 0; k < n && !b.sleep; k++) stepBody(b, h); }
 }
@@ -213,11 +216,16 @@ static void draw(Prog& p, bool lit) {
     if (bodies.empty()) return; if (!meshesBuilt) buildMeshes();
     static const V3 TINT[3] = { V3(1, 1, 1), V3(0.75f, 0.85f, 1.3f), V3(1.25f, 0.9f, 0.7f) };
     for (const Body& b : bodies) {
-        if (flatDist(b.p, camPos) > (lit ? drawFar(b.in ? 90.0f : 260.0f) : (b.in ? 30.0f : 120.0f))) continue;
+        if (flatDist(b.p, camPos) > (lit ? drawFar(b.in && b.fell < 0 ? 90.0f : 260.0f) : (b.in ? 30.0f : 120.0f))) continue;
         V3 X, Y, Z; axes(b.q, X, Y, Z); M4 m = ident(); m.m[0] = X.x; m.m[1] = X.y; m.m[2] = X.z; m.m[4] = Y.x; m.m[5] = Y.y; m.m[6] = Y.z; m.m[8] = Z.x; m.m[9] = Z.y; m.m[10] = Z.z; m.m[12] = b.p.x; m.m[13] = b.p.y; m.m[14] = b.p.z;
         if (lit) p.v3("uPaint", b.kind == BIN || b.kind == DRUM ? TINT[b.tint] : V3(1, 1, 1)); p.m4("uModel", m); mesh[b.kind].draw();
     }
 }
+// 6.9.6 (the user: "boxes and barrels need to fall with the buildikng as well") a building going down: everything in it, on it or against its walls
+template <class Fn> static void ofLot(int lot, Fn fn) { for (Body& b : bodies) if (b.fell < 0 && fall::over(lot, b.p, 1.6f)) fn(b); }
+static void loosen(int lot) {   // (no pieces to fall among: they drop on what is left; too far off to be seen, they are down)
+    const World::Lot& l = W.lots[lot]; ofLot(lot, [&](Body& b) { b.fell = lot; b.tower = -1; b.base = fall::over(lot, b.p) ? l.gy + fall::rubbleH(l) * 0.7f : W.H(b.p.x, b.p.z); b.w = V3(rr.r(-2, 2), rr.r(-1, 1), rr.r(-2, 2)); wake(b); anyFell = true; if (flatDist(b.p, camPos) > 150 && flatDist(b.p, avatarPos()) > 150) { b.p.y = b.base + KINDS[b.kind].h.y; b.w = V3(); b.sleep = true; } }); }
+static Body* byUid(uint32_t u) { for (Body& b : bodies) if (b.uid == u) return &b; return nullptr; }
 static int moved() { int n = 0; for (const Body& b : bodies) if (flatDist(b.p, b.home) > 0.5f) n++; return n; }
 static int upstairs() { int n = 0; for (const Body& b : bodies) n += b.in; return n; }
 static int toppled() { int n = 0; for (const Body& b : bodies) { V3 X, Y, Z; axes(b.q, X, Y, Z); if (Y.y < 0.7f) n++; } return n; }
