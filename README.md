@@ -88,27 +88,15 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.2
+## What's new in 6.9.3
 
-- **Buildings come down in pieces.** The walls break into panels, windows and all, and the floors into slabs. They fall from the bottom
-  up, smash into each other and pile up on the street. Drive through the heap and it moves.
-- **Your rockets can do it.** Four into the same building bring it down, from the car or on foot, and you are told when one more will
-  do. Anyone inside goes with it. Up to four buildings a race. Offline only.
-- **Ragdolls.** The dead fall the way they were hit: thrown by a shotgun, folded over a ledge, rolling down a hill. Their gun drops
-  beside them. Cars push them about.
-- A fallen building's rooms are gone too. Before, you could still walk on floors that were not there.
-- The pieces and ragdolls are for Windows and Linux only.
-- **Rooms no longer go dark as you walk up to a building.** They had been lit one way from afar and another within about 50 m. Now
-  they are the same at any distance.
-- **New windows** on the buildings you can't enter: blinds, curtains, nets and shades that glow at night, and shutters or steel bars
-  at street level. The painted rooms with false depth are gone, and nothing appears behind the glass as you get close.
-- **Sounds are recordings again.** Footsteps, hits, cartridge cases, falls, doors, lifts, crashes and menus had always been
-  made by the game, and beeps still played over the guns' reloads. All of them are now recordings, a few takes of each. 48 can play at
-  once, not 16, so a shot is no longer cut off in a busy fight.
-- **Bots no longer pass through the gauntlet's lift.** They wait beside it, step on and ride it, and it goes back up rather than
-  come down on someone.
-- **Exhaust flames and rifle sights are no longer bent** by the heat haze.
-- **Online:** 6.9.2 plays with 6.5 to 6.8.
+- **Nobody drops through the gauntlet's lift.** The dead did: their bodies fell through it as it moved. Lifts and doors now carry whatever
+  lies on them, in the towers too.
+- **No grass through the pavers**, round buildings or along the kerb.
+- **Quieter cartridge cases**, about a third of what they were. `snd_cases` in the console sets them.
+- **The gong is gone from pickups.** A gun is racked as you take it; anything else is a hand on leather and a latch. The game's other
+  notes are softer too.
+- **Online:** 6.9.3 plays with 6.5 to 6.9.2.
 
 ## For developers and AI models
 

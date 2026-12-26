@@ -82,7 +82,7 @@ static void stepLift(Lift& l, float dt) {
         for (int k = 0; k < (int)l.at.size(); k++) if ((w >> k & 1) && (l.at[k] - l.y) * l.dir > brake && (l.at[k] - l.at[l.stop]) * l.dir < 0) l.stop = k;
         const float to = l.at[l.stop] - l.y, d = fabsf(to); l.v = std::min(std::min(LIFT_V, l.v + LIFT_A * dt), sqrtf(2 * LIFT_A * d) + 0.1f); liftMove(l, clampf(to, -l.v * dt, l.v * dt));
         if (fabsf(l.at[l.stop] - l.y) < 0.004f) { liftMove(l, l.at[l.stop] - l.y); l.moving = false; l.v = 0; l.wait = 0; l.door = 0; if (l.stops.size() < 16) l.stops.push_back(l.stop); if (aboard) liftRides++; liftChimes++;
-            const V3 at(l.c.x, l.y + 1.8f, l.c.z); if (len(at - earPos()) < 25) { hear(ws::NOTE, at, 0.35f, 0.394f); hear(ws::NOTE, at, 0.35f, 0.295f, 0.28f); hear(ws::SLIDE, at, 0.5f, 0.9f, 0.35f); } } }   // (ding, dong)
+            const V3 at(l.c.x, l.y + 1.8f, l.c.z); if (len(at - earPos()) < 25) { hear(ws::CHIME, at, 0.35f, 0.394f); hear(ws::CHIME, at, 0.35f, 0.295f, 0.28f); hear(ws::SLIDE, at, 0.5f, 0.9f, 0.35f); } } }   // (ding, dong)
     else {
         const uint32_t here = 1u << l.stop; if ((l.calls | l.goes) & here) { l.calls &= ~here; l.goes &= ~here; l.wait = std::min(l.wait, 0.0f); }
         if (doorway && l.wait > LIFT_HOLD - 0.7f) l.wait = LIFT_HOLD - 0.7f; else l.wait += dt;   // (they stay open for someone in them, and open again)

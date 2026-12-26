@@ -650,7 +650,7 @@ static void takeDrop(Fighter& f, const Drop& d) {
             if (&f == &me && d.rar >= R_RARE && d.kind != G_LAUNCHER) say(d.rar >= R_LEGEND ? "LEGENDARY: SUPPRESSED" : "SUPPRESSED", V3(0.95f, 0.6f, 1.0f), 2.0f); } }   // (5.8.3 a rare gun comes suppressed)   // (a gun comes loaded; the better rarity is kept)
     for (int k = 0; k < 16; k++) { V3 dd = norm(V3(grng.r(-1, 1), grng.r(0, 1), grng.r(-1, 1))); spawn(d.p + V3(0, 0.8f, 0), dd * grng.r(1, 5), grng.r(0.3f, 0.6f), 0.14f, 0, d.kind == D_MED ? V3(1, 4, 1.4f) : isGear(d.kind) || isKit(d.kind) ? gearCol(d.kind) * 1.4f : V3(4, 2.6f, 0.8f), 1, 1, -3); }
     if (mine(f) && !f.remote) { footPickups++; char nm[48]; snprintf(nm, sizeof nm, "%s%s%s", d.kind < NGUNS && d.rar ? RAR[d.rar].name : "", d.kind < NGUNS && d.rar ? " " : "", d.kind >= D_MED ? dropName(d.kind) : GUNS[d.kind].name);
-        say(nm, d.kind < NGUNS ? RAR[d.rar].col : SAY_GOOD, 1.4f); if (d.kind < NGUNS && d.rar >= R_EPIC) tone(1320, 0.25f, 0.35f, 2, 0, 0.24f); tone(330, 0.1f, 0.4f, 2); tone(495, 0.1f, 0.4f, 2, 0, 0.08f); tone(660, 0.18f, 0.4f, 2, 0, 0.16f); rumble(0.3f, 120); }
+        say(nm, d.kind < NGUNS ? RAR[d.rar].col : SAY_GOOD, 1.4f); gsfx::flat(ws::PICKUP, 0.55f); if (d.kind < NGUNS) placedSfx(gsfx::raiseOf(d.kind) >= 0 ? gsfx::raiseOf(d.kind) : gsfx::S_PISTOL_IN, f.pos + V3(0, 1.3f, 0), 0.5f); else if (isGear(d.kind) || isKit(d.kind)) gsfx::flat(ws::CLOTH, 0.5f, 1, 0.08f);   /* 6.9.3 (the user: "i dont like the pickup sound (gong)"): what it is, handled */ rumble(0.3f, 120); }
     else hear(ws::PICKUP, d.p, 0.7f);
 }
 

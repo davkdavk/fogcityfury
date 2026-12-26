@@ -3855,6 +3855,13 @@ def tall_grass_hides_you_crouching():
 
 
 @test
+def no_grass_through_the_pavers():
+    """6.9.3 (the user: "grass grows through pavers"): the paving runs 6.5 m out from a building (8.5 in town); no grass on any of it."""
+    for t in (0, 3, 4, 5, 6):
+        g = sim("--track", t, "--state", 3, "--mode", 1, seconds=0.1)["grassPaved"]; check(g[1] > 1000 and g[0] == 0, "track %d: none where the paving is" % t, g)
+
+
+@test
 def grass_grows_in_the_fields_only():
     """Open grassland has tufts of grass; the town, the road and its verge have none; --nograss turns it off."""
     field = sim("--track", 3, "--state", 3, "--mode", 1, "--pos", -420, -285, 0, seconds=1)
@@ -5789,6 +5796,20 @@ def nobody_is_inside_the_gauntlets_lift():
     for m in range(_gauntlet_maps()):
         d = _br("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", m, seconds=200, env={"FCF_LIFTBUSY": "1"})
         n = d["liftIn"]; check(n[0] > 500, "map %d: bodies looked at" % m, n); check(n[1] <= 2, "map %d: none inside the lift" % m, n)
+
+
+@test
+def nobody_drops_through_the_gauntlets_lift():
+    """6.9.3 (the user: "THE GAUNTLET ELEVATOR STILL DROPS BOTS THROUGH IT"): the dead did. The ragdolls' physics had a lift set in the
+    ground where it stood when the ground was made; now lifts and doors are bodies of their own, carried along, wherever you
+    are. FCF_LIFTKILL: whoever stands on a moving lift dies there; their body stays on it. The living, at 20 frames a second too."""
+    if os.system("nm -C %s 2>/dev/null | grep -q JPH::" % BIN) != 0: return
+    rode = 0
+    for m in range(_gauntlet_maps()):
+        d = _br("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", m, "--seed", 2, seconds=160, env={"FCF_LIFTKILL": "1", "FCF_DEBRIS": "1"})["liftDrop"]
+        check(d[0] == 0 and d[1] == 0, "map %d: none through it, alive or dead" % m, d); check(d[3] > 0, "map %d: some died on it" % m, d); rode += d[2]
+        e = _br("--br", "--brtrack", 0, "--gauntlet", 2, "--gauntletmap", m, seconds=160, env={"FCF_HZ": "20", "FCF_LIFTBUSY": "1"})["liftDrop"]; check(e[0] == 0, "map %d: at 20 frames a second" % m, e)
+    check(rode > 600, "their bodies rode it", rode)
 
 
 @test

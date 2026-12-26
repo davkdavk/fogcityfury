@@ -86,6 +86,12 @@ Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` a
 | `grass_height`, `grass_density`, `grass_distance` | how tall, how thick, how far off | 1, 1, 1 |
 | `grass_hide` | how tall grass must be, in metres, to hide someone crouching (2: never) | 0.7 |
 
+## New in 6.9.3
+
+| Name | What it does | As it comes |
+| --- | --- | --- |
+| `snd_cases` | how loud spent cases land (0: silent) | 1 |
+
 ## New in 6.9.2
 
 | Name | What it does | As it comes |
