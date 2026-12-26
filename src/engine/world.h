@@ -1137,6 +1137,13 @@ struct World {
     static float alleyDist(float v) { float c = fmodf(v - GRID0, GRID); if (c < 0) c += GRID; return fabsf(c - GRID * 0.5f); }   // distance from v to the nearest centre line
     // where the terrain shader paves town: right up to the main road's kerb (cityGround's backstreets stop short of it,
     // in the shader: see vUV.y on the terrain)
+    // 6.9.3 metres from a spot to the nearest building's wall, 12 if none is so near: the buildings the paving is laid round (scene.h's ground
+    // map: not posts, rooftop walks or a bunker), measured as it measures them
+    float toBuilding(float x, float z) const {
+        float best = 12; int i0 = (int)clampf((x - best + HALF) / GCELL, 0, GCN - 1), i1 = (int)clampf((x + best + HALF) / GCELL, 0, GCN - 1), j0 = (int)clampf((z - best + HALF) / GCELL, 0, GCN - 1), j1 = (int)clampf((z + best + HALF) / GCELL, 0, GCN - 1);
+        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k : grid[j * GCN + i]) { const Box& b = boxes[k]; if (b.top - b.y0 < 2.5f || b.hx < 1.0f || b.hz < 1.0f) continue;
+            const float dx = x - b.cx, dz = z - b.cz, lx = std::max(fabsf(dx * b.ca - dz * b.sa) - b.hx, 0.0f), lz = std::max(fabsf(dx * b.sa + dz * b.ca) - b.hz, 0.0f), d2 = lx * lx + lz * lz; if (d2 >= best * best || b.y0 > H(b.cx, b.cz) + 3.0f || nearShaft(b.cx, b.cz)) continue; best = sqrtf(d2); }
+        return best; }
     // Grass: is this spot grass (not road, shoulder, paving, sand, rock or water)? col: the ground's colour there.
     // mow: 1 in the fields, about half on the verge between the kerb and the promenade in town (kept short)
     bool grassAt(float x, float z, V3& col, float& y, float* mow = nullptr) const {
@@ -1145,8 +1152,11 @@ struct World {
         for (size_t q = 0; q + 11 <= zones.size(); q += 11) { const float* Z = &zones[q]; float dx = x - Z[0], dz = z - Z[2]; if (fabsf(dx) > Z[3] + Z[4] + 0.5f || fabsf(dz) > Z[3] + Z[4] + 0.5f) continue;   // (4.4 not in a room)
             if (fabsf(dx * Z[7] + dz * Z[8]) < Z[3] + 0.3f && fabsf(dx * Z[9] + dz * Z[10]) < Z[4] + 0.3f) return false; }
         bool verge = false;
-        if (city(x, z) && nearBuilt(x, z)) { if (d > 13.4f || !pavedGround(x, z) || !openStrip(x, z)) return false; verge = true; }   // in town: only the verge along the main road
+        if (city(x, z) && nearBuilt(x, z)) { if (d > 12.7f || !pavedGround(x, z) || !openStrip(x, z)) return false; verge = true; }   // in town: only the verge along the main road
         else if (d < ROADW + 6.5f) return false;                                                                   // out of town: the gravel shoulder
+        // 6.9.3 (the user: "grass grows through pavers"): the paving runs 6.5 m out from a building, 8.5 in town and up to 11 along its
+        // streets; the grass had kept 3 clear. A little more than that, as the mow map's edge is a metre soft
+        if (!verge) { const float w = toBuilding(x, z); if (w < 7.6f || (w < 11.7f && (city(x, z) || city(x + 4, z) || city(x - 4, z) || city(x, z + 4) || city(x, z - 4)))) return false; }
         float sx = H(x + 1.5f, z) - H(x - 1.5f, z), sz = H(x, z + 1.5f) - H(x, z - 1.5f); if (sx * sx + sz * sz > 1.1f) return false;   // steeper than about 19 degrees: rock
         float nz = fbm(x * 0.02f, z * 0.02f, 3); col = V3(0.20f, 0.36f, 0.12f) * (1 - nz) + V3(0.42f, 0.40f, 0.18f) * nz; if (mow) *mow = verge ? 0.5f : 1.0f; return true;
     }

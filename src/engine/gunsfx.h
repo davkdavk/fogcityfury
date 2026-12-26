@@ -169,7 +169,7 @@ static bool asRecorded(float f, float dur, int type, float slide, Rec& r) {
     if (type == 2) {   // the square ones: the menus, the notes
         if (dur <= 0.04f && f > 1800) r = { f > 3000 ? ws::MARK_HEAD : ws::MARK, 1, 1.4f }; else if (dur <= 0.13f && f <= 230) r = { ws::UI_NO, 1, 1.2f };
         else if (dur <= 0.09f && (f >= 690 && f <= 710)) r = { ws::UI_MOVE, 1, 1.5f }; else if (dur <= 0.06f) r = { ws::UI_MOVE, clampf(f / 900, 0.7f, 1.4f), 1.4f };
-        else if (fabsf(slide) > 200) r = { ws::ENERGY, clampf(f / 420, 0.7f, 1.8f), 1.0f }; else if (f < 130) r = { ws::THUMP, 1, 1 }; else r = { ws::NOTE, f / 2980.0f, 0.75f };
+        else if (fabsf(slide) > 200) r = { ws::ENERGY, clampf(f / 420, 0.7f, 1.8f), 1.0f }; else if (f < 130) r = { ws::THUMP, 1, 1 }; else r = { ws::NOTE, f / 1251.0f, 0.6f };
         return true; }
     if (type == 0) { if (f > 230 || dur > 1.2f || slide > 200) return false; r = { ws::THUMP, clampf(f / 100, 0.6f, 1.6f), 1.0f }; return true; }
     if (slide >= 2500) r = { ws::LAUNCH, 1, 1.2f }; else if (f >= 150 && f <= 200 && dur >= 0.8f) r = { ws::JET, 1, 1.5f }; else if (dur > 1.2f || f > 2000) return false;

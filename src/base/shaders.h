@@ -921,7 +921,7 @@ void main(){
       tar *= 1.0 - 0.45*(1.0 - smoothstep(0.0, 0.9, tsd));   // the gutter, dark and damp
       vec3 cty = mix(mix(mix(lawn, pave, path), kerb, kb), tar, road);
       // Open strip from the kerb to the first buildings: grass verge, kerbstone and running-bond brick promenade.
-      float strip = clamp(vUV.x - 1.0, 0.0, 1.0);
+      float strip = max(clamp(vUV.x - 1.0, 0.0, 1.0), 1.0 - smoothstep(13.0, 13.8, vUV.y));   // (6.9.3 the verge right down to the kerb: a building near the road had laid pavers under its grass)
       if(strip > 0.001){
         vec2 bq = vec2(vP.x/0.42 + 0.5*floor(vP.z/0.21), vP.z/0.21), bf = abs(fract(bq) - 0.5);
         float mortar = smoothstep(0.40, 0.48, max(bf.x, bf.y))*fade;

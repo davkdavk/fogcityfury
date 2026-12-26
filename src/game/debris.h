@@ -9,6 +9,7 @@
 // lands, by what it hit, and what hangs in the air: motes under a base's lamps and the odd lamp spitting sparks, pollen by day and
 // fireflies by night over the grass. For show: its own dice, nothing here decides anything, and only near you.
 static void crumbleClear(); static void crumbleStep(float dt); static bool crumbleAny();   // (crumble.h)
+static void movingDyns(std::vector<int>& out, V3 p);   // (interior_play.h: which of the world's solids move, near p)
 namespace brass {
 static int& MOST = cv::i("fx_debris", 420, 0, 3000, "cases and chips lying about at once", cv::LOOK); static float& AIR = cv::f("fx_air", 1.0f, 0, 4, "dust, pollen, sparks and fireflies in the air", cv::LOOK);
 static float& HITS = cv::f("fx_impacts", 1.0f, 0, 4, "dirt, dust and sparks where rounds land", cv::LOOK);
@@ -22,11 +23,20 @@ static bool ready() { static const bool ok = !g_noGL || getenv("FCF_DEBRIS"); re
 // ---- the ground under them ----
 static const float CELL = 4.0f, STOREY = 3.0f; struct Cell { int id; float used; }; static std::unordered_map<int64_t, Cell> cells;
 static int64_t keyOf(V3 p) { return ((int64_t)floorf(p.x / CELL) + 4096) * 100000000LL + ((int64_t)floorf(p.z / CELL) + 4096) * 10000LL + ((int64_t)floorf((p.y + 5000) / STOREY)); }
+// 6.9.3 (the user: "THE GAUNTLET ELEVATOR STILL DROPS BOTS THROUGH IT") what moves (a level's lifts and doors, a tower's lift): bodies of their own,
+// carried along. They had been set in the ground made here where they stood just then, so the dead on a lift went through it once it moved
+struct Moves { int dyn, body; V3 at; }; static std::vector<Moves> moves; static std::vector<int> movesNow; static int carried = 0;
+static void stepMoves(float dt) {
+    movesNow.clear(); movingDyns(movesNow, eyeAt()); for (size_t i = 0; i < moves.size();) { bool on = false; for (int d : movesNow) on = on || d == moves[i].dyn; if (on) { i++; continue; } rigid::away(moves[i].body); moves[i] = moves.back(); moves.pop_back(); }
+    for (int d : movesNow) { if (d < 0 || d >= (int)W.ctDyn.size() || W.ctDyn[d].tris.empty()) continue; const World::CDyn& D = W.ctDyn[d]; const V3 mid = (D.lo + D.hi) * 0.5f, at = mid + D.off; Moves* m = nullptr; for (Moves& q : moves) if (q.dyn == d) m = &q;
+        if (!m) { std::vector<float> f; const bool flat = D.hi.y - D.lo.y < 0.3f; auto put = [&](V3 v) { for (int k = 0; k < (flat ? 2 : 1); k++) { f.push_back(v.x - mid.x); f.push_back(v.y - mid.y - k * 0.25f); f.push_back(v.z - mid.z); } }; for (const World::CTri& q : D.tris) { put(q.a); put(q.b); put(q.c); } const int b = rigid::moving(f.data(), (int)f.size() / 3, &at.x); moves.push_back({ d, b, at }); if (getenv("FCF_LIFTLOG")) fprintf(stderr, "mover %d body %d at %.2f %.2f %.2f\n", d, b, at.x, at.y, at.z); continue; }
+        if (m->body < 0) continue; const float q[4] = { 0, 0, 0, 1 }; if (len(at - m->at) > 1e-4f) { carried++; const V3 h = (D.hi - D.lo) * 0.5f; rigid::wake(&at.x, len(h) + 0.6f); } m->at = at; rigid::carry(m->body, &at.x, q, dt); }
+}
 static int build(V3 p) {
     std::vector<float> f; const float x0 = floorf(p.x / CELL) * CELL, z0 = floorf(p.z / CELL) * CELL, y0 = floorf((p.y + 5000) / STOREY) * STOREY - 5000, E = 0.3f, lo = y0 - 1.5f, hi = y0 + STOREY + 1.5f; auto put = [&](V3 a, V3 b, V3 c) { for (V3 v : { a, b, c }) { f.push_back(v.x); f.push_back(v.y); f.push_back(v.z); } };
     auto tri = [&](V3 a, V3 b, V3 c) { if (std::min(a.x, std::min(b.x, c.x)) > x0 + CELL + E || std::max(a.x, std::max(b.x, c.x)) < x0 - E || std::min(a.z, std::min(b.z, c.z)) > z0 + CELL + E || std::max(a.z, std::max(b.z, c.z)) < z0 - E || std::min(a.y, std::min(b.y, c.y)) > hi || std::max(a.y, std::max(b.y, c.y)) < lo || f.size() > 9 * 6000) return; put(a, b, c); };
     W.ctNear(x0 - E, z0 - E, x0 + CELL + E, z0 + CELL + E, [&](const World::CTri& q) { tri(q.a, q.b, q.c); });
-    W.dynNear(x0 - E, z0 - E, x0 + CELL + E, z0 + CELL + E, [&](const World::CDyn& D) { if (D.lo.x + D.off.x > x0 + CELL + E || D.hi.x + D.off.x < x0 - E || D.lo.z + D.off.z > z0 + CELL + E || D.hi.z + D.off.z < z0 - E) return; for (const World::CTri& q : D.tris) tri(q.a + D.off, q.b + D.off, q.c + D.off); });
+    movesNow.clear(); movingDyns(movesNow, p); W.dynNear(x0 - E, z0 - E, x0 + CELL + E, z0 + CELL + E, [&](const World::CDyn& D) { for (int d : movesNow) if (&W.ctDyn[d] == &D) return; if (D.lo.x + D.off.x > x0 + CELL + E || D.hi.x + D.off.x < x0 - E || D.lo.z + D.off.z > z0 + CELL + E || D.hi.z + D.off.z < z0 - E) return; for (const World::CTri& q : D.tris) tri(q.a + D.off, q.b + D.off, q.c + D.off); });
     if (!q2Deep(p)) {   // the ground's own height, and what stands on it: a sample that is inside something is put up out of reach, which makes its wall
         const int N = 12; const float s = (CELL + 0.2f) / N; std::vector<float> h((N + 1) * (N + 1)); auto H = [&](int i, int j) -> float& { return h[i * (N + 1) + j]; };
         for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) { const float x = x0 - 0.1f + i * s, z = z0 - 0.1f + j * s; const float g = W.ground(x, z, p.y); H(i, j) = solidAt(V3(x, std::max(g, W.H(x, z)) + 0.25f, z), false) ? std::max(g, p.y) + 2.2f : g; }
@@ -35,7 +45,7 @@ static int build(V3 p) {
 }
 static void need(V3 p) { for (int k = 0; k < 5; k++) { const V3 q = p + V3(k == 1 ? 0.8f : k == 2 ? -0.8f : 0, 0, k == 3 ? 0.8f : k == 4 ? -0.8f : 0); auto it = cells.find(keyOf(q)); if (it == cells.end()) cells[keyOf(q)] = { build(q), T }; else it->second.used = T; } const V3 u = p - V3(0, 1.2f, 0); auto it = cells.find(keyOf(u)); if (it == cells.end()) cells[keyOf(u)] = { build(u), T }; else it->second.used = T; }
 static int walkers[NSLOT], carBox[1 + NAI]; static bool walkMade = false;
-static void reset() { walkMade = false; ualb::doll::clear(); crumbleClear(); rigid::clear(); bits.clear(); cells.clear(); dirty = true; }
+static void reset() { walkMade = false; ualb::doll::clear(); crumbleClear(); rigid::clear(); moves.clear(); bits.clear(); cells.clear(); dirty = true; }
 static void sync() { if (worldGen != W.gen) { worldGen = W.gen; reset(); } }
 // ---- one more, the oldest gone if there are too many ----
 static bool put(Kind k, V3 p, V3 v, V3 col, V3 size, float bounce, float grip) {
@@ -98,18 +108,19 @@ static void testBurst(float dt) {
         if (at.x != 0) { fixedCam = true; camPos = at + V3(5.5f, 1.9f, 5.0f); camPos.y = std::max(camPos.y, W.H(camPos.x, camPos.z) + 1.2f); camTgt = at + V3(0, 1.0f, 0); } }
     if (at.x == 0) return; if (t >= tuneT()) { tuneT() = getenv("FCF_BURSTAGAIN") ? tuneT() + 1.0f : 9e7f; explodeShell(at + V3(0, 0.3f, 0), 0, false); } static int n = 0; if (t > tuneT() - 0.6f && tuneT() < 8e7f && (n++ % 6) == 0) strike(at + V3(r(-1.5f, 1.5f), 0, r(-1.5f, 1.5f)), norm(V3(0.6f, -0.6f, 0.4f)), 0, 1);
 }
+static float& CASES = cv::f("snd_cases", 1.0f, 0, 4, "how loud spent cases land (0: silent)", cv::LOOK);   // 6.9.3 (the user: "the shells are too loud"): a third of what they were
 static void step(float dt) {
     const auto t0 = std::chrono::steady_clock::now(); struct Took { std::chrono::steady_clock::time_point a; ~Took() { const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(); msSum += ms; msMax = std::max(msMax, ms); msN++; } } took{ t0 }; warp::step(dt); air(dt); testBurst(dt);   // (6.9.2 no shimmer over the nitro: it tore the flames to bits, the user)
     if (g_noGL) { static const bool test = getenv("FCF_DEBRIS") != nullptr; if (test) ualb::doll::headless(); }
-    if (!rigid::up() || dt <= 0) return; if (worldGen != W.gen) { worldGen = W.gen; reset(); walkMade = false; } const bool more = ualb::doll::any() || crumbleAny(); ualb::doll::step(); crumbleStep(dt); if (bits.empty() && !more && !ualb::doll::any()) { if (!cells.empty() && !walkMade) { for (auto& c : cells) rigid::away(c.second.id); cells.clear(); } return; }
+    if (!rigid::up() || dt <= 0) return; if (worldGen != W.gen) { worldGen = W.gen; reset(); walkMade = false; } const bool more = ualb::doll::any() || crumbleAny(); ualb::doll::step(); crumbleStep(dt); if (bits.empty() && !more && !ualb::doll::any()) { if (!cells.empty() && !walkMade) { for (auto& c : cells) rigid::away(c.second.id); cells.clear(); } for (Moves& q : moves) rigid::away(q.body); moves.clear(); return; }
     if (!walkMade) { walkMade = true; for (int i = 0; i < NSLOT; i++) walkers[i] = -1; for (int& b : carBox) b = -1; }
     for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; const bool on = f.on && f.alive && len(f.pos - eyeAt()) < 25; const V3 c = f.pos + V3(0, f.mini ? 0.95f : 0.80f, 0); if (!on) { if (walkers[i] >= 0) { rigid::away(walkers[i]); walkers[i] = -1; } } else if (walkers[i] < 0) walkers[i] = rigid::walker(&c.x, f.mini ? 0.42f : 0.24f, 0.52f); else rigid::walk(walkers[i], &c.x, dt); }
     for (size_t i = 0; i < bits.size();) { rigid::Pose q; if (!rigid::pose(bits[i].id, q)) { bits.erase(bits.begin() + i); continue; } const V3 p(q.p[0], q.p[1], q.p[2]); if (len(p - eyeAt()) > 70 || T < bits[i].born) { fellOut += len(p - eyeAt()) > 70 && T >= bits[i].born; } if (len(p - eyeAt()) > 70 || T < bits[i].born) { rigid::away(bits[i].id); bits.erase(bits.begin() + i); dirty = true; continue; } if (!q.asleep) need(p); else { auto it = cells.find(keyOf(p)); if (it != cells.end()) it->second.used = T; } i++; }
     for (int i = 0; i < 1 + NAI; i++) { const Car& c = i ? ai[i - 1] : player; const bool on = !c.sunk && !c.dead && state == RACE && len(c.pos - eyeAt()) < 45; const V3 p = c.pos + V3(0, 0.75f, 0); const float q[4] = { 0, sinf(c.yaw * 0.5f), 0, cosf(c.yaw * 0.5f) }, h[3] = { 0.95f, 0.55f, 2.1f }; int& id = carBox[i]; if (!on) { if (id >= 0) { rigid::away(id); id = -1; } } else if (id < 0) id = rigid::slab(&p.x, q, h); else rigid::carry(id, &p.x, q, dt); }   // (6.9 cars go through it all)
-    static int sweep = 0; if (++sweep % 120 == 0) for (auto it = cells.begin(); it != cells.end();) { if (T - it->second.used > 6 || T < it->second.used) { rigid::away(it->second.id); it = cells.erase(it); } else ++it; }
+    stepMoves(dt); static int sweep = 0; if (++sweep % 120 == 0) for (auto it = cells.begin(); it != cells.end();) { if (T - it->second.used > 6 || T < it->second.used) { rigid::away(it->second.id); it = cells.erase(it); } else ++it; }
     rigid::step(dt); if (rigid::count(true)) dirty = true;
-    rigid::Knock k[64]; const int n = rigid::knocks(k, 64); static float last = -1; if (last > T) last = -1; for (int i = 0; i < n; i++) { if (T - last < 0.03f) break; const Bit* b = nullptr; for (const Bit& q : bits) if (q.id == k[i].id) b = &q; const V3 p(k[i].p[0], k[i].p[1], k[i].p[2]); const float d = len(p - earPos()); if (!b || b->k == CLOD || d > 14 || k[i].speed < 0.9f) continue; last = T; tinks++;
-        const float v = std::min(0.16f, 0.035f * k[i].speed) * (b->k == CHIP ? 0.5f : 1.0f); hear(b->k == SHELL ? ws::HULL : b->k == CHIP ? ws::CHIP : ws::BRASS, p, v * 3.0f, b->k == RIFLE ? 0.88f : 1.0f); }
+    rigid::Knock k[64]; const int n = rigid::knocks(k, 64); static float last = -1; if (last > T) last = -1; for (int i = 0; i < n; i++) { if (T - last < 0.06f) break; const Bit* b = nullptr; for (const Bit& q : bits) if (q.id == k[i].id) b = &q; const V3 p(k[i].p[0], k[i].p[1], k[i].p[2]); const float d = len(p - earPos()); if (!b || b->k == CLOD || d > 14 || k[i].speed < 0.9f) continue; last = T; tinks++;
+        const float v = std::min(0.16f, 0.035f * k[i].speed) * (b->k == CHIP ? 0.5f : 1.0f); hear(b->k == SHELL ? ws::HULL : b->k == CHIP ? ws::CHIP : ws::BRASS, p, v * (b->k == CHIP ? 1.4f : 1.0f) * CASES, b->k == RIFLE ? 0.88f : 1.0f); }
 }
 // ---- the picture: all of them one mesh, made again only while something moves ----
 static void draw(Prog& p, bool lit) {

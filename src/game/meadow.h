@@ -76,3 +76,6 @@ namespace meadow { static bool on() { return false; } static void step(float) {}
 static bool inGrass(const Fighter& f) { return f.on && f.alive && f.crouchK > 0.5f && !f.air && sense::quiet((int)(&f - fighters), 2.5f) && !q2Deep(f.pos) && fabsf(f.pos.y - W.H(f.pos.x, f.pos.z)) < 0.5f && W.grassTall(f.pos.x, f.pos.z) > meadow::HIDE; }
 static void meadowHud() { static float k = 0; const bool in = me.on && inGrass(me); k = clampf(k + (in ? 1 : -1) * 0.08f, 0, 1); if (k > 0.01f) ui.text(ui.W / 2, ui.H * 0.665f, 2.6f, V3(0.72f, 0.95f, 0.45f), "HIDDEN", 1, k * 0.85f); }
 static void meadowJson(FILE* o) { fprintf(o, "\"meadow\":[%.2f,%d,%d,%d,%d,%d],", W.grassTall(me.pos.x, me.pos.z), inGrass(me) ? 1 : 0, sense::hidden, meadow::blades, meadow::squares, meadow::stamps); }
+static void movingDyns(std::vector<int>& out, V3 p) {  static const bool old = getenv("FCF_LIFTBAKED") != nullptr; if (old) return;   /* (tests: as it was) */   // 6.9.3 (debris.h: these are carried along in its physics, not set in its ground)
+    if (q2::loaded) for (const auto& m : q2::movers) if (m.kind != 3 && m.kind != 1 && m.dyn >= 0 && m.dyn < (int)W.ctDyn.size()) out.push_back(m.dyn);
+    if (!q2Deep(p)) for (const auto& l : interior::lifts) if (l.cab >= 0 && l.cab < (int)W.ctDyn.size() && fabsf(l.c.x - p.x) < 75 && fabsf(l.c.z - p.z) < 75) out.push_back(l.cab); }

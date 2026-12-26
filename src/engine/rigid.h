@@ -21,6 +21,7 @@ void walk(int id, const float* p, float dt);
 // lo to hi; ball: b's axis2 kept within swing of a's axis1, and its turn about itself within twist
 int slab(const float* p, const float* q, const float* half);
 void carry(int id, const float* p, const float* q, float dt);
+int moving(const float* xyz, int n, const float* p);             // 6.9.3 a lift, a door: the hull of n points (from p), carry()d along; -1: no
 int limb(const float* p, const float* q, float r, float half, const float* v, const float* w, int group, int sub);
 bool hinge(int a, int b, const float* at, const float* axis, const float* n1, const float* n2, float lo, float hi);
 bool ball(int a, int b, const float* at, const float* axis1, const float* axis2, float swing, float twist);
@@ -43,6 +44,7 @@ inline int box(const float*, const float*, const float*, const float*, const flo
 inline int walker(const float*, float, float) { return -1; }
 inline void walk(int, const float*, float) {}
 inline int slab(const float*, const float*, const float*) { return -1; }
+inline int moving(const float*, int, const float*) { return -1; }
 inline void carry(int, const float*, const float*, float) {}
 inline int limb(const float*, const float*, float, float, const float*, const float*, int, int) { return -1; }
 inline bool hinge(int, int, const float*, const float*, const float*, const float*, float, float) { return false; }

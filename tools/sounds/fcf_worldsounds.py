@@ -87,7 +87,7 @@ add("WHOOSH", [cut(band(load("Wind Spell Impact %d" % i), 70), 0.7, 0.2) for i i
 add("ROCK", [cut(band(load("Earth Spell Impact %d" % i), 30), 1.3) for i in (3, 5)], 0.95)
 add("SUPPRESSED", [mix((cut(band(load("SmallImpact_0%d" % i), 60, 3500), 0.16), 1, 0), (cut(load("metal_latch"), 0.12), 0.22, 0.035)) for i in (1, 2, 3)], 0.55)
 add("SPIT", [cut(load("Retro Electric Sparks 22"), 0.25)], 0.4)
-# you, told: a hit, a head, a kill; the menus; one struck bar for every note (2980 Hz: played at the note's own pitch)
+# you, told: a hit, a head, a kill; the menus; one pluck for every note, played at the note's own pitch
 add("MARK", [mix((cut(load("tick_002"), 0.05), 1, 0), (cut(load("click_004"), 0.03), 0.4, 0))], 0.5)
 add("MARK_HEAD", [mix((cut(load("tick_002"), 0.05), 0.7, 0), (cut(load("impact_metal_light_002"), 0.2), 0.7, 0))], 0.5)
 add("MARK_KILL", [mix((cut(band(load("impact_punch_heavy_001"), 60), 0.3), 0.9, 0), (cut(load("impact_metal_light_001"), 0.2), 0.4, 0.01))], 0.65)
@@ -95,7 +95,8 @@ add("UI_MOVE", [cut(load("tick_001"), 0.05)], 0.4)
 add("UI_OK", [cut(load("confirmation_001"), 0.35)], 0.4)
 add("UI_NO", [cut(load("error_006"), 0.25)], 0.5)
 add("UI_BACK", [cut(load("back_002"), 0.1)], 0.45)
-add("NOTE", [cut(load("impact_metal_light_003"), 0.3)], 0.7)
+add("NOTE", [cut(load("pluck_002"), 0.12)], 0.6)   # 6.9.3 a soft pluck (1251 Hz): the struck bar, played low, was a gong (the user)
+add("CHIME", [cut(load("impact_metal_light_003"), 0.3)], 0.7)   # the lift's ding dong
 
 STEPS = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767]
 def ima(x):

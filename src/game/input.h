@@ -768,6 +768,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"walkInWorst\":%.3f,", W.walkInWorst);
     if (getenv("FCF_TOWERS_ALL")) { fprintf(o, "\"towersAll\":["); for (size_t k = 0; k < W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; fprintf(o, "%s[%.2f,%.2f,%.2f,%.3f,%.3f,%d,%.1f,%.1f,%d,%d,%d,%.1f]", k ? "," : "", t.O.x, t.fy, t.O.z, -t.n.x, -t.n.z, t.N, t.A, t.D, t.look, t.shop, t.up[0], t.in[1]); } fprintf(o, "],"); }   // (6.1 tests: every tower: door x y z, way in, storeys, half width, depth, look, a shop, its first step)
     if (getenv("FCF_WALKINS_ALL")) { fprintf(o, "\"walkInsAll\":["); for (size_t q = 0; q < W.walkIns.size(); q++) fprintf(o, "%s%.2f", q ? "," : "", W.walkIns[q]); fprintf(o, "],"); }   // (4.5 tests: every doorway)
+    { int gp = 0, gn = 0; for (size_t q = 0; q < W.lots.size(); q += 3) { const World::Lot& L = W.lots[q]; for (int a = 0; a < 24; a++) { const float an = a * 0.2618f, r = L.hx + L.hz + 9, x = L.x + cosf(an) * r * (0.5f + 0.5f * (a % 3) / 2), z = L.z + sinf(an) * r * (0.5f + 0.5f * (a % 3) / 2); if (W.RD(x, z) < 14.5f || W.toBuilding(x, z) > 6.4f) continue; gn++; gp += W.grassTall(x, z) > 0; } } fprintf(o, "\"grassPaved\":[%d,%d],", gp, gn); }   // (6.9.3 grass where the paving is, of the spots tried)
     { int gr = 0; for (size_t q = 0; q + 11 <= W.zones.size(); q += 11) { const float* Z = &W.zones[q]; for (float u = -Z[3] + 0.2f; u < Z[3]; u += 0.5f) for (float v = -Z[4] + 0.2f; v < Z[4]; v += 0.5f) { V3 c; float y; if (W.grassAt(Z[0] + Z[7] * u + Z[9] * v, Z[2] + Z[8] * u + Z[10] * v, c, y)) gr++; } } fprintf(o, "\"roomGrass\":%d,", gr); }   // (4.5 places in a room where grass would grow: none)
     { int hall = -1; for (size_t q = 0; q + 6 <= W.walkIns.size(); q += 6) if (W.walkIns[q + 5] > 0.5f) { hall = (int)q; break; }
       fprintf(o, "\"walkInHall\":["); for (int q = 0; q < 6; q++) fprintf(o, "%s%.2f", q ? "," : "", hall >= 0 ? W.walkIns[hall + q] : 0.0f); fprintf(o, "],"); }
@@ -1166,7 +1167,8 @@ static void pressNamed(const std::string& n) {
     handleKey(n.size() == 1 ? (SDL_Keycode)tolower((unsigned char)n[0]) : SDL_SCANCODE_TO_KEYCODE(sc), sc);
 }
 struct HoldAt { float t, dur; int sc; bool on = false; }; static std::vector<HoldAt> holdAts;   // 2.8 --holdat T:KEY[:SECONDS] (tests): a key held down for a while (0.15 s if not said)
-static void stepFixed() { float d = 1 / 60.f; fixedT += d;
+static void stepFixed() { static const float hz = getenv("FCF_HZ") ? std::max(5.0f, (float)atof(getenv("FCF_HZ"))) : 60.0f; float d = 1 / hz;   // (FCF_HZ, tests: another frame rate)
+    fixedT += d;
 #ifdef FCF_EDITOR
     if (evx::tape::cliDue()) { evx::tape::seek(evx::tape::cliTo); evx::tape::cliAt = -1; }   // (--tapeback A:B)
 #endif

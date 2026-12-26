@@ -49,5 +49,5 @@ shotgun's pump and the sniper's bolt are still mixed in after their shots.
 
 All that isn't a gun comes from CC0 recordings: Kenney's Impact Sounds, RPG Audio, Interface Sounds and Sci-fi Sounds (https://kenney.nl),
 and more of the 150 Combat Sound Effects above. `tools/sounds/fcf_worldsounds.py` names the file behind each one, cuts, mixes and levels
-them, and writes src/data/sounds_world.h: 50 groups, 137 takes. `./fogcityfury --gunsounds DIR` writes them all out as WAVs.
+them, and writes src/data/sounds_world.h: 51 groups, 138 takes. `./fogcityfury --gunsounds DIR` writes them all out as WAVs.
 Still made by the game: the engines and tyres, the wind, rain and thunder, a dolphin, a laser's note and the logo's chime.

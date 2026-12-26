@@ -34,6 +34,16 @@ static bool playerIn(V3 lo, V3 hi, float pad) { for (const V3& f : who) if (f.x 
 static int liftTurned = 0, liftFrames = 0, liftInside = 0; static float liftDeep = 0;
 static float inSlab(const Fighter& f, V3 lo, V3 hi) { const float R = 0.24f, x = std::min(f.pos.x + R - lo.x, hi.x - f.pos.x + R), z = std::min(f.pos.z + R - lo.z, hi.z - f.pos.z + R), y = std::min(f.pos.y + 1.7f * bodyK(f) - lo.y, hi.y - f.pos.y); return x > 0 && z > 0 && y > 0.12f ? std::min(y, std::min(x, z)) : 0.0f; }
 static int wentThrough = 0;
+// 6.9.3 and who has dropped through one: over its top the frame before, under it now, and still within its outline. The living, and the dead (their hips)
+static int liftDropped = 0, deadDropped = 0, deadOn = 0, liftKills = 0;
+static void liftDrops() {
+    static int8_t up[2][NSLOT]; static const bool kill = getenv("FCF_LIFTKILL") != nullptr;   // (tests: whoever stands on one as it moves dies there)
+    int at = 0; for (const Mover& m : movers) if (m.kind == 2) { at++; const float top = m.hi.y + m.move.y * m.pos; const bool going = (m.state & 1) && m.pos > 0.2f && m.pos < 0.8f;
+        for (int i = 0; i < NSLOT; i++) { Fighter& f = fighters[i]; if (!f.on || !q2Deep(f.pos)) { up[0][i] = up[1][i] = 0; continue; } const bool dead = !f.alive; if (dead && !ualb::doll::dolls[i].on) { up[1][i] = 0; continue; } const V3 p = dead ? ualb::doll::where(i) : f.pos;
+            int8_t& u = up[dead][i]; if (!dead) up[1][i] = 0; else up[0][i] = 0; if (!liftOver(m, p.x, p.z, dead ? 0 : 0.05f)) { if (u == at) u = 0; continue; } const float over = p.y - top; if (over > (dead ? 0.02f : -0.12f) && over < 1.2f) { u = (int8_t)at; if (dead) deadOn++; }
+            else if (u == at && over < -0.35f) { u = 0; (dead ? deadDropped : liftDropped)++; if (getenv("FCF_LIFTLOG")) fprintf(stderr, "dropped %s id %d at %.2f %.2f %.2f top %.2f state %d pos %.2f air %d climb %d\n", dead ? "dead" : "alive", i, p.x, p.y, p.z, top, m.state, m.pos, f.air ? 1 : 0, qClimb[i]); }
+            if (kill && !dead && going && fabsf(over) < 0.1f && i != 0 && liftOver(m, p.x, p.z) ) { liftKills++; if (getenv("FCF_LIFTLOG")) fprintf(stderr, "killed id %d at %.2f %.2f %.2f, %.0f m from the eye\n", i, f.pos.x, f.pos.y, f.pos.z, len(f.pos - avatarPos())); damageFighter(f, 1000, -1, V3(0, 0, 0.3f), true); } } }
+}
 static void liftAudit() {
     static V3 was[NSLOT]; static bool had[NSLOT]; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; const bool in = f.on && f.alive && q2Deep(f.pos); if (in && had[i]) { const V3 a = was[i] + V3(0, 0.95f, 0), d = f.pos - was[i]; const float L = len(d); if (L > 0.01f && L < 1.5f && W.ctRay(a, d * (1 / L), L) < L * 0.98f) { wentThrough++; if (getenv("FCF_LIFTLOG")) fprintf(stderr, "through id %d from %.2f %.2f %.2f to %.2f %.2f %.2f climb %d air %d mantle %.2f\n", i, was[i].x, was[i].y, was[i].z, f.pos.x, f.pos.y, f.pos.z, qClimb[i], f.air ? 1 : 0, f.mantleT); } } was[i] = f.pos; had[i] = in; }
     for (const Mover& m : movers) if (m.kind == 2) { const V3 off = m.move * m.pos; for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || !q2Deep(f.pos)) continue; liftFrames++; const bool on = liftOver(m, f.pos.x, f.pos.z); const float d = on || (m.hi.y + off.y > f.pos.y + 0.62f && liftOver(m, f.pos.x, f.pos.z, 0.24f)) ? inSlab(f, m.lo + off, m.hi + off) : 0.0f; if (d > 0.06f) { liftInside++; liftDeep = std::max(liftDeep, d); if (getenv("FCF_LIFTLOG")) fprintf(stderr, "in lift %.2f id %d at %.2f %.2f %.2f lift y %.2f..%.2f state %d pos %.2f climb %d box %.1f %.1f %.1f %.1f\n", d, i, f.pos.x, f.pos.y, f.pos.z, m.lo.y + off.y, m.hi.y + off.y, m.state, m.pos, qClimb[i], m.lo.x, m.hi.x, m.lo.z, m.hi.z); } } } }
@@ -68,12 +78,13 @@ static void stepMovers(float dt) {
                 if (liftOver(m, f.pos.x, f.pos.z) && fabsf(f.pos.y - hi.y) < 0.35f) { f.pos.y += dy; f.lastPos.y += dy; q2LiftCarried++; } } }
     }
     liftAudit();
+    liftDrops();
 }
 static void step(float dt) {
     who.clear();
     if (br::on) {   // (5.0 the gauntlet runs the level: no portals, gauntlet.h moves people in and out. 5.0.5 but its doors and lifts work, for whoever is in it)
         if (!loaded) return; for (const Fighter& f : fighters) if (f.on && f.alive && f.pos.y < AT.y + 400) who.push_back(f.pos);
-        if (!who.empty()) stepMovers(dt); return; }
+        bool any = !who.empty(); for (const Fighter& f : fighters) any = any || (f.on && !f.alive && f.deadT < 12 && f.pos.y < AT.y + 400); if (any) stepMovers(dt); return; }   // (6.9.3 and while there are dead: the lift had stopped short at a duel's last shot)
     if (me.on) who.push_back(me.pos);
     cool = std::max(0.0f, cool - dt);
     if (loaded && W.gen != loadGen) { loaded = false; bool was = inside; load(); if (!loaded) inside = false; (void)was; }   // (the town built again: its solids with it)

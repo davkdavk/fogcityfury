@@ -1,6 +1,8 @@
 // rigid.cpp - 6.7 the game's side of Jolt Physics (rigid.h says what for). Compiled with Jolt into one library (Makefile,
 // JOLT_LIB), not part of game.cpp. Jolt is made for things of 0.1 m and up (its collision slop is 2 cm, more than a bullet case is thick),
 // so its world is SC times the game's: lengths, speeds and gravity alike, which looks the same.
+#include <cstdio>
+#include <cstdlib>
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
@@ -9,6 +11,7 @@
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
@@ -63,7 +66,7 @@ int ground(const float* f, int n) {
     if (!W || n <= 0) return -1; TriangleList t; t.reserve((size_t)n * 2);
     for (int i = 0; i < n; i++, f += 9) { const Vec3 a = v3(f), b = v3(f + 3), c = v3(f + 6); if ((b - a).Cross(c - a).LengthSq() < 1e-6f) continue; t.push_back(Triangle(a, b, c)); t.push_back(Triangle(a, c, b)); }   // (Jolt lets things through a triangle's back, and the game's face either way)
     if (t.empty()) return -1; const Vec3 o((t[0].mV[0].x), (t[0].mV[0].y), (t[0].mV[0].z)); for (Triangle& q : t) for (Float3& v : q.mV) { v.x -= o.GetX(); v.y -= o.GetY(); v.z -= o.GetZ(); }
-    MeshShapeSettings ms(t); ms.mActiveEdgeCosThresholdAngle = 0.99f; const auto r = ms.Create(); if (r.HasError()) return -1;
+    MeshShapeSettings ms(t); ms.mActiveEdgeCosThresholdAngle = 0.99f; const auto r = ms.Create(); if (r.HasError()) { if (getenv("FCF_LIFTLOG")) fprintf(stderr, "hull: %s (%d points)\n", r.GetError().c_str(), n); return -1; }
     BodyCreationSettings b(r.Get(), RVec3(o), Quat::sIdentity(), EMotionType::Static, L_WORLD); b.mFriction = 0.7f; b.mRestitution = 0.5f;
     return keep(W->sys.GetBodyInterface().CreateAndAddBody(b, EActivation::DontActivate));
 }
@@ -85,6 +88,10 @@ int walker(const float* p, float r, float half) {
 static bool ok(int k);
 int slab(const float* p, const float* q, const float* h) {
     if (!W) return -1; BodyCreationSettings b(new BoxShape(v3(h), 0.02f * SC), RVec3(v3(p)), q4(q), EMotionType::Kinematic, L_BITS); b.mFriction = 0.3f; return keep(W->sys.GetBodyInterface().CreateAndAddBody(b, EActivation::Activate));
+}
+int moving(const float* xyz, int n, const float* p) {
+    if (!W || n < 4) return -1; Array<Vec3> v; for (int i = 0; i < n; i++) v.push_back(v3(xyz + i * 3)); ConvexHullShapeSettings s(v, 0.01f * SC); s.SetEmbedded(); const ShapeSettings::ShapeResult r = s.Create(); if (r.HasError()) { if (getenv("FCF_LIFTLOG")) fprintf(stderr, "hull: %s (%d points)\n", r.GetError().c_str(), n); return -1; }
+    BodyCreationSettings b(r.Get(), RVec3(v3(p)), Quat::sIdentity(), EMotionType::Kinematic, L_BITS); b.mFriction = 0.9f; return keep(W->sys.GetBodyInterface().CreateAndAddBody(b, EActivation::Activate));
 }
 void carry(int k, const float* p, const float* q, float dt) {
     if (!ok(k) || dt <= 0) return; BodyInterface& B = W->sys.GetBodyInterfaceNoLock(); const RVec3 to(v3(p)); if ((to - B.GetPosition(W->ids[k])).LengthSq() > 25 * SC * SC) B.SetPositionAndRotation(W->ids[k], to, q4(q), EActivation::Activate); else B.MoveKinematic(W->ids[k], to, q4(q), dt);

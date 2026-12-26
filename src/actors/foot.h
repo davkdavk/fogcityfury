@@ -416,7 +416,7 @@ static bool startReload(Fighter& f) {
 static void stepReload(Fighter& f, float dt) {
     if (f.reloadT <= 0) return; int g = f.gun; f.reloadT -= dt; if (&f == &me) reloadClock += dt; if (f.reloadT > 0) return;
     if (MAG[g].shells) {
-        f.mag[g] = std::min(MAG[g].size, f.mag[g] + 1); placedSfx(gsfx::S_SHELL, f.pos + V3(0, 1.3f, 0), 0.7f);   // a shell in
+        f.mag[g] = std::min(MAG[g].size, f.mag[g] + 1); placedSfx(gsfx::S_SHELL, f.pos + V3(0, 1.3f, 0), 0.45f);   // a shell in
         if (f.mag[g] < MAG[g].size && reserveOf(f, g) > 0) { f.reloadLen = reloadTime(f, g); f.reloadT += f.reloadLen; return; }
         placedSfx(gsfx::S_PUMP, f.pos + V3(0, 1.3f, 0), 0.7f);   // full: rack the pump
     } else { fillMag(f, g); }   // in, and the slide goes home
