@@ -22,6 +22,8 @@
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <map>
 #include <memory>
+#include <algorithm>
+#include <cmath>
 #include <vector>
 #include "rigid.h"
 using namespace JPH;
@@ -142,4 +144,23 @@ int knocks(Knock* o, int most) {
     if (!W) return 0; int n = 0; for (Knock k : W->hear.heard) { if (n >= most) break; k.id = k.id < (int)W->ofIndex.size() ? W->ofIndex[k.id] : -1; o[n++] = k; } W->hear.heard.clear(); return n;
 }
 int count(bool awake) { return !W ? 0 : awake ? (int)W->sys.GetNumActiveBodies(EBodyType::RigidBody) : (int)(W->ids.size() - W->spare.size()); }
+// ---- 6.9.4 a building's fall (rigid.h Fall): metres as they are, its pieces are big enough ----
+void fall(Fall& f) {
+    const int n = (int)f.chunks.size(); if (n == 0 || f.frames <= 0) return; f.at.assign((size_t)f.frames * n * 7, 0.0f); Broad broad; VsBroad vs; Pairs pairs; TempAllocatorImplWithMallocFallback temp(16 * 1024 * 1024); JobSystemSingleThreaded jobs(cMaxPhysicsJobs); PhysicsSystem sys;
+    sys.Init((uint)n + 16, 0, 16384, 12288, broad, vs, pairs); sys.SetGravity(Vec3(0, -9.81f, 0)); PhysicsSettings ps = sys.GetPhysicsSettings(); ps.mTimeBeforeSleep = 0.4f; ps.mPointVelocitySleepThreshold = 0.12f; ps.mNumVelocitySteps = 6; ps.mNumPositionSteps = 2; sys.SetPhysicsSettings(ps); BodyInterface& B = sys.GetBodyInterfaceNoLock();
+    { TriangleList t; for (size_t i = 0; i + 8 < f.ground.size(); i += 9) { const float* q = &f.ground[i]; const Vec3 a(q[0] - f.pivot[0], q[1] - f.pivot[1], q[2] - f.pivot[2]), b(q[3] - f.pivot[0], q[4] - f.pivot[1], q[5] - f.pivot[2]), c(q[6] - f.pivot[0], q[7] - f.pivot[1], q[8] - f.pivot[2]); if ((b - a).Cross(c - a).LengthSq() < 1e-8f) continue; t.push_back(Triangle(a, b, c)); t.push_back(Triangle(a, c, b)); }
+      if (t.empty()) return; const auto r = MeshShapeSettings(t).Create(); if (r.HasError()) return; BodyCreationSettings b(r.Get(), RVec3::sZero(), Quat::sIdentity(), EMotionType::Static, L_WORLD); b.mFriction = 0.9f; B.CreateAndAddBody(b, EActivation::DontActivate); }
+    std::vector<BodyID> id((size_t)n); std::vector<ShapeRefC> shape((size_t)n); for (int i = 0; i < n; i++) { const Chunk& c = f.chunks[i]; Array<Vec3> v; for (size_t k = 0; k + 2 < c.hull.size(); k += 3) v.push_back(Vec3(c.hull[k], c.hull[k + 1], c.hull[k + 2])); ConvexHullShapeSettings s(v, 0.02f); const auto r = s.Create(); if (!r.HasError()) shape[i] = r.Get(); }
+    const Vec3 P(f.pivot[0], f.pivot[1], f.pivot[2]), axis = Vec3(f.lean[0], f.lean[1], f.lean[2]).NormalizedOr(Vec3::sAxisX()); const float DT = 1 / 60.0f; float drop = 0, speed = 0; std::vector<Vec3> was((size_t)n); std::vector<Quat> qwas((size_t)n);
+    for (int fr = 0; fr < f.frames && !f.stop; fr++) {
+        const float t = fr * DT; speed += (t < 0.35f ? 1.2f : 7.0f) * DT; drop += speed * DT; const float u = std::min(1.0f, drop / f.height); const Quat T = Quat::sRotation(axis, f.tilt * u); float* o = &f.at[(size_t)fr * n * 7];
+        for (int i = 0; i < n; i++, o += 7) { const Chunk& c = f.chunks[i]; Vec3 p; Quat q;
+            if (id[i].IsInvalid()) {   // still part of the building
+                p = T * (Vec3(c.c[0], c.c[1], c.c[2]) - P) - Vec3(0, drop, 0); q = T * Quat(c.q[0], c.q[1], c.q[2], c.q[3]).Normalized();
+                if (fr > 0 && shape[i] && (t >= c.loose || p.GetY() + P.GetY() - f.floor < c.crush)) { BodyCreationSettings b(shape[i], RVec3(p), q, EMotionType::Dynamic, L_BITS); b.mLinearVelocity = (p - was[i]) / DT * 0.8f + Vec3(c.push[0], c.push[1], c.push[2]); const float w = c.push[0] * 7.3f + c.push[2] * 3.1f; b.mAngularVelocity = Vec3(std::sin(w), 0.4f * std::sin(w * 1.7f), std::cos(w * 1.3f)) * 1.1f;
+                    b.mFriction = 0.85f; b.mRestitution = 0.04f; b.mAngularDamping = 0.6f; b.mLinearDamping = 0.05f; b.mMaxLinearVelocity = 45; b.mMotionQuality = EMotionQuality::LinearCast; b.mOverrideMassProperties = EOverrideMassProperties::CalculateMassAndInertia; id[i] = B.CreateAndAddBody(b, EActivation::Activate); if (id[i].IsInvalid()) shape[i] = nullptr; }
+            } else { RVec3 rp; B.GetPositionAndRotation(id[i], rp, q); p = Vec3(rp); if (p.GetY() + P.GetY() < f.floor - 14) { if (B.IsActive(id[i])) B.DeactivateBody(id[i]); B.SetMotionType(id[i], EMotionType::Static, EActivation::DontActivate); }   /* (off the edge of the ground made for it) */ if (t > 6 && B.IsActive(id[i])) { B.SetLinearVelocity(id[i], B.GetLinearVelocity(id[i]) * 0.94f); B.SetAngularVelocity(id[i], B.GetAngularVelocity(id[i]) * 0.90f); } }
+            was[i] = p; qwas[i] = q; o[0] = p.GetX() + P.GetX(); o[1] = p.GetY() + P.GetY(); o[2] = p.GetZ() + P.GetZ(); o[3] = q.GetX(); o[4] = q.GetY(); o[5] = q.GetZ(); o[6] = q.GetW(); }
+        f.done.store(fr + 1, std::memory_order_release); if (sys.GetNumBodies() > 1) sys.Update(DT, 1, &temp, &jobs); }
+}
 }

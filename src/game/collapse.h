@@ -7,7 +7,7 @@
 // rubble is left on the lot, and the building's collision boxes shrink to the rubble. All from the event's time and
 // the lot, so the same in every game.
 #pragma once
-static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static void crumbleDraw(int k, Prog& p); static void clearCells(V3 p, float r);   // (6.9 crumble.h: in pieces, on a PC)
+static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static bool crumbleOn(int k); static void crumbleDraw(int k, Prog& p); static void clearCells(V3 p, float r);   // (6.9 crumble.h: in pieces, on a PC)
 namespace fall {
 
 static const int MAXFALL = 4;   // (the shaders take four)
@@ -53,7 +53,10 @@ static bool collapse(V3 at) {
         for (int k = 0; k < 16; k++) {   // a heap: slabs and blocks, highest in the middle
             float u = rnd() * 2 - 1, v = rnd() * 2 - 1; V3 at = fromLot(l, u * l.hx * 0.85f, v * l.hz * 0.85f); float cx = at.x, cz = at.z, mid = 1 - 0.6f * std::max(fabsf(u), fabsf(v));
             float sx = 1.2f + rnd() * 3.2f, sz = 1.2f + rnd() * 3.2f, top = l.gy + rh * mid * (0.5f + 0.6f * rnd());
-            r.box(cx, cz, sx, sz, rnd() * 3.14f, l.gy - 0.5f, top, (k % 3 ? con : l.col) * (0.6f + 0.35f * rnd()), 3, con * 0.7f, 3);
+            {   // 6.9.4 a mound of broken stuff: five to eight sides, sloping, its top uneven (they had been boxes)
+                const int sides = 5 + (int)(rnd() * 3.99f); const float turn = rnd() * 6.28f, y0 = l.gy - 0.5f; const V3 col = (k % 3 ? con : l.col) * (0.6f + 0.35f * rnd()); V3 lo[8], hi[8], mid(cx + (rnd() - 0.5f) * sx * 0.4f, top + 0.12f * (top - l.gy), cz + (rnd() - 0.5f) * sz * 0.4f);
+                for (int q = 0; q < sides; q++) { const float a = turn - 6.2832f * (q + 0.35f * (rnd() - 0.5f)) / sides, w = 0.8f + 0.45f * rnd(), in = 0.35f + 0.4f * rnd(); lo[q] = V3(cx + cosf(a) * sx * w * 1.35f, y0, cz + sinf(a) * sz * w * 1.35f); hi[q] = V3(cx + cosf(a) * sx * w * in * 1.2f, l.gy + (top - l.gy) * (0.65f + 0.35f * rnd()), cz + sinf(a) * sz * w * in * 1.2f); }
+                for (int q = 0; q < sides; q++) { const int e = (q + 1) % sides; const V3 sh = col * (0.75f + 0.25f * rnd()); r.tri(lo[q], hi[q], hi[e], sh, 3); r.tri(lo[q], hi[e], lo[e], sh * 0.92f, 3); r.tri(hi[q], mid, hi[e], col, 3); } }
         }
         rubble[n].upload(r);
     }
@@ -91,14 +94,15 @@ static void step(float dt) {
         // every 0.06 s, twelve at a time) piled up on screen and choked the console's fill rate and CPU.
         const float every = 0.2f, big = 1.35f; const int m = 4;
 #else
-        const float every = 0.06f, big = 1.0f; const int m = (int)(10 * optMist * 0.01f + 2);
+        const float every = 0.10f, big = 1.55f; const int m = (int)(4 * optMist * 0.01f + 1.5f);   // (6.9.4 a third as many, bigger: there had been 900 on screen at once)
 #endif
         if (t - c.lastDust < every) continue; c.lastDust = t;
         float h = (l.top - l.gy) * (1 - sunk(t));   // dust boils up round the base and out of the top as it goes down
         for (int i = 0; i < m && parts.size() < 5200; i++) {
-            float a = (t * 37 + i) * 2.39996f; V3 o(cosf(a), 0, sinf(a)); float e = (i % 3 == 0) ? h : 1.0f + (i % 4);
-            spawn(V3(l.x + o.x * (l.hx + 1), l.gy + e, l.z + o.z * (l.hz + 1)), o * (2.5f + (i % 5)) + V3(0, 1.5f + (i % 3), 0), 3.5f + (i % 4) * 0.6f, (2.2f + (i % 3) * 0.8f) * big, 2.4f,
-                  V3(0.55f, 0.52f, 0.48f), 0.45f, 0, 0.15f);
+            float a = (t * 37 + i) * 2.39996f; V3 o(cosf(a), 0, sinf(a)); const bool high = i % 4 == 0; float e = high ? h : 0.8f + (i % 3) * 0.7f;
+            // (6.9.4 most of it rolls out along the ground from the foot, as it does; the rest hangs about the top as that comes down)
+            spawn(V3(l.x + o.x * (l.hx + 1), l.gy + e, l.z + o.z * (l.hz + 1)), high ? o * (1.5f + (i % 3)) + V3(0, 1.2f, 0) : o * (6.0f + (i % 5) * 1.3f) + V3(0, 0.5f, 0), 4.0f + (i % 4) * 0.7f, (1.9f + (i % 3) * 0.7f) * big, 2.6f,
+                  V3(0.56f, 0.52f, 0.47f) * (0.88f + 0.05f * (i % 4)), high ? 0.40f : 0.62f, 0, 0.18f);
         }
     }
 }
@@ -126,12 +130,13 @@ static void draw(Prog& walls, Prog& plain) {
     if (!n) return;
     walls.use(); walls.f1("uHideN", 0);   // (they stand on the hidden lots themselves)
     for (int k = 0; k < n; k++) {
-        const World::Lot& l = W.lots[f[k].lot]; float t = raceT - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls); continue; } if (t > SINK + 0.2f) continue;
+        const World::Lot& l = W.lots[f[k].lot]; float t = raceT - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls); continue; } if (crumbleOn(k)) t = 0;   // (6.9.4 being cracked: it stands a moment yet)
+        if (t > SINK + 0.2f) continue;
         float down = (l.top - l.gy + 2.5f) * sunk(t), lean = 0.06f * sinf(f[k].lot * 1.7f) * sunk(t);
         walls.m4("uModel", mul(translate(V3(l.x, l.gy - down, l.z)), mul(rotZ(lean), translate(V3(-l.x, -l.gy, -l.z))))); block[k].draw();
     }
     walls.m4("uModel", ident()); setHide(walls); plain.use(); plain.f1("uHideN", 0);
-    for (int k = 0; k < n; k++) { float t = raceT - f[k].t0; if (t > (crumbleDrawn(k) ? 1.8f : 0.6f)) { plain.m4("uModel", ident()); rubble[k].draw(); } }
+    for (int k = 0; k < n; k++) { float t = raceT - f[k].t0; if (t > (crumbleOn(k) ? 1.4f : 0.6f)) { plain.m4("uModel", ident()); rubble[k].draw(); } }
     plain.m4("uModel", ident()); setHide(plain);
 }
 }  // namespace fall
