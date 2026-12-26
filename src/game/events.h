@@ -353,7 +353,7 @@ static void wardenShots() {
             const World::Lot& l = W.lots[cand[(h >> 8) % nc_]]; s.to = V3(l.x, l.top - 1.5f, l.z); s.aiming = true;
         }
         if (s.aiming && raceT >= s.at) {
-            V3 at, d; mech::muzzle(mech::unit[u], mechT, at, d); bool fells = fall::spare() > 1;
+            V3 at, d; mech::muzzle(mech::unit[u], mechT, at, d); bool fells = fall::spareCues() > 1;
             Rng keep = grng; for (int i = 0; i < 18; i++) { float a = i * 2.39996f; spawn(at, d * 14 + V3(cosf(a) * 5, 2 + (i % 4), sinf(a) * 5), 0.25f, 0.5f, 1.5f, V3(5, 2.6f, 0.6f), 1, 1, 0); } grng = keep;
             Rocket r{ at, norm(s.to - at) * 42, 8.0f, -1 }; r.aimed = true; r.aim = s.to; r.fells = fells; rockets.push_back(r); tone(420, 0.55f, 0.6f * nearK(at), 1, 3800);
             randShots++; if (fells) randFells++; s.n++; s.at = -1; s.aiming = false;

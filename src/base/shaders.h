@@ -21,7 +21,18 @@ R"(void posed(inout vec3 p, inout vec3 n, inout vec3 c, inout float m){}
 #endif
 R"(uniform float uSkin; uniform vec4 uB0, uB1, uB2, uB3, uB4, uB5, uB6, uB7, uB8, uB9, uB10, uB11, uB12, uB13, uB14, uB15, uB16, uB17, uB18, uB19, uB20, uB21, uB22, uB23, uB24, uB25, uB26, uB27, uB28, uB29;   // (2.9.9.29 skin.h: ten bones, three rows each)
 out vec3 vP, vN, vC; out vec2 vUV; out float vMat;
-// a fallen building: whatever stood on its lot (above its ground) is flattened onto the ground; its rubble is drawn apart
+)"
+#ifndef FCF_GLES
+R"(// a fallen building: whatever stood on its lot (above its ground) is flattened onto the ground; its rubble is drawn apart. 6.9.7 any number of them
+// (the user: "It's a bit silly not being able to down buildings all of a sudden"; there had been four, a uniform each): uHideMap, 512 x 512 squares of 4 m,
+// has the up to four lots that touch each; uHideTab each lot's place, half sizes, ground and turn. One look, however many are down
+uniform sampler2D uHideMap, uHideTab;
+void hide(inout vec4 w){
+  if(uHideN < 0.5) return; ivec2 c = ivec2(floor(w.xz/4.0)) + 256; if(c.x < 0 || c.y < 0 || c.x > 511 || c.y > 511) return; vec4 k = floor(texelFetch(uHideMap, c, 0)*255.0 + 0.5); if(k.x < 0.5) return; vec3 p = w.xyz;
+  for(int i = 0; i < 4; i++){ float q = k[i]; if(q < 0.5) break; vec4 b = texelFetch(uHideTab, ivec2(int(q) - 1, 0), 0), e = texelFetch(uHideTab, ivec2(int(q) - 1, 1), 0); vec2 o = p.xz - b.xy, d = abs(vec2(e.y*o.x - e.z*o.y, e.z*o.x + e.y*o.y)); if(d.x < b.z && d.y < b.w && p.y > e.x + 0.4) w.y = e.x + 0.05; } }
+)"
+#else
+R"(// a fallen building: whatever stood on its lot (above its ground) is flattened onto the ground; its rubble is drawn apart
 float hideAt(vec3 p, vec4 b, float gy, float a){ vec2 o = p.xz - b.xy, cs = vec2(cos(a), sin(a)); vec2 d = abs(vec2(cs.x*o.x - cs.y*o.y, cs.y*o.x + cs.x*o.y)); return step(d.x, b.z)*step(d.y, b.w)*step(gy + 0.4, p.y); }
 void hide(inout vec4 w){
   float g = w.y; vec3 p = w.xyz;
@@ -30,7 +41,9 @@ void hide(inout vec4 w){
   g = mix(g, uHideY.x + 0.05, h0); g = mix(g, uHideY.y + 0.05, h1); g = mix(g, uHideY.z + 0.05, h2); g = mix(g, uHideY.w + 0.05, h3);
   w.y = g;
 }
-void main(){
+)"
+#endif
+R"(void main(){
   vec3 sP = aP, sN = aN; float sM = aM;   // 2.9.9.29 skinned (skin.h): aM = material + 8*bone0 + 128*bone1 + 0.9*weight1;
   if(uSkin > 0.5){                        //  the bones matched by comparing, not indexing (the 360 has no uniform arrays)
     float q = floor(aM + 0.00001), w = (aM - q)/0.9, b1 = floor(q/128.0), r = q - b1*128.0, b0 = floor(r/8.0); sM = r - b0*8.0;

@@ -84,7 +84,7 @@ static void step(float dt) {
                 if (dl > 22) { V3 nx = at + tl * (1.3f * dt / dl); if (W.RD(nx.x, nx.z) > 14 && W.H(nx.x, nx.z) > 1.0f) { waded += len(nx - at); at = V3(nx.x, W.H(nx.x, nx.z), nx.z); want = atan2f(tl.x, tl.z); wade = true; if (r.f() < dt * 8) dust(at + V3(0, 0.5f, 0), 2, 5); } } }
             wadeK = clampf(wadeK + (wade ? dt : -dt) * 0.8f, 0, 1); wadeT += dt * wadeK;
             if (nextAct <= 0) {
-                bool canPunch = lot >= 0 && !fall::fallen(lot) && fall::spare() > 1 && len(V3(W.lots[lot].x - at.x, 0, W.lots[lot].z - at.z)) < 40;
+                bool canPunch = lot >= 0 && !fall::fallen(lot) && fall::spareCues() > 1 && len(V3(W.lots[lot].x - at.x, 0, W.lots[lot].z - at.z)) < 40;
                 if (canPunch && (r.f() < 0.45f || far > 170)) { act = 1; actT = 0; punches++; V3 tl(W.lots[lot].x - at.x, 0, W.lots[lot].z - at.z); want = atan2f(tl.x, tl.z); }
                 else if (far < 170 && far > 20 && !player.dead) { act = 2; actT = 0; }
                 else nextAct = 1;

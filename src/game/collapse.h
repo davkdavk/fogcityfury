@@ -7,10 +7,15 @@
 // rubble is left on the lot, and the building's collision boxes shrink to the rubble. All from the event's time and
 // the lot, so the same in every game.
 #pragma once
-static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static bool crumbleOn(int k); static void crumbleDraw(int k, Prog& p); static void clearCells(V3 p, float r); static void fellStuff(int lot, bool pieces);   // (6.9 crumble.h: in pieces, on a PC)
+static bool crumbleStart(int k, const MB& rubble); static bool crumbleDrawn(int k); static bool crumbleOn(int k); static void crumbleDraw(int k, Prog& p, const M4* VP); static void clearCells(V3 p, float r); static void fellStuff(int lot, bool pieces);   // (6.9 crumble.h: in pieces, on a PC)
 namespace fall {
 
+#if defined(FCF_GLES) || defined(FCF_GFX_XSDK)
 static const int MAXFALL = 4;   // (the shaders take four)
+#else
+static const int MAXFALL = 255;   // 6.9.7 (the user: "It's a bit silly not being able to down buildings all of a sudden"): as many as there are rockets for
+#endif
+static const int CUES = 4;   // (what a track's events and its Wardens bring down by themselves is still four a race)
 static const float SINK = 3.4f, DUST = 4.5f;   // seconds to sink; seconds the dust keeps coming
 struct Fall { int lot = -1; float t0 = 0; float lastDust = 0; };
 static Fall f[MAXFALL]; static int n = 0;
@@ -34,23 +39,23 @@ static int lotAt(V3 at) {
 }
 static bool fallen(int lot) { for (int k = 0; k < n; k++) if (f[k].lot == lot) return true; return false; }
 // 6.9.6 what was in or on a building that is down: is this point (its height too) in that lot, or in any
-static bool over(int lot, V3 p, float pad = 0.6f) { if (lot < 0 || lot >= (int)W.lots.size()) return false; const World::Lot& l = W.lots[lot]; float x, z; inLot(l, p.x, p.z, x, z); return fabsf(x) < l.hx + pad && fabsf(z) < l.hz + pad && p.y > l.gy - 3 && p.y < l.top + 4; }
+static bool over(int lot, V3 p, float pad = 0.6f) { if (lot < 0 || lot >= (int)W.lots.size()) return false; const World::Lot& l = W.lots[lot]; const float R = l.hx + l.hz + pad; if (fabsf(p.x - l.x) > R || fabsf(p.z - l.z) > R) return false; float x, z; inLot(l, p.x, p.z, x, z); return fabsf(x) < l.hx + pad && fabsf(z) < l.hz + pad && p.y > l.gy - 3 && p.y < l.top + 4; }
 static bool gone(V3 p) { for (int k = 0; k < n; k++) if (over(f[k].lot, p)) return true; return false; }
 // 6.9.6 (the user: "Players need to be warned that collapse is imminent") hit for the last time, it stands a few seconds yet, and says so (crumble.h doomStep)
 struct Doomed { int lot; float t; int by; float puff = 0; int said = -1; }; static std::vector<Doomed> doomed; static int warned = 0;
 static float& WARN = cv::f("collapse_warning", 4.0f, 0, 20, "seconds a building groans and shakes before it comes down to rockets");
 static bool going(int lot) { for (const Doomed& d : doomed) if (d.lot == lot) return true; return false; }
-static int spare() { return MAXFALL - n - (int)doomed.size(); }   // (2.9.9.15 collapses still to come this race)
+static int cued = 0; static int spare() { return MAXFALL - n - (int)doomed.size(); } static int spareCues() { return std::min(spare(), CUES - cued); }   // (2.9.9.15 collapses still to come this race)
 
 static void reset() {
     for (auto& kt : keepTop) if (kt.first < (int)W.boxes.size()) W.boxes[kt.first].top = kt.second;
     for (auto& kh : keepHull) if (kh.first < (int)W.hullAt.size()) W.hullAt[kh.first] = kh.second; keepHull.clear(); memset(hits, 0, sizeof hits); rocketsIn = 0;
-    keepTop.clear(); n = 0; fallenTotal = 0; doomed.clear(); warned = 0;
+    keepTop.clear(); n = 0; fallenTotal = 0; doomed.clear(); warned = cued = 0;
 }
 static float rubbleH(const World::Lot& l) { return std::min(5.0f, 1.5f + (l.top - l.gy) * 0.08f); }
 
-static bool collapse(V3 at) {
-    int li = lotAt(at); if (li < 0 || fallen(li) || n >= MAXFALL) return false;
+static bool collapse(V3 at, bool rockets) {
+    int li = lotAt(at); if (li < 0 || fallen(li) || n >= MAXFALL || (!rockets && cued >= CUES)) return false; if (!rockets) cued++;
     const World::Lot& l = W.lots[li]; Fall& c = f[n]; c.lot = li; c.t0 = now; c.lastDust = -1; fallenTotal++;
     if (getenv("FCF_TRACE")) fprintf(stderr, "collapse: lot %d (%.0f %.0f, %.0f m) at raceT %.2f\n", li, l.x, l.z, l.top - l.gy, raceT);
     float h = l.top - l.gy, rh = rubbleH(l);
@@ -116,6 +121,8 @@ static void step(float dt) {
 }
 
 // the shaders' uniforms: every program that draws the world sets them (scene.h setCommon, and both depth passes)
+static bool isDown(int k) { return !(crumbleOn(k) && !crumbleDrawn(k)); }   // (not while it is being cracked: the building itself still stands)
+#if defined(FCF_GLES) || defined(FCF_GFX_XSDK)
 static void setHide(Prog& p) {
     if (!p.has("uHideN")) return;
     p.f1("uHideN", (float)n); float gy[4] = { 0, 0, 0, 0 }, an[4] = { 0, 0, 0, 0 };
@@ -127,18 +134,30 @@ static void setHide(Prog& p) {
     p.v4("uHideY", gy[0], gy[1], gy[2], gy[3]);
     if (p.has("uHideA")) p.v4("uHideA", an[0], an[1], an[2], an[3]);
 }
+#else
+static gfx::Tex hideMap = 0, hideTab = 0; static std::vector<int> hidden; static int hideMade = 0;
+static void setHide(Prog& p) {
+    if (!p.has("uHideN")) return; static std::vector<int> want; want.clear(); for (int k = 0; k < n; k++) if (isDown(k)) want.push_back(f[k].lot); p.f1("uHideN", want.empty() ? 0.0f : 1.0f); if (want.empty()) return;
+    static int gen = -1; if (want != hidden || gen != W.gen || !hideMap) { hidden = want; gen = W.gen; hideMade++; static std::vector<uint8_t> m; m.assign(512 * 512 * 4, 0); std::vector<float> t(256 * 8, 0.0f);
+        for (int k = 0; k < (int)want.size(); k++) { const World::Lot& l = W.lots[want[k]]; const float hx = l.hx + 1.0f, hz = l.hz + 2.5f, c = cosf(l.ang), q = sinf(l.ang), ex = fabsf(c) * hx + fabsf(q) * hz, ez = fabsf(q) * hx + fabsf(c) * hz;   // (3.6.10.71 1 m to the sides, where the next one stands 2 m off; 2.5 m front and back for steps and porches)
+            float *a = &t[(size_t)k * 4], *b = &t[(size_t)(256 + k) * 4]; a[0] = l.x; a[1] = l.z; a[2] = hx; a[3] = hz; b[0] = l.gy; b[1] = c; b[2] = q;
+            for (int z = std::max(0, (int)floorf((l.z - ez) / 4) + 256); z <= std::min(511, (int)floorf((l.z + ez) / 4) + 256); z++) for (int x = std::max(0, (int)floorf((l.x - ex) / 4) + 256); x <= std::min(511, (int)floorf((l.x + ex) / 4) + 256); x++) { uint8_t* g = &m[((size_t)z * 512 + x) * 4]; for (int i = 0; i < 4; i++) if (!g[i]) { g[i] = (uint8_t)(k + 1); break; } } }
+        gfx::Sampler sm; sm.linear = false; gfx::tex2D(hideMap, gfx::RGBA8, 512, 512, m.data(), sm); gfx::tex2D(hideTab, gfx::RGBA32F, 256, 2, t.data(), sm); }
+    gfx::bind(18, hideMap); gfx::bind(19, hideTab);
+}
+#endif
 // 3.7.1 the same for the ray tracer (rt.h setHide): 6 x 4 floats (the four boxes, their grounds, their turns); how many
-static int hideFloats(float* o) {
-    for (int i = 0; i < 24; i++) o[i] = 0;
-    for (int k = 0; k < MAXFALL && k < n && k < 4; k++) { if (crumbleOn(k) && !crumbleDrawn(k)) continue; const World::Lot& l = W.lots[f[k].lot]; o[k * 4] = l.x; o[k * 4 + 1] = l.z; o[k * 4 + 2] = l.hx + 1.0f; o[k * 4 + 3] = l.hz + 2.5f; o[16 + k] = l.gy; o[20 + k] = l.ang; }
-    return std::min(n, 4);
+static int hideFloats(float* o) {   // (6.9.7 the four nearest you: towers are not drawn for it once down, so few need it)
+    for (int i = 0; i < 24; i++) o[i] = 0; std::vector<std::pair<float, int>> q; for (int k = 0; k < n; k++) if (isDown(k)) { const World::Lot& l = W.lots[f[k].lot]; q.push_back({ hypotf(l.x - camPos.x, l.z - camPos.z), f[k].lot }); } std::sort(q.begin(), q.end()); const int m = std::min((int)q.size(), 4);
+    for (int k = 0; k < m; k++) { const World::Lot& l = W.lots[q[k].second]; o[k * 4] = l.x; o[k * 4 + 1] = l.z; o[k * 4 + 2] = l.hx + 1.0f; o[k * 4 + 3] = l.hz + 2.5f; o[16 + k] = l.gy; o[20 + k] = l.ang; }
+    return m;
 }
 // the sinking blocks and the rubble, drawn with the world's programs (blocks are wall material, rubble plain)
-static void draw(Prog& walls, Prog& plain) {
+static void draw(Prog& walls, Prog& plain, const M4* VP = nullptr) {
     if (!n) return;
     walls.use(); walls.f1("uHideN", 0);   // (they stand on the hidden lots themselves)
     for (int k = 0; k < n; k++) {
-        const World::Lot& l = W.lots[f[k].lot]; float t = now - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls); continue; } if (crumbleOn(k)) continue;   // (being cracked: the building itself still stands. 6.9.6 (the user: "bring down the building without switching to the curtains etc"): a plain one had been put in its place)
+        const World::Lot& l = W.lots[f[k].lot]; float t = now - f[k].t0; if (crumbleDrawn(k)) { crumbleDraw(k, walls, VP); continue; } if (crumbleOn(k)) continue;   // (being cracked: the building itself still stands. 6.9.6 (the user: "bring down the building without switching to the curtains etc"): a plain one had been put in its place)
         if (t > SINK + 0.2f) continue;
         float down = (l.top - l.gy + 2.5f) * sunk(t), lean = 0.06f * sinf(f[k].lot * 1.7f) * sunk(t);
         walls.m4("uModel", mul(translate(V3(l.x, l.gy - down, l.z)), mul(rotZ(lean), translate(V3(-l.x, -l.gy, -l.z))))); block[k].draw();

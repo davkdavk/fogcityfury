@@ -183,6 +183,9 @@ static void openCrate(Crate& c, Fighter* to = nullptr) {
     }
     for (int k = 0; k < 18; k++) { V3 dd = norm(V3(grng.r(-1, 1), grng.r(0.3f, 1), grng.r(-1, 1))); spawn(c.p + V3(0, 0.8f, 0), dd * grng.r(2, 6), grng.r(0.4f, 0.8f), 0.12f, 0, c.supply ? V3(4, 1, 0.6f) : V3(3.5f, 2.8f, 0.8f), 1, 1, -4); }
 }
+static void countRockets() {   // (tests: FCF_LOOTCOUNT, what the match's crates hold)
+    if (!getenv("FCF_LOOTCOUNT")) return; const auto kd = drops; const auto kc = crates; const Rng kr = grng; const int o0 = cratesOpened; int launch = 0, boxes = 0, stash = 0; for (size_t i = 0; i < kc.size(); i++) { drops.clear(); stash += crates[i].tier == 2; openCrate(crates[i]); for (const Drop& d : drops) { launch += d.kind == G_LAUNCHER; boxes += d.kind == D_AMMO; } }
+    int fa = 0; for (const Drop& d : kd) fa += d.kind == D_AMMO; fprintf(stderr, "LOOT crates %d (%d stashes): launchers %d, ammo %d; ammo on the floor %d; rockets a launcher %d, a box %d\n", (int)kc.size(), stash, launch, boxes, fa, (GUNS[G_LAUNCHER].clip * 2 + 2) / 3, GUNS[G_LAUNCHER].clip); drops = kd; crates = kc; grng = kr; cratesOpened = o0; }
 static bool crateFree(V3 p, float gap) {
     if (!land(p) || solidAt(p + V3(0, 1.0f, 0), false) || solidAt(p + V3(0, 0.3f, 0), false)) return false;
     for (const Crate& c : crates) if (flatDist(c.p, p) < gap) return false;
@@ -955,7 +958,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     showdownOn = true; shdCut = true; shdPhase = SH_FIGHT; shdResult = false; shdSpectate = false; drops.clear(); rockets.clear(); shells.clear();
     brw::reset(); brc::reset(); q3Reset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
     for (float& t : takeAt) t = 0; shotPings.clear(); pingsNear = pingsFar = 0; for (float& t : pingAt) t = -9; on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; fistDowns = earlyDowns = fled = 0; firstLandT = -1; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
-    layCrates(); layLoot(); bodyDrops = 0; vehCars = vehSkis = 0; layVehicles(); jet::leave();
+    layCrates(); layLoot(); countRockets(); bodyDrops = 0; vehCars = vehSkis = 0; layVehicles(); jet::leave();
     for (int i = 0; i < NSLOT; i++) {
         Fighter& f = fighters[i]; f = Fighter(); f.id = i; f.name = NAMES[i]; f.paint = i == 0 ? player.paint : ((duos ? i & ~1 : i) * 3 + 1) % NPAINT; if (duos && i == 1) f.paint = player.paint;   // (6.5 a team wears one colour)
         f.strafe = (i % 2) ? 1.0f : -1.0f;

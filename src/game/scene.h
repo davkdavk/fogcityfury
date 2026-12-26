@@ -830,7 +830,7 @@ static void drawSceneBody(const M4& V, const M4& P, V3 cam, bool mainPass) {
 #ifdef FCF_XENOS_LEAN
         { Prog& fw = W.def->night > 0.5f ? pWallN : pWall; Prog& fm = W.def->night > 0.5f ? pMiscN : pMisc; setCommon(fw, VP, cam, hdr); setCommon(fm, VP, cam, hdr); fall::draw(fw, fm); }
 #else
-        setCommon(pWorld, VP, cam, hdr); fall::draw(pWorld, pWorld); crumble::glass(pWorld);
+        setCommon(pWorld, VP, cam, hdr); fall::draw(pWorld, pWorld, &VP); crumble::glass(pWorld, &VP);
 #endif
     }
     if ((DRAW_MASK & DM_EFFECTS) && mainPass && !pit && !marks.empty()) {   // skid marks
