@@ -1213,7 +1213,7 @@ static void draw(Prog& p, bool lit) {
         if (F.prog != 0) { const float up = 1.2f + 5.2f * fabsf(F.prog); p.m4("uModel", mul(translate(F.p + V3(0, up, 0)), rotY(sinf(T * 1.3f + k) * 0.35f))); bannerMesh[F.prog > 0 ? 0 : 1].draw(); } }   // (down the pole as it is taken, the taker's up it)
     kit::temp(p, 0.66f);   // (6.1 warm in the heat views: found in the dark)
     for (const Crate& c : crates) {
-        if (!near(c.p, c.supply ? 900 : 170)) continue;
+        if (!near(c.p, c.supply ? 900 : drawFar(220))) continue;
         M4 M = mul(translate(c.p), rotY(c.yaw));
         if (c.supply || c.tier == 2) { p.m4("uModel", M); supplyMesh.draw(); if (c.falling) { p.m4("uModel", mul(translate(c.p + V3(0, -0.6f, 0)), scale(1.4f, 1.4f, 1.4f))); chuteMesh.draw(); } continue; }
         p.m4("uModel", M); crateMesh.draw();

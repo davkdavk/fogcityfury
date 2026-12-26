@@ -326,6 +326,7 @@ Press **F1** on the title screen or in the pause menu. **Tab** switches between 
 - **Video.** Window or full screen, resolution, anti-aliasing, anisotropic filtering (keeps the road sharp
   into the distance), vsync, and **brightness** (lower it if the picture looks washed out; 100% is the
   original look). On a slow computer, a lower resolution in full screen is a real speed-up.
+- **Draw distance** (on the Video page). How far off grass, flowers, trees, rooms and small things are drawn, 50% to 300%.
 - **Effects** (on the Video page). **Water rings**: the size of the rings cars and splashes leave on the water
   (off up to 300%). **Splash mist**: how much spray goes up when something lands in the water (off up to 200%).
   **Grass**: how thick the grass grows (off up to 150%; turn it down on a slow machine). The Xbox 360 keeps its
@@ -369,7 +370,7 @@ Useful options (`./fogcityfury-server --help` lists them all):
 **The game won't start on Windows / Linux.** Update your graphics driver: the game needs OpenGL 3.3. On
 Linux, if the downloaded build won't run on your distribution, build it from source (see `README.md`).
 
-**It runs slowly.** In Options > Video, lower the resolution, turn anti-aliasing off, or turn vsync off.
+**It runs slowly.** In Options > Video, turn down DRAW DISTANCE and GRASS, lower the resolution, turn anti-aliasing off, or turn vsync off.
 
 **The picture looks too bright or washed out.** Options > Video > Brightness.
 

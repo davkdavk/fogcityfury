@@ -11,3 +11,8 @@ static int optDetail = 1; static const bool detailCanHigh = true;
 #endif
 static bool cliDetail = false;   // (--detail N: the settings file doesn't change it back)
 static bool detailHigh() { return detailCanHigh && optDetail > 0; }
+// 6.9.5 DRAW DISTANCE (the user: "popin with flowers etc is annoying. can we have a draw distance slider"), %: everything that stops being
+// drawn at some distance asks drawFar how far that is now
+static int optDraw = 100; static const int DRAW_LO = 50, DRAW_HI = 300;
+static float drawK() { return optDraw * 0.01f; }
+static float drawFar(float m) { return m * drawK(); }

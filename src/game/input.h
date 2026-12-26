@@ -76,7 +76,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
             if (optRow == 6) optRings = std::max(0, std::min(300, optRings + d * 25)); if (optRow == 7) optMist = std::max(0, std::min(200, optMist + d * 25)); if (optRow == 8) optGrass = std::max(0, std::min(150, optGrass + d * 25)); if (optRow == 9 && detailCanHigh) { optDetail ^= 1; detailChanged(); }   // (3.4)
             if (optRow == 10) optMB = (optMB + d + 3) % 3; if (optRow == 11 && depthCopyOK()) optDof ^= 1;   // (3.6.10.56)
             if (optRow == 12 && rt::available()) { rt::setPreset((rt::preset() + d + 4) % 4); rtWant = rt::preset(); }   // (3.6.10.73)
-            if (optRow == 13) optLens = (optLens + d + 3) % 3;   // (4.5.3 the camera lens)
+            if (optRow == 13) optLens = (optLens + d + 3) % 3; if (optRow == 14) optDraw = std::max(DRAW_LO, std::min(DRAW_HI, optDraw + d * 25));   // (4.5.3 the camera lens)
             applyVideo(); saveCfg();
         }
         break; }
@@ -298,7 +298,7 @@ static void printJSON(FILE* o) {
 #endif
     fprintf(o, "\"grassTufts\":%d,", grassTufts());
     fprintf(o, "\"ripples\":%d,", ripple::made);
-    fprintf(o, "\"fx\":[%d,%d,%d],", optRings, optMist, optGrass);
+    fprintf(o, "\"fx\":[%d,%d,%d],", optRings, optMist, optGrass); fprintf(o, "\"draw\":%d,", optDraw);
     fprintf(o, "\"space\":%d,", (int)W.space);
     fprintf(o, "\"slimeTris\":%d,", W.slimeTris);
     fprintf(o, "\"spaceFalls\":%d,", spaceFalls);

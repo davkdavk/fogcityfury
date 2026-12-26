@@ -2,6 +2,17 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.9.4
+
+- **The gauntlet's lift carries you again, every time.** If you stood where it lands, it touched you and went back up, over and over. Now
+  it slides you out of the way, lands beside you, and you step on. And in a second match on another track it could rise without
+  you, its floor gone. Both are fixed on all three maps.
+- **Falling buildings no longer stall the game.** The whole fall is worked out on a spare processor core and played back, and the graphics
+  card is sent only what moves.
+- **They come down like buildings.** Walls crack into jagged slabs of every size instead of squares, the building leans and breaks up as
+  it meets the ground, dust rolls out from its foot, and it leaves a heap of rubble. `fx_collapse` in the console sets the pieces.
+- **Online:** 6.9.4 plays with 6.5 to 6.9.3.
+
 ## What's new in 6.9.3
 
 - **Nobody drops through the gauntlet's lift.** The dead did: their bodies fell through it as it moved. Lifts and doors now carry whatever

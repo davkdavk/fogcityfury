@@ -1792,19 +1792,21 @@ def options_video_settings_change_and_are_remembered():
     d = run(*_presses("F1", "TAB", "RIGHT", "ESCAPE"))
     check(d["full"] == 1, "display toggles to full screen", d["full"])
     check(d["bright"] == 85, "brightness starts at 85%", d["bright"])
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "ESCAPE"))   # (4.5.3 one more: CAMERA LENS is the last row)   # (3.6.10.73 one UP more: RAY TRACED LIGHTING is the last row now)   # (3.4: DETAIL; 3.6.10.56 MOTION BLUR and DEPTH OF FIELD after it, the last rows)
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "ESCAPE"))   # (4.5.3 one more: CAMERA LENS is the last row)   # (3.6.10.73 one UP more: RAY TRACED LIGHTING is the last row now)   # (3.4: DETAIL; 3.6.10.56 MOTION BLUR and DEPTH OF FIELD after it, the last rows)
     check(d["bright"] == 75, "brightness: two steps down is 75%", d["bright"])
     d = run()
     check(d["bright"] == 75, "and it is remembered", d["bright"])
     check(d["fx"] == [100, 100, 100], "water rings, splash mist and grass start at 100%", d["fx"])
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "UP", "RIGHT", "UP", "LEFT", "LEFT", "LEFT", "LEFT", "ESCAPE"))
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "UP", "LEFT", "LEFT", "UP", "RIGHT", "UP", "LEFT", "LEFT", "LEFT", "LEFT", "ESCAPE"))
     check(d["fx"] == [0, 125, 50], "grass two steps down, mist one up, rings off", d["fx"])
     d = run()
     check(d["fx"] == [0, 125, 50], "and they are remembered", d["fx"])
+    check(d["draw"] == 100, "6.9.5 draw distance starts at 100%", d["draw"])
+    d = run(*_presses("F1", "TAB", "UP", "RIGHT", "RIGHT", "ESCAPE")); check(d["draw"] == 150 and run()["draw"] == 150, "two steps up is 150%, and it is remembered", d["draw"])
     d = run("--state", 3, "--mode", 1, *_presses("ESCAPE", "F1", "ESCAPE"))
     check(d["state"] == 4, "from the pause menu, options return to the pause menu", d["state"])
     check(d["detail"] == 1 and d["gunTexVerts"] > 3000, "3.4 DETAIL starts at HIGH on a desktop: the AK, sniper and grenade wear their textures", (d["detail"], d["gunTexVerts"]))
-    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "RIGHT", "ESCAPE"))   # (4.5.3 one UP more: CAMERA LENS)
+    d = run(*_presses("F1", "TAB", "UP", "UP", "UP", "UP", "UP", "UP", "RIGHT", "ESCAPE"))   # (4.5.3 one UP more: CAMERA LENS)
     check(d["detail"] == 0 and d["gunTexVerts"] == 0, "DETAIL to LEAN: the plain models (what the 360, phones and the web always use)", (d["detail"], d["gunTexVerts"]))
     d = run()
     check(d["detail"] == 0, "and it is remembered", d["detail"])
@@ -3852,6 +3854,20 @@ def tall_grass_hides_you_crouching():
     shot = at(-260, 40, "--con", "-god;give all", "--holdat", "0.5:C:9", "--holdat", "3:F:0.3"); check(shot[1] == 0, "a shot gives you away", shot)
     town = at(-300, -60, "--holdat", "0.5:C:9"); check(town[0] < 0.3 and town[1] == 0, "no hiding in the street", town)
     src = open(os.path.join(ROOT, "src/game/br.h")).read(); check("inGrass(o)" in src, "the bots' eyes go by it")
+
+
+@test
+def draw_distance_and_no_pop_in():
+    """6.9.5 (the user: "popin with flowers etc is annoying. can we have a draw distance slider"): the slider takes everything further off or
+    nearer, and nothing in the field has a hard edge: each blade, flower and fern grows. (--render: what is drawn at three settings.)"""
+    sh = open(os.path.join(ROOT, "src/base/shaders.h")).read(); m = sh[sh.index("VS_MEADOW = "):sh.index("VS_TREE = ")]
+    check("step(1.0 - inn" not in m and "smoothstep(17.0, 24.0, d)" not in m, "nothing in the meadow comes all at once, and no edge for the flowers at 24 m")
+    for f, n in (("game/meadow.h", 1), ("game/scene.h", 5), ("game/interior_play.h", 3), ("actors/physobj.h", 1), ("game/br.h", 1)):
+        t = open(os.path.join(ROOT, "src", f)).read(); check(t.count("drawFar(") + t.count("drawK()") >= n, f + " goes by the slider")
+    if RENDER:
+        r = []
+        for k in (50, 100, 300): _shot("draw%d" % k, "--track", 0, "--state", 3, "--mode", 1, "--seed", 1, "--skip", 20, "--cam", -200, 13.5, 340, -200, 9.5, 400, "--set", "opt_draw", k); r.append(_shot.last[1]["meadow"])
+        check(r[0][3] < r[1][3] < r[2][3] and 0 < r[0][6] < r[1][6] < r[2][6], "more blades and flowers the further it is set", [(q[3], q[6]) for q in r])
 
 
 @test

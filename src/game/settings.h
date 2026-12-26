@@ -38,7 +38,7 @@ static const int H_ROLL = 100, H_DUCK = 101, H_MELEE = 102;   // 2.8 touch butto
 static bool touchHolds(int b) { for (auto& f : fingers) if (f.btn >= 0 && f.btn < (int)tbtn.size() && (tbtn[f.btn].hold == b || (b == B_GAS && tbtn[f.btn].hold == B_NITRO && tbtn[f.btn].style == TS_NITRO && strcmp(tbtn[f.btn].label, "RUN") != 0))) return true; return false; }                                                   // two keys per action (SDL scancodes, 0 = none)
 static const int RES[][2] = { { 800, 600 }, { 854, 480 }, { 1024, 576 }, { 1024, 768 }, { 1280, 720 }, { 1280, 800 }, { 1280, 960 }, { 1280, 1024 }, { 1366, 768 }, { 1440, 900 }, { 1600, 900 }, { 1600, 1200 },
     { 1680, 1050 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1080 }, { 2560, 1440 }, { 2560, 1600 }, { 3440, 1440 }, { 3840, 2160 } }; static const int NRES = 20;   // (4.5 the user: "i cant do 1280x1024": 4:3, 5:4, 16:10 and ultrawide too, not 16:9 alone)
-static const int AA_OPT[4] = { 0, 2, 4, 8 }, AF_OPT[5] = { 1, 2, 4, 8, 16 }, NVIDROWS = 14;   // (3.6.10.73 the thirteenth: RAY TRACED LIGHTING)
+static const int AA_OPT[4] = { 0, 2, 4, 8 }, AF_OPT[5] = { 1, 2, 4, 8, 16 }, NVIDROWS = 15;   // (3.6.10.73 the thirteenth: RAY TRACED LIGHTING)
 static int rtWant = -1, cliRt = -1, rtView = 0, rtFrames = 0, rtLightsN = 0; static bool rtFrameOn = false, rtRefrOn = false, rtFogOK = false, rtFogOn = false; static float rtScrW = 1, rtScrH = 1;   // 3.6.10.73 ray tracing: the saved preset (-1: pick for this GPU), --rt, --rtview; traced this frame   // (3.4 the tenth: DETAIL; 3.6.10.56 MOTION BLUR, DEPTH OF FIELD)
 static int optMB = 1, optDof = 1;   // 3.6.10.56 motion blur 0 off, 1 low, 2 high; depth of field 0 off, 1 on (where there is a depth copy: OpenGL 4)
 // (2.29.1) the water sliders do three times what they did: the rings' waves stand 3x higher, a splash throws 3x the spray;
@@ -321,7 +321,8 @@ static void loadCfg() {
         { int a = 0; if (fscanf(f, " detail %d", &a) == 1 && !cliDetail) optDetail = a ? 1 : 0; }
         { int a = 1, b2 = 1; if (fscanf(f, " camfx %d %d", &a, &b2) == 2) { optMB = std::max(0, std::min(2, a)); optDof = b2 ? 1 : 0; } }
         { int a = -1; if (fscanf(f, " rt %d", &a) == 1) rtWant = std::max(-1, std::min(3, a)); }
-        { int a = 1; if (fscanf(f, " lens %d", &a) == 1) optLens = std::max(0, std::min(2, a)); }   // (4.5.3, after the rt line)   // (3.6.10.73, after the camfx line)   // (3.6.10.56)   // (3.4, after the shoulder line)   // (2.9.9.26, after the song line)   // (" CUBANO ...": the codes typed)
+        { int a = 1; if (fscanf(f, " lens %d", &a) == 1) optLens = std::max(0, std::min(2, a)); }
+        { int a = 100; if (fscanf(f, " draw %d", &a) == 1) optDraw = std::max(DRAW_LO, std::min(DRAW_HI, a)); }   // (6.9.5, after the lens line)   // (4.5.3, after the rt line)   // (3.6.10.73, after the camfx line)   // (3.6.10.56)   // (3.4, after the shoulder line)   // (2.9.9.26, after the song line)   // (" CUBANO ...": the codes typed)
         { char nm[200]; if (fscanf(f, " gauntlet %199[^\n]", nm) == 1) optGauntlet = strcmp(nm, "-") ? nm : ""; }
         { int a = 0; if (fscanf(f, " lesson %d", &a) == 1) optLesson = a ? 1 : 0; }   // (6.1, after the gauntlet line)   // (5.8.7 the battle royale's gauntlet map, by its file's name; none: a random one)
     }
@@ -378,7 +379,7 @@ static void saveCfg() {
     fprintf(f, "gfunk %d\n", mus::songsOn ? 1 : 0);
     fprintf(f, "audio %d %d %d %d %d %d\n", optVol[0], optVol[1], optVol[2], optVol[3], optVol[4], snd.musicOn ? 1 : 0);   // (2.9.9.9)
     fprintf(f, "song %s\n", optSong.empty() ? "-" : optSong.c_str());
-    fprintf(f, "shoulder %d\ndetail %d\ncamfx %d %d\nrt %d\nlens %d\n", optShoulder, optDetail, optMB, optDof, rtWant, optLens); fprintf(f, "gauntlet %s\nlesson %d\n", optGauntlet.empty() ? "-" : optGauntlet.c_str(), optLesson);   // (2.9.9.26, after the song line)   // (2.9.9.7 the built-in songs: 0 off)   // (2.9.9.3, after the lobbies line: fscanf reads in order)   // the added cars' codes typed (last: fscanf reads in order)
+    fprintf(f, "shoulder %d\ndetail %d\ncamfx %d %d\nrt %d\nlens %d\ndraw %d\n", optShoulder, optDetail, optMB, optDof, rtWant, optLens, optDraw); fprintf(f, "gauntlet %s\nlesson %d\n", optGauntlet.empty() ? "-" : optGauntlet.c_str(), optLesson);   // (2.9.9.26, after the song line)   // (2.9.9.7 the built-in songs: 0 off)   // (2.9.9.3, after the lobbies line: fscanf reads in order)   // the added cars' codes typed (last: fscanf reads in order)
     fclose(f);
 }
 // make the window, the swap interval and the texture filter match the settings. Anti-aliasing and the

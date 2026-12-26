@@ -88,7 +88,7 @@ static void step(float dt) {
 static void draw(Prog& p, bool lit) {
     if (pieces.empty()) return; if (!meshesBuilt) buildMeshes();
     for (const Piece& q : pieces) {
-        if (lit && flatDist(V3(q.x, 0, q.z), camPos) > 600) continue;
+        if (lit && flatDist(V3(q.x, 0, q.z), camPos) > drawFar(600)) continue;
         p.v3("uPaint", V3(1, 1, 1)); p.m4("uModel", mul(translate(V3(q.x, q.base, q.z)), rotY(q.yaw))); mesh[q.kind].draw();
     }
 }
