@@ -3990,6 +3990,7 @@ def what_is_in_a_building_falls_with_it():
     e = {"FCF_DEBRIS": "1", "FCF_FALL": "1.5", "FCF_FALLFULL": "1"}
     d = _roam(0, seconds=14, env=e)[0]; q = d["fellStuff"]; check(d["fallen"] == 1 and q[0] >= 10, "a stocked building is down", q); check(q[4] >= 3, "some of it out in the street", q[4]); check(q[2] == 0, "no door left standing", q[2]); check(d["crumble"][1] >= 200, "in pieces", d["crumble"])
     q = _roam(0, seconds=14, env=dict(e, FCF_DEBRIS=""))[0]["fellStuff"]; check(q[0] >= 10 and q[1] == 0, "with no pieces to fall among they fall all the same", q)
+    m = _roam(0, seconds=6, env={"FCF_FALL": "1", "FCF_FALLMANY": "40"})[0]; check(m["fallen"] == 40, "6.9.7 no limit of four (the user: \"It's a bit silly not being able to down buildings all of a sudden\")", m["fallen"])
     c = open(os.path.join(ROOT, "src/game/crumble.h")).read(); h = open(os.path.join(ROOT, "src/game/collapse.h")).read()
     check("S.all.upload(o.m)" in c and "gfx::RGBA32F, PW, 2" in c and "meshStream" not in c, "the pieces sent once, then only where they are"); check("crumbleOn(k) && !crumbleDrawn(k)" in h, "the building stands till its pieces take its place")
 

@@ -71,7 +71,7 @@ static const char* PAINT_NAMES[NPAINT] = { "RED", "BLUE", "YELLOW", "GREEN", "WH
 #include "engine/radio.h"   // 2.9.9.6 internet radio in the races
 namespace director { static void reset(); static void placeWardens(); static void placePickups(); }
 static void fellHit(V3 p, int by);   // (6.9 a rocket at a building, foot.h's end)
-namespace fall { static bool collapse(V3 at); static void reset(); static bool fallen(int lot); static int spare(); }   // (collapse.h)
+namespace fall { static bool collapse(V3 at, bool rockets = false); static void reset(); static bool fallen(int lot); static int spareCues(); }   // (collapse.h)
 namespace dolphin { static bool spawn(V3 at, V3 to, float k); static void reset(); static bool hitLine(V3 o, V3 d, float maxT, float& t, int& idx); static void laugh(int idx, V3 at); static void blastAt(V3 p, float r); static bool firstAt(V3& p); }   // (dolphin.h)
 namespace polar { static void blastAt(V3 p, float rad); static int count(); static V3 posOf(int k); }
 namespace sandel { static void blastAt(V3 p, float rad); static int count(); static V3 posOf(int k); }   // (elemental.h)

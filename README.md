@@ -88,17 +88,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 6.9.6
+## What's new in 6.9.7
 
-- **A falling building is the building itself.** Its own walls, windows, lit rooms, floors and stairs crack and come down. It used to be
-  swapped for a plain block with painted windows and curtains first.
-- **What is inside falls too.** Boxes, barrels and bins tumble down with it. In the battle royale, its loot crates and guns land in the
-  street. Doors, lifts and switches no longer hang in the air.
-- **You are warned.** After the last rocket a building groans, shakes, sheds dust and sounds an alarm for four seconds. Near it, the
-  screen says "WARNING! BUILDING UNSTABLE!"
-- **Cheaper to watch.** The pieces go to the graphics card once and it moves them from there.
-- **Dust and rubble in the battle royale.** A building there came down with hardly any dust and left no mound.
-- **Online:** 6.9.6 plays with 6.5 to 6.9.5. Rockets still bring buildings down only offline.
+- **No more limit of four buildings.** Every building your rockets can bring down comes down, for the whole match. (Phones keep the
+  limit. So do the collapses a track or its Wardens set off by themselves.)
+- **Cheaper heaps.** Rubble you cannot see is not drawn, and from a distance it is simpler. Once a heap has settled, the pieces buried
+  inside it are thrown away.
+- **Several at once.** Buildings going down together take turns in the background, so they do not fight the picture for the processor.
+- **Online:** 6.9.7 plays with 6.5 to 6.9.6. Rockets bring buildings down only offline.
 
 ## For developers and AI models
 

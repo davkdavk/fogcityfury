@@ -2,6 +2,18 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.9.6
+
+- **A falling building is the building itself.** Its own walls, windows, lit rooms, floors and stairs crack and come down. It used to be
+  swapped for a plain block with painted windows and curtains first.
+- **What is inside falls too.** Boxes, barrels and bins tumble down with it. In the battle royale, its loot crates and guns land in the
+  street. Doors, lifts and switches no longer hang in the air.
+- **You are warned.** After the last rocket a building groans, shakes, sheds dust and sounds an alarm for four seconds. Near it, the
+  screen says "WARNING! BUILDING UNSTABLE!"
+- **Cheaper to watch.** The pieces go to the graphics card once and it moves them from there.
+- **Dust and rubble in the battle royale.** A building there came down with hardly any dust and left no mound.
+- **Online:** 6.9.6 plays with 6.5 to 6.9.5. Rockets still bring buildings down only offline.
+
 ## What's new in 6.9.5
 
 - **Flowers no longer pop up in front of you.** They were only drawn within 24 m. Now they reach across the field, thinning out with

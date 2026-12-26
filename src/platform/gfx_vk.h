@@ -21,7 +21,7 @@ static bool gl4on = false;   // (as gfx_gl.h: tessellation, depth copies, the vo
 
 namespace gfx {
 namespace vk {
-static const int NFRAMES = 3, NUNITS = 18;   // (5.5.1 17: unit 16 the walls' photographs, walltex.h)
+static const int NFRAMES = 3, NUNITS = 20;   // (5.5.1 17: unit 16 the walls' photographs, walltex.h)
 enum Kind : uint8_t { K_2D, K_CUBE, K_ARRAY, K_RB };
 struct Img {
     VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE;   // view: for sampling (every level and layer)
@@ -312,6 +312,7 @@ static int makeProgObj(const char* what, const char* const* parts, int n) {
     for (int i = 0; i < d->nSmp; i++) {
         p.smp[d->smp[i].name] = i;
         if (!strcmp(d->smp[i].name, "uFacade")) p.unit[i] = 10;   // (as gfx_gl.h's makeProg: these two have units of their own from the start)
+        if (!strcmp(d->smp[i].name, "uHideMap")) p.unit[i] = 18; if (!strcmp(d->smp[i].name, "uHideTab")) p.unit[i] = 19;   // (6.9.7)
         if (!strcmp(d->smp[i].name, "uPose")) p.unit[i] = 17;   // (6.9.6)
         if (!strcmp(d->smp[i].name, "uSim")) p.unit[i] = 15;
         if (!strcmp(d->smp[i].name, "uWallPhoto")) p.unit[i] = 16;   // (5.5.1)

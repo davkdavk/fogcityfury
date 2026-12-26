@@ -280,6 +280,7 @@ static Prog makeProg(const char* name, const char* vs, const char* fsCommon, con
     // shares the shadow map's unit with a sampler of another type, and the driver refuses every draw (the world vanished)
     { GLint loc = glGetUniformLocation(p.id, "uFacade"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 10); glUseProgram(0); } }
     { GLint loc = glGetUniformLocation(p.id, "uWallPhoto"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 16); glUseProgram(0); } }   // (5.5.1 the walls' photographs: unit 16)
+    for (int k = 0; k < 2; k++) { GLint loc = glGetUniformLocation(p.id, k ? "uHideTab" : "uHideMap"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 18 + k); glUseProgram(0); } }   // (6.9.7)
     { GLint loc = glGetUniformLocation(p.id, "uPose"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 17); glUseProgram(0); } }   // (6.9.6 a falling building's pieces: unit 17)
     { GLint loc = glGetUniformLocation(p.id, "uSim"); if (loc >= 0) { glUseProgram(p.id); glUniform1i(loc, 15); glUseProgram(0); } }   // (3.6.10.65 the water's ripple sampler: off unit 0, the shadow map's (another sampler type) where nothing sets it: a phone)
     return p;
