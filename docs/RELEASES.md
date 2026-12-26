@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.9.7
+
+- **No more limit of four buildings.** Every building your rockets can bring down comes down, for the whole match. (Phones keep the
+  limit. So do the collapses a track or its Wardens set off by themselves.)
+- **Cheaper heaps.** Rubble you cannot see is not drawn, and from a distance it is simpler. Once a heap has settled, the pieces buried
+  inside it are thrown away.
+- **Several at once.** Buildings going down together take turns in the background, so they do not fight the picture for the processor.
+- **Online:** 6.9.7 plays with 6.5 to 6.9.6. Rockets bring buildings down only offline.
+
 ## What's new in 6.9.6
 
 - **A falling building is the building itself.** Its own walls, windows, lit rooms, floors and stairs crack and come down. It used to be

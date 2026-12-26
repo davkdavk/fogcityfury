@@ -176,3 +176,13 @@ noisier than Medium. Now the trace writes it to its own image (`rawB`) on a quar
 in turn); the denoiser keeps its own history (`histB`), up to 48 frames, unclamped, from the 3 x 3's samples on the same
 surface; the spatial pass spreads it over 24 pixels on the same surface, weighted by how many frames each holds and never
 by its value; it is shown at 0.6; and `ambient()` leaves out its guessed fill when it is traced (`uRtBounce`).
+
+## 6.9.8: no stops while you move
+
+- The renderer's build lets buffers and structures go only after every frame in flight is done with them, so a mesh streamed in or out no
+  longer calls `vkDeviceWaitIdle`. It had been called for each one.
+- `S.mats` (what each triangle looks like) is added to at its end. It is made again only when full or when the preset changes, and Low,
+  which reads none of it, leaves it alone. `rtLooks` in the report counts the full rebuilds.
+- The denoiser's history is kept across uploads. In 110 frames of driving it had been thrown away 35 times; now once, at the start.
+- `blocked()` asks "anything at all?" first when buildings are down. Towers that are down are not on its list: they are no longer drawn.
+- `rt_scale` sets the size traced at for any preset.

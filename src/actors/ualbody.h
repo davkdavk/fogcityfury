@@ -491,12 +491,14 @@ static bool draw(Prog& p, const Fighter& f, const Pose& P, BodyMats& B, int slot
     // camera is bent here and sent, so it casts its traced shadow
 #ifndef FCF_GFX_XSDK
     if (g_rtRec && g_rtUpload && len(f.pos - camPos) < 90) {
+        // 6.9.8 past 35 m its shadow is bent every other frame: a hand's width there is less than a pixel of it
+        static int bentAt[SLOTS]; Mesh& was = rtMesh[slot]; if (was.n && was.rtKey && &f != &me && bentAt[slot] == frameNo - 1 && len(f.pos - camPos) > 35 && f.alive) { p.m4("uModel", ident()); was.draw(); stats.rtBodies++; stats.drawn++; return true; } bentAt[slot] = frameNo;
         M4 S[NJ]; for (int j = 0; j < NJ; j++) S[j] = mul(G[j], invB[j]); static MB rb; rb.v.resize(bindV.size()); rb.idx = idx;
         for (size_t q = 0; q < bindV.size(); q++) { const SVt& s = bindV[q]; Vtx& o = rb.v[q]; V3 pq = xfP(S[s.b0], s.p); if (s.w1 > 0) pq = pq * (1 - s.w1) + xfP(S[s.b1], s.p) * s.w1;
             o.px = pq.x; o.py = pq.y; o.pz = pq.z; o.nx = 0; o.ny = 1; o.nz = 0; o.r = o.g = o.b = 1; o.u = o.v = 0; o.mat = s.mat; }
         // (3.9.5 sent again under the same key, and as a moving mesh: a new key every frame freed the last with a stall, and each
         // upload threw the denoiser's history away, so the high preset never settled: "really noisy", the user)
-        Mesh& rm = rtMesh[slot]; rm.n = (int)rb.idx.size(); gfx::mesh(rm.buf, rb.v.data(), (int)rb.v.size(), rb.idx.data(), rm.n);
+        Mesh& rm = rtMesh[slot]; rm.n = (int)rb.idx.size(); gfx::meshStream(rm.buf, rb.v.data(), (int)rb.v.size(), rb.idx.data(), rm.n, rm.rtKey != 0);   // (6.9.8 into the memory it has: a new piece of the card's for every body every frame)
         if (g_rtUpload) { const void* key = rm.rtKey ? (const void*)(uintptr_t)rm.rtKey : rm.rtNew(); g_rtDynamic = true; g_rtUpload(key, rb.v.data(), (int)rb.v.size(), rb.idx.data(), rm.n); g_rtDynamic = false; }
         p.m4("uModel", ident()); rm.draw(); stats.rtBodies++; stats.drawn++; return true;
     }

@@ -3983,6 +3983,19 @@ def buildings_come_down_in_pieces_and_to_your_rockets():
 
 
 @test
+def ray_tracing_does_not_stop_the_card():
+    """6.9.8 (the user, on low: "is there a way of improving RT?"): a mesh streamed in or out as you move neither stops the graphics card, nor sends
+    every triangle's look again, nor throws the denoiser's history away; a tower that is down is not looked past by every ray; a body for the
+    rays, a monster and an eye go into the memory they have."""
+    r = open(os.path.join(ROOT, "src/base/rt_vk.h")).read(); up = r[r.index("static void onUpload("):r.index("static void onDraw(")]
+    check("vkDeviceWaitIdle" not in up and "S.reset = true" not in up, "no stop and no lost history for a streamed mesh")
+    check("if (looksUsed() && !S.matDirty)" in r and "freeBuf(b->in)" in r, "new looks go after the old; what a mesh was built from is let go")
+    check("!isTower(k)" in open(os.path.join(ROOT, "src/game/collapse.h")).read(), "fallen towers are not on the rays' list")
+    for f in ("actors/ualbody.h", "game/eyeball.h", "game/q2mon.h"): check("gfx::meshStream(" in open(os.path.join(ROOT, "src", f)).read(), f + ": into the memory it has")
+    sp = open(os.path.join(ROOT, "src/data/rt_spirv.h")).read(); check("SPV_TRACE" in sp, "the shaders are there")
+
+
+@test
 def what_is_in_a_building_falls_with_it():
     """6.9.6 (the user: "boxes and barrels need to fall with the buildikng as well", "Can we efficiently bring down the building without switching
     to the curtains etc"): the crates and drums of a building, its doors and lifts, and in a battle royale its loot, are not left in the air; and it
@@ -4790,7 +4803,7 @@ def ladders_and_rooftop_boardwalks():
     check(top["ladders"][2] >= 1, "at the top: hauled over onto the roof", top["ladders"])
     # 3.9.5 and down: off the roof's edge at its top, facing out, onto it, down it and off at its foot
     L = sim("--track", 2, "--state", 3, seconds=0.1)["ladders"]; x, z, nx, nz = L[4], L[5], L[7], L[8]; climb = (L[9] - L[6]) / 2.5 + 3   # (6.1 one with a clear roof: Harbour Deep's first has a tank at its top now)
-    down = sim("--track", 2, "--state", 3, "--press", "0.05:G", "--footat", x - nx * 1.6, z - nz * 1.6, math.atan2(nx, nz), "--footy", L[9], "--holdat", "0.6:W:%.1f" % climb, seconds=climb + 0.5)   # (5.2.1 --footy: on its roof, wherever the first ladder is now)
+    down = sim("--track", 2, "--state", 3, "--press", "0.05:G", "--footat", x - nx * 1.6, z - nz * 1.6, math.atan2(nx, nz), "--footy", L[9], "--holdat", "0.6:W:%.1f" % ((L[9] - L[6]) / 2.6 - 0.2), seconds=climb + 0.5)   # (6.9.8 no longer than the ladder takes: three seconds more walked you off down the hill from its foot, and failed for it) (5.2.1 --footy: on its roof, wherever the first ladder is now)
     check(down["ladders"][3] > 3 and abs(down["walkY"] - L[6]) < 0.6, "from the roof: down the ladder to its foot (m climbed, y)", (down["ladders"][3], down["walkY"], L[6]))
 
 

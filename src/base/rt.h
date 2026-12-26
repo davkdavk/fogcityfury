@@ -22,6 +22,7 @@ inline bool available() { return false; }                // this machine can tra
 inline const char* status() { return "NOT IN THIS BUILD"; }
 inline int autoPreset() { return 0; }                    // what a first launch should pick
 inline int preset() { return 0; }
+inline int looks() { return 0; }   // (6.9.8 times every triangle's look was sent again)
 inline int traceW() { return 0; }
 inline int traceH() { return 0; }
 inline void setPreset(int) {}

@@ -309,7 +309,7 @@ precision highp float; uniform sampler2D uSkin; uniform vec3 uCam; uniform float
 void main(){ vec3 t = uHasSkin > 0.5 ? texture(uSkin, vUV).rgb : vec3(0.6); float k = 0.6 + 0.4*max(dot(normalize(vN), normalize(vec3(0.3, 1.0, 0.2))), 0.0);
   vec3 c = t*vC*k; float d = length(vP - uCam); c = mix(c, vec3(0.02), clamp((d - 60.0)/140.0, 0.0, 1.0)); o = vec4(c, 1.0); }
 )";
-static Prog prog; static bool progMade = false; static gfx::Buf buf = 0; static int drawnTris = 0;   // (tests)
+static Prog prog; static bool progMade = false; static int drawnTris = 0;   // (tests)
 static void addModel(MB& mb, const Thing& t, V3 light, float spin) {
     const Model& Md = models[t.model]; const Md2& m = Md.m; if (!Md.ok) return;
     const Anim* a = t.a ? t.a : &Md.stand; int n = std::max<int>(1, (int)a->f.size());
@@ -341,7 +341,8 @@ static void draw(const M4& VP, V3 cam) {
         addModel(batches[{ t.model, t.skin }], t, lightAt(t.pos + V3(0, 0.3f, 0)), t.kind == K_ITEM ? spin : 0); }
     for (auto& kv : batches) { const Model& Md = models[kv.first.first]; int s = kv.first.second; gfx::Tex tx = s < (int)Md.skin.size() ? Md.skin[s] : (Md.skin.empty() ? 0 : Md.skin[0]);
         if (tx) gfx::bind(10, tx); prog.i1("uSkin", 10); prog.f1("uHasSkin", tx ? 1.0f : 0.0f);
-        gfx::mesh(buf, kv.second.v.data(), (int)kv.second.v.size(), kv.second.idx.data(), (int)kv.second.idx.size()); gfx::drawMesh(buf, (int)kv.second.idx.size()); drawnTris += (int)kv.second.idx.size() / 3; }
+        struct Held { gfx::Buf b = 0; int nv = 0, ni = 0; }; static std::map<std::pair<int, int>, Held> held; Held& h = held[kv.first]; const int nv = (int)kv.second.v.size(), ni = (int)kv.second.idx.size();   // (6.9.8 each kind its own, made anew only when more or fewer are about)
+        gfx::meshStream(h.b, kv.second.v.data(), nv, kv.second.idx.data(), ni, h.nv == nv && h.ni == ni); h.nv = nv; h.ni = ni; gfx::drawMesh(h.b, (int)kv.second.idx.size()); drawnTris += (int)kv.second.idx.size() / 3; }
 }
 }  // namespace q2mon
 #else

@@ -147,8 +147,11 @@ static void setHide(Prog& p) {
 }
 #endif
 // 3.7.1 the same for the ray tracer (rt.h setHide): 6 x 4 floats (the four boxes, their grounds, their turns); how many
+static bool isTower(int k) {   // (6.9.8 a building with rooms is let out of the ray tracer when it is down, scene.h tws::down: no ray need look past it)
+    static int at[MAXFALL], lot[MAXFALL], gen = -1; if (gen != W.gen) { gen = W.gen; for (int& i : lot) i = -1; } if (lot[k] == f[k].lot) return at[k]; lot[k] = f[k].lot; at[k] = 0; const World::Lot& l = W.lots[f[k].lot];
+    for (const World::Tower& t : W.twrs) { const V3 c = t.O - t.n * (t.D * 0.5f); if (fabsf(c.x - l.x) < 0.5f && fabsf(c.z - l.z) < 0.5f) { at[k] = 1; break; } } return at[k]; }
 static int hideFloats(float* o) {   // (6.9.7 the four nearest you: towers are not drawn for it once down, so few need it)
-    for (int i = 0; i < 24; i++) o[i] = 0; std::vector<std::pair<float, int>> q; for (int k = 0; k < n; k++) if (isDown(k)) { const World::Lot& l = W.lots[f[k].lot]; q.push_back({ hypotf(l.x - camPos.x, l.z - camPos.z), f[k].lot }); } std::sort(q.begin(), q.end()); const int m = std::min((int)q.size(), 4);
+    for (int i = 0; i < 24; i++) o[i] = 0; std::vector<std::pair<float, int>> q; for (int k = 0; k < n; k++) if (isDown(k) && !isTower(k)) { const World::Lot& l = W.lots[f[k].lot]; q.push_back({ hypotf(l.x - camPos.x, l.z - camPos.z), f[k].lot }); } std::sort(q.begin(), q.end()); const int m = std::min((int)q.size(), 4);
     for (int k = 0; k < m; k++) { const World::Lot& l = W.lots[q[k].second]; o[k * 4] = l.x; o[k * 4 + 1] = l.z; o[k * 4 + 2] = l.hx + 1.0f; o[k * 4 + 3] = l.hz + 2.5f; o[16 + k] = l.gy; o[20 + k] = l.ang; }
     return m;
 }

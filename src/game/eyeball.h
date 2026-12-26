@@ -114,7 +114,7 @@ static void draw(Prog& p) {
         const Eye& e = eyes[i]; Mesh* m = &still;
 #ifndef FCF_GFX_XSDK
         if (!g_noGL && len(e.p - camPos) < 90) { if (moving.size() <= i) { moving.resize(i + 1); doneAt.resize(i + 1, -1); }
-            if (doneAt[i] != T) { writhe(T, e.seed); gfx::mesh(moving[i].buf, scratch.data(), (int)scratch.size(), idx.data(), (int)idx.size()); moving[i].n = (int)idx.size(); doneAt[i] = T; }   // (once a frame: shadow and lit passes share it)
+            if (doneAt[i] != T) { writhe(T, e.seed); gfx::meshStream(moving[i].buf, scratch.data(), (int)scratch.size(), idx.data(), (int)idx.size(), moving[i].n == (int)idx.size()); moving[i].n = (int)idx.size(); doneAt[i] = T; }   // (once a frame: shadow and lit passes share it)
             m = &moving[i]; }
 #endif
         p.m4("uModel", mul(translate(e.p + V3(0, e.bob, 0)), mul(rotY(e.yaw), mul(rotX(sinf(e.t * 0.9f + e.seed) * 0.08f), scale(drawK(e), drawK(e), drawK(e)))))); m->draw();
