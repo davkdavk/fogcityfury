@@ -2,6 +2,13 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 6.9.9
+
+- **The Xbox 360 code is gone.** That version stopped being a target in 6.4. Its code still ran through 56 of the game's files, which made
+  every change harder. The game itself plays the same: what every other version is built from was checked and is identical.
+- **Credits:** the makers of the 150 Combat Sounds were on the list, but never on the screen. Now they are.
+- **Online:** 6.9.9 plays with 6.5 to 6.9.8.
+
 ## What's new in 6.9.8
 
 - **Ray tracing no longer hitches as you move.** Each building or tree that loaded in or out made the graphics card stop and wait, and

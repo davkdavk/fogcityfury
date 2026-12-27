@@ -62,6 +62,14 @@ static float& STARE_T = cv::f("eye_stare_time", 2.2f, 0.1f, 60, "seconds in its 
 
 Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` are for them.
 
+## New in 7.0
+
+| Name | What it does | As it comes |
+| --- | --- | --- |
+| `bot_plans` | battle royale bots make battle plans (0: they loot, and fight whoever they meet) | 1 |
+| `bot_marks` | how many bots may be after the same person at once | 2 |
+| `bot_snipers` | the share of those left who may be lying in wait at once | 0.34 |
+
 ## New in 6.7
 
 | Name | What it does | As it comes |

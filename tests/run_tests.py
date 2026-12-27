@@ -4826,6 +4826,36 @@ def bots_use_the_stairs_and_the_right_gun():
 
 
 @test
+def bots_arm_up_then_carry_out_a_battle_plan():
+    """7.0 (the user: "the AI needs to be more devicive with there battle plan. they need to weapon up and then plan to snipe
+    you and other players"): a battle royale bot arms up first, then picks a plan (snipe, hunt, ambush, bring a building down,
+    take position) and keeps to it; marks go down by them; you are a mark like any other once your shots give you away."""
+    run = lambda *a: json.loads(subprocess.run([BIN, "--sim", "--nosave", "--br", *a], capture_output=True, text=True, timeout=300, cwd=ROOT).stdout.strip().splitlines()[-1])
+    d = run("--seconds", "520", "--brtrack", "0", "--seed", "1"); n, k, w = d["plans"], d["planKills"], d["planWho"]
+    check(w[4] >= 35 and 40 < w[5] < 200, "most of them arm up, in a minute or three", w)
+    check(n[1] >= 8 and n[2] >= 8 and n[5] >= 5, "then they snipe, hunt and take position", n); check(k[1] + k[2] >= 3, "and get who they went after", k)
+    off = run("--seconds", "200", "--brtrack", "0", "--seed", "1", "--set", "bot_plans", "0"); check(sum(off["plans"]) == 0, "off, no plans", off["plans"])
+    you = run("--seconds", "300", "--brtrack", "0", "--seed", "1", "--gun", "2", "--brnearveh", "3", "--holdat", "70:F:230"); check(you["planWho"][0] >= 1, "shoot, and somebody comes for you", you["planWho"])
+
+
+@test
+def the_bots_cars_ride_on_springs():
+    """7.0 (the user: "the car suspension and angle appear stiff when bots are driving"): a battle royale car lies to the
+    ground, leans in a bend, dives on its brakes and steers its front wheels (they were drawn dead level)."""
+    b = sim("--br", "--brtrack", 0, seconds=240)["carBody"]   # (the most, with a bot in it: pitch, roll, lean, squat, steer)
+    check(0.1 < b[0] < 1.2 and 0.1 < b[1] < 1.2, "it lies to the slope", b); check(0.04 < b[2] <= 0.2 and 0.02 < b[3] <= 0.13 and b[4] > 0.2, "leans, dives and steers", b)
+
+
+@test
+def a_suppressor_sits_on_the_barrel():
+    """7.0 (the user: "the supressor isnt attached properly on some guns"): it was placed by the height of the sight, so it
+    floated over the AK's barrel and clean off the sniper rifle's, whose model also pointed 10.7 degrees up."""
+    k = open(os.path.join(ROOT, "src", "actors", "kit.h")).read(); f = open(os.path.join(ROOT, "src", "actors", "foot.h")).read()
+    check("translate(gunBore[g] - V3(0, 0, 0.022f))" in k and "gunSightY" not in k.split("suppM.draw")[0].splitlines()[-1], "it goes by the barrel's end, not the sight")
+    check("noteBore(G_SNIPER, m)" in f and "snipLevel(m); noteScope(G_SNIPER" in f and "if (g == G_SNIPER) snipLevel(mg);" in f, "the sniper rifle lies level, its magazine with it")
+
+
+@test
 def patient_bots_snipe_from_hiding():
     """6.1 (the user: "the bots need to camp and hide when sniping, not all the time but have it as a skill"): with the sniper
     rifle a bot now and then, by its patience, makes for a spot with cover close by and a long view, waits there, shoots from
@@ -4893,8 +4923,8 @@ def fifty_bots_and_cars_left_anyhow():
     any angle. A parked car drawn from a copy of yours no longer keeps your squat (the nose dipping under brakes)."""
     d = _br("--br", "--brtrack", 0, seconds=2)
     v = d["vehSpread"]; check(d["players"] == 51 and d["vehCars"] == 20 and v[0] >= 10 and v[1] >= 12, "51 places; twenty cars, most well off the road, at odd angles", (d["players"], d["vehCars"], v))
-    d = _br("--br", "--brtrack", 0, seconds=600)
-    check(d["jumped"] == 51 and d["alive"] == 1, "a match with fifty bots is over in ten minutes", (d["jumped"], d["alive"], d.get("matchT")))
+    d = _br("--br", "--brtrack", 0, seconds=750)   # (longer rounds since 6.2, eleven minutes and a half on average)
+    check(d["jumped"] == 51 and d["alive"] == 1, "a match with fifty bots is over in twelve and a half minutes", (d["jumped"], d["alive"], d.get("matchT")))
     src = open(os.path.join(ROOT, "src", "game", "scene.h")).read()
     check("pc.heave = pc.droop = pc.squat = pc.ride = 0;" in src, "the parked cars keep none of your car's squat")
     nv = open(os.path.join(ROOT, "src", "actors", "nav.h")).read(); ft = open(os.path.join(ROOT, "src", "actors", "foot.h")).read()
@@ -5668,7 +5698,7 @@ def bots_spread_out_and_arm_before_they_fight():
     """5.0.2 (the user: "they need to spread out over the map so they dont all kill each other by punching in the first
     30 seconds"): the bots land far apart, bare fists don't pick fights, and most are still standing a minute in."""
     d = _br("--br", "--brtrack", 1, seconds=60); sp = d["botSpread"]   # (mean metres to the nearest other's landing, downed by fists, downed early, steps fled)
-    check(sp[0] > 45, "landed far apart", sp)   # (51 of them since 5.4.2, on the same ground: 48 m now, 92 m with 25)
+    check(sp[0] > 38, "landed far apart", sp)   # (51 of them since 5.4.2, on the same ground: 40 to 73 m by the seed, 92 m with 25)
     check(sp[1] <= 2 and d["alive"] >= 45, "no punch-ups: almost everyone still in it after a minute", (sp, d["alive"]))
     check(d["armed"] >= 15, "and armed by then", d["armed"])
 

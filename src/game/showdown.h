@@ -8,6 +8,7 @@
 // (fighter.h); with no keys at all it is fists. Race places matter: the winner starts with 50 armour, second with 25.
 // The bots are fighters like you (foot.h); only their FootIn comes from botThink instead of the controls.
 #pragma once
+namespace br { static const char* planOf(int id); }   // (7.0 brplan.h)
 static float scopeK(); static V3 scopeEye(); static bool scopeWanted(); static float scopeEase = 0;   // (scopeEase: eased in footFrame, about 0.45 s up to the eye, a quarter second back down)   // (2.9.9.27, below: the AK's scope)
 
 static const float SH_PREP_LEN = net::SD_PREP_LEN, SH_DRIVE_MAX = net::SD_DRIVE_MAX, SH_RESPAWN = net::SD_RESPAWN;   // the countdown; the longest the drive may take; seconds before a pick-up comes back
@@ -975,7 +976,7 @@ static void drawFootHUD(float Hb) {
         for (int a = -1; a <= 1; a += 2) for (int b2 = -1; b2 <= 1; b2 += 2) ui.line(cx + a * q * 0.35f, cy + b2 * q * 0.35f, cx + a * q, cy + b2 * q, killFlash > 0 ? 4 : 3, c, 0.95f);
     }
     // weapon and ammunition
-    if (shdSpectate) { snprintf(b, sizeof b, touchOn ? "WATCHING %s" : "WATCHING %s   -   %s: NEXT FIGHTER", fighters[shdWatch].name, keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 2.6f, white, b, 1); }
+    if (shdSpectate) { snprintf(b, sizeof b, touchOn ? "WATCHING %s" : "WATCHING %s   -   %s: NEXT FIGHTER", fighters[shdWatch].name, keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 2.6f, white, b, 1); if (const char* pl = br::planOf(shdWatch)) ui.text(Wd / 2, Hb - 34, 2.0f, V3(1, 0.75f, 0.3f), pl, 1); }   // (7.0 what they have set out to do)
     // 2.7 the gun: its name in its rarity's colour, the magazine (big) over what is left to load (small), a ring that fills
     // as a reload goes in, and the five slots with the keys that pick them
     if (me.alive && !shdSpectate && !br::air(0) && (!jet::isRiding() || jet::gunOut())) { float x = Wd - 300, y = Hb - 118;   // (3.6.10.25 not on the jetski: no gun in hand)

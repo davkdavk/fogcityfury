@@ -459,7 +459,7 @@ static const float RL_GRAB = 0.14f, RL_OUT = 0.26f, RL_BELT = 0.50f, RL_TAKE = 0
 static const V3 RL_BELTP(0.20f, 0.035f, 0.075f);   // the pouches on the left hip (the hips' frame)
 // where the hand takes hold of each gun's magazine (a shotgun: its loading port), in the gun's frame
 static V3 gunWell(int g) {
-    static const V3 Wl[NGUNS] = { V3(), V3(0, -0.075f, 0.004f), V3(-0.003f, -0.085f, 0.18f), V3(-0.005f, -0.06f, 0.208f), V3(0, -0.03f, 0.10f), V3(), V3(-0.004f, -0.045f, 0.19f) };
+    static const V3 Wl[NGUNS] = { V3(), V3(0, -0.075f, 0.004f), V3(-0.003f, -0.085f, 0.18f), V3(-0.005f, -0.06f, 0.208f), V3(0, -0.03f, 0.10f), V3(), V3(-0.004f, -0.080f, 0.178f) };
     return Wl[g]; }
 static const float RL_DRAW = 0.17f;   // how far down the magazine is drawn out before it is clear
 // 0 in the gun, 1 in the left hand, 2 falling (*fall: for how many seconds), 3 none to be seen
@@ -1152,7 +1152,14 @@ static float scopeFovOf(int g) { return g == G_SNIPER ? 12.0f : 24.0f; }  // (de
 // 2.9.9.29 a model's own scope (the sniper's): its axis, a little under the scope's top over the stretch z0..z1
 static void noteScope(int g, const MB& m, float z0, float z1, float r) { float top = -9; for (const Vtx& v : m.v) if (v.pz > z0 && v.pz < z1) top = std::max(top, v.py); if (top > -9) gunSightY[g] = top - r; }
 static float gunTopY[NGUNS], gunEndZ[NGUNS], gunMidZ[NGUNS];   // (5.7.0 where an attachment goes: the top of the receiver, its middle, the muzzle)
+static V3 gunBore[NGUNS];   // 7.0 (the user: "the supressor isnt attached properly on some guns") the middle of the barrel's end: it went by the sight's height, so it floated over a gun with a scope or a tall post, and the models' barrels are not quite in their middle
+static void noteBore(int g, const MB& m) {
+    float zmax = -9; for (const Vtx& v : m.v) zmax = std::max(zmax, v.pz);
+    for (float w : { 0.002f, 0.010f, 0.020f }) { V3 lo(9, 9, 9), hi(-9, -9, -9); for (const Vtx& v : m.v) if (v.pz > zmax - w) { lo.x = std::min(lo.x, v.px); hi.x = std::max(hi.x, v.px); lo.y = std::min(lo.y, v.py); hi.y = std::max(hi.y, v.py); }
+        gunBore[g] = V3((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, zmax); if (hi.y - lo.y > 0.011f && hi.x - lo.x > 0.011f) break; }   // (the end's own ring; the AK's brake is cut at a slant, so a little further back)
+}
 static void noteSight(int g, const MB& m) {
+    noteBore(g, m);
     float zmax = -9, zmin = 9; for (const Vtx& v : m.v) { zmax = std::max(zmax, v.pz); zmin = std::min(zmin, v.pz); }
     float win = 0.1f * (zmax - zmin) + 0.02f, y = -9; for (const Vtx& v : m.v) if (v.pz > zmax - win) y = std::max(y, v.py);
     if (y > -9) gunSightY[g] = y;
@@ -1180,6 +1187,9 @@ static void gunModelMB(const gun_models::GunModel& g, MB& m) {
 // 3.6.10.24 the magazine out of a gun's model: the models are made of separate pieces, and the magazine is the piece whose
 // box is (y0..y1, z0..z1) in the gun's frame. Its triangles leave m and become gunMag[g], drawn in the gun, in the hand or
 // falling. No such piece (a model changed): the gun stays whole and the reload shows the hand alone
+// 7.0 the sniper rifle's model lies 10.7 degrees nose up in its own frame: it was held pointing over everybody's heads. Level, about the grip
+static V3 snipLevel(V3 v) { const float c = 0.98251f, s = 0.18622f; return V3(v.x, v.y * c - v.z * s, v.z * c + v.y * s); }
+static void snipLevel(MB& m) { for (Vtx& v : m.v) { const V3 p = snipLevel(V3(v.px, v.py, v.pz)), n = snipLevel(V3(v.nx, v.ny, v.nz)); v.px = p.x; v.py = p.y; v.pz = p.z; v.nx = n.x; v.ny = n.y; v.nz = n.z; } }
 static void splitMag(int g, MB& m, float y0, float y1, float z0, float z1) {
     size_t nv = m.v.size(); std::vector<int> par(nv); for (size_t i = 0; i < nv; i++) par[i] = (int)i;
     auto root = [&](int a) { while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; } return a; };
@@ -1193,7 +1203,7 @@ static void splitMag(int g, MB& m, float y0, float y1, float z0, float z1) {
     gunMagApart[g] = pick >= 0; if (pick < 0) return;
     MB mg; mg.v = m.v; std::vector<unsigned> keep;
     for (size_t t = 0; t + 2 < m.idx.size(); t += 3) { std::vector<unsigned>& to = root((int)m.idx[t]) == pick ? mg.idx : keep; to.push_back(m.idx[t]); to.push_back(m.idx[t + 1]); to.push_back(m.idx[t + 2]); }
-    m.idx.swap(keep); gunMag[g].upload(mg);
+    m.idx.swap(keep); if (g == G_SNIPER) snipLevel(mg); gunMag[g].upload(mg);
 }
 static void buildFighter() {
     const V3 dark(0.035f, 0.035f, 0.04f);
@@ -1233,7 +1243,7 @@ static void buildFighter() {
     { MB m; real(G_SMG, gun_models_tex::smg, gun_models::smg, m); splitMag(G_SMG, m, -0.105f, 0.037f, 0.189f, 0.227f); noteSight(G_SMG, m); gunMesh[G_SMG].upload(m); }
     { MB m; real(G_SHOTGUN, gun_models_tex::shotgun, gun_models::shotgun, m); noteSight(G_SHOTGUN, m); gunMesh[G_SHOTGUN].upload(m); }
     { MB m; if (detailHigh()) { gunTexMB(gun_models_tex::sniper, m); gtex::load(gtex::gun[G_SNIPER], gun_models_tex::sniper); } else gunModelMB(gun_models::sniper, m);
-      splitMag(G_SNIPER, m, -0.072f, 0.023f, 0.149f, 0.236f); noteScope(G_SNIPER, m, 0.06f, 0.26f, 0.028f); { float z = -9; for (const Vtx& v : m.v) z = std::max(z, v.pz); gunEndZ[G_SNIPER] = z; } gunMesh[G_SNIPER].upload(m); }   // (2.9.9.29 the sniper, its scope its own)
+      splitMag(G_SNIPER, m, -0.072f, 0.023f, 0.149f, 0.236f); snipLevel(m); noteScope(G_SNIPER, m, 0.08f, 0.28f, 0.028f); { float z = -9; for (const Vtx& v : m.v) z = std::max(z, v.pz); gunEndZ[G_SNIPER] = z; } noteBore(G_SNIPER, m); gunMesh[G_SNIPER].upload(m); }   // (2.9.9.29 the sniper, its scope its own)
 }
 
 // every joint angle of a fighter at this instant (radians; a limb hangs along -y, negative x-rotation swings it forward).
@@ -1264,7 +1274,7 @@ static float ikArm(V3 v, float& shY, float& shX, float& el) {
 static V3 gunGrip(int) { return V3(0, -0.025f, -0.005f); }
 static V3 gunFore(int g) {   // (2.9.9.25 the rifle, SMG and shotgun: their models' fore-ends; the pistol: the other hand on the grip, as it was)
     static const V3 F[NGUNS] = { V3(), V3(0.035f, -0.05f, 0.005f), V3(0, -0.012f, 0.25f), V3(0, -0.03f, 0.19f), V3(0, -0.02f, 0.24f), V3(0, 0.025f, 0.22f), V3() };
-    if (g == G_SNIPER) return V3(gun_models::sniper.fx, gun_models::sniper.fy, gun_models::sniper.fz);
+    if (g == G_SNIPER) return snipLevel(V3(gun_models::sniper.fx, gun_models::sniper.fy, gun_models::sniper.fz));
     if (g == G_RIFLE) return V3(gun_models::rifle.fx, gun_models::rifle.fy, gun_models::rifle.fz); if (g == G_SMG) return V3(gun_models::smg.fx, gun_models::smg.fy, gun_models::smg.fz);
     if (g == G_SHOTGUN) return V3(gun_models::shotgun.fx, gun_models::shotgun.fy, gun_models::shotgun.fz); return F[g]; }
 static Pose poseOf(const Fighter& f, float adsK = -1) {

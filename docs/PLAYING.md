@@ -111,6 +111,12 @@ poor off-road) and Bruiser 4x4 (slower, goes anywhere).
 The whole island is drivable: leave the road, cut corners, drive along the backstreets or over roofs.
 Deep water sinks you, and hitting a wall at over about 110 km/h blows the car up.
 
+### Battle royale: what the bots are up to
+
+The bots arm up first, then make a plan: snipe someone, hunt them, wait by a crate, bring down the building they are in, or get into the next
+circle early. Firing without a suppressor shows them where you are. A flash in the distance is a scope trained on you: move. When you are out,
+the line under WATCHING says what that bot is doing.
+
 ## Racing tips
 
 **Nitro.** Hold Shift (right shoulder) for a hard push: about 25% more top speed. A full tank lasts

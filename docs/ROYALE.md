@@ -26,6 +26,10 @@ by `server.cpp`), `src/game/gauntlet.h`.
   `nextDuel`). Online, the duel's two guns are taken in each game (they have no number at the server), and a gun a
   remote fighter stands on goes in this game too. The dump's `gauntletQ` is queued now, longest, duels from it,
   you watching, you hearing it.
+- Battle plans (7.0): `src/game/brplan.h`. `planThink` runs each step for each bot (not in domination, nor a partner following its lead):
+  `choosePlan` when the last is done, `findVantage` for a place to shoot from, `planMove` for where to go. `Brain::plan`, `mark`, `planAt`. What they know
+  of others is `known[]`, from shots without a suppressor (`pingAt`). The report's `plans`, `planKills`, `planWho`; compare with `--set bot_plans 0`.
+  `FCF_WATCHPLAN=1` (snipe; 2 hunt, 3 ambush, 4 building, 5 hold) puts the camera on whoever is at it. `tests/br_balance.py` prints all of it.
 - Bots (5.0.2): their drops are spread (each aims at the reachable crate furthest from the others' aims); they fight
   only with a gun, or with fists against bare fists that hit them first, close; unarmed, someone in sight is kept
   away from (`fleeT`); hurt and outgunned, they break off; a crate or pick-up another bot nearer is going for is left
