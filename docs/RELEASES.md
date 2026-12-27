@@ -2,6 +2,18 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 7.0.1
+
+- **Bots know their way about.** They look for a real way over what is actually there: doors, stairs, furniture, walls and windows. They no
+  longer jiggle on the spot at a stairwell, a doorway or the edge of the circle, and if there is no way to something they go for something else.
+- **Bots smash windows and climb in,** or out, when that is the short way. A door close by still wins.
+- **You can punch a window out too.** Any punch breaks the pane in front of you.
+- **They make up their minds:** once running they keep running, and they don't go straight back for someone they just ran from.
+- **Pick your car before every race.** A race picked on the map asks which car first. Before, that was hidden in the garage.
+- **A better Stallion GT.** It used to spin its wheels sideways out of slow corners and crawl. Now it hooks up and pulls, turns in quicker and gets
+  off the line faster. The handbrake still swings the tail out.
+- **Online:** 7.0.1 plays with 6.5 to 7.0. In a race against 7.0 players, your Stallion is the quicker one.
+
 ## What's new in 7.0
 
 - **Battle royale bots have a battle plan.** They arm up first (a proper gun, rounds, armour or a medkit) and stay out of fights they don't

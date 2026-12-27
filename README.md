@@ -88,17 +88,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 7.0.1
+## What's new in 7.0.2
 
-- **Bots know their way about.** They look for a real way over what is actually there: doors, stairs, furniture, walls and windows. They no
-  longer jiggle on the spot at a stairwell, a doorway or the edge of the circle, and if there is no way to something they go for something else.
-- **Bots smash windows and climb in,** or out, when that is the short way. A door close by still wins.
-- **You can punch a window out too.** Any punch breaks the pane in front of you.
-- **They make up their minds:** once running they keep running, and they don't go straight back for someone they just ran from.
-- **Pick your car before every race.** A race picked on the map asks which car first. Before, that was hidden in the garage.
-- **A better Stallion GT.** It used to spin its wheels sideways out of slow corners and crawl. Now it hooks up and pulls, turns in quicker and gets
-  off the line faster. The handbrake still swings the tail out.
-- **Online:** 7.0.1 plays with 6.5 to 7.0. In a race against 7.0 players, your Stallion is the quicker one.
+- **Battle royale guns do 60% of the damage they did,** in your hands and everyone else's, so a fight lasts long enough to fight back. That goes
+  for the rocket launcher's splash and the Warden snipers too. A headshot still does double. A rocket that lands on you, and a sniper beam that
+  sets you alight, still kill.
+- **Fixed:** the left hand is back on the sniper rifle.
+- `br_damage` in the console or config file sets it (1 is how it was).
+- **Online:** 7.0.2 plays with 6.5 to 7.0.1, but each shot does what the shooter's version says, so everyone should update.
 
 ## For developers and AI models
 
