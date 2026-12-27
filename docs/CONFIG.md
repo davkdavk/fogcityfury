@@ -67,6 +67,7 @@ Tests and `--sim` runs read no files; `--set NAME VALUE` and `--config FOLDER` a
 | Name | What it does | As it comes |
 | --- | --- | --- |
 | `bot_plans` | battle royale bots make battle plans (0: they loot, and fight whoever they meet) | 1 |
+| `bot_ways` | battle royale bots look for a way through buildings and windows (0: they feel their way) | 1 |
 | `bot_marks` | how many bots may be after the same person at once | 2 |
 | `bot_snipers` | the share of those left who may be lying in wait at once | 0.34 |
 

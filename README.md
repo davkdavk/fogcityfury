@@ -88,24 +88,17 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 7.0
+## What's new in 7.0.1
 
-- **Battle royale bots have a battle plan.** They arm up first (a proper gun, rounds, armour or a medkit) and stay out of fights they don't
-  need. Then each picks a plan by what it carries, and keeps to it:
-  - **Snipe:** pick a mark, find a roof or a corner with a clear line to them, settle, shoot, move, shoot again.
-  - **Hunt:** go after someone, and come at them from the side.
-  - **Ambush:** lie up by a crate nobody has opened, and wait.
-  - **Bring it down:** you hid in a building and they have rockets.
-  - **Take position:** into the next circle early, to a good spot in it.
-- **You are a mark like anyone else.** A shot without a suppressor gives you away, as it does them. No more than two are ever after the same person.
-- **A scope trained on you glints** before it fires, so look for the flash.
-- **Watching after you're out?** It says what they are up to: SNIPING BAZZA.
-- **They press home an advantage:** hurt, or caught reloading, and they come in on you. They run from a building that is about to fall.
-- **Suppressors sit on the barrel** on every gun. The sniper rifle's had come right off it, and the rifle itself was held pointing upwards.
-- **Bots' cars ride on their suspension.** They tilt with the hill, squat, dive, lean into bends and steer their front wheels, where they
-  slid about dead level. Parked cars sit on the slope they were left on.
-- **Fixed:** a bot up a tower that fancied a car walked into the wall until the fog got it.
-- **Online:** 7.0 plays with 6.5 to 6.9.9.
+- **Bots know their way about.** They look for a real way over what is actually there: doors, stairs, furniture, walls and windows. They no
+  longer jiggle on the spot at a stairwell, a doorway or the edge of the circle, and if there is no way to something they go for something else.
+- **Bots smash windows and climb in,** or out, when that is the short way. A door close by still wins.
+- **You can punch a window out too.** Any punch breaks the pane in front of you.
+- **They make up their minds:** once running they keep running, and they don't go straight back for someone they just ran from.
+- **Pick your car before every race.** A race picked on the map asks which car first. Before, that was hidden in the garage.
+- **A better Stallion GT.** It used to spin its wheels sideways out of slow corners and crawl. Now it hooks up and pulls, turns in quicker and gets
+  off the line faster. The handbrake still swings the tail out.
+- **Online:** 7.0.1 plays with 6.5 to 7.0. In a race against 7.0 players, your Stallion is the quicker one.
 
 ## For developers and AI models
 

@@ -155,6 +155,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 6.9.8 | Ray tracing without the stutter; monsters, eyes and doors cost less | rt_vk.h, trace.comp, ualbody.h, interior_play.h | done |
 | 6.9.9 | The Xbox 360 code taken out | 56 files in src/, xenon/ | done |
 | 7.0 | Battle royale bots with battle plans; suppressors seated | brplan.h, br.h, kit.h, foot.h | done |
+| 7.0.1 | Bots find their way, and through windows; a car before each race; the Stallion | brway.h, br.h, campaign.h, carspec.h | done |
 | next | Grenades and skill levels for battle royale bots; crowd steering | br.h | planned |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |

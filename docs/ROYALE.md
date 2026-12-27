@@ -30,6 +30,10 @@ by `server.cpp`), `src/game/gauntlet.h`.
   `choosePlan` when the last is done, `findVantage` for a place to shoot from, `planMove` for where to go. `Brain::plan`, `mark`, `planAt`. What they know
   of others is `known[]`, from shots without a suppressor (`pingAt`). The report's `plans`, `planKills`, `planWho`; compare with `--set bot_plans 0`.
   `FCF_WATCHPLAN=1` (snipe; 2 hunt, 3 ambush, 4 building, 5 hold) puts the camera on whoever is at it. `tests/br_balance.py` prints all of it.
+- Ways (7.0.1): `src/game/brway.h`. `goTo` and `goCircle` ask `wayTo`; one A* at a time runs in `wayStep`, limited by squares looked at, not by
+  the clock, so every machine finds the same way. `cellAt` says what a half-metre square is like and is remembered (`cells`); it must see what
+  `ctPush` and `collide` do, or a bot is sent at something it cannot pass. `towerWay` still takes the stairs. The report's `ways`: found, none, cut
+  short, squares, panes gone for, sills climbed, the longest slice in ms.
 - Bots (5.0.2): their drops are spread (each aims at the reachable crate furthest from the others' aims); they fight
   only with a gun, or with fists against bare fists that hit them first, close; unarmed, someone in sight is kept
   away from (`fleeT`); hurt and outgunned, they break off; a crate or pick-up another bot nearer is going for is left

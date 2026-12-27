@@ -38,7 +38,7 @@ struct Air { int ph = P_GROUND; float t = 0, jumpS = 0, chuteK = 0; V3 aim; bool
 struct CutChute { V3 p, v; float yaw, t = 0; uint32_t seed; }; static std::vector<CutChute> cutChutes; static int chuteCuts = 0, chuteRedeploys = 0, airShots = 0, roofEscapes = 0;   // (tests)
 static const float CUT_FREE = 0.45f, CUT_STATIC = 0.30f, CUT_FADE = 1.30f;   // (seconds: drifting off as it was, then static, then going out)
 static Air air_[NSLOT];
-struct Brain { int plan = 0, mark = -1, planStage = 0, planN = 0, planTw = -1, planWas = -1; float planT = 60, planCD = 0, planKnown = -999, flank = 1, ranAt = -999; V3 planAt; bool armedUp = false;   // 7.0 its battle plan (brplan.h): which, who it is after, how far on, how many so far, the building; seconds left of it, before it may change its spot; which side it comes round
+struct Brain { bool goIn = false; V3 fleeTo; float fleeAt = -99, shyT = -99; int plan = 0, mark = -1, planStage = 0, planN = 0, planTw = -1, planWas = -1; float planT = 60, planCD = 0, planKnown = -999, flank = 1, ranAt = -999; V3 planAt; bool armedUp = false;   // 7.0 its battle plan (brplan.h): which, who it is after, how far on, how many so far, the building; seconds left of it, before it may change its spot; which side it comes round
     V3 huntAt; float huntT = 0, huntCD = 0, lookY = 0, lookT = -99;   // (6.7 a noise: where, how long it goes to see, how soon it may again; which way it turned to look, till when)
     V3 cover; float coverT = 0, coverCD = 0, stashT = 0;   // (5.2.3 a spot out of its foe's sight it is making for; seconds it keeps to it; seconds before it looks for another; seconds on its way to a roof's stash)
     V3 nest, nestWas; float nestYaw = 0, campT = 0, campCD = 0, nestGo = 0; int nestShots = 0; bool nestIn = false; float nestMax = 16;   // 6.1 sniping from hiding: where, where the last was, the way it looks out, seconds left of it, before it may again, spent getting there; shots fired from it; there yet
@@ -538,16 +538,18 @@ static bool bfWay(Fighter& f, V3& dir) {
 // 6.1 the bots on the stairs (towers.h): which tower a place is in (-1 none), and the way from floor to floor: out to the
 // front of the well, up the flight on the one side, round the half landing, up the other; and down the same way back
 static int towerAt(V3 p) { for (int bi : W.cell(p.x, p.z)) { const int h = W.hullOf(bi); if (h < 0) continue; const Box& b = W.boxes[bi]; const float dx = p.x - b.cx, dz = p.z - b.cz; if (fabsf(dx * b.ca - dz * b.sa) < b.hx && fabsf(dx * b.sa + dz * b.ca) < b.hz && p.y > W.twrs[h].fy - 0.6f) return h; } return -1; }
+#include "brway.h"   // 7.0.1 a way through buildings, doors and windows
 static bool towerWay(Fighter& f, V3& to, V3& d) {
     if (W.twrs.empty()) return false; const int h = towerAt(f.pos), ht = towerAt(to);
     if (h < 0) { if (ht >= 0) { const World::Tower& t = W.twrs[ht]; if (to.y > t.fy + 2) to = t.O - t.n * 2.0f + V3(0, t.fy - t.O.y, 0); } return false; }   // (outside: to its lobby first)
     const World::Tower& t = W.twrs[h]; const float F = World::TW_F, y = f.pos.y - t.fy, ty = ht == h ? to.y - t.fy : 0.0f; const int j = (int)floorf((y + 0.4f) / F), K = std::max(0, (int)floorf((ty + 0.4f) / F)); const V3 v = f.pos - t.O; const float s = dot(v, t.a), dd = -dot(v, t.n), c0 = t.D - World::TW_CORE;
-    const bool well = dd > c0 - 0.1f && s > -5.3f && s < -0.4f; if (!well && j == K) { if (ht != h) to = t.O + t.n * 2.4f + V3(0, t.fy - t.O.y, 0); return false; }
+    bool well = dd > c0 - 0.1f && s > -5.3f && s < -0.4f; if (WAYS && well && j == K && fabsf(y - j * F) < 0.4f) well = false;   // (7.0.1 only past the foot of them, on its own floor: it was turned back out, came on, and was turned back)
+    if (!well && j == K) { if (WAYS) { ways[f.id].inT = T; return false; } if (ht != h) to = t.O + t.n * 2.4f + V3(0, t.fy - t.O.y, 0); return false; }
     auto P = [&](float a, float b) { return t.O + t.a * a - t.n * b; }; V3 want; bool straight = true;
     if (!well) { const float lane = K > j ? -3.9f : -1.7f; if (fabsf(s - lane) > 0.5f || dd < c0 - 1.4f) { want = P(lane, c0 - 0.9f); straight = false; } else want = P(lane, c0 + 1.2f); }
     else { const bool up = ty > y - 0.3f, left = s < -2.8f, end = dd > t.D - 1.6f; if (up) want = !left ? P(-1.7f, c0 - 1.0f) : end ? P(-1.7f, t.D - 1.0f) : P(-3.9f, t.D - 0.9f); else want = left ? P(-3.9f, c0 - 1.0f) : end ? P(-3.9f, t.D - 1.0f) : P(-1.7f, t.D - 0.9f); }
     { static int last[NSLOT]; if (last[f.id] != j) { if (well) towerClimbs++; last[f.id] = j; } }
-    const V3 w = toward(f, want); d = straight ? w : steer(f, w); return true;
+    const V3 w = toward(f, want); if (!straight) { V3 q = want; q.y = t.fy + j * F; if (wayTo(f, q, d)) return true; } d = straight ? w : steer(f, w); return true;
 }
 // 6.1 in and out by the door: from outside to the front of it, then straight in; from inside the other way about
 static bool viaDoor(Fighter& f, V3 to, V3& d) {
@@ -563,12 +565,13 @@ static bool viaDoor(Fighter& f, V3 to, V3& d) {
 static V3 doorFor(V3 p) { const int r = roomAt(p); return r >= 0 ? rooms[r].door - rooms[r].in * 2.4f : p; }
 // to the circle: by the walking mesh where it is, else by the field, else straight (round what is in the way)
 static V3 goCircle(Fighter& f, V3 p) {
-    brain[f.id].goal = p; brain[f.id].goalT = T; V3 d; if (towerWay(f, p, d) || viaDoor(f, p, d)) return d;
+    brain[f.id].goal = p; brain[f.id].goalT = T; V3 d; if (towerWay(f, p, d)) return d; if (WAYS) { if (towerAt(f.pos) >= 0 || roomAt(f.pos, 0.1f) >= 0 || brain[f.id].anchorT > 1.5f) ways[f.id].inT = T; if ((T - ways[f.id].inT > 5 && bfWay(f, d)) || wayTo(f, p, d)) return d; }   // (out of doors the circle's own field; in, and a while after coming out, its own way)
+    if (viaDoor(f, p, d)) return d;
     if (nav::ok && flatDist(f.pos, nav::site) < nav::HALF_SIZE - 4 && flatDist(p, nav::site) < nav::HALF_SIZE - 4 && nav::way(f.id, f.pos, p, d)) return d;
     if (bfWay(f, d)) return d; return steer(f, toward(f, p)); }
 static V3 goTo(Fighter& f, V3 p) {
     brain[f.id].goal = p; brain[f.id].goalT = T;
-    V3 d; if (towerWay(f, p, d) || viaDoor(f, p, d)) return d; if (roomAt(f.pos, 0.1f) < 0) p = doorFor(p);
+    V3 d; if (towerWay(f, p, d)) return d; if (WAYS && wayTo(f, p, d)) return d; if (viaDoor(f, p, d)) return d; if (roomAt(f.pos, 0.1f) < 0) p = doorFor(p);
     if (nav::ok && flatDist(f.pos, nav::site) < nav::HALF_SIZE - 4 && flatDist(p, nav::site) < nav::HALF_SIZE - 4 && nav::way(f.id, f.pos, p, d)) return d;
     { Brain& b = brain[f.id]; if (b.anchorT > 3 && bfWay(f, d)) return d; }   // (5.0.5 getting nowhere: out the way the circle's field goes, which leads out of any yard)
     return steer(f, toward(f, p));
@@ -699,7 +702,7 @@ static FootIn think(Fighter& f, float dt) {
         if (b.veh < 0 && !upIn && botWantsCar(f, b) && fmodf(T + f.id * 0.13f, 1.0f) < dt * 1.5f) { float bd = flatDist(f.pos, b.goal) > 300 ? 110.0f : 70.0f;   /* (5.4.2 cars out in the fields now: further for a long way) */
             for (size_t k = 0; k < vehs.size(); k++) { const Veh& v = vehs[k]; if (v.kind != V_CAR || v.rider >= 0 || v.wrecked) continue; float d = flatDist(f.pos, v.p); if (d < bd && flatDist(v.p, b.goal) < flatDist(f.pos, b.goal) + 30) { bd = d; b.veh = (int)k; } } }
         if (b.veh >= 0) { const Veh& v = vehs[b.veh]; if (flatDist(f.pos, v.p) < 3.4f) { botCarIn(f, b.veh); return FootIn(); }
-            V3 d = toward(f, v.p); in.mx = d.x; in.mz = d.z; in.sprint = true; f.wantMove = true; } }
+            const V3 g0 = b.goal; V3 d = goTo(f, v.p); b.goal = g0; in.mx = d.x; in.mz = d.z; in.sprint = true; f.wantMove = true; } }
     if (b.jumpT > 0) in.jump = true;
     // getting no nearer the crate it is going for (pressed against something, or it is out of reach): leave it for 20 s
     const bool forCrate = b.crate >= 0 && b.crate < (int)crates.size(), forDrop = !forCrate && b.drop >= 0 && b.drop < (int)drops.size();   // (5.0.5 and a pick-up the same: one behind a wall was a bot stood at the wall)
@@ -707,7 +710,7 @@ static FootIn think(Fighter& f, float dt) {
         float d = flatDist(f.pos, at) + fabsf(f.pos.y - at.y);
         if (b.progFor != key) { b.progFor = key; b.progBest = d; b.progT = 0; }
         else if (d < b.progBest - 1.5f) { b.progBest = d; b.progT = 0; }
-        else if ((b.progT += dt) > (forCrate && crates[b.crate].high ? 30 : forCrate && crates[b.crate].room >= 0 ? 11 : 4)) {   // (6.1 round to the door first: longer)
+        else if ((b.progT += dt) > (T - ways[f.id].useT < 0.5f && !ways[f.id].none ? 26 : forCrate && crates[b.crate].high ? 30 : forCrate && crates[b.crate].room >= 0 ? 11 : 4)) {   // (6.1 round to the door first: longer)
              if (forCrate) { b.skipCrate = b.crate; b.skipT = 20; } b.skipAt[b.skipN % 4] = at; b.skipUntil[b.skipN % 4] = T + 45; b.skipN++; b.crate = b.drop = -1; b.lootT = 0; b.progFor = -1; b.jumpT = 0.25f;
             float an = grng.r(0, 6.2832f); b.wander = f.pos + V3(cosf(an), 0, sinf(an)) * 25.0f; b.wanderT = 3; }
     } else b.progFor = -1;
@@ -766,7 +769,8 @@ static FootIn thinkCore(Fighter& f, float dt) {
     }
     V3 eye = f.pos + V3(0, 1.45f, 0);
     b.stuckT += dt; if (b.stuckT > 0.6f) {
-        if (f.wantMove && flatDist(f.pos, b.last) < 0.4f) {
+        if (T - ways[f.id].useT < 0.7f) b.stuckN = 0;   // (7.0.1 it is on a way, which sees to it)
+        else if (f.wantMove && flatDist(f.pos, b.last) < 0.4f) {
             f.strafe = -f.strafe; b.sideT = 0.9f; b.jumpT = 0.25f;
             if (++b.stuckN >= 3) { if (b.crate >= 0) { b.skipCrate = b.crate; b.skipT = 12; } b.crate = b.drop = -1; b.lootT = 0; b.stuckN = 0; float an = grng.r(0, 6.2832f); b.wander = f.pos + V3(cosf(an), 0, sinf(an)) * 25.0f; b.wanderT = 3; }
         } else b.stuckN = 0;
@@ -824,8 +828,9 @@ static FootIn thinkCore(Fighter& f, float dt) {
     // Unarmed, someone in sight is kept away from (on with the looting, away from them); hurt and outgunned, it breaks off
     const bool armed = bestGun(f) != G_FISTS && f.ammo[bestGun(f)] + f.mag[bestGun(f)] > 0, tgArmed = tg >= 0 && bestGun(fighters[tg]) != G_FISTS;
     const bool hitByTg = tg >= 0 && f.hitBy == tg && f.hitByT < 3;
-    bool fight = see && (armed || (hitByTg && !tgArmed && td < 8) || (mode == 1 && td < 3));
     const bool arming = PLANS && mode == 0 && b.plan == PL_ARM && !kitted(f) && leadOf(f.id) < 0;   // 7.0 not armed yet: no fight it need not have
+    const bool fight0 = !arming && armed;   // (7.0.1 it would have it out with them if it saw them)
+    bool fight = see && (armed || (hitByTg && !tgArmed && td < 8) || (mode == 1 && td < 3));
     if (fight && arming && !hitByTg && td > (tgArmed ? 16.0f : 28.0f)) fight = false;
     if (fight && armed && tgArmed && f.hp < 40 && f.hp + f.armour < fighters[tg].hp + fighters[tg].armour - 20 && td > 6) { fight = false; b.fleeT = 4; }   // (5.2.3 at 40, not 30: it breaks off while it still can)   // (hurt, outgunned: away, to a medkit if there is one)
     if (see && !fight && ((tgArmed && td < 45) || td < 12)) b.fleeT = std::max(b.fleeT, 1.5f);
@@ -840,6 +845,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     float dNow = flatDist(f.pos, zoneC), dNext = flatDist(f.pos, nextC); const Phase& PH = PHASES[std::min(phase, NPHASE - 1)];
     float need = 30; { if (PLANS) need += b.campT > 0 ? 10 : 5; need = std::max(need, (PLANS ? 22 : 14) + std::max(0.0f, dNext - nextR) / 2.4f - PH.shrink * 0.35f); if (towerAt(f.pos) >= 0) need += 4 + 7 * (f.pos.y - W.twrs[towerAt(f.pos)].fy) / World::TW_F; }   // (6.1 in time for how far it is, and how many stairs: nine a match were left to the fog)
     bool soon = shrinking || PH.wait - phaseT < need, outside = dNow > zoneR - 4, needMove = mode == 0 ? (outside || (soon && dNext > nextR - 8)) : outside;
+    if (WAYS && mode == 0) { if (needMove) b.goIn = true; else if (dNext < std::max(4.0f, nextR * 0.8f - 6) || (!soon && !outside)) b.goIn = false; if (b.goIn) needMove = true; }   // (7.0.1 well in, once it has set out: it dithered at the edge)
     V3 mv; static bool come[NSLOT] = {}; const int lead = leadOf(f.id); if (lead >= 0) {   // 6.5 with its partner: 20 m off (40 while it has no gun) and it comes, till it is by them
         const float d = flatDist(f.pos, upAt(lead)); if (d > (armed ? 20.0f : 40.0f)) come[f.id] = true; else if (d < 8) come[f.id] = false; if (lead == 0 && f.alive && !gnt::in(f.id) && air_[0].ph == P_GROUND) { mateT += dt; mateFar += d * dt; } } else if (f.id >= 0 && f.id < NSLOT) come[f.id] = false;
     // 5.2.3 (the user: "The AI needs to be smarter") into cover: hit and hurt, or reloading with them near, it runs for a
@@ -873,14 +879,16 @@ static FootIn thinkCore(Fighter& f, float dt) {
             if (!see) f.yaw = wrapPi(f.yaw + clampf(wrapPi(b.nestYaw + 0.5f * sinf(T * 0.35f + f.id) - f.yaw), -1.5f * dt, 1.5f * dt)); } }   // (looking slowly across its view)
     else if (see && armed && fighters[tg].swim && td > 15) { mv = toward(f, fighters[tg].pos); in.sprint = true; swimChase[f.id] = T; }   // 5.4.0 after them into the water (they cannot shoot back there; nor can it once it swims)
     else if (see) mv = attackMove(f, q, tg, td, in, dt);
-    else if (flee && flatDist(f.pos, fighters[tg].pos) < 45) {   // 5.0.2 away from them: toward the loot it wants if that is away, else straight off (kept on land, in the zone)
+    else if (flee && flatDist(f.pos, fighters[tg].pos) < (T - b.fleeAt < 3 ? 58 : 45)) {   // (7.0.1 well off, once it runs)
+        b.shyT = T;   // 5.0.2 away from them: toward the loot it wants if that is away, else straight off (kept on land, in the zone)
         V3 away = toward(f, fighters[tg].pos) * -1.0f, goal = f.pos + away * 20;
         if (b.drop >= 0 && b.drop < (int)drops.size() && dot(toward(f, drops[b.drop].p), away) > 0.2f) goal = drops[b.drop].p;
         else if (b.crate >= 0 && b.crate < (int)crates.size() && dot(toward(f, crates[b.crate].p), away) > 0.2f) goal = crates[b.crate].p;
         if (!land(goal) || flatDist(goal, zoneC) > zoneR - 6) goal = f.pos + norm(away + toward(f, zoneC)) * 20;
+        if (T - b.fleeAt < 2.5f && flatDist(f.pos, b.fleeTo) > 3) goal = b.fleeTo; else { b.fleeAt = T; b.fleeTo = goal; }   // (7.0.1 one way, and off: it had thought again each step)
         mv = goTo(f, goal); in.sprint = true; fled++; }
     else if (lead >= 0 && come[f.id]) { mateLeads++; mv = goTo(f, upAt(lead)); in.sprint = flatDist(f.pos, fighters[lead].pos) > 11; }
-    else if (armed && tg >= 0 && T - b.seenT < 6 && flatDist(f.pos, b.lastSeen) > 2) mv = goTo(f, b.lastSeen);   // where they were last seen (5.0.2 armed only)
+    else if (armed && tg >= 0 && T - b.shyT > 9 && T - b.seenT < 6 && fight0 && flatDist(f.pos, b.lastSeen) > 2) mv = goTo(f, b.lastSeen);   // where they were last seen (5.0.2 armed only)
     else if (b.huntT > 0 && armed && flatDist(f.pos, b.huntAt) > 7) { mv = goTo(f, b.huntAt); in.sprint = flatDist(f.pos, b.huntAt) > 35; }   // 6.7 toward the shots
     else if (planMove(f, b, q, in, mv)) {}   // 7.0 what it has set out to do
     else if (mode == 1 && stocked(f)) { V3 at = domGoal(f); mv = goTo(f, at); in.sprint = flatDist(f.pos, at) > 20; }   // (domination: the flags)
@@ -899,6 +907,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
                 if (sc > bs) { bs = sc; b.crate = (int)i; } }
             for (size_t i = 0; i < drops.size(); i++) { if (drops[i].p.y < -1500) continue; float v = lootValue(f, drops[i]); if (v <= 0) continue; { bool near = false; for (int k = 0; k < 4; k++) if (b.skipUntil[k] > T && flatDist(drops[i].p, b.skipAt[k]) < 14) near = true; if (near) continue; } float d = flatDist(f.pos, drops[i].p); if (d > 60 || claimed(f.id, -1, (int)i, d)) continue; float sc = v * 14 - d; if (sc > bs) { bs = sc; b.crate = -1; b.drop = (int)i; } }
         }
+        { const V3 at = b.crate >= 0 && b.crate < (int)crates.size() ? crates[b.crate].p : b.drop >= 0 && b.drop < (int)drops.size() ? drops[b.drop].p : V3(1e6f, 0, 0); if (wayNone(f, at)) { b.skipAt[b.skipN % 4] = at; b.skipUntil[b.skipN % 4] = T + 40; b.skipN++; b.crate = b.drop = -1; b.lootT = 0; } }   // 7.0.1 no way there: something else
         if (b.crate >= 0 && b.crate < (int)crates.size() && crates[b.crate].openT < 0) { mv = goTo(f, crates[b.crate].p); in.sprint = flatDist(f.pos, crates[b.crate].p) > 12; if (crates[b.crate].tier == 2) b.stashT += dt; }
         else if (b.drop >= 0 && b.drop < (int)drops.size() && drops[b.drop].back <= 0) { mv = goTo(f, drops[b.drop].p); }
         else {
@@ -916,7 +925,7 @@ static FootIn thinkCore(Fighter& f, float dt) {
     if (see && td < 1.7f && f.gun != G_FISTS) in.melee = fmodf(T + f.id * 0.29f, 1.1f) < 0.08f;   // 5.2.1 right on them with a gun: a punch now and then
     if (f.hurtT > 0 && !f.flinched) { f.flinched = true; if (f.rollCD <= 0 && grng.f() < 0.35f) in.roll = true; }
     if (f.hurtT <= 0) f.flinched = false;
-    in.jump = in.jump || b.sideT > 0.78f;
+    in.jump = in.jump || b.sideT > 0.78f; wayHands(f, in, see);
     return in;
 }
 
@@ -963,7 +972,7 @@ static void start(int t = -1, int wx = -1, uint32_t seed = 0) {
     for (auto& a : ai) { a.dead = true; a.deadT = 1e9f; }   // (no racers: an island of people)
     player.pos = V3(HALF + 400, -50, HALF + 400); player.vel = V3(); carHidden = true;   // (your car is out of the way, out of sight)
     showdownOn = true; shdCut = true; shdPhase = SH_FIGHT; shdResult = false; shdSpectate = false; drops.clear(); rockets.clear(); shells.clear();
-    brw::reset(); brc::reset(); q3Reset(); planReset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
+    brw::reset(); brc::reset(); q3Reset(); planReset(); wayReset(); for (auto& b : brain) b = Brain(); feed.clear(); nav::clear();
     for (float& t : takeAt) t = 0; shotPings.clear(); pingsNear = pingsFar = 0; for (float& t : pingAt) t = -9; on = true; stage = S_PLANE; phase = 0; winner = -1; supplies = cratesOpened = fogDeaths = landedN = waterSaves = 0; fistDowns = earlyDowns = fled = 0; firstLandT = -1; finished = false; matchT = 0; overT = 0; fogTick = 0; myPlaceT = -1;
     layCrates(); layLoot(); countRockets(); bodyDrops = 0; vehCars = vehSkis = 0; layVehicles(); jet::leave();
     for (int i = 0; i < NSLOT; i++) {
@@ -1081,7 +1090,7 @@ static void step(float dt) {
     for (int i = 0; i < players; i++) { Fighter& f = fighters[i]; const Brain& b = brain[i];   // 5.0.5 a bot at the wheel drives: the foot loop (showdown.h) passes over anyone not on foot, so its car never moved and it never got out
         if (f.bot && !f.remote && !f.on && b.veh >= 0 && b.veh < (int)vehs.size() && vehs[b.veh].rider == i && vehs[b.veh].kind == V_CAR) { const int k = b.veh; const V3 p0 = vehs[k].p; botCar(f, dt); botDriven += flatDist(p0, vehs[k].p); } }
     if (stage == S_PLANE) { bool any = false; for (int i = 0; i < players; i++) if (air_[i].ph == P_PLANE) any = true; if (!any) stage = S_FIGHT; }
-    planStep(); brw::step(dt); stepVehicles(); brc::step(dt); brc::rideAll(dt); gnt::step(dt); if (!getenv("FCF_WATCHPLAN")) gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
+    planStep(); wayStep(); brw::step(dt); stepVehicles(); brc::step(dt); brc::rideAll(dt); gnt::step(dt); if (!getenv("FCF_WATCHPLAN")) gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
     for (Crate& c : crates) {
         if (c.falling) { float g = W.ground(c.p.x, c.p.z, c.p.y); c.p.y -= 11 * dt; if (c.p.y <= g) { c.p.y = g; c.falling = false; hear(ws::CRASH, c.p, 0.6f, 0.9f); } continue; }
@@ -1379,6 +1388,7 @@ static void printJSON(FILE* o, bool open = false) {   // (open: without its clos
     fprintf(o, ",\"duos\":[%d,%d,%d,%d,%.1f,%d]", (int)duos, duos ? teams() : 0, mateLeads, mateHelps, mateT > 0 ? mateFar / mateT : 0.0f, fighters[1].place); fprintf(o, ",\"mode\":%d,\"domScore\":[%d,%d],\"domFlags\":[%d,%d,%d],\"domCaps\":%d,\"domBacks\":%d,\"domWinner\":%d,\"botDrives\":%d,\"botDriven\":%.0f", mode, score[0], score[1], flags[0].owner, flags[1].owner, flags[2].owner, domCaps, domBacks, domWinner, botDrives, botDriven); fprintf(o, ",\"botDrive\":[%d,%d,%d,%d,%.0f]", carHits, carReverses, carBails, carArrived, carDriveT); { int off = 0, skew = 0; for (const Veh& v : vehs) if (v.kind == V_CAR) { if (W.RD(v.p.x, v.p.z) > 30) off++; float best = 9; for (int k = 0; k < W.n; k += 8) if (flatDist(V3(W.ts[k].x, 0, W.ts[k].z), v.p) < 40) { const V3 d(W.ts[(k + 1) % W.n].x - W.ts[k].x, 0, W.ts[(k + 1) % W.n].z - W.ts[k].z); best = std::min(best, fabsf(sinf(v.yaw - atan2f(d.x, d.z)))); } if (best > 0.25f) skew++; }   // 5.4.2 tests: cars more than 30 m from a road; cars not in line with the road by them
         fprintf(o, ",\"vehSpread\":[%d,%d]", off, skew); } if (!vehs.empty()) fprintf(o, ",\"veh0\":[%.2f,%.2f,%.2f,%.3f]", vehs[0].p.x, vehs[0].p.y, vehs[0].p.z, vehs[0].yaw); fputc(',', o); deep::brJson(o); gnt::json(o); fprintf(o, ",\"domFlagP\":[%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f]", flags[0].p.x, flags[0].p.y, flags[0].p.z, flags[1].p.x, flags[1].p.y, flags[1].p.z, flags[2].p.x, flags[2].p.y, flags[2].p.z);   // (5.0)
     fprintf(o, ",\"plans\":[%d,%d,%d,%d,%d,%d],\"planKills\":[%d,%d,%d,%d,%d,%d]", planN[0], planN[1], planN[2], planN[3], planN[4], planN[5], planKills[0], planKills[1], planKills[2], planKills[3], planKills[4], planKills[5]);   // (7.0)
+    fprintf(o, ",\"ways\":[%d,%d,%d,%d,%d,%d,%.2f]", waysMade, waysNone, waysCut, waySquares, wayPanes, wayVaults, wayMs);
     fprintf(o, ",\"planWho\":[%d,%d,%d,%d,%d,%.0f]", planMine, planRockets, planGlints, planRuns, planArmed, planArmed ? planArmT / planArmed : 0.0f);
     { float nn = 0; int n = 0; for (int i = 1; i < players; i++) { float bd = 1e9f; for (int j = 1; j < players; j++) if (j != i) bd = std::min(bd, flatDist(landAt[i], landAt[j])); if (bd < 1e8f) { nn += bd; n++; } }
       fprintf(o, ",\"meds\":[%d,%d,%d],\"jolt\":[%.3f,%.3f]", me.meds, medsKept, medsUsed, quakeK, dazeK); brw::json(o); brc::json(o); fprintf(o, ",\"hum\":[%.3f,%.2f,%.0f,%.2f,%d]", snd.hum, snd.humP, snd.humF, snd.humB, humFrom); fprintf(o, ",\"laser\":[%d,%d,%d,%d,%d,%.2f]", lz::fired, lz::lit, lz::booms, lz::slows, lz::cuts, lz::scaleNow);   // (6.2 beams, chests lit, bodies blown, slow ones, times the camera went, time's speed)

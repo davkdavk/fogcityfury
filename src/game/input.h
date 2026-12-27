@@ -109,6 +109,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
         if (k == SDLK_LEFT || k == SDLK_RIGHT) { int d = k == SDLK_LEFT ? NCARS - 1 : 1; do selCar = (selCar + d) % NCARS; while (!carOpen(selCar)); blip(); }   // (only the cars you have)
         if (k == SDLK_UP) { selPaint = (selPaint + np - 1) % np; blip(); } if (k == SDLK_DOWN) { selPaint = (selPaint + 1) % np; blip(); }
         player.type = selCar; player.paint = selPaint;
+        if (camp::picking && (k == SDLK_RETURN || k == SDLK_SPACE || k == SDLK_ESCAPE)) { camp::picking = false; saveCfg(); if (k == SDLK_ESCAPE) { blip(); state = CAMPMAP; setupCars(false); } else { ok(); camp::start(camp::pickD, camp::pickE); } break; }   // (7.0.1 for a race on the campaign's map)
         if (k == SDLK_RETURN) { ok(); if (nc.on) { state = NETLOBBY; if (nc.track >= 0) loadTrack(nc.track); }
             else if (WEBGAME) { nc.error[0] = 0; nc.skipMenus = false; nc.autoReady = false; state = NETJOIN; srvOpen(); }   // (2.9.9.3 the web game is online only: the car, then the lobbies)
             else { state = TRACKSEL; selWeather = weatherOf[selTrack]; } } if (k == SDLK_ESCAPE) { if (nc.on) netLeave(""); else { state = TITLE; setupCars(true); } } break;

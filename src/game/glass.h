@@ -53,6 +53,10 @@ static void blast(V3 p, float R) {   // the nearest first, so what is behind the
 static void through(V3 p, V3 v, float reach, float least, int& count) {   // something at p going v: the pane it is about to meet
     const float r = reach + 0.1f; int k1 = -1; near(p, r, p.y - 0.35f, p.y + 0.35f, [&](int k) { const Pane& q = all[k]; const V3 d = p - q.c; const float s = dot(d, q.n), vn = dot(v, q.n); if (fabsf(vn) < least || s * vn > 0 || fabsf(s) > reach || fabsf(dot(d + v * (fabsf(s) / fabsf(vn)), q.u)) > q.hw + 0.1f) return; k1 = k; });
     if (k1 >= 0) { count++; smash(k1, p, v); } }
+// 7.0.1 a whole pane in front of p, within reach along dir; and one struck by a fist or the butt of a gun (yours too)
+static int inFront(V3 p, V3 dir, float reach) { ready(); int got = -1; float best = reach; near(p, reach, p.y - 0.5f, p.y + 0.5f, [&](int k) { const Pane& q = all[k]; const V3 d = q.c - p; const float dn = dot(dir, q.n); if (fabsf(dn) < 0.35f) return; const float t = dot(d, q.n) / dn; if (t < -0.05f || t > best) return; if (fabsf(dot(p + dir * t - q.c, q.u)) > q.hw + 0.1f) return; best = t; got = k; }); return got; }
+static bool ahead(V3 p, V3 dir, float reach, V3& c) { const int k = inFront(p, dir, reach); if (k < 0) return false; const Pane& q = all[k]; const float s = clampf(dot(p - q.c, q.u), -q.hw + 0.15f, q.hw - 0.15f); c = q.c + q.u * s; return true; }
+static void punch(V3 p, V3 dir) { const int k = inFront(p, dir, 1.55f); if (k >= 0) { byBody++; smash(k, p + dir * 0.4f, dir * 7.0f); } }
 static void step(float dt) {
     ready(); if (W.flat || all.empty()) return;
     for (int i = 0; i < NSLOT; i++) { const Fighter& f = fighters[i]; if (!f.on || !f.alive || f.riding) continue; if (f.mantleT >= 0 && !f.remote) { const V3 m(f.mantleB.x - f.mantleA.x, 0, f.mantleB.z - f.mantleA.z); if (len(m) > 0.1f) through(V3(f.pos.x, f.mantleB.y + 0.5f, f.pos.z), norm(m) * 6.0f, 0.7f, 2, byBody); }   // (over a sill, hands first)

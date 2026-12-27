@@ -550,6 +550,7 @@ static void plated(V3 at, V3 dir, float shed, int who, bool yours) {   // what i
 }
 
 // ---- shooting ----
+namespace panes { static void punch(V3 p, V3 dir); static bool ahead(V3 p, V3 dir, float reach, V3& c); }   // (glass.h)
 static float glassRay(V3 o, V3 d, float maxT, bool cars, int* what); static void glassShot(V3 o, V3 d, float t); static void glassBlast(V3 p, float r);   // 6.2 the towers' glass (game/glass.h)
 static bool debrisEject(const Fighter& f, int gun, V3 at, V3 fw, V3 rt); static bool debrisStrike(V3 p, V3 d, int what, float big); static void debrisBurst(V3 p, float reach); static void meadowBlow(V3 p, float reach); static bool inGrass(const Fighter& f);   // (debris.h)
 static void shootLine(Fighter& f, V3 o, V3 d, const GunSpec& g) {
@@ -614,7 +615,7 @@ static void fireGun(Fighter& f, float aimYaw) {
     { static const float LOUD[NGUNS] = { 4, 60, 85, 65, 80, 90, 110 }; sense::make(f.pos, LOUD[gi] * (suppressed(f) ? 0.25f : 1.0f), f.id, gi != G_FISTS); }   // 6.7 how far off it is heard
     if (gi == G_FISTS) {   // a punch: whoever is within reach in front
         f.punchN++;   // (5.2.1 jab, cross, jab: the body's arms by turns)
-        gunSoundOf(f, gi, o); bool hit = false;
+        gunSoundOf(f, gi, o); bool hit = false; panes::punch(f.pos + V3(0, 1.35f, 0), fw);   // (7.0.1 a window in reach: through it)
         for (auto& t : fighters) { if (&t == &f || !t.on || !t.alive || t.rollT > 0.12f || hit) continue; V3 dd = t.pos - f.pos; const float up = fabsf(dd.y); dd.y = 0; float L = len(dd);   // (6.4.1 the user: "There are invisible wardens that attack": a mini Warden on the grass had punched you in the base 2 km under it)
             if (L < g.range && up < 2.0f && fabsf(wrapPi(atan2f(dd.x, dd.z) - f.yaw)) < 0.9f) { meleeHit = true; damageFighter(t, g.dmg, f.id, L > 0.01f ? dd * (1 / L) : fw); meleeHit = false; placedSfx(gsfx::S_PUNCH + f.punchN % 3, t.pos + V3(0, 1.2f, 0), 1.2f); hit = true; } }   // (5.8.3 a recorded punch, one of three by turns)
         if (!hit) for (int k = 0; k < jetdrop::count(); k++) { V3 dd = jetdrop::posOf(k) - f.pos; float L = flatDist(jetdrop::posOf(k), f.pos);   // (a mini Warden that jetted down: a punch too)
