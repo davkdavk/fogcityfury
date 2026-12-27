@@ -4826,6 +4826,16 @@ def bots_use_the_stairs_and_the_right_gun():
 
 
 @test
+def battle_royale_guns_do_sixty_percent():
+    """7.0.2 (the user: "bring the weapon damage down to 60%"): every gun in the battle royale, whoever holds it, the
+    launcher's splash and the Warden snipers too; not fists, and nothing outside it."""
+    f = open(os.path.join(ROOT, "src", "actors", "foot.h")).read(); w = open(os.path.join(ROOT, "src", "game", "brwardens.h")).read()
+    check('cv::f("br_damage", 0.6f' in f and "(g == G_FISTS ? 1.0f : BR_DMG) : 1.0f; }" in f and "br::on ? 1.3f * BR_DMG : 1.0f" in f and "DMG * BR_DMG" in w, "one number for them all")
+    down = lambda k: sum(sim("--br", "--brtrack", 0, "--seed", s, "--set", "br_damage", k, seconds=200)["alive"] for s in (1, 2, 3))
+    a, b = down("0.6"), down("1.5"); check(a > b, "and more are left standing with less", (a, b))
+
+
+@test
 def bots_find_their_way_and_go_through_windows():
     """7.0.1 (the user: "they still get confused and jiggle around on the spot", "they need to know how to smash windows ang get
     into places"): brway.h finds a way over what is really there; glass across it is broken, a sill climbed; no search takes long."""

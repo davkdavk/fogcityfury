@@ -30,7 +30,7 @@ static void snipe(jetdrop::M& m, float dt) {   // one on its roof: find someone,
     if (m.laserT < jetdrop::LASER * 1.25f) return;
     m.laserOn = false; m.snipeCD = 1.6f + jetdrop::hf(m.id, m.seq) * 1.6f; shotsAt++; onBots += m.tg != 0; const bool hit = onThem && v.rollT <= 0 && jetdrop::hf(m.id * 7 + 3, m.seq) < 0.62f - 0.3f * clampf((L - 30) / 90, 0, 1) - 0.12f * clampf(v.run / FOOT_SPRINT, 0, 1);
     const V3 e = hit ? tgt : eye + norm(m.lz + (m.lz - tgt) * 0.6f + V3(0, 0.5f, 0) - eye) * (L + 10); lz::fire(eye + d * 0.8f, e, 1); gunSound(G_SNIPER, eye);
-    if (!hit) return; hits++; const bool kills = v.hp + std::min(v.armour, DMG * 0.7f) <= DMG; killing = true; v.hitBy = -1; if (kills && gore::rr(0, 1) < 0.5f) lz::burnShot = true; damageFighter(v, DMG, -1, d); lz::burnShot = false; killing = false; if (!v.alive) killsN++;
+    if (!hit) return; hits++; const float dm = DMG * BR_DMG; const bool kills = v.hp + std::min(v.armour, dm * 0.7f) <= dm; killing = true; v.hitBy = -1; if (kills && gore::rr(0, 1) < 0.5f) lz::burnShot = true; damageFighter(v, dm, -1, d); lz::burnShot = false; killing = false; if (!v.alive) killsN++;
 }
 static void downed(const jetdrop::M& m) {   // what it leaves: a good sniper rifle and rounds
     downedN++; const V3 p = m.p; for (int k = 0; k < 2; k++) { Drop d = { p + V3(k ? 0.9f : -0.5f, 0.05f, 0.4f), k ? (int)D_AMMO : (int)G_SNIPER }; d.p.y = W.ground(d.p.x, d.p.z, p.y + 1); d.rar = k ? R_COMMON : R_RARE; d.idx = -1; drops.push_back(d); }

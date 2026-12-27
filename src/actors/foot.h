@@ -240,7 +240,8 @@ static void colProbe() {
 // 6.1 (the user: "BR needs balancing") the guns against each other in the battle royale, from tests/br_balance.py's matches: the
 // starter pistol had a third of all the kills, the SMG and the shotgun next to none. A share of each gun's usual damage
 static const float BR_BOT[NGUNS] = { 1, 2.9f, 2.3f, 1.5f, 1.05f, 2.3f, 2.3f };   // (how much worse than the gun a bot shoots: one number for all had a bot's SMG and shotgun hit nothing)
-static float brGun(int g) { static const float K[NGUNS] = { 1, 0.86f, 0.84f, 1.36f, 1.15f, 1, 1.0f }; return br::on && g >= 0 && g < NGUNS ? K[g] : 1.0f; }
+static float& BR_DMG = cv::f("br_damage", 0.6f, 0.05f, 5, "battle royale: how much of its damage a gun does, whoever holds it (1: as before 7.0.2)");   // (the user: "bring the weapon damage down to 60%")
+static float brGun(int g) { static const float K[NGUNS] = { 1, 0.86f, 0.84f, 1.36f, 1.15f, 1, 1.0f }; return br::on && g >= 0 && g < NGUNS ? K[g] * (g == G_FISTS ? 1.0f : BR_DMG) : 1.0f; }
 static float headY(const Fighter& t) { return t.mini ? 1.62f : 1.74f - 0.46f * t.crouchK - 0.30f * t.slideK; }   // the head's centre above the feet (the headshot)
 static float bodyK(const Fighter& t) { return t.mini ? 1.0f : 1 - 0.30f * t.crouchK - 0.18f * t.slideK; }        // how tall the body is (the body shots' heights scale by it)
 static float footEyeY(const Fighter& t) { return 1.55f - 0.45f * t.crouchK - 0.28f * t.slideK - 0.10f * t.landK; } // the camera's pivot above the feet
@@ -650,7 +651,7 @@ static void explodeShell(V3 p, int by, bool fake) {
         if ((!t.on && !br::driving(t.id)) || !t.alive || br::ally(by, t.id)) continue; V3 d = t.pos + V3(0, 0.9f, 0) - p; float L = len(d); if (L > BLAST_R) continue; V3 dir = L > 0.05f ? d * (1 / L) : V3(0, 1, 0);   // (5.0 domination: not your own side)
         const float gib = br::on ? 2.0f : by > 0 && by < NSLOT && fighters[by].mini ? 1.3f : GIB_R;   /* (6.7 a mini Warden's grenade: you have to be almost on it) */ if (L < gib) { damageFighter(t, 1000, by, dir);   // (6.1 in the battle royale nearer: one launcher had five kills to its name)
             if (!t.alive && !t.remote) gibFighter(t, p); }
-        else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (br::on ? 1.3f : 1.0f) * (1 - (L - gib) / (BLAST_R - gib)), by, dir);
+        else damageFighter(t, GUNS[G_LAUNCHER].dmg * rk * (br::on ? 1.3f * BR_DMG : 1.0f) * (1 - (L - gib) / (BLAST_R - gib)), by, dir);
     }
     if (racersAreTargets()) for (auto& a : ai) { float L = len(a.pos - p); if (L < 7) hurtCar(a, GUNS[G_LAUNCHER].carDmg * (1 - L / 7), a.pos + V3(0, 0.8f, 0)); }
     if (br::on) br::blastCars(p, by);
@@ -1275,7 +1276,7 @@ static float ikArm(V3 v, float& shY, float& shX, float& el) {
 static V3 gunGrip(int) { return V3(0, -0.025f, -0.005f); }
 static V3 gunFore(int g) {   // (2.9.9.25 the rifle, SMG and shotgun: their models' fore-ends; the pistol: the other hand on the grip, as it was)
     static const V3 F[NGUNS] = { V3(), V3(0.035f, -0.05f, 0.005f), V3(0, -0.012f, 0.25f), V3(0, -0.03f, 0.19f), V3(0, -0.02f, 0.24f), V3(0, 0.025f, 0.22f), V3() };
-    if (g == G_SNIPER) return snipLevel(V3(gun_models::sniper.fx, gun_models::sniper.fy, gun_models::sniper.fz));
+    if (g == G_SNIPER) return snipLevel(V3(gun_models::sniper.fx, gun_models::sniper.fy, gun_models::sniper.fz)) - V3(0, 0, 0.045f);   // (7.0.2 held a little further back: level, it was out of the left hand's reach)
     if (g == G_RIFLE) return V3(gun_models::rifle.fx, gun_models::rifle.fy, gun_models::rifle.fz); if (g == G_SMG) return V3(gun_models::smg.fx, gun_models::smg.fy, gun_models::smg.fz);
     if (g == G_SHOTGUN) return V3(gun_models::shotgun.fx, gun_models::shotgun.fy, gun_models::shotgun.fz); return F[g]; }
 static Pose poseOf(const Fighter& f, float adsK = -1) {
