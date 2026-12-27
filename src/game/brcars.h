@@ -39,6 +39,30 @@ static void push(int k, V3 dv, V3 dp) {   // a knock: its speed changed, and mov
     if (v.rider > 0 && v.rider < NSLOT) { if (fighters[v.rider].remote) return; const V3 f = yawDir(v.yaw); const float a = dot(dv, f); br::brain[v.rider].carSpd += a; v.vel = v.vel + (dv - f * a); } else v.vel = v.vel + dv;
     V3 q = v.p + dp, vv; float imp = 0; W.collide(q, vv, 1.3f, imp); v.p = V3(q.x, W.ground(q.x, q.z, v.p.y + 1.5f), q.z);
 }
+// 7.0 (the user: "the car suspension and angle appear stiff when bots are driving"): they were drawn dead level, wheels straight, whatever was under
+// them. Each has a body now, as yours does (driving.h): it lies to the ground under its four wheels, squats and dives, leans into a bend, steers its
+// front wheels, and takes a kerb on its springs. From how it moves alone, so others' cars online have it too, and nothing in the match hangs on it
+struct Body { Car c; V3 last; float lastYaw = 0, still = 0; bool set = false; }; static Body body[64]; static float bodyPitch = 0, bodyRoll = 0, bodyLean = 0, bodySquat = 0, bodySteer = 0;   // (tests: the most of each)
+static void ride(int k, float dt) {
+    if (k >= 64 || dt <= 1e-5f) return; const br::Veh& v = br::vehs[k]; Body& b = body[k]; Car& c = b.c; const CarSpec& S = SPECS[v.type]; const V3 f = yawDir(v.yaw), sd(cosf(v.yaw), 0, -sinf(v.yaw)); const V3 dp = v.p - b.last; const bool fresh = !b.set || flatDist(v.p, b.last) > 4 || fabsf(dp.y) > 2.5f;
+    if (!fresh && len(dp) < 0.002f && fabsf(wrapPi(v.yaw - b.lastYaw)) < 0.0005f) { if ((b.still += dt) > 2) { c.vf = 0; return; } } else b.still = 0;   // (parked and settled)
+    const float y2 = v.p.y + 0.5f; float h[4]; for (int w = 0; w < 4; w++) { const float lx = (w & 1 ? 1 : -1) * S.tw, lz = w < 2 ? S.wbF : -S.wbR; h[w] = W.ground(v.p.x + sd.x * lx + f.x * lz, v.p.z + sd.z * lx + f.z * lz, y2); if (h[w] < v.p.y - 1.2f) h[w] = v.p.y - 1.2f; }
+    const float tp = atan2f((h[0] + h[1] - h[2] - h[3]) * 0.5f, S.wbF + S.wbR), tr = atan2f((h[1] + h[3] - h[0] - h[2]) * 0.5f, 2 * S.tw);
+    if (fresh) { b.set = true; const Car was = c; c = Car(); c.heat = was.heat; c.pitch = tp; c.roll = tr; b.last = v.p; b.lastYaw = v.yaw; }
+    else {
+        const float went = dot(V3(dp.x, 0, dp.z), f), vf = clampf(went / dt, -40, 60); c.vf += (vf - c.vf) * std::min(1.0f, 12 * dt); const float yr = clampf(wrapPi(v.yaw - b.lastYaw) / dt, -3, 3); c.yawRate += (yr - c.yawRate) * std::min(1.0f, 10 * dt);
+        const float jolt = dp.y - went * tanf(c.pitch); if (fabsf(jolt) > 0.03f) c.heave = clampf(c.heave - jolt, -0.2f, 0.14f);   // (up a kerb: the body follows on its springs)
+        const float k14 = std::min(1.0f, 14 * dt); c.pitch += (tp - c.pitch) * k14; c.roll += (tr - c.roll) * k14;
+        const float la = clampf((c.vf - c.prevVf) / dt, -45, 30); c.prevVf = c.vf; c.accB += (la - c.accB) * std::min(1.0f, 22 * dt); const float sq = clampf(c.accB * 0.0056f, -0.095f, 0.055f), ln = clampf(c.yawRate * c.vf * 0.0040f, -0.16f, 0.16f);
+        c.squatV += ((sq - c.squat) * 140 - c.squatV * 12) * dt; c.squat = clampf(c.squat + c.squatV * dt, -0.13f, 0.08f); c.leanV += ((ln - c.lean) * 110 - c.leanV * 10) * dt; c.lean = clampf(c.lean + c.leanV * dt, -0.2f, 0.2f);
+        c.heaveV += (-c.heave * 190 - c.heaveV * 13) * dt; c.heave = clampf(c.heave + c.heaveV * dt, -0.2f, 0.14f);
+        const float st = fabsf(c.vf) > 0.8f ? clampf(atanf(c.yawRate * (S.wbF + S.wbR) / c.vf) / 0.42f * 1.3f, -1, 1) : c.steer; c.steer += (st - c.steer) * std::min(1.0f, 9 * dt); c.wheelRot = fmodf(c.wheelRot + c.vf / S.wr * dt, 628.3185f); c.braking = v.rider >= 0 && c.accB < -4;
+        b.last = v.p; b.lastYaw = v.yaw; }
+    float sum = 0; const float kw = fresh ? 1.0f : std::min(1.0f, 18 * dt); for (int w = 0; w < 4; w++) { const float lx = (w & 1 ? 1 : -1) * S.tw, lz = w < 2 ? S.wbF : -S.wbR; c.wy[w] += (clampf(h[w] - (v.p.y + lz * tanf(c.pitch) + lx * tanf(c.roll)), -0.22f, 0.22f) - c.wy[w]) * kw; sum += c.wy[w]; }
+    c.ride += (clampf(sum / 4, -0.15f, 0.15f) - c.ride) * kw;
+    if (v.rider > 0) { bodyPitch = std::max(bodyPitch, fabsf(c.pitch)); bodyRoll = std::max(bodyRoll, fabsf(c.roll)); bodyLean = std::max(bodyLean, fabsf(c.lean)); bodySquat = std::max(bodySquat, fabsf(c.squat)); bodySteer = std::max(bodySteer, fabsf(c.steer)); }
+}
+static void rideAll(float dt) { for (int k = 0; k < (int)br::vehs.size() && k < 64; k++) { const br::Veh& v = br::vehs[k]; if (v.kind != br::V_CAR || v.wrecked || k == br::myVeh || (v.rider < 0 && flatDist(v.p, camPos) > 260)) { body[k].set = false; continue; } ride(k, dt); } }
 static float cliAt = -1, cliBy = 0;   // (tests: --carhurt S:D: S seconds into the match D of damage to the car you are in)
 static void step(float dt) {
     if (cliAt >= 0 && br::matchT >= cliAt && br::myVeh >= 0) { cliAt = -1; hurt(br::myVeh, cliBy, -1); }
@@ -65,5 +89,5 @@ static void hud(float Wd, float Hb) {   // the car you are in: its health
     if (br::myVeh < 0 || br::myVeh >= (int)br::vehs.size() || br::vehs[br::myVeh].kind != br::V_CAR) return; const br::Veh& v = br::vehs[br::myVeh]; const float k = clampf(v.hp / br::Veh::HP, 0, 1), w = 300, x = Wd / 2 - w / 2, y = Hb - 118; const bool fire = v.hp < FIRE; const V3 c = fire ? (fmodf(T, 0.3f) < 0.15f ? V3(1, 0.2f, 0.1f) : V3(1, 0.7f, 0.2f)) : k < 0.5f ? V3(1, 0.7f, 0.2f) : V3(0.7f, 0.8f, 0.95f);
     ui.text(x - 12, y - 4, 1.8f, V3(1, 1, 1), fire ? "ON FIRE  -  GET OUT" : "CAR", 2, 1, 0.12f); ui.rect(x - 2, y - 2, w + 4, 12, V3(0, 0, 0), 0.6f); ui.rect(x, y, w * k, 8, c);
 }
-static void json(FILE* o) { fprintf(o, ",\"brCars\":[%d,%d,%d,%d,%d,%d]", hurts, blown, aboard, bumps, ranOver, jumped); }
+static void json(FILE* o) { fprintf(o, ",\"brCars\":[%d,%d,%d,%d,%d,%d]", hurts, blown, aboard, bumps, ranOver, jumped); fprintf(o, ",\"carBody\":[%.3f,%.3f,%.3f,%.3f,%.3f]", bodyPitch, bodyRoll, bodyLean, bodySquat, bodySteer); }
 }   // namespace brc

@@ -14,7 +14,7 @@
 //
 // Everything that decides how a match goes uses grng and fixed steps, so a --sim run is the same every time.
 #pragma once
-namespace brc { static void step(float dt); static void reset(); static void json(FILE* o); static void hud(float Wd, float Hb); }   // (6.2 brcars.h)
+namespace brc { static void step(float dt); static void reset(); static void json(FILE* o); static void hud(float Wd, float Hb); static void rideAll(float dt); }   // (6.2 brcars.h)
 namespace brw { static void botShoot(Fighter& f, FootIn& in); static void step(float dt); static void reset(); static void json(FILE* o); static bool killing = false; }   // (6.2 brwardens.h)
 static void drawMap(float cx, float cy, float sc, bool cars);   // (hud.h)
 namespace br {
@@ -48,7 +48,7 @@ struct Brain { int plan = 0, mark = -1, planStage = 0, planN = 0, planTw = -1, p
     V3 outPos; float outAt = -99; int outN = 0;   // (6.0 let out of hopping on the spot: where, when, times running)
     V3 skipAt[4]; float skipUntil[4] = { -99, -99, -99, -99 }; int skipN = 0;   // (5.0.5 places it could not get to a crate: none near them for a while)
     int stuckN = 0, skipCrate = -1, progFor = -1; float jumpT = 0, skipT = 0, progT = 0, progBest = 1e9f;
-    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; float carHead = 0, carEvalT = 0, carRevT = 0, carSlowT = 0, carClear = 99, carBest = 1e9f, carProgT = 0; int carRevN = 0; };   // (5.4.1 driving: the heading it has chosen, seconds to the next choice, backing out, seconds held up, metres clear ahead, nearest it has been to the goal and seconds since, times backed out)   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
+    V3 goal; float goalT = -99; int veh = -1; float carStuck = 0, carSpd = 0, noCarT = 0, driveT = 0; float carTurn = 0, carHead = 0, carEvalT = 0, carRevT = 0, carSlowT = 0, carClear = 99, carBest = 1e9f, carProgT = 0; int carRevN = 0; };   // (5.4.1 driving: the heading it has chosen, seconds to the next choice, backing out, seconds held up, metres clear ahead, nearest it has been to the goal and seconds since, times backed out)   // (5.0 goal: where it is heading, set by goTo; veh: a car it is walking to or driving; carSpd: its speed in it)   // (0.67 stuck on the solid world: jump, then give up on that crate a while)
 static Brain brain[NSLOT];
 struct Crate { V3 p; float yaw = 0, openT = -1; int tier = 0; bool supply = false, falling = false; int room = -1; bool high = false, key = false; Tumble tum = {}; };   // (room: 6.2 the building it is in, rooms[])
 // 6.1 (the user: "move the loot boxes there, 1 or 2 per building. have some buildings dark inside for BR so that you need the IR
@@ -630,7 +630,7 @@ static bool stocked(const Fighter& f) { int g = bestGun(f); return g > G_PISTOL 
 // turns, stops at anything solid). Out again near the goal, when someone is shooting at it or in sight close by, when
 // stuck, or at the water's edge. Offline (the host's game online) only; everyone draws the car (BrFoot::veh)
 static bool botWantsCar(const Fighter& f, const Brain& b) { if (leadOf(f.id) >= 0) return false;   /* (6.5 not off without its partner) */ return f.bot && !f.remote && f.alive && f.on && !air(f.id) && T - b.goalT < 0.5f && flatDist(f.pos, b.goal) > 170 && b.noCarT <= 0 && (b.tg < 0 || T - b.seenT > 4); }
-static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; { Brain& b = brain[f.id]; b.carHead = v.yaw; b.carEvalT = 0; b.carRevT = 0; b.carSlowT = 0; b.carClear = 99; b.carBest = 1e9f; b.carProgT = 0; b.carRevN = 0; } botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
+static void botCarIn(Fighter& f, int k) { Veh& v = vehs[k]; v.rider = f.id; f.on = false; brain[f.id].veh = k; brain[f.id].carStuck = 0; brain[f.id].carSpd = 0; brain[f.id].driveT = 0; { Brain& b = brain[f.id]; b.carHead = v.yaw; b.carTurn = 0; b.carEvalT = 0; b.carRevT = 0; b.carSlowT = 0; b.carClear = 99; b.carBest = 1e9f; b.carProgT = 0; b.carRevN = 0; } botDrives++; sfx(v.p, 640, 0.1f, 0.3f, 2); }
 static void botCarOut(Fighter& f) {
     Brain& b = brain[f.id]; int k = b.veh; b.veh = -1; b.noCarT = 12; if (k < 0 || k >= (int)vehs.size()) { f.on = true; return; }
     Veh& v = vehs[k]; if (v.rider == f.id) v.rider = -1; V3 side(cosf(v.yaw), 0, -sinf(v.yaw)); V3 out = v.p + side * 2.3f; if (solidAt(out + V3(0, 1, 0), false)) out = v.p - side * 2.3f;
@@ -679,7 +679,7 @@ static FootIn botCar(Fighter& f, float dt) {   // the step of a bot that is driv
         if (fabsf(err) > 0.5f) top *= clampf(1.25f - fabsf(err) * 0.7f, 0.35f, 1.0f); }   // (and for a sharp turn)
     b.carSpd += clampf(top - b.carSpd, (b.carSpd > top ? -14.0f : -6.0f) * dt, (top > b.carSpd && b.carSpd >= 0 ? 6.5f : 9.0f) * dt);
     const float rate = std::min(1.35f, 0.12f * fabsf(b.carSpd) + 0.05f);   // (a car turns as it rolls: not on the spot)
-    v.yaw = wrapPi(v.yaw + steer * rate * (b.carSpd >= 0 ? 1.0f : -1.0f) * dt);
+    b.carTurn += (steer * rate * (b.carSpd >= 0 ? 1.0f : -1.0f) - b.carTurn) * std::min(1.0f, 7 * dt); v.yaw = wrapPi(v.yaw + b.carTurn * dt);   // (7.0 the wheel turned, not snapped over)
     const V3 fw2(sinf(v.yaw), 0, cosf(v.yaw)), np = v.p + fw2 * (b.carSpd * dt);
     if (W.HW(np.x, np.z) < 0.4f || !overMap(np)) { b.carSpd = 0; b.carStuck += dt * 2; }   // (the water's edge: no further)
     else { V3 q = np, vel = fw2 * b.carSpd; float imp = 0; if (W.collide(q, vel, 1.5f, imp)) { b.carSpd *= 0.3f; b.carStuck += dt; carHits++; } else b.carStuck = std::max(0.0f, b.carStuck - dt * 0.5f); v.p = V3(q.x, W.ground(q.x, q.z, v.p.y + 1.5f), q.z); }
@@ -1081,7 +1081,7 @@ static void step(float dt) {
     for (int i = 0; i < players; i++) { Fighter& f = fighters[i]; const Brain& b = brain[i];   // 5.0.5 a bot at the wheel drives: the foot loop (showdown.h) passes over anyone not on foot, so its car never moved and it never got out
         if (f.bot && !f.remote && !f.on && b.veh >= 0 && b.veh < (int)vehs.size() && vehs[b.veh].rider == i && vehs[b.veh].kind == V_CAR) { const int k = b.veh; const V3 p0 = vehs[k].p; botCar(f, dt); botDriven += flatDist(p0, vehs[k].p); } }
     if (stage == S_PLANE) { bool any = false; for (int i = 0; i < players; i++) if (air_[i].ph == P_PLANE) any = true; if (!any) stage = S_FIGHT; }
-    planStep(); brw::step(dt); stepVehicles(); brc::step(dt); gnt::step(dt); if (!getenv("FCF_WATCHPLAN")) gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
+    planStep(); brw::step(dt); stepVehicles(); brc::step(dt); brc::rideAll(dt); gnt::step(dt); if (!getenv("FCF_WATCHPLAN")) gnt::spectate();   // (5.0 the gauntlet; out, watch its duel)
     // crates: walk into one and it bursts open; a supply drop comes down first
     for (Crate& c : crates) {
         if (c.falling) { float g = W.ground(c.p.x, c.p.z, c.p.y); c.p.y -= 11 * dt; if (c.p.y <= g) { c.p.y = g; c.falling = false; hear(ws::CRASH, c.p, 0.6f, 0.9f); } continue; }

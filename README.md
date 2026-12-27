@@ -102,6 +102,8 @@ in the options.
 - **Watching after you're out?** It says what they are up to: SNIPING BAZZA.
 - **They press home an advantage:** hurt, or caught reloading, and they come in on you. They run from a building that is about to fall.
 - **Suppressors sit on the barrel** on every gun. The sniper rifle's had come right off it, and the rifle itself was held pointing upwards.
+- **Bots' cars ride on their suspension.** They tilt with the hill, squat, dive, lean into bends and steer their front wheels, where they
+  slid about dead level. Parked cars sit on the slope they were left on.
 - **Fixed:** a bot up a tower that fancied a car walked into the wall until the fog got it.
 - **Online:** 7.0 plays with 6.5 to 6.9.9.
 

@@ -4839,6 +4839,14 @@ def bots_arm_up_then_carry_out_a_battle_plan():
 
 
 @test
+def the_bots_cars_ride_on_springs():
+    """7.0 (the user: "the car suspension and angle appear stiff when bots are driving"): a battle royale car lies to the
+    ground, leans in a bend, dives on its brakes and steers its front wheels (they were drawn dead level)."""
+    b = sim("--br", "--brtrack", 0, seconds=240)["carBody"]   # (the most, with a bot in it: pitch, roll, lean, squat, steer)
+    check(0.1 < b[0] < 1.2 and 0.1 < b[1] < 1.2, "it lies to the slope", b); check(0.04 < b[2] <= 0.2 and 0.02 < b[3] <= 0.13 and b[4] > 0.2, "leans, dives and steers", b)
+
+
+@test
 def a_suppressor_sits_on_the_barrel():
     """7.0 (the user: "the supressor isnt attached properly on some guns"): it was placed by the height of the sight, so it
     floated over the AK's barrel and clean off the sniper rifle's, whose model also pointed 10.7 degrees up."""
