@@ -369,7 +369,8 @@ static void drawHUD() {
         static const char* sn[4] = { "TOP SPEED", "ACCEL", "GRIP", "OFF-ROAD" };
         for (int i = 0; i < 4; i++) { ui.text(84, 542 + i * 30, 2.5f, white, sn[i]); for (int k = 0; k < 10; k++) ui.rect(250 + k * 26, 541 + i * 30, 22, 17, k < S.stat[i] ? org : V3(0.25f, 0.25f, 0.3f), k < S.stat[i] ? 1 : 0.6f); }
         ui.text(Wd / 2, 620, 3, white, "<  >  CAR", 1); snprintf(b, sizeof b, "UP / DOWN  PAINT: %s", PAINT_NAMES[selPaint]); ui.text(Wd / 2, 652, 3, PAINTS[selPaint] * 0.7f + V3(0.3f, 0.3f, 0.3f), b, 1);
-        if (!touchOn) ui.text(Wd - 60, 660, 3, white, P("ENTER: OK", "{A} OK   {B} BACK"), 2);
+        if (!touchOn) ui.text(Wd - 60, 660, 3, white, camp::picking ? P("ENTER: RACE   ESC: BACK", "{A} RACE   {B} BACK") : P("ENTER: OK", "{A} OK   {B} BACK"), 2);
+        if (camp::picking) { snprintf(b, sizeof b, "%s  -  %s", camp::DS[camp::pickD].name, camp::evName(camp::pickD, camp::pickE)); ui.text(Wd / 2, 100, 2.6f, white, b, 1); }
 #ifdef FCF_EDITOR
     } else if (state == EDIT) {
         ed::draw(Wd);

@@ -574,11 +574,11 @@ def handling_brakes_are_progressive():
 
 @test
 def handling_power_slide_in_low_gear():
-    """Rear-drive: flooring it at part lock in second gear breaks the rear loose but keeps accelerating."""
-    d = flat(0, 16, "0:0.6,1,0,0")
-    check(d["maxSlipR"] > 2, "stallion spins up its rear tyres", d["maxSlipR"])
-    between(d["maxBeta"], 0.3, 1.1, "stallion power-slide angle (rad)")
-    check(d["vf"] > 20, "stallion keeps driving forward out of the slide", d["vf"])
+    """Rear-drive: flooring it at part lock in second gear breaks a loose car's rear, and the Stallion drives out (7.0.1, the
+    user: "the new stallion car handling is terrible": it went 54 degrees sideways and stayed at 14 m/s)."""
+    r = flat(3, 16, "0:0.6,1,0,0"); check(r["maxSlipR"] > 2 and r["maxBeta"] > 0.3, "ripdog spins up its rear tyres", (r["maxSlipR"], r["maxBeta"]))
+    d = flat(0, 16, "0:0.6,1,0,0", seconds=3); check(d["maxBeta"] < 0.3 and d["vf"] > 36, "the stallion hooks up and goes", (d["maxBeta"], d["vf"]))
+    f = flat(0, 14, "0:1,1,0,0", seconds=3); check(f["maxBeta"] < 0.4 and f["vf"] > 30, "on full lock too", (f["maxBeta"], f["vf"]))
     b = flat(2, 16, "0:0.6,1,0,0")
     check(b["maxSlipR"] < 1.2, "four-wheel-drive bruiser does not", b["maxSlipR"])
 
@@ -4823,6 +4823,22 @@ def bots_use_the_stairs_and_the_right_gun():
         check(d["rooms"][5] <= 384, "no more crates than can be numbered online", d["rooms"])
     check(climbs > 150 and loot >= 9, "up and down the stairs, and crates opened up there", (climbs, loot)); check(fog <= 18, "few left to the fog (you among them: nobody is playing)", fog)
     src = open(os.path.join(ROOT, "src", "game", "br.h")).read(); check("static int gunFor(const Fighter& f, float d)" in src and "gunFor(f, see ? td : 28)" in src, "the gun goes by the distance")
+
+
+@test
+def bots_find_their_way_and_go_through_windows():
+    """7.0.1 (the user: "they still get confused and jiggle around on the spot", "they need to know how to smash windows ang get
+    into places"): brway.h finds a way over what is really there; glass across it is broken, a sill climbed; no search takes long."""
+    d = json.loads(subprocess.run([BIN, "--sim", "--nosave", "--br", "--brtrack", "0", "--seed", "1", "--seconds", "300"], capture_output=True, text=True, timeout=300, cwd=ROOT).stdout.strip().splitlines()[-1]); w = d["ways"]
+    check(w[0] > 3000 and w[1] < w[0] * 0.08, "ways found, few with none", w); check(w[4] >= 30 and w[5] >= 20, "windows gone through, sills climbed", w); check(d["cratesOpened"] >= 90, "and what was inside got at", d["cratesOpened"])
+    b = open(os.path.join(ROOT, "src", "game", "br.h")).read(); check("if (WAYS && well && j == K && fabsf(y - j * F) < 0.4f) well = false;" in b, "not turned back at the foot of the stairs")
+
+
+@test
+def a_campaign_race_asks_which_car():
+    """7.0.1 (the user: "cant select cars on races"): a race picked on the map goes to the car screen first, then starts."""
+    c = open(os.path.join(ROOT, "src", "game", "campaign.h")).read(); i = open(os.path.join(ROOT, "src", "game", "input.h")).read()
+    check("if (water(sel)) start(sel, row); else pickCar(sel, row);" in c and "camp::start(camp::pickD, camp::pickE);" in i, "the map, the car, the race")
 
 
 @test

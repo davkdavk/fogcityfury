@@ -105,8 +105,11 @@ static void open(bool fromTitle = false) {   // the map: from the title, or back
     state = CAMPMAP; setupCars(false); show(sel);
 }
 static void leave() { save(); on = false; curD = curE = -1; state = TITLE; setupCars(false); }   // (5.0 kept as you leave the map)
-static void freePlay() { on = false; curD = curE = -1; selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); }
+static bool picking = false; static int pickD = 0, pickE = 0;
+static void freePlay() { picking = false; on = false; curD = curE = -1; selMode = 0; exploreMode = false; state = CARSEL; setupCars(false); }
 
+// 7.0.1 (the user: "cant select cars on races"): a race picked on the map asks which car first (it went straight off in whatever the garage had)
+static void pickCar(int d, int e) { picking = true; pickD = d; pickE = e; state = CARSEL; setupCars(false); }
 static void start(int d, int e) {   // an event: its track, its mode, three laps
     int t = trackOf(d); if (t < 0 || !evOpen(d, e)) return;
     on = true; curD = d; curE = e; recorded = false; goalT = -1;
@@ -197,7 +200,7 @@ static void key(SDL_Keycode k) {
         if (row == nEvents(sel) + 2) { if (!newArmed) { newArmed = true; msg = "ENTER AGAIN TO WIPE YOUR PROGRESS AND THE CITY'S MEMORY"; msgT = T; tone(300, 0.2f, 0.4f, 2); } else { tone(520, 0.12f, 0.4f, 2); newGame(); } return; }
         if (row == nEvents(sel) + 1) { tone(520, 0.12f, 0.4f, 2); freePlay(); }
         else if (trackOf(sel) < 0) { msg = "THIS DISTRICT'S TRACK IS MISSING"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
-        else if (evOpen(sel, row)) { tone(520, 0.12f, 0.4f, 2); tone(1040, 0.2f, 0.4f, 2, 0, 0.08f); start(sel, row); }
+        else if (evOpen(sel, row)) { tone(520, 0.12f, 0.4f, 2); tone(1040, 0.2f, 0.4f, 2, 0, 0.08f); if (water(sel)) start(sel, row); else pickCar(sel, row); }
         else { msg = "FINISH THE EVENT ABOVE FIRST"; msgT = T; tone(200, 0.3f, 0.4f, 2); }
     }
     else if (k == SDLK_ESCAPE) { blip(); leave(); }
