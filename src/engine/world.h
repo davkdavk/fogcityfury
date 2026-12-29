@@ -407,8 +407,8 @@ struct World {
                 for (const CTri& q : D.tris) one(q, D.off); }); }
         return hit;
     }
-    enum { MK_CONCRETE, MK_BRICK, MK_GLASS, MK_STONE, MK_TIMBER, MK_IRON, MK_EARTH, MK_N };   // 7.1 what a building is made of: how it comes down (collapse.h MADE)
-    struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; int made = 0, front = -1, ct = 0; float px = 0, pz = 0, phx = 0, phz = 0, ht = 0, uOff = 0; V3 pcol; };   // (made: MK_. front to pcol, 7.1: what it was built from, cityBuilding's own numbers, to build it once more as it falls)
+    enum { MK_CONCRETE, MK_BRICK, MK_GLASS, MK_STONE, MK_TIMBER, MK_IRON, MK_EARTH, MK_N };   // 7.0.3 what a building is made of: how it comes down (collapse.h MADE)
+    struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; int made = 0, front = -1, ct = 0; float px = 0, pz = 0, phx = 0, phz = 0, ht = 0, uOff = 0; V3 pcol; };   // (made: MK_. front to pcol, 7.0.3: what it was built from, cityBuilding's own numbers, to build it once more as it falls)
     // (3.6.10.71 ang: turned with its building, MB::box's sense)   // a town building, for bringing it down (collapse.h): its lot, ground, roof, colour
     std::vector<Lot> lots;
     std::vector<Ladder> ladders; int skyWalks = 0; float skyWalk0[3] = {};   // (3.9.4 ladders up buildings, boardwalks between their roofs)
@@ -2841,7 +2841,7 @@ struct World {
         cityBuilding0(x, z, hx, hz, ht, col, ct, uOff, bo, front, ang);
         if (ang != 0) turnOut(bo, x, z, ang);
     }
-    // 7.1 what it is made of, as it looks (the wall shader's own rule for a plain block: a warm colour is brick or cut stone)
+    // 7.0.3 what it is made of, as it looks (the wall shader's own rule for a plain block: a warm colour is brick or cut stone)
     int madeOf(const BOut& bo, const Lot& l) const {
         if (desert() || bo.style == ST_ADOBE) return MK_EARTH; if (bo.style == ST_VICTORIAN) return MK_TIMBER; if (bo.style == ST_DECO) return MK_STONE; if (bo.style == ST_DOCKS) return MK_IRON;
         if (bo.style == ST_COLD) return bo.roofJunk.empty() ? MK_IRON : MK_TIMBER;   // (a hut of sheet; a log cabin, with its pitched roof)

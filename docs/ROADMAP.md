@@ -157,7 +157,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 7.0 | Battle royale bots with battle plans; suppressors seated | brplan.h, br.h, kit.h, foot.h | done |
 | 7.0.1 | Bots find their way, and through windows; a car before each race; the Stallion | brway.h, br.h, campaign.h, carspec.h | done |
 | 7.0.2 | Battle royale guns at 60% of their damage | foot.h, brwardens.h | done |
-| 7.1 | Every building collapses as its own type: concrete, brick, glass, stone, timber, iron, earth | world.h, collapse.h, crumble.h, rigid.cpp | done |
+| 7.0.3 | Every building collapses as its own type: concrete, brick, glass, stone, timber, iron, earth | world.h, collapse.h, crumble.h, rigid.cpp | done |
 | next | Grenades and skill levels for battle royale bots; crowd steering | br.h | planned |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |

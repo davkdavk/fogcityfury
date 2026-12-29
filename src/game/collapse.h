@@ -18,7 +18,7 @@ static const int MAXFALL = 255;   // 6.9.7 (the user: "It's a bit silly not bein
 static const int CUES = 4;   // (what a track's events and its Wardens bring down by themselves is still four a race)
 static const float SINK = 3.4f, DUST = 4.5f;   // seconds to sink; seconds the dust keeps coming
 struct Fall { int lot = -1; float t0 = 0; float lastDust = 0; };
-// 7.1 (the user: "all buildings need to collapse as their own building type") what each is made of (world.h MK_) says how it goes: what is seen inside a
+// 7.0.3 (the user: "all buildings need to collapse as their own building type") what each is made of (world.h MK_) says how it goes: what is seen inside a
 // broken edge and how thick; pieces to the usual number, and how long to how high (over 1: boards; under: tall sheets); how far it leans; how
 // high up it breaks away; the share that comes off early, and when; how hard it is thrown out; what the air does to it; the loose bits (0 lumps,
 // 1 bricks, 2 slivers of glass, 3 splinters, 4 sheets, 5 clods), how big, from how high up (0: its foot, 1: all the way); its dust, and how much; its two noises

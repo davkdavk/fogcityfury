@@ -10,7 +10,7 @@ namespace rigid {
 // 6.9.4 a whole fall worked out ahead of itself, on a thread of its own, in a world of its own; the game plays it back. Each piece hangs in the body
 // of the building, which sinks and leans as one, until its foot comes to the crush line, or its own time: then it is loose
 struct Chunk { std::vector<float> hull; float c[3], q[4], push[3], crush, loose; };   // (hull: points from its middle c; push: m/s as it goes; crush: how high over the ground it breaks away; loose: at that second in any case)
-struct Fall { std::vector<float> ground, bed; int bedN = 0; float bedX = 0, bedZ = 0, bedStep = 1;   // (7.1 bed: the height of the earth itself, bedN x bedN from bedX, bedZ: nothing sinks into it, whatever lies on it)
+struct Fall { std::vector<float> ground, bed; int bedN = 0; float bedX = 0, bedZ = 0, bedStep = 1;   // (7.0.3 bed: the height of the earth itself, bedN x bedN from bedX, bedZ: nothing sinks into it, whatever lies on it)
     std::vector<Chunk> chunks; float pivot[3] = {}, lean[3] = {}, tilt = 0, air = 0.05f, height = 20, floor = 0; int frames = 0;   // (in: triangles; the axis it leans about, how far by the time it is down)
     std::vector<float> at; std::atomic<int> done{0}; std::atomic<bool> stop{false}; };   // (out: frames x chunks x 7, place and quaternion, 60 a second; done: how many are ready)
 struct Pose { float p[3], q[4]; bool asleep; };

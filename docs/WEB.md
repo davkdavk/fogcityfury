@@ -1,7 +1,7 @@
 # Fog City Fury in a web page (3.0)
 
 The browser build is the same game, the same C++, compiled to WebAssembly with Emscripten. It draws with WebGL2
-(the OpenGL ES 3.0 path Android uses). Nothing is downloaded but the game itself (about 4 MB): tracks, sound and
+(the OpenGL ES 3.0 path Android uses). Nothing is downloaded but the game itself (about 32 MB, 14 MB compressed): tracks, sound and
 music are made in the game, as on every other platform.
 
 3.0 comes in four steps: **single player in the browser** (2.9.9), **the lobbies in the browser** (2.9.9.2, below),
@@ -22,8 +22,8 @@ Check it locally with any web server (a page can't load WebAssembly from a file:
 ## Put it on the site (Apache)
 
 Copy `web/index.html`, `web/fcf.js` and `web/fcf.wasm` to a folder on the site, for example `/var/www/html/fcf/play/`
-for `https://thadav.com/fcf/play/`. Apache must serve `.wasm` as WebAssembly, and compressing it cuts the 4 MB
-download to about 1.5 MB. In the site's config, or a `.htaccess` in that folder:
+for `https://thadav.com/fcf/play/`. Apache must serve `.wasm` as WebAssembly, and compressing it cuts the 32 MB
+download to about 14 MB. In the site's config, or a `.htaccess` in that folder:
 
     AddType application/wasm .wasm
     <IfModule mod_deflate.c>
@@ -68,6 +68,8 @@ game elsewhere with `Module.fcfLobbyUrl = 'wss://{host}/path/{port}'` in its ind
 - **The window** is the browser window; the game follows its size. Phones: hold them landscape.
 - **Esc on the title** does nothing (there is nothing to quit to); close the tab instead.
 - **Online** goes over WebSockets through the site (above); the online screen waits up to 4 s for a lobby's answer.
+- **Falling buildings** sink in dust into a mound of rubble. The break-up into pieces needs Jolt and a second thread, which the browser
+  build has not got (nor cases, chips and dirt on the ground).
 - **WebGL** refuses to draw from a texture while drawing into it (desktop OpenGL lets it through); the web build's GL
   layer unbinds such a texture for that pass (`gfx_gl.h`).
 
@@ -81,5 +83,5 @@ so its hash no longer matches. Use SDL from its git tag instead, as a local port
     git clone --depth 1 --branch release-2.0.20 https://github.com/libsdl-org/SDL.git /tmp/SDL
     EMCC_LOCAL_PORTS="sdl2=/tmp/SDL" make web
 
-(With a system Emscripten whose cache is frozen, also point `EM_CONFIG` at a copy of its config with
+(7.0.3 was built like this, with Ubuntu's own `emscripten` 3.1.6.) (With a system Emscripten whose cache is frozen, also point `EM_CONFIG` at a copy of its config with
 `FROZEN_CACHE = False` and a writable `CACHE`.) Build from a copy without `src/private/` (AGENTS.md rule 9).

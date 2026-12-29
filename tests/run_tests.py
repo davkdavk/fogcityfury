@@ -3983,7 +3983,7 @@ def buildings_come_down_in_pieces_and_to_your_rockets():
 
 @test
 def every_building_falls_as_what_it_is():
-    """7.1 (the user: "all buildings need to collapse as their own building type"): a building without rooms is made once more from its own numbers
+    """7.0.3 (the user: "all buildings need to collapse as their own building type"): a building without rooms is made once more from its own numbers
     and broken, never a plain block in its place; and each comes down as what it is made of: boards, sheets, blocks, bricks, glass."""
     for tr, kinds in ((0, (0, 1, 2, 3, 4)), (1, (5,)), (3, (3,))):
         for k in kinds:
