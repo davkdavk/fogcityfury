@@ -889,7 +889,7 @@ static void render(int fbw, int fbh) {
     gfx::keepAlpha(false);   // (5.8.1 the scene drawn: blending as ever again)
     // ---- post: bloom, radial speed blur, chromatic aberration, vignette, tonemap ----
     gfx::gpuMark("post");
-    gfx::depthTest(false); pPost.use(); pPost.i1("uTex", 4); pPost.i1("uBloom", 5);
+    gfx::depthTest(false); pPost.use(); pPost.i1("uTex", 4); pPost.i1("uBloom", 5); pPost.i1("uWide", 10); pPost.i1("uDep", 13);   // (7.0.3 all of them from the first draw: a browser refuses one that points at the shadow map)
     int bw = std::max(1, rw / 4), bh = std::max(1, rh / 4);
     gfx::use(blFBO[0], bw, bh); gfx::bind(4, resTex); pPost.i1("uMode", 0); pPost.f2("uDir", 1.0f / rw, 1.0f / rh); gfx::drawFull();
     for (int it = 0; it < 2; it++) {

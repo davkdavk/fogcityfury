@@ -58,6 +58,7 @@ section { padding: clamp(60px, 9vw, 130px) var(--edge); }
 .night { background: var(--asphalt); color: #e6eaeb; padding: 0 0 clamp(60px, 8vw, 110px); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(36px, 5vw, 72px) 0; align-items: center; }
 .wide { grid-column: 1 / 9; width: 100%; height: 100%; min-height: 460px; object-fit: cover; } .words { grid-column: 9 / -1; padding: 40px var(--edge) 40px clamp(24px, 3.4vw, 56px); } .words h2 { font-size: clamp(2.2rem, 3.9vw, 3.7rem); margin-bottom: .45em; }
 .half { margin: 0; align-self: start; } .half img { width: 100%; } .half figcaption { padding-top: 16px; max-width: 56ch; } .half h3 { color: #fff; margin-bottom: 4px; }
+.fell { grid-column: 1 / -1; margin: 0; padding-inline: var(--edge); display: grid; grid-template-columns: 7fr 5fr; gap: clamp(24px, 3.4vw, 56px); align-items: center; } .fell img { width: 100%; height: auto; } .fell figcaption { max-width: 48ch; } .fell h3 { color: #fff; margin-bottom: 4px; }
 .half:nth-of-type(1) { grid-column: 1 / 7; padding-left: var(--edge); padding-right: 1.5vw; } .half:nth-of-type(2) { grid-column: 7 / -1; padding-right: var(--edge); padding-left: 1.5vw; }
 
 #make > h2 { max-width: 16ch; margin-bottom: 48px; }
@@ -78,6 +79,6 @@ footer { background: var(--asphalt); color: #e6eaeb; padding: 44px var(--edge) 4
   .get { padding: 17px 14px 15px; border-radius: 11px; } .get b { font-size: 1.5rem; margin-bottom: 4px; } .get span { font-size: 1rem; } .get .lane { width: 26px; } .get.yours em { margin: 9px -6px -7px; padding-inline: 2px; font-size: 1.05rem; }
   .plate { text-align: left; } .lead, .also, .tools, .engine { grid-template-columns: minmax(0, 1fr); } .district img { aspect-ratio: 16 / 9; }
   .route { display: flex; overflow-x: auto; scroll-snap-type: x proximity; margin-right: calc(-1 * var(--edge)); } .route li { flex: 0 0 122px; scroll-snap-align: start; }
-  .wide, .words, .half:nth-of-type(n) { grid-column: 1 / -1; padding-inline: var(--edge); } .wide { padding: 0; min-height: 0; } .words { padding-block: 0; } footer a { display: inline-block; margin: 6px 16px 0 0; }
+  .wide, .words, .half:nth-of-type(n) { grid-column: 1 / -1; padding-inline: var(--edge); } .wide { padding: 0; min-height: 0; } .words { padding-block: 0; } .fell { grid-template-columns: minmax(0, 1fr); gap: 16px; } footer a { display: inline-block; margin: 6px 16px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .fog { animation: none; } * { transition: none !important; } }
