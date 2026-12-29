@@ -436,7 +436,8 @@ static void glass(V3 p, const M4* VP) { if (getenv("FCF_NOGLASS")) return; gfx::
 static void crumble::towerParts(int lot, std::shared_ptr<const MB>& solid, std::shared_ptr<const MB>& glass) {
     const World::Lot& l = W.lots[lot]; for (int k = 0; k < (int)W.twrs.size(); k++) { const World::Tower& t = W.twrs[k]; const V3 c = t.O - t.n * (t.D * 0.5f); if (fabsf(c.x - l.x) > 0.5f || fabsf(c.z - l.z) > 0.5f) continue; const int s = k < (int)tws::slot.size() ? tws::slot[k] : -1;
         if (getenv("FCF_TIMES")) fprintf(stderr, "TIME parts tower %d slot %d src %d gen %d/%d\n", k, s, s >= 0 && tws::near_[s].src, tws::gen, W.gen); if (s >= 0 && tws::near_[s].src) { solid = tws::near_[s].src; auto g = std::make_shared<MB>(tws::near_[s].glassMb); panes::dress(k, *g); glass = g; return; }
-        World::BOut o; W.towerMake(t, o, g_noGL ? World::TW_NEAR : World::TW_FAR, k); World::towerOutside(t, o); auto m = std::make_shared<MB>(); tws::put(*m, o.mb); tws::put(*m, o.shop); tws::put(*m, o.fac); solid = m; if (!o.glass.idx.empty()) glass = std::make_shared<MB>(o.glass); return; } }
+        World::BOut o; W.towerMake(t, o, g_noGL ? World::TW_NEAR : World::TW_FAR, k); World::towerOutside(t, o); auto m = std::make_shared<MB>(); tws::put(*m, o.mb); tws::put(*m, o.shop); tws::put(*m, o.fac); solid = m; if (!o.glass.idx.empty()) glass = std::make_shared<MB>(o.glass); return; }
+    if (l.phx > 0) { World::BOut o; W.buildAgain(l, o); auto m = std::make_shared<MB>(); for (const MB* q : { &o.mb, &o.small, &o.shop, &o.fac }) tws::put(*m, *q); if (m->idx.size() > 30) solid = m; if (!o.glass.idx.empty()) glass = std::make_shared<MB>(o.glass); } }   // 7.1 one without rooms: made once more, exactly as it stood (a plain windowed block had been put in its place)
 // 6.2 tests (FCF_GLASSTEST=N, no picture): tower N streamed in, dropped (you 900 m off, for it) from 4 to 5 s, and in again
 static int glassTest[7] = {};
 static void stepGlassTest() {

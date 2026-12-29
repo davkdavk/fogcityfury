@@ -18,6 +18,21 @@ static const int MAXFALL = 255;   // 6.9.7 (the user: "It's a bit silly not bein
 static const int CUES = 4;   // (what a track's events and its Wardens bring down by themselves is still four a race)
 static const float SINK = 3.4f, DUST = 4.5f;   // seconds to sink; seconds the dust keeps coming
 struct Fall { int lot = -1; float t0 = 0; float lastDust = 0; };
+// 7.1 (the user: "all buildings need to collapse as their own building type") what each is made of (world.h MK_) says how it goes: what is seen inside a
+// broken edge and how thick; pieces to the usual number, and how long to how high (over 1: boards; under: tall sheets); how far it leans; how
+// high up it breaks away; the share that comes off early, and when; how hard it is thrown out; what the air does to it; the loose bits (0 lumps,
+// 1 bricks, 2 slivers of glass, 3 splinters, 4 sheets, 5 clods), how big, from how high up (0: its foot, 1: all the way); its dust, and how much; its two noises
+struct Made { const char* name; V3 core; float edge, pieces, across, lean0, lean1, crush0, crush1, early, e0, e1, push, air; int bit; float size, from; V3 dust; float dusty; int s0, s1; };
+static const Made MADE[World::MK_N] = {
+    { "concrete", V3(0.42f, 0.40f, 0.37f), 0.13f, 1.00f, 1.0f, 0.06f, 0.17f, 0.4f, 3.6f, 0.16f, 0.15f, 2.2f, 1.0f, 0.05f, 0, 1.0f, 0.0f, V3(0.56f, 0.52f, 0.47f), 1.0f, ws::ROCK, ws::THUMP },
+    { "brick",    V3(0.46f, 0.21f, 0.14f), 0.11f, 1.35f, 1.3f, 0.03f, 0.10f, 0.5f, 6.5f, 0.38f, 0.10f, 1.9f, 1.5f, 0.05f, 1, 0.55f, 0.6f, V3(0.58f, 0.49f, 0.42f), 1.0f, ws::ROCK, ws::HIT_HARD },
+    { "glass",    V3(0.30f, 0.33f, 0.36f), 0.05f, 1.10f, 0.45f, 0.02f, 0.08f, 0.3f, 2.4f, 0.55f, 0.05f, 1.6f, 1.7f, 0.15f, 2, 1.0f, 1.0f, V3(0.62f, 0.66f, 0.70f), 0.5f, ws::HIT_GLASS, ws::CRASH },
+    { "stone",    V3(0.60f, 0.54f, 0.44f), 0.24f, 0.55f, 1.0f, 0.20f, 0.36f, 0.5f, 2.6f, 0.10f, 0.30f, 1.6f, 0.7f, 0.02f, 0, 1.5f, 0.3f, V3(0.64f, 0.59f, 0.50f), 0.9f, ws::THUMP, ws::ROCK },
+    { "timber",   V3(0.60f, 0.43f, 0.25f), 0.04f, 1.20f, 3.2f, 0.30f, 0.55f, 0.3f, 2.2f, 0.26f, 0.20f, 1.5f, 1.2f, 0.25f, 3, 1.0f, 0.8f, V3(0.55f, 0.47f, 0.36f), 0.35f, ws::HIT_WOOD, ws::CRASH },
+    { "iron",     V3(0.36f, 0.27f, 0.21f), 0.02f, 0.50f, 0.35f, 0.05f, 0.22f, 0.2f, 1.6f, 0.45f, 0.10f, 1.3f, 1.1f, 0.40f, 4, 1.0f, 0.9f, V3(0.45f, 0.40f, 0.36f), 0.3f, ws::HIT_METAL, ws::CRASH },
+    { "earth",    V3(0.58f, 0.43f, 0.29f), 0.28f, 1.40f, 0.9f, 0.00f, 0.05f, 0.8f, 7.0f, 0.22f, 0.05f, 1.2f, 0.4f, 0.03f, 5, 1.2f, 0.4f, V3(0.70f, 0.55f, 0.38f), 1.5f, ws::HIT_DIRT, ws::THUMP } };
+static const Made& madeOf(const World::Lot& l) { return MADE[std::max(0, std::min((int)World::MK_N - 1, l.made))]; }
+static V3 coreOf(const World::Lot& l) { return l.made == World::MK_BRICK ? l.col * 0.65f + MADE[World::MK_BRICK].core * 0.35f : l.made == World::MK_STONE ? l.col * 0.55f + MADE[World::MK_STONE].core * 0.45f : l.made == World::MK_EARTH ? l.col * 0.5f + MADE[World::MK_EARTH].core * 0.5f : madeOf(l).core; }
 static Fall f[MAXFALL]; static int n = 0;
 static Mesh block[MAXFALL], rubble[MAXFALL];
 static std::vector<std::pair<int, int>> keepHull; static int hits[2048]; static int rocketsIn = 0;   // (6.9 which boxes had rooms; rockets each building has taken)
@@ -62,7 +77,7 @@ static bool collapse(V3 at, bool rockets) {
     MB r; if (!g_noGL || getenv("FCF_DEBRIS")) {
         MB m; m.box(l.x, l.z, l.hx, l.hz, l.ang, l.gy - 2, l.top, l.col, 2, l.col * 0.8f, 3); block[n].upload(m);   // (wall material: its windows)
         unsigned s = (unsigned)li * 2654435761u; auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0f; };
-        V3 con(0.42f, 0.40f, 0.37f);
+        const V3 con = coreOf(l);
         for (int k = 0; k < 16; k++) {   // a heap: slabs and blocks, highest in the middle
             float u = rnd() * 2 - 1, v = rnd() * 2 - 1; V3 at = fromLot(l, u * l.hx * 0.85f, v * l.hz * 0.85f); float cx = at.x, cz = at.z, mid = 1 - 0.6f * std::max(fabsf(u), fabsf(v));
             float sx = 1.2f + rnd() * 3.2f, sz = 1.2f + rnd() * 3.2f, top = l.gy + rh * mid * (0.5f + 0.6f * rnd());
@@ -102,14 +117,14 @@ static void step(float dt) {
     (void)dt;
     for (int k = 0; k < n; k++) {
         Fall& c = f[k]; const World::Lot& l = W.lots[c.lot]; float t = now - c.t0; if (t > DUST || g_noGL) continue;
-        const float every = 0.10f, big = 1.55f; const int m = (int)(4 * optMist * 0.01f + 1.5f);   // (6.9.4 a third as many, bigger: there had been 900 on screen at once)
+        const float every = 0.10f, big = 1.55f; const Made& M = madeOf(l); const int m = std::max(1, (int)((4 * optMist * 0.01f + 1) * M.dusty + 0.5f));   // (6.9.4 a third as many, bigger: there had been 900 on screen at once)
         if (t - c.lastDust < every) continue; c.lastDust = t;
         float h = (l.top - l.gy) * (1 - sunk(t));   // dust boils up round the base and out of the top as it goes down
         for (int i = 0; i < m && parts.size() < 5200; i++) {
             float a = (t * 37 + i) * 2.39996f; V3 o(cosf(a), 0, sinf(a)); const bool high = i % 4 == 0; float e = high ? h : 0.8f + (i % 3) * 0.7f;
             // (6.9.4 most of it rolls out along the ground from the foot, as it does; the rest hangs about the top as that comes down)
             spawn(V3(l.x + o.x * (l.hx + 1), l.gy + e, l.z + o.z * (l.hz + 1)), high ? o * (1.5f + (i % 3)) + V3(0, 1.2f, 0) : o * (6.0f + (i % 5) * 1.3f) + V3(0, 0.5f, 0), 4.0f + (i % 4) * 0.7f, (1.9f + (i % 3) * 0.7f) * big, 2.6f,
-                  V3(0.56f, 0.52f, 0.47f) * (0.88f + 0.05f * (i % 4)), high ? 0.40f : 0.62f, 0, 0.18f);
+                  M.dust * (0.88f + 0.05f * (i % 4)), (high ? 0.40f : 0.62f) * std::min(1.0f, 0.55f + 0.45f * M.dusty), 0, 0.18f);
         }
     }
 }

@@ -3982,6 +3982,21 @@ def buildings_come_down_in_pieces_and_to_your_rockets():
 
 
 @test
+def every_building_falls_as_what_it_is():
+    """7.1 (the user: "all buildings need to collapse as their own building type"): a building without rooms is made once more from its own numbers
+    and broken, never a plain block in its place; and each comes down as what it is made of: boards, sheets, blocks, bricks, glass."""
+    for tr, kinds in ((0, (0, 1, 2, 3, 4)), (1, (5,)), (3, (3,))):
+        for k in kinds:
+            for bare in ("0", "1") if tr != 1 else ("1",):
+                e = {"FCF_FALL": "1", "FCF_DEBRIS": "1", "FCF_FALLKIND": str(k), "FCF_FALLBARE": bare}
+                d = _roam(tr, seconds=9, env=e)[0]
+                if d["fallen"] == 0 and bare == "1": continue   # (none of that made without rooms there)
+                check(d["fallen"] == 1 and d["fellReal"] == 1, "it broke up as itself", (tr, k, bare, d["fallen"], d["fellReal"], d["crumble"]))
+                check(d["fellSunk"] <= 2, "and it did not go through the ground (one or two may lie against a kerb)", (tr, k, bare, d["fellSunk"], d["crumble"]))
+    w = open(os.path.join(ROOT, "src", "engine", "world.h")).read(); check("void buildAgain(const Lot& l, BOut& bo) const { cityBuilding(l.px" in w, "from its own numbers")
+
+
+@test
 def the_xbox_360_is_gone():
     """6.9.9 (the user: "Is there anything to cleanup and optimise in the codebase?"): its back end, its tools and its switches in 56 files. What every
     other build compiles was the same text before and after, line numbers apart. And everybody credited is on the credits' screen."""

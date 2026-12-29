@@ -407,7 +407,9 @@ struct World {
                 for (const CTri& q : D.tris) one(q, D.off); }); }
         return hit;
     }
-    struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; };   // (3.6.10.71 ang: turned with its building, MB::box's sense)   // a town building, for bringing it down (collapse.h): its lot, ground, roof, colour
+    enum { MK_CONCRETE, MK_BRICK, MK_GLASS, MK_STONE, MK_TIMBER, MK_IRON, MK_EARTH, MK_N };   // 7.1 what a building is made of: how it comes down (collapse.h MADE)
+    struct Lot { float x, z, hx, hz, gy, top; V3 col; float ang = 0; int made = 0, front = -1, ct = 0; float px = 0, pz = 0, phx = 0, phz = 0, ht = 0, uOff = 0; V3 pcol; };   // (made: MK_. front to pcol, 7.1: what it was built from, cityBuilding's own numbers, to build it once more as it falls)
+    // (3.6.10.71 ang: turned with its building, MB::box's sense)   // a town building, for bringing it down (collapse.h): its lot, ground, roof, colour
     std::vector<Lot> lots;
     std::vector<Ladder> ladders; int skyWalks = 0; float skyWalk0[3] = {};   // (3.9.4 ladders up buildings, boardwalks between their roofs)
     std::vector<Box> boxes; std::vector<Ramp> ramps; std::vector<V3> keys; std::vector<Recipe> recipes; std::vector<Excl> excl; std::vector<int> cross;   // cross: middle sample of each bridge
@@ -2839,6 +2841,13 @@ struct World {
         cityBuilding0(x, z, hx, hz, ht, col, ct, uOff, bo, front, ang);
         if (ang != 0) turnOut(bo, x, z, ang);
     }
+    // 7.1 what it is made of, as it looks (the wall shader's own rule for a plain block: a warm colour is brick or cut stone)
+    int madeOf(const BOut& bo, const Lot& l) const {
+        if (desert() || bo.style == ST_ADOBE) return MK_EARTH; if (bo.style == ST_VICTORIAN) return MK_TIMBER; if (bo.style == ST_DECO) return MK_STONE; if (bo.style == ST_DOCKS) return MK_IRON;
+        if (bo.style == ST_COLD) return bo.roofJunk.empty() ? MK_IRON : MK_TIMBER;   // (a hut of sheet; a log cabin, with its pitched roof)
+        if (bo.kinds[B_GLASS] > 0 || bo.kinds[B_ROUND] > 0) return MK_GLASS; if (bo.kinds[B_SHED] > 0) return MK_IRON; if (bo.kinds[B_FLATS] > 0) return MK_BRICK;
+        if (l.col.x <= l.col.z * 1.25f) return MK_CONCRETE; const float d = (floorf(l.col.x * 91) + 5.7f) * 127.1f + (floorf(l.col.y * 91) + 5.7f) * 311.7f, h = sinf(d) * 43758.5453f; return h - floorf(h) < 0.6f ? MK_BRICK : MK_STONE; }   // (shaders.h: kind 0, kind 1)
+    void buildAgain(const Lot& l, BOut& bo) const { cityBuilding(l.px, l.pz, l.phx, l.phz, l.ht, l.pcol, l.ct != 0, l.uOff, bo, l.front, l.ang); }
     // turns everything in bo round (cx, cz) by ang: vertices, normals, collision boxes, lots
     static void turnOut(BOut& bo, float cx, float cz, float ang) {
         float c = cosf(ang), sn = sinf(ang);
@@ -3640,7 +3649,7 @@ struct World {
         // 3.1 every building on the workers, each into its own meshes; then joined on, each followed by its street
         // furniture, in lot order: the same world, byte for byte, on any number of threads
         { std::vector<BOut> outs(plan.size());
-          jobs::parallelFor((int)plan.size(), 4, [&](int a, int b) { for (int k = a; k < b; k++) { const Plan& p = plan[k]; if (inWin(p.x, p.z, 40)) cityBuilding(p.x, p.z, p.hx, p.hz, p.ht, p.col, p.ct, p.uOff, outs[k], p.front, p.ang); } });   // (a preview: only the window's)
+          jobs::parallelFor((int)plan.size(), 4, [&](int a, int b) { for (int k = a; k < b; k++) { const Plan& p = plan[k]; if (inWin(p.x, p.z, 40)) { cityBuilding(p.x, p.z, p.hx, p.hz, p.ht, p.col, p.ct, p.uOff, outs[k], p.front, p.ang); for (Lot& l : outs[k].lots) { l.made = madeOf(outs[k], l); l.front = p.front; l.ct = p.ct; l.px = p.x; l.pz = p.z; l.phx = p.hx; l.phz = p.hz; l.ht = p.ht; l.uOff = p.uOff; l.pcol = p.col; } } } });   // (a preview: only the window's)
           bldTris = 0; for (const BOut& o : outs) bldTris += (int)((o.mb.idx.size() + o.small.idx.size()) / 3);   // (3.6.10.62 the buildings' triangles: tests watch the cost)
           std::vector<BOut> furn(plan.size()); for (size_t k = 0; k < plan.size(); k++) { furniture(plan[k].x, plan[k].z, plan[k].hx, plan[k].hz, plan[k].ct, furn[k]); if (plan[k].ang != 0) turnOut(furn[k], plan[k].x, plan[k].z, plan[k].ang); }   // (its numbers in lot order)
           std::vector<const BOut*> parts; parts.reserve(plan.size() * 2 + 1); for (size_t k = 0; k < plan.size(); k++) { parts.push_back(&outs[k]); parts.push_back(&furn[k]); }

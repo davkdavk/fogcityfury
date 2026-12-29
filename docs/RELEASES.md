@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 7.0.2
+
+- **Battle royale guns do 60% of the damage they did,** in your hands and everyone else's, so a fight lasts long enough to fight back. That goes
+  for the rocket launcher's splash and the Warden snipers too. A headshot still does double. A rocket that lands on you, and a sniper beam that
+  sets you alight, still kill.
+- **Fixed:** the left hand is back on the sniper rifle.
+- `br_damage` in the console or config file sets it (1 is how it was).
+- **Online:** 7.0.2 plays with 6.5 to 7.0.1, but each shot does what the shooter's version says, so everyone should update.
+
 ## What's new in 7.0.1
 
 - **Bots know their way about.** They look for a real way over what is actually there: doors, stairs, furniture, walls and windows. They no
