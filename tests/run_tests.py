@@ -1851,6 +1851,24 @@ def f1_shows_every_control():
     e = sim("--state", 8, "--press", "1:F1", seconds=2); check(e["keycard"] == 1 and e["state"] == 8, "over the options", (e["keycard"], e["state"]))
 
 
+@test
+def stream_takes_the_other_ends_size():
+    """7.0.5 --stream: what was typed, else what Sunshine was asked for, else 1080p at 60."""
+    p = ("--track", 0, "--state", 3); names = ("SUNSHINE_CLIENT_WIDTH", "SUNSHINE_CLIENT_HEIGHT", "SUNSHINE_CLIENT_FPS")
+    keep = {k: os.environ.pop(k, None) for k in names}
+    try:
+        check(sim(*p, seconds=0.5)["stream"][0] == 0, "off unless asked for")
+        d = sim("--stream", *p, seconds=0.5); check(d["stream"] == [1, 1920, 1080, 60], "nothing said: 1080p at 60", d["stream"])
+        os.environ.update(zip(names, ("1280", "720", "30")))
+        d = sim("--stream", *p, seconds=0.5); check(d["stream"] == [1, 1280, 720, 30], "what Sunshine says", d["stream"])
+        d = sim("--stream", "1600x900@60", *p, seconds=0.5); check(d["stream"] == [1, 1600, 900, 60], "typed goes first", d["stream"])
+        d = sim("--stream", "@60", *p, seconds=0.5); check(d["stream"] == [1, 1280, 720, 60] and d["state"] == 3, "the speed alone", d["stream"])
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None: os.environ[k] = v
+
+
 # ----------------------------------------------------------------------------- touch screen
 @test
 def touch_buttons_drive_the_car_and_the_menus():

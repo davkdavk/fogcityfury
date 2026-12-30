@@ -88,14 +88,13 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 7.0.4
+## What's new in 7.0.5
 
-- **F1 shows every control on one screen while you play:** driving, on foot, the battle royale and the keys that always work. The part you are in is lit up.
-  It shows your own keys if you have changed them, or the pad's buttons if you play with one.
-- The game waits while it is up. Online it goes on behind, and you can still move.
-- **Enter** goes to the page that changes the keys. F1 or Esc puts you back in the game.
-- The page that changes the keys is easier to read: its headings no longer sit on the first row.
-- **Online:** 7.0.4 plays with 6.5 to 7.0.3.
+- **Play it on another screen.** Start the game with `--stream`, and Sunshine or Steam can send it to a modded Xbox 360, a phone or a TV, while your PC does the work.
+  It takes the size and speed the other machine asks for, paces its frames evenly, shows the pad's buttons and draws small text larger.
+  How to set it up: [docs/STREAMING.md](docs/STREAMING.md).
+- **On foot with a pad,** the hints show the pad's buttons, not the keyboard's. They no longer run through the health bar either.
+- **Online:** 7.0.5 plays with 6.5 to 7.0.4.
 
 ## For developers and AI models
 

@@ -159,6 +159,7 @@ History of how we got here: CHANGELOG.md and docs/RELEASES.md.
 | 7.0.2 | Battle royale guns at 60% of their damage | foot.h, brwardens.h | done |
 | 7.0.3 | Every building collapses as its own type: concrete, brick, glass, stone, timber, iron, earth | world.h, collapse.h, crumble.h, rigid.cpp | done |
 | 7.0.4 | F1: every control on one screen while you play | keycard.h | done |
+| 7.0.5 | `--stream`: played on the PC, watched on an Xbox 360, a phone or a TV | stream.h, docs/STREAMING.md | done |
 | next | Grenades and skill levels for battle royale bots; crowd steering | br.h | planned |
 | 4.2 | High ray tracing better than Medium; roofs steady | the bounce as soft light of its own; roofs drawn once | done |
 | 4.1 | Building interiors | shops with real interiors, lit as rooms, doors, switches, stock; less ray tracing flicker | done |

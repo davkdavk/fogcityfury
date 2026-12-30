@@ -65,6 +65,7 @@ static const char* PAINT_NAMES[NPAINT] = { "RED", "BLUE", "YELLOW", "GREEN", "WH
 #include "engine/trackfile.h"
 #include "engine/tracks_dir.h"   // where your own tracks are kept
 #include "game/serverlist.h"   // the server list on the online screen: lookups, asking each server what it runs, joining
+#include "game/stream.h"     // 7.0.5 --stream: played here, watched on another machine (Sunshine, Moonlight, Steam)
 #include "game/settings.h"   // settings (key bindings, video and effects options, fogcityfury.cfg), the touch-screen layout, the save file
 #include "engine/driveprobe.h"   // 3.6.8 can built tracks be kept on the drive, and how fast (the track cache's first step)
 #include "engine/trackcache.h"   // 3.6.9 built tracks kept on the drive and read instead of built
@@ -253,6 +254,7 @@ int main(int argc, char** argv) { interior::init();
         else if (a == "--nologo") noLogo = true;
         else if (a == "--logo") logoT = (float)atof(argv[++i]);
         else if (a == "--padui") padUI = true;
+        else if (a == "--stream") { const char* q = i + 1 < argc && stream::parse(argv[i + 1]) ? argv[++i] : nullptr; stream::start(q); }
         else if (a == "--nofxaa") fxaaOff = true;
         else if (a == "--space") cliSpace = true;
         else if (a == "--ufogo") cliUfoGo = true;
@@ -466,6 +468,7 @@ int main(int argc, char** argv) { interior::init();
 #endif
     if (!cliServers.empty()) { servers.clear(); for (auto h : cliServers) srvAdd(h); }   // --server: use exactly these (tests)
     if (cliAA >= 0) vidAA = nearestOpt(AA_OPT, 4, cliAA); if (cliAF >= 0) vidAF = nearestOpt(AF_OPT, 5, cliAF); if (fullSet) vidFull = true; if (!sizeSet) { w = vidW; h = vidH; } windowed = !vidFull;
+    if (stream::on) { windowed = sizeSet; if (renderH <= 0) renderH = stream::h; padUI = true; ui.small = stream::SMALL; stream::hints(); }
     auto startGame = [&] {
         if (cliXp < 0) xps::loadOnce(); else xp = cliXp;
         { static bool upgLoaded = false; if (!upgLoaded) { upgLoaded = true; upg::load(); } }   // 5.5.0 your points and parts   // 2.9.8.3 your level and the career's places
@@ -543,7 +546,7 @@ int main(int argc, char** argv) { interior::init();
 #if !defined(FCF_GFX_VK)
     if (!loadGL()) { plat::errorBox("Fog City Fury", "This graphics driver does not provide OpenGL 3.3."); return 1; }
 #endif
-    plat::setVsync(vidVsync);
+    plat::setVsync(vidVsync); stream::opened(display.window); uint64_t streamT = 0; long streamN = 0;
 #ifdef FCF_GLES
     hdrOK = plat::displayExtension("GL_EXT_color_buffer_half_float") || plat::displayExtension("GL_EXT_color_buffer_float");   // nearly every GLES 3 phone; without it the scene is drawn into 8-bit targets
 #endif
@@ -824,7 +827,7 @@ int main(int argc, char** argv) { interior::init();
         if (onTape) evx::tape::frameStep(dt); else
 #endif
         if (!con::open || netRace || nc.on || br::net) update(cv::online_ ? dt : dt * gameSpeed); quit = quit || con::wantQuit; int fw, fh;   // (6.6 offline the game waits for the console)
-        plat::beginFrame(display, fw, fh); if (fw > 0 && fh > 0) { render(fw, fh); if (capWant) { capWant = false; doCapture(fw, fh); } } plat::endFrame(display);
+        plat::beginFrame(display, fw, fh); if (fw > 0 && fh > 0) { render(fw, fh); if (capWant) { capWant = false; doCapture(fw, fh); } } stream::pace(); plat::endFrame(display); if (stream::on && !streamN++) streamT = plat::ticks();
     }
-    netClose(""); writeSave(); if (adev) plat::audioClose(adev); plat::closeDisplay(display); return 0;
+    stream::closed(streamT, streamN); netClose(""); writeSave(); if (adev) plat::audioClose(adev); plat::closeDisplay(display); return 0;
 }

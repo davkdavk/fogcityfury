@@ -1023,8 +1023,10 @@ static void drawFootHUD(float Hb) {
           for (int i = 0; i < 10; i++) { const float u = clampf(me.breath * 10 - i, 0, 1); ui.rect(x + i * bw / 10 + 1, by, (bw / 10 - 2) * u, 5, V3(0.55f, 0.85f, 1), me.breath < 0.25f ? 0.55f + 0.45f * sinf(T * 14) : 0.9f); }
           ui.text(x + bw + 10, by - 3, 1.4f, V3(0.55f, 0.85f, 1), "AIR", 0, 0.8f); }
       snprintf(b, sizeof b, "%d", (int)ceilf(me.hp)); ui.text(x - 12, y - 2, 3, white, b, 2); }
-    if (!arena) { if (me.alive && !touchOn && !jet::isRiding()) { snprintf(b, sizeof b, pad ? "%s: BACK IN THE CAR    %s: FIRE    LT / {LB}: AIM    {X}: RELOAD    {RB}: NEXT GUN    {Y}: LAST%s%s" : "%s: BACK IN THE CAR    %s: FIRE    RIGHT MOUSE: AIM    %s: RELOAD    1-6, WHEEL: GUNS    %s: LAST", keyName(binds[B_EXIT][0]), keyName(binds[B_FIRE][0]), pad ? "" : keyName(binds[B_RELOAD][0]), pad ? "" : keyName(binds[B_WEAPON][0])); ui.text(Wd / 2, Hb - 84, 1.8f, dim, b, 1);
-        snprintf(b, sizeof b, pad ? "{A}: JUMP    {B}: CROUCH (SLIDE WHEN SPRINTING)    RIGHT STICK: ROLL" : "%s: JUMP    %s: CROUCH (SLIDE WHEN SPRINTING)    V: ROLL    F1: ALL CONTROLS", keyName(binds[B_HB][0]), keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 1.8f, dim, b, 1); } return; }
+    if (!arena) { if (me.alive && !touchOn && !jet::isRiding()) { // (7.0.5 the pad's buttons with a pad in hand, clear of the health bar; the rest of the keys are on the F1 screen)
+        if (padUI) snprintf(b, sizeof b, "{DPAD} DOWN: BACK IN THE CAR    {RT}: FIRE    {LT}: AIM    {X}: RELOAD    {RB}: GUNS");
+        else snprintf(b, sizeof b, "%s: BACK IN THE CAR    %s: FIRE    RIGHT MOUSE: AIM    %s: RELOAD    1-6: GUNS", keyName(binds[B_EXIT][0]), keyName(binds[B_FIRE][0]), keyName(binds[B_RELOAD][0]));
+        ui.text(Wd / 2, Hb - 122, 1.8f, dim, b, 1); ui.text(Wd / 2, Hb - 100, 1.8f, dim, padUI ? "{A}: JUMP    {B}: CROUCH    {RS} CLICK: ROLL" : "F1: ALL THE CONTROLS", 1); } return; }
     if (br::on) { br::hud(Hb); return; }   // (Pub Dick's BG: its own map, count, fog clock and feed)
     // radar: the ring, the fighters and the pick-ups, turned so that up is the way the camera looks
     { float cx = 125, cy = Hb - 125, sc = 92.0f / SH_RING0; V3 F = yawDir(footYaw), R = yawRight(footYaw); panel(20, Hb - 230, 210, 210, 0.45f);

@@ -288,14 +288,16 @@ struct UI {
             if (!shade) { float g = sc * .8f, cx = x + 3 * sc; for (int i = 0; i < len; i++) { glyph(n[i], cx, cy - 3.5f * g, g, V3(0.92f, 0.94f, 1), a); cx += advance(n[i]) * g; } }
         }
     }
+    float small = 1;   // (7.0.5 --stream: the small text this much larger)
+    float fit(float sc) const { return sc < 3.0f ? std::min(sc * small, 3.0f) : sc; }
     float textW(const char* s, float sc) {
-        float w = 0; const char* n; int len;
+        sc = fit(sc); float w = 0; const char* n; int len;
         for (const char* p = s; *p; p++) { if (padTok(p, n, len)) { w += padW(n, len, sc) + sc; p += len + 1; } else w += advance((unsigned char)*p) * sc; }
         return w - TRACK * sc;
     }
     // align: 0 left, 1 center, 2 right. skew slants the glyphs (arcade italic)
     void text(float x, float y, float sc, V3 c, const char* s, int align = 0, float a = 1, float skew = 0, bool shadow = true) {
-        float w = textW(s, sc); if (align == 1) x -= w / 2; if (align == 2) x -= w;
+        float w = textW(s, sc); sc = fit(sc); if (align == 1) x -= w / 2; if (align == 2) x -= w;
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) {
             float ox = pass == 0 ? sc * .6f : 0, oy = pass == 0 ? sc * .8f : 0; V3 col = pass == 0 ? V3(0, 0, 0) : c; float al = pass == 0 ? a * .75f : a; float cx = x;
             for (const char* p = s; *p; p++) {
