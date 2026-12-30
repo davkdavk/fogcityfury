@@ -2,6 +2,24 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 7.0.3
+
+- **Every building comes down as what it is.** Each one breaks up from its own walls, windows and roof, whether or not you can go inside.
+  Before, a building without rooms was swapped for a plain block as it fell.
+- **What it is made of decides how it goes:**
+  - **Concrete** pancakes into slabs, in grey dust.
+  - **Brick** sheds its walls in chunks and loose bricks first.
+  - **Glass towers** lose their panes from the top down.
+  - **Stone** leans, then drops in a few big blocks.
+  - **Timber houses** lean over and split into long boards and splinters.
+  - **Iron sheds** lose the roof first, then the walls fold down in sheets.
+  - **Mud brick**, in desert towns made in the editor, slumps into clods and a lot of dust.
+- Each has its own dust and its own noise.
+- **Fixed:** some of a falling building went through the ground, as much as a third of it. It all lands now, so the heaps are fuller.
+- **In the browser:** the web version is built from 7.0.3 too. There a falling building still sinks into its rubble in one go: the browser has not
+  got the physics that breaks it up.
+- **Online:** 7.0.3 plays with 6.5 to 7.0.2.
+
 ## What's new in 7.0.2
 
 - **Battle royale guns do 60% of the damage they did,** in your hands and everyone else's, so a fight lasts long enough to fight back. That goes

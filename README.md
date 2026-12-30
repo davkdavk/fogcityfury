@@ -88,23 +88,14 @@ in the options.
 
 > **Game or engine?** [CHANGELOG.md](CHANGELOG.md) sorts every version into what you play and what it is built on.
 
-## What's new in 7.0.3
+## What's new in 7.0.4
 
-- **Every building comes down as what it is.** Each one breaks up from its own walls, windows and roof, whether or not you can go inside.
-  Before, a building without rooms was swapped for a plain block as it fell.
-- **What it is made of decides how it goes:**
-  - **Concrete** pancakes into slabs, in grey dust.
-  - **Brick** sheds its walls in chunks and loose bricks first.
-  - **Glass towers** lose their panes from the top down.
-  - **Stone** leans, then drops in a few big blocks.
-  - **Timber houses** lean over and split into long boards and splinters.
-  - **Iron sheds** lose the roof first, then the walls fold down in sheets.
-  - **Mud brick**, in desert towns made in the editor, slumps into clods and a lot of dust.
-- Each has its own dust and its own noise.
-- **Fixed:** some of a falling building went through the ground, as much as a third of it. It all lands now, so the heaps are fuller.
-- **In the browser:** the web version is built from 7.0.3 too. There a falling building still sinks into its rubble in one go: the browser has not
-  got the physics that breaks it up.
-- **Online:** 7.0.3 plays with 6.5 to 7.0.2.
+- **F1 shows every control on one screen while you play:** driving, on foot, the battle royale and the keys that always work. The part you are in is lit up.
+  It shows your own keys if you have changed them, or the pad's buttons if you play with one.
+- The game waits while it is up. Online it goes on behind, and you can still move.
+- **Enter** goes to the page that changes the keys. F1 or Esc puts you back in the game.
+- The page that changes the keys is easier to read: its headings no longer sit on the first row.
+- **Online:** 7.0.4 plays with 6.5 to 7.0.3.
 
 ## For developers and AI models
 
