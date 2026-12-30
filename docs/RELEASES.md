@@ -2,6 +2,15 @@
 
 Every release's "What's new", newest first. The latest is also at the top of the README; `CHANGELOG.md` has one line per release.
 
+## What's new in 7.0.4
+
+- **F1 shows every control on one screen while you play:** driving, on foot, the battle royale and the keys that always work. The part you are in is lit up.
+  It shows your own keys if you have changed them, or the pad's buttons if you play with one.
+- The game waits while it is up. Online it goes on behind, and you can still move.
+- **Enter** goes to the page that changes the keys. F1 or Esc puts you back in the game.
+- The page that changes the keys is easier to read: its headings no longer sit on the first row.
+- **Online:** 7.0.4 plays with 6.5 to 7.0.3.
+
 ## What's new in 7.0.3
 
 - **Every building comes down as what it is.** Each one breaks up from its own walls, windows and roof, whether or not you can go inside.

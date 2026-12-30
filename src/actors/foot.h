@@ -1665,7 +1665,7 @@ static void footToggle() {
         if (player.dead || fabsf(player.vf) > 4 || countdown > 0) { say(countdown > 0 ? "WAIT FOR THE START" : "SLOW DOWN TO GET OFF", SAY_INFO, 1.2f); return; }
         V3 at; if (!jet::shoreBy(player.pos, at)) { say("RIDE TO THE SHORE TO GET OFF", SAY_INFO, 1.4f); return; }
         footLeaveCar(); at = at + norm(V3(at.x - player.pos.x, 0, at.z - player.pos.z)) * 0.8f; me.pos = V3(at.x, W.ground(at.x, at.z, player.pos.y + 4), at.z); me.vel = V3();
-        tone(420, 0.1f, 0.35f, 2); char b[80]; snprintf(b, sizeof b, "OFF THE JETSKI  -  %s GETS BACK ON", keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1])); say(b, SAY_INFO, 2);
+        tone(420, 0.1f, 0.35f, 2); char b[80]; snprintf(b, sizeof b, "OFF THE JETSKI  -  %s GETS BACK ON", padUI ? "{DPAD} DOWN" : keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1])); say(b, SAY_INFO, 2);
         return;
     }
     if (jet::toggle()) return;   // (3.6.10.25 on or off the jetski, when it is the nearer)
@@ -1675,7 +1675,7 @@ static void footToggle() {
         else say("GET CLOSER TO THE CAR", SAY_INFO, 1.2f);
     } else if (!player.dead && player.grounded && fabsf(player.vf) < 4 && countdown <= 0) {
         footLeaveCar(); tone(420, 0.1f, 0.35f, 2);
-        char b[80]; snprintf(b, sizeof b, "ON FOOT  -  %s GETS BACK IN", keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1])); say(b, SAY_INFO, 2);
+        char b[80]; snprintf(b, sizeof b, "ON FOOT  -  %s GETS BACK IN", padUI ? "{DPAD} DOWN" : keyName(binds[B_EXIT][0] ? binds[B_EXIT][0] : binds[B_EXIT][1])); say(b, SAY_INFO, 2);
     } else say(countdown > 0 ? "WAIT FOR THE START" : "SLOW DOWN TO GET OUT", SAY_INFO, 1.2f);
 }
 static void footUnlockCheck(int before) {   // a key was just found: say so if it brought a new gun

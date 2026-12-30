@@ -7,6 +7,7 @@ releases keep these milestones only. Full notes for each version are in the READ
 
 | Version | Game | Engine |
 | --- | --- | --- |
+| 7.0.5 | The user's: "**Could we make the 360 version a steamplay app instead**" (remote play) | stream.h: `--stream`, the size and speed Sunshine asks for, even frames; base.h `small`; showdown.h, foot.h: the pad's buttons on foot |
 | 7.0.4 | The user's: "**I need an F1 controls menu**" | keycard.h: every control on one screen, F1 while playing and in the options; hud.h: the keys page has room |
 | 7.0.3 | The user's: "**all buildings need to collapse as their own building type**" | world.h: `Lot::made` and the recipe a building came from, `buildAgain`; collapse.h `MADE`: seven materials; crumble.h cracks, leans, sheds, dusts and sounds by it; rigid.cpp: pieces let go before they touch, and held on the earth (`Fall::bed`) |
 | 7.0.2 | The user's: "**i think bring the weapon damage down to 60%**" | foot.h `br_damage` 0.6 through brGun and the launcher's splash; brwardens.h |

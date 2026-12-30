@@ -372,9 +372,10 @@ static void saveCfg() {
 // render size are picked up by render(), which rebuilds its targets when they change.
 static void applyVideo() {
     vidAA = std::min(vidAA, maxAA); vidAF = std::min(vidAF, maxAF); if (!display.open) return;
+    if (!stream::on) {   // (7.0.5 its window and its beat are the stream's)
     plat::setFullscreen(display, vidFull);
     if (!vidFull) plat::setWindowSize(display, vidW, vidH);
-    plat::setVsync(vidVsync);
+    plat::setVsync(vidVsync); }
     if (detailTex && maxAF > 1) gfx::aniso(detailTex, std::max(1, vidAF));
 }
 static void loadSave() {

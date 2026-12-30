@@ -1006,7 +1006,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"resH\":%d,", vidH);
     fprintf(o, "\"vsync\":%d,", (int)vidVsync);
     fprintf(o, "\"renderW\":%d,", lastRW);
-    fprintf(o, "\"renderH\":%d,", lastRH);
+    fprintf(o, "\"renderH\":%d,", lastRH); fprintf(o, "\"stream\":[%d,%d,%d,%d],", (int)stream::on, stream::w, stream::h, stream::fps);
     fprintf(o, "\"maxAF\":%d,", maxAF);
     fprintf(o, "\"optPage\":%d,", optPage); fprintf(o, "\"keycard\":%d,", keycard::shown() ? 1 : 0);
     fprintf(o, "\"binds\":\"%s\",", bindStr.c_str());
