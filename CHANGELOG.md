@@ -7,6 +7,7 @@ releases keep these milestones only. Full notes for each version are in the READ
 
 | Version | Game | Engine |
 | --- | --- | --- |
+| 7.0.4 | The user's: "**I need an F1 controls menu**" | keycard.h: every control on one screen, F1 while playing and in the options; hud.h: the keys page has room |
 | 7.0.3 | The user's: "**all buildings need to collapse as their own building type**" | world.h: `Lot::made` and the recipe a building came from, `buildAgain`; collapse.h `MADE`: seven materials; crumble.h cracks, leans, sheds, dusts and sounds by it; rigid.cpp: pieces let go before they touch, and held on the earth (`Fall::bed`) |
 | 7.0.2 | The user's: "**i think bring the weapon damage down to 60%**" | foot.h `br_damage` 0.6 through brGun and the launcher's splash; brwardens.h |
 | 7.0.1 | The user's: "**they still get confused and jiggle around on the spot not knowing what to do**", "**they need to know how to smash windows ang get into places**", "**cant select cars on races. the new stallion car handling is terrible**" | brway.h: A* over half-metre squares of the real floors, walls, furniture, doors, sills and panes, a slice a step, squares remembered; br.h: the stairwell's mouth, the door's two rules, fleeing and going back, the circle's edge; glass.h punch; campaign.h pickCar; carspec.h the Stallion |

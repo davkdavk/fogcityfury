@@ -1024,7 +1024,7 @@ static void drawFootHUD(float Hb) {
           ui.text(x + bw + 10, by - 3, 1.4f, V3(0.55f, 0.85f, 1), "AIR", 0, 0.8f); }
       snprintf(b, sizeof b, "%d", (int)ceilf(me.hp)); ui.text(x - 12, y - 2, 3, white, b, 2); }
     if (!arena) { if (me.alive && !touchOn && !jet::isRiding()) { snprintf(b, sizeof b, pad ? "%s: BACK IN THE CAR    %s: FIRE    LT / {LB}: AIM    {X}: RELOAD    {RB}: NEXT GUN    {Y}: LAST%s%s" : "%s: BACK IN THE CAR    %s: FIRE    RIGHT MOUSE: AIM    %s: RELOAD    1-6, WHEEL: GUNS    %s: LAST", keyName(binds[B_EXIT][0]), keyName(binds[B_FIRE][0]), pad ? "" : keyName(binds[B_RELOAD][0]), pad ? "" : keyName(binds[B_WEAPON][0])); ui.text(Wd / 2, Hb - 84, 1.8f, dim, b, 1);
-        snprintf(b, sizeof b, pad ? "{A}: JUMP    {B}: CROUCH (SLIDE WHEN SPRINTING)    RIGHT STICK: ROLL" : "%s: JUMP    %s: CROUCH (SLIDE WHEN SPRINTING)    V: ROLL", keyName(binds[B_HB][0]), keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 1.8f, dim, b, 1); } return; }
+        snprintf(b, sizeof b, pad ? "{A}: JUMP    {B}: CROUCH (SLIDE WHEN SPRINTING)    RIGHT STICK: ROLL" : "%s: JUMP    %s: CROUCH (SLIDE WHEN SPRINTING)    V: ROLL    F1: ALL CONTROLS", keyName(binds[B_HB][0]), keyName(binds[B_CAM][0])); ui.text(Wd / 2, Hb - 60, 1.8f, dim, b, 1); } return; }
     if (br::on) { br::hud(Hb); return; }   // (Pub Dick's BG: its own map, count, fog clock and feed)
     // radar: the ring, the fighters and the pick-ups, turned so that up is the way the camera looks
     { float cx = 125, cy = Hb - 125, sc = 92.0f / SH_RING0; V3 F = yawDir(footYaw), R = yawRight(footYaw); panel(20, Hb - 230, 210, 210, 0.45f);

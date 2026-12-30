@@ -25,6 +25,7 @@ static void roamAfter() {
 static void onKey(SDL_Keycode k, int sc = 0) {
     auto blip = [] { tone(700, 0.08f, 0.3f, 2); }; auto ok = [] { gsfx::flat(ws::UI_OK, 0.6f); };
     int np = chromeUnlocked ? NPAINT : NPAINT - 1;
+    if (keycard::key(k)) return;   // (7.0.4)
 #ifdef FCF_EDITOR
     if (evx::testing && !netRace && evx::tape::key(k)) return;   // the preview's tape: pause, back, on, speed
     if (evx::testing && !netRace) { if (k == SDLK_F4 && (state == RACE || state == PAUSED || state == RESULTS)) { evx::resume(); return; } if (state != RACE && state != PAUSED && state != RESULTS) evx::testing = false; }
@@ -41,7 +42,7 @@ static void onKey(SDL_Keycode k, int sc = 0) {
     case OPTS: {
         int rows = optPage == 0 ? NBIND : optPage == 1 ? NVIDROWS : optPage == 2 ? NSTICKROWS : NAUDROWS;
         if (k == SDLK_ESCAPE) { saveCfg(); state = optReturn; ok(); break; }
-        if (k == SDLK_TAB || k == SDLK_F1) { optPage = (optPage + 1) % 4; optRow = 0; if (optPage == 3) findSongs(); blip(); break; }   // (2.9.5 pages: keys, video, sticks; 2.9.9.9 audio)
+        if (k == SDLK_TAB) { optPage = (optPage + 1) % 4; optRow = 0; if (optPage == 3) findSongs(); blip(); break; }   // (2.9.5 pages: keys, video, sticks; 2.9.9.9 audio)
         if (k == SDLK_PAGEUP) { optPage = (optPage + 3) % 4; optRow = 0; if (optPage == 3) findSongs(); blip(); break; }
         if (k == SDLK_UP) { optRow = (optRow + rows - 1) % rows; blip(); } if (k == SDLK_DOWN) { optRow = (optRow + 1) % rows; blip(); }
         if (optPage == 0) {
@@ -1007,7 +1008,7 @@ static void printJSON(FILE* o) {
     fprintf(o, "\"renderW\":%d,", lastRW);
     fprintf(o, "\"renderH\":%d,", lastRH);
     fprintf(o, "\"maxAF\":%d,", maxAF);
-    fprintf(o, "\"optPage\":%d,", optPage);
+    fprintf(o, "\"optPage\":%d,", optPage); fprintf(o, "\"keycard\":%d,", keycard::shown() ? 1 : 0);
     fprintf(o, "\"binds\":\"%s\",", bindStr.c_str());
     fprintf(o, "\"servers\":\"%s\",", srvStr.c_str());
     fprintf(o, "\"touch\":%d,", (int)touchOn);
@@ -1091,7 +1092,7 @@ static void handleKey(SDL_Keycode k, int sc) {
     if (state == OPTS && optCapture) {   // waiting for the key to bind; Esc backs out
         if (k != SDLK_ESCAPE && k != SDLK_F1 && sc > 0) { setBind(optRow, optCol, sc); saveCfg(); tone(520, 0.12f, 0.4f, 2); } optCapture = false; return;
     }
-    if (k == SDLK_F1 && (state == TITLE || (state == PAUSED && !netRace))) { optReturn = state; state = OPTS; findSongs(); optRow = 0; optCapture = false; tone(700, 0.08f, 0.3f, 2); return; }
+    if (k == SDLK_F1 && (state == TITLE || (state == PAUSED && !netRace && !keycard::shown()))) { optReturn = state; state = OPTS; findSongs(); optRow = 0; optCapture = false; tone(700, 0.08f, 0.3f, 2); return; }
     if (state != RACE && state != NETJOIN && state != EVEDIT) { if (k == SDLK_a) k = SDLK_LEFT;   // (menus take WASD as arrows; the event editor wants its letters: CTRL+S, flying)
         if (k == SDLK_d) k = SDLK_RIGHT; if (k == SDLK_w && state != EDIT) k = SDLK_UP; if (k == SDLK_s) k = SDLK_DOWN; }   // (3.6.10.67 not W in the track editor: W makes a water race there, the user found it only panned)
     onKey(k, sc);

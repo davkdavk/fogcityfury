@@ -149,21 +149,17 @@ static void drawHUD() {
         { static const char* tabs[4] = { "CONTROLS", "VIDEO", "STICKS", "AUDIO" }; for (int q = 0; q < 4; q++) ui.text(Wd / 2 + (q - 1.5f) * 260.0f, 100, 3.5f, optPage == q ? yel : dim, tabs[q], 1); ui.rect(Wd / 2 + (optPage - 1.5f) * 260.0f - 90, 130, 180, 3, org, 1); }
         panel(Wd / 2 - 520, 150, 1040, 470, 0.72f);
         if (optPage == 0) {
-            ui.text(Wd / 2 - 490, 166, 2, dim, "ACTION"); ui.text(Wd / 2 - 20, 166, 2, dim, "KEY", 1); ui.text(Wd / 2 + 270, 166, 2, dim, "SECOND KEY", 1);
+            ui.text(Wd / 2 - 490, 162, 2, dim, "ACTION"); ui.text(Wd / 2 - 20, 162, 2, dim, "KEY", 1); ui.text(Wd / 2 + 270, 162, 2, dim, "SECOND KEY", 1);
             for (int i = 0; i < NBIND; i++) {
-                float y = 176 + i * 24.0f; bool sel = i == optRow; ui.text(Wd / 2 - 490, y + 4, 2.2f, sel ? white : V3(0.8f, 0.82f, 0.86f), BIND_NAME[i]);
+                float y = 184 + i * 28.0f; bool sel = i == optRow;   // (7.0.4 the pad's buttons are on the F1 screen now: room for the rows)
+                 ui.text(Wd / 2 - 490, y + 4, 2.2f, sel ? white : V3(0.8f, 0.82f, 0.86f), BIND_NAME[i]);
                 for (int c = 0; c < 2; c++) {
-                    float x = Wd / 2 - 20 + c * 290; bool cur = sel && c == optCol; ui.rect(x - 130, y, 260, 22, cur ? hi : V3(0.06f, 0.07f, 0.10f), cur ? 0.95f : 0.6f);
+                    float x = Wd / 2 - 20 + c * 290; bool cur = sel && c == optCol; ui.rect(x - 130, y, 260, 24, cur ? hi : V3(0.06f, 0.07f, 0.10f), cur ? 0.95f : 0.6f);
                     if (cur && optCapture) { if (fmodf(T, 0.6f) < 0.4f) ui.text(x, y + 4, 2.1f, yel, "PRESS A KEY", 1); } else ui.text(x, y + 4, 2.1f, cur ? white : V3(0.75f, 0.85f, 1), keyName(binds[i][c]), 1);
                 }
             }
-            ui.text(Wd / 2 - 490, 538, 2, yel, "GAMEPAD (FIXED)");
-            ui.text(Wd / 2 - 490, 557, 2, dim, "{LS} STEER   {RT} / {A} ACCELERATE   {LT} / {B} BRAKE   {X} HANDBRAKE");
-            ui.text(Wd / 2 - 490, 576, 2, dim, "{RB} NITRO   {LB} ROCKET   {Y} CAMERA   {DPAD} UP: SHIELD / GHOST   LEFT / RIGHT: SWITCH   {BACK} RESET   {RS} RAMP");
-            ui.text(Wd / 2 - 490, 595, 2, dim, "IN THE MENUS:  {DPAD} MOVE   {A} OK   {B} BACK   {X} OPTIONS");
-            if (!padOnly) ui.text(Wd / 2 + 490, 538, 2, dim, "KEYBOARD, ALWAYS: ESC PAUSE  M MUSIC  F1 OPTIONS  F11 FULL SCREEN", 2);
             if (optCapture) ui.text(Wd / 2, 646, 2.2f, white, "PRESS THE KEY TO USE     ESC: CANCEL", 1);
-            else { if (!touchOn && !padUI) ui.text(Wd / 2, 634, 2.2f, white, "UP/DOWN: ACTION   LEFT/RIGHT: SLOT   ENTER: CHANGE   DEL: CLEAR   F5: DEFAULTS", 1); if (!touchOn) ui.text(Wd / 2, 664, 2.2f, white, P("TAB: VIDEO AND STICKS     ESC: BACK", "{LB} {RB} VIDEO AND STICKS     {B} BACK"), 1); }
+            else { if (!touchOn && !padUI) ui.text(Wd / 2, 634, 2.2f, white, "UP/DOWN: ACTION   LEFT/RIGHT: SLOT   ENTER: CHANGE   DEL: CLEAR   F5: DEFAULTS", 1); if (!touchOn) ui.text(Wd / 2, 664, 2.2f, white, P("F1: ALL THE CONTROLS     TAB: VIDEO AND STICKS     ESC: BACK", "{X} ALL THE CONTROLS     {LB} {RB} VIDEO AND STICKS     {B} BACK"), 1); }
         } else if (optPage == 3) {   // 2.9.9.9 the sound
             static const char* nm[NAUDROWS] = { "MASTER", "MUSIC", "ENGINES", "EFFECTS", "WEATHER", "MUSIC IN THE RACES", "RACE SONG" };
             static const char* help[NAUDROWS] = { "EVERYTHING", "THE SONGS, YOUR MP3S AND THE RADIO", "YOUR CAR'S AND EVERYONE ELSE'S, AND THE NITRO",
@@ -920,7 +916,7 @@ static void render(int fbw, int fbh) {
     warp::send(pPost, V, P, (float)fbw / std::max(1, fbh));   // 6.7
     pPost.f1("uVig", 0.45f + blur * 5); pPost.f1("uSat", chase && player.dead && state != TITLE ? 0.5f : 1.0f); gfx::drawFull(); gfx::depthTest(true);
     }
-    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; drawHUD(); drawTouch(); drawPerf(); con::draw(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
+    if (!hideUI && (DRAW_MASK & DM_UI)) { traceDraw("UI"); gfx::gpuMark("UI"); gfx::depthWrite(false); gfx::depthTest(false); gfx::blend(gfx::B_ALPHA); ui.H = 720; ui.W = 720 * asp; uiW = ui.W; if (!keycard::shown() || keycard::at == RACE) { drawHUD(); drawTouch(); } keycard::draw(); drawPerf(); con::draw(); ui.flush(pUI); gfx::blend(gfx::B_OFF); gfx::depthTest(true); gfx::depthWrite(true); }
     gfx::gpuMark("end");
 }
 

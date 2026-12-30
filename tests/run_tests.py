@@ -1839,6 +1839,18 @@ def options_controls_can_be_rebound():
     check(d["binds"] == "80,4;79,7;82,26;81,22;44,0;225,229;9,8;21,42;6,0;10,0;20,0;21,0;27,0;29,0;25,0", "F5 restores the defaults (2.9.8.3 with X and Z for the shield / ghost; 3.6.10.25 V builds a ramp)", d["binds"])
 
 
+@test
+def f1_shows_every_control():
+    """7.0.4 (the user: "I need an F1 controls menu"): F1 in a race, on foot and in the battle royale. Offline the game stands still for it."""
+    play = ("--track", 0, "--state", 3, "--mode", 1)
+    d = sim(*play, "--press", "1:F1", seconds=3); check(d["keycard"] == 1 and d["state"] != 3, "up in a race, and the game waits", (d["keycard"], d["state"]))
+    e = sim(*play, "--press", "1:F1", "--press", "2:F1", seconds=3); check(e["keycard"] == 0 and e["state"] == 3, "F1 again: back in the game", (e["keycard"], e["state"]))
+    e = sim(*play, "--press", "1:F1", "--press", "2:ESCAPE", seconds=3); check(e["keycard"] == 0 and e["state"] == 3, "and ESC", (e["keycard"], e["state"]))
+    e = sim(*play, "--press", "1:F1", "--press", "2:RETURN", seconds=3); check(e["keycard"] == 0 and e["state"] == 8 and e["optPage"] == 0, "ENTER: to the page that changes the keys", (e["keycard"], e["state"], e["optPage"]))
+    e = sim("--br", "--track", 0, "--press", "1:F1", seconds=3); check(e["state"] == 4, "in the battle royale, which waits as well", e["state"])
+    e = sim("--state", 8, "--press", "1:F1", seconds=2); check(e["keycard"] == 1 and e["state"] == 8, "over the options", (e["keycard"], e["state"]))
+
+
 # ----------------------------------------------------------------------------- touch screen
 @test
 def touch_buttons_drive_the_car_and_the_menus():
@@ -1860,7 +1872,7 @@ def touch_buttons_drive_the_car_and_the_menus():
     check(d["rocketsFired"] == 1 and d["state"] == 4, "ROCKET fires and II pauses", (d["rocketsFired"], d["state"]))
     check(d["touchBtns"] == "RESUME,RESET,OPTIONS,QUIT", "the pause screen has its own buttons", d["touchBtns"])
     # (3.6.10.40 PLAY opens the campaign's map: GO starts its first event; FREE PLAY, its last row, the car and track screens)
-    d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.45:SKIP", "--tap", "0.6:GO", seconds=1.5)   # (5.0 the story first: SKIP past it)
+    d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.45:SKIP", "--tap", "0.6:GO", "--tap", "0.8:OK", seconds=1.7)   # (5.0 the story first: SKIP past it; 7.0.1 then the car)
     check(d["state"] == 3 and d["campAt"][2] == 0 and d["track"] == 0, "title and the campaign map by tapping: its first race", (d["state"], d["campAt"], d["track"]))
     d = sim("--touch", "--tap", "0.3:PLAY", "--tap", "0.4:SKIP", "--tap", "0.5:UP", "--tap", "0.7:GO", "--tap", "0.9:>", "--tap", "1.2:OK", "--tap", "1.5:>", "--tap", "1.8:START", seconds=2.8)
     check(d["state"] == 3 and d["car"] == 1 and d["track"] == 1, "title, free play, car select and track select can be worked by tapping alone", (d["state"], d["car"], d["track"]))

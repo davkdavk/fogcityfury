@@ -38,7 +38,11 @@ Windows may warn that the program is from an unknown publisher: choose **More in
 ## Controls
 
 The game works with a keyboard, a gamepad (Xbox-style) or a touch screen. Every keyboard key for driving
-can be changed in **Options** (F1).
+can be changed in **Options** (F1 on the title screen or the pause menu).
+
+**Press F1 while you play** to see every control on one screen: driving, on foot and the battle royale, with your
+own keys if you have changed them, or the pad's buttons if you play with one. The game waits (online it goes on).
+**Enter** takes you to the page where you change them; F1 or Esc puts you back.
 
 ### Driving
 
@@ -62,6 +66,7 @@ can be changed in **Options** (F1).
 | Music on / off | M | |
 | Pause | Esc | Start |
 | Full screen | F11 | |
+| All the controls | F1 (while playing, or in Options) | X (in Options) |
 | Options | F1 (title screen or pause menu) | X (in the menus) |
 
 ### Menus

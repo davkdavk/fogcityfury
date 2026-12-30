@@ -174,6 +174,7 @@ namespace br { static void shotCar(V3 at, float dmg, int by) { brc::shot(at, dmg
 static V3 capEye, capTgt; static bool capWant = false; static int capFingers = 0, capsMade = 0;
 #include "game/tune.h"   // 6.6 the guns and the rings as tunables
 #include "game/console.h"   // 6.6 the console
+#include "game/keycard.h"   // 7.0.4 F1: every control on one screen
 #include "game/hud.h"   // the 2D layer and the frame: map, logo, HUD and menus drawn, render()
 #include "game/input.h"   // menus and input: keys, touch, the --sim JSON report and dump, scripted test input, boot colours, branch scans
 #include "game/capture.h"   // F12: a frame saved with all it takes to draw it again; and the cars' meshes built
@@ -754,7 +755,7 @@ int main(int argc, char** argv) { interior::init();
                     break;
                 case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: if (state == OPTS) onKey(SDLK_PAGEUP); else if (!me.on) fireRocket(); break;   // (2.7.1 on foot LB is held to aim down the sights: foot.h; RB and Y change guns)
                 case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: if (state == OPTS) onKey(SDLK_TAB); else if (state == RACE && me.on && !jet::isRiding()) cycleGunDir(1); else if (state == PAUSED || state == TITLE) onKey(SDLK_m); break;   // (2.9.9.8 RB paused or on the title: the music, as M)
-                case SDL_CONTROLLER_BUTTON_X: if (state == TITLE || state == PAUSED) handleKey(SDLK_F1, SDL_SCANCODE_F1); else if (state == NETJOIN) onKey(SDLK_r); else if (state == RACE && me.on) { if (!interior::myLiftGo()) reloadMe(); } break;   // (on foot X reloads)
+                case SDL_CONTROLLER_BUTTON_X: if (state == TITLE || state == PAUSED || state == OPTS) handleKey(SDLK_F1, SDL_SCANCODE_F1); else if (state == NETJOIN) onKey(SDLK_r); else if (state == RACE && me.on) { if (!interior::myLiftGo()) reloadMe(); } break;   // (on foot X reloads)
                 case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (state == RACE && lessonOn) lesson::skip(); else if (state == RACE && !me.on) switchItem(); else if (state == RACE && me.on && !jet::isRiding()) tapGun(); else onKey(SDLK_LEFT); break;   // (2.9.8.3 in the car the D-pad: left / right switch shield and ghost, up uses it)
                 case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (state == RACE && !me.on) switchItem(); else if (state == RACE && jet::isRiding()) cycleGunDir(1); else if (state == RACE && me.on) tapGoggles(); else onKey(SDLK_RIGHT); break;   // (6.2.2 on foot: left the scope's heat, right the goggles)
                 case SDL_CONTROLLER_BUTTON_DPAD_UP:
